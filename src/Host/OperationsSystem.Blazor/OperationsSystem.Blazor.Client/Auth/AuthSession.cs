@@ -14,6 +14,8 @@ public sealed class AuthSession
 {
     private readonly BrowserApiClient apiClient;
     private readonly AuthTokenStore tokenStore;
+    private readonly object initializationLock = new();
+    private Task? initializationTask;
 
     public AuthSession(BrowserApiClient apiClient, AuthTokenStore tokenStore, ClientTokenRefresher refresher)
     {
@@ -58,11 +60,21 @@ public sealed class AuthSession
         StateChanged?.Invoke();
     }
 
-    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        if (Status is AuthStatus.Authenticated)
-            return;
+        lock (initializationLock)
+        {
+            if (initializationTask is { IsCompleted: false })
+                return initializationTask;
 
+            return Status == AuthStatus.Loading
+                ? initializationTask = RestoreSessionAsync(cancellationToken)
+                : Task.CompletedTask;
+        }
+    }
+
+    private async Task RestoreSessionAsync(CancellationToken cancellationToken)
+    {
         try
         {
             var token = await apiClient.PostAsync<object, AccessTokenResponse>(
@@ -86,6 +98,12 @@ public sealed class AuthSession
 
     public async Task<LoginOutcome> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
+        Task? pendingInitialization;
+        lock (initializationLock)
+            pendingInitialization = initializationTask;
+        if (pendingInitialization is { IsCompleted: false })
+            await pendingInitialization.WaitAsync(cancellationToken);
+
         var response = await apiClient.PostAsync<LoginRequest, LoginResponse>(
             "/identity/auth/login",
             new LoginRequest(email, password),

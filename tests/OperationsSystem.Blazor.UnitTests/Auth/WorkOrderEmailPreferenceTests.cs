@@ -144,7 +144,7 @@ public sealed class WorkOrderEmailPreferenceTests
 
         await session.LogoutAsync();
         runtime.ServerProfile = runtime.ServerProfile with { Id = Guid.NewGuid(), ReceiveWorkOrderSubmissionEmails = false };
-        await session.InitializeAsync();
+        await session.LoginAsync(runtime.ServerProfile.Email, "test-password");
         completion.SetResult(JsonSerializer.Serialize(oldProfile));
         (await pending).ShouldBeNull();
 
@@ -205,6 +205,10 @@ public sealed class WorkOrderEmailPreferenceTests
                     if (RejectSave)
                         throw new JSException(JsonSerializer.Serialize(new { status = 500, body = "" }));
                     response = SaveCompletion is null ? string.Empty : await SaveCompletion.Task;
+                    break;
+                case "/identity/auth/login":
+                    response = JsonSerializer.Serialize(new LoginResponse(false, null, "new-account-token",
+                        DateTimeOffset.UtcNow.AddMinutes(15)));
                     break;
                 case "/identity/auth/logout":
                     response = string.Empty;
