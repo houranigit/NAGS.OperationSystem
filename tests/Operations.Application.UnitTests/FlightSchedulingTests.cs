@@ -120,7 +120,9 @@ public sealed class FlightSchedulingTests
         { "SV", "sv1234a", "SV1234A" },
         { "5Y", "1234a", "5Y1234A" },
         { null, "1234a", "1234A" },
-        { "SV", "1234/12", "SV1234/12" }
+        { "SV", "1234/12", "SV1234/12" },
+        { "SV", "1234/1234", "SV1234/1234" },
+        { "SV", "sv1234/0123", "SV1234/0123" }
     };
 
     public static TheoryData<string?, string, string> InvalidFlightNumbers => new()
@@ -131,7 +133,7 @@ public sealed class FlightSchedulingTests
         { "SV", "XY456", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "SVSV456", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456/", "Operations.FlightNumber.InvalidFormat" },
-        { "SV", "456/123", "Operations.FlightNumber.InvalidFormat" },
+        { "SV", "456/12345", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456//1", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456 1", "Operations.FlightNumber.InvalidFormat" },
         { "SV", " 456", "Operations.FlightNumber.InvalidFormat" },

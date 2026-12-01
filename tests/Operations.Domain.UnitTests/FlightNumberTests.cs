@@ -9,11 +9,14 @@ public sealed class FlightNumberTests
     [InlineData(null, "123", "123")]
     [InlineData(null, "123/1", "123/1")]
     [InlineData(null, "123/01", "123/01")]
+    [InlineData(null, "1234/1234", "1234/1234")]
     [InlineData(null, "0/00", "0/00")]
     [InlineData("XY", "123", "XY123")]
     [InlineData("XY", "XY123", "XY123")]
     [InlineData("XY", "123/12", "XY123/12")]
     [InlineData("XY", "xy123/12", "XY123/12")]
+    [InlineData("XY", "123/123", "XY123/123")]
+    [InlineData("ABC", "1234/1234", "ABC1234/1234")]
     [InlineData(" xy ", "123/1", "XY123/1")]
     [InlineData("5Y", "5y123/9", "5Y123/9")]
     [InlineData("12", "123", "123")]
@@ -34,6 +37,14 @@ public sealed class FlightNumberTests
         result.Value.Value.ShouldBe(expected);
     }
 
+    [Fact]
+    public void Create_RejectsNormalizedNumbersLongerThanTwelveCharacters()
+    {
+        var result = FlightNumber.Create("1234/1234", "ABCD");
+
+        result.Error.Code.ShouldBe("Operations.FlightNumber.TooLong");
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -51,7 +62,7 @@ public sealed class FlightNumberTests
     [InlineData("XY", "XYXY123")]
     [InlineData("XY", "123/")]
     [InlineData("XY", "/1")]
-    [InlineData("XY", "123/123")]
+    [InlineData("XY", "123/12345")]
     [InlineData("XY", "123//1")]
     [InlineData("XY", "123/1/2")]
     [InlineData("XY", "123/-1")]
