@@ -142,25 +142,34 @@
                         </div>
                     </Template>
                 </RadzenDataGridColumn>
+                @if (!WorkOrdersOnly)
+                {
+                    <RadzenDataGridColumn TItem="FlightListItem" Property="CustomerName" UniqueID="customer" Title="@UiStrings.Flights.Customer" Width="180px" />
+                    <RadzenDataGridColumn TItem="FlightListItem" Property="StationIataCode" UniqueID="station" Title="Station" Width="120px" />
+                    <RadzenDataGridColumn TItem="FlightListItem" Property="OperationTypeName" UniqueID="operation" Title="Operation" Width="120px" />
+                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="duration" Title="Duration" Sortable="false" Width="120px">
+                        <Template Context="flight">@DurationDisplay(flight)</Template>
+                    </RadzenDataGridColumn>
+                }
+                <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@ScheduledTimesColumnId" Title="S. Times"
+                                      Sortable="false" Reorderable="false" Width="180px">
+                    <Template Context="flight">
+                        @if (WorkOrdersOnly && ShowsOrderAlert(flight))
+                        {
+                            @OrderAlert(flight)
+                        }
+                        else
+                        {
+                            var zone = StationTimeZone.FromId(flight.StationTimeZoneId);
+                            <div class="ofl-order-times">
+                                @OrderTime("STA", flight.ScheduledArrivalUtc, zone)
+                                @OrderTime("STD", flight.ScheduledDepartureUtc, zone)
+                            </div>
+                        }
+                    </Template>
+                </RadzenDataGridColumn>
                 @if (WorkOrdersOnly)
                 {
-                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@ScheduledTimesColumnId" Title="S. Times"
-                                          Sortable="false" Reorderable="false" Width="180px">
-                        <Template Context="flight">
-                            @if (ShowsOrderAlert(flight))
-                            {
-                                @OrderAlert(flight)
-                            }
-                            else
-                            {
-                                var zone = StationTimeZone.FromId(flight.StationTimeZoneId);
-                                <div class="ofl-order-times">
-                                    @OrderTime("STA", flight.ScheduledArrivalUtc, zone)
-                                    @OrderTime("STD", flight.ScheduledDepartureUtc, zone)
-                                </div>
-                            }
-                        </Template>
-                    </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@ActualTimesColumnId" Title="A. Times"
                                           Sortable="false" Width="260px" MinWidth="240px">
                         <Template Context="flight">
@@ -181,43 +190,22 @@
                             </div>
                         </Template>
                     </RadzenDataGridColumn>
-                }
-                else
-                {
-                    <RadzenDataGridColumn TItem="FlightListItem" Property="CustomerName" UniqueID="customer" Title="@UiStrings.Flights.Customer" Width="180px" />
-                    <RadzenDataGridColumn TItem="FlightListItem" Property="StationIataCode" UniqueID="station" Title="Station" Width="120px" />
-                    <RadzenDataGridColumn TItem="FlightListItem" Property="OperationTypeName" UniqueID="operation" Title="Operation" Width="120px" />
-                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="duration" Title="Duration" Sortable="false" Width="120px">
-                        <Template Context="flight">@DurationDisplay(flight)</Template>
+                    <RadzenDataGridColumn TItem="FlightListItem" Property="@nameof(FlightListItem.ApprovalStatus)" UniqueID="approval-status"
+                                          Title="Status" Reorderable="false" Width="160px">
+                        <Template Context="flight">
+                            @if (!IsConflict(flight))
+                            {
+                                <FlightApprovalBadge Status="@flight.ApprovalStatus" />
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="FlightListItem" Property="@nameof(FlightListItem.WorkOrderNumber)" UniqueID="work-order"
+                                          Title="WO #" Reorderable="false" Width="120px">
+                        <Template Context="flight">
+                            @WorkOrderNumber(flight)
+                        </Template>
                     </RadzenDataGridColumn>
                 }
-                <RadzenDataGridColumn TItem="FlightListItem" Property="@nameof(FlightListItem.ApprovalStatus)" UniqueID="approval-status"
-                                      Title="Status" Sortable="@WorkOrdersOnly" Reorderable="@(!WorkOrdersOnly)" Width="160px">
-                    <Template Context="flight">
-                        @if (!WorkOrdersOnly || !IsConflict(flight))
-                        {
-                            <FlightApprovalBadge Status="@flight.ApprovalStatus" />
-                        }
-                    </Template>
-                </RadzenDataGridColumn>
-                <RadzenDataGridColumn TItem="FlightListItem" Property="@nameof(FlightListItem.WorkOrderNumber)" UniqueID="work-order"
-                                      Title="@(WorkOrdersOnly ? "WO #" : "WO#")" Reorderable="@(!WorkOrdersOnly)"
-                                      Sortable="@WorkOrdersOnly" Width="120px">
-                    <Template Context="flight">
-                        @if (WorkOrdersOnly)
-                        {
-                            @WorkOrderNumber(flight)
-                        }
-                        else if (flight.WorkOrderNumber is { } number)
-                        {
-                            <strong>@number</strong>
-                        }
-                        else
-                        {
-                            <text>—</text>
-                        }
-                    </Template>
-                </RadzenDataGridColumn>
             </Columns>
             <RowActions Context="flight">
                 @if (flight.HasOperationalRecords || flight.IsAutoClosed || CanOpenFlightOperations || CanEditSchedule)
