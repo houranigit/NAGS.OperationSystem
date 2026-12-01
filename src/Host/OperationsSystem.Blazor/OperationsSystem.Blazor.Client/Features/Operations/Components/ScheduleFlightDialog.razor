@@ -92,6 +92,11 @@
     private Guid? staffLoadedForStationId;
     private static readonly Guid AdHocOperationTypeId = new("30000000-0000-0000-0000-000000000001");
 
+    private const string CertifiedEngineerGroup = "CERTIFIED ENGINEER";
+    private const string TechnicianMechanicGroup = "TECHNICIAN/MECHANIC";
+    private const string OtherStaffGroup = "Other";
+    private static readonly string[] StaffGroupNames = [CertifiedEngineerGroup, TechnicianMechanicGroup, OtherStaffGroup];
+
     private static readonly IReadOnlyList<WeekdayOption> WeekdayOptions =
     [
         new(DayOfWeek.Monday, "Mon"),
@@ -407,7 +412,8 @@
             else
             {
                 <div class="opf-selection-panel opf-selection-panel-scroll">
-                    @if (!FilteredStaff().Any())
+                    @{ var staffByGroup = FilteredStaff().ToLookup(member => StaffGroupFor(member.ManpowerTypeName)); }
+                    @if (staffByGroup.Count == 0)
                     {
                         <div class="opf-empty-row">
                             <RadzenIcon Icon="search_off" />
@@ -416,15 +422,31 @@
                     }
                     else
                     {
-                        <div class="opf-chip-list opf-chip-list-staff">
-                            @foreach (var member in FilteredStaff())
+                        <div class="opf-staff-groups">
+                            @foreach (var group in StaffGroupNames)
                             {
-                                <button type="button" @key="member.Id" class="@ChipClass(model.AssignedStaffMemberIds.Contains(member.Id))"
-                                        @onclick="@(() => ToggleStaff(member))">
-                                    <RadzenIcon Icon="person" />
-                                    <span>@member.FullName</span>
-                                    <small>@member.StationCode</small>
-                                </button>
+                                <section @key="group" class="opf-staff-group">
+                                    <h3 class="opf-staff-group-heading">@group</h3>
+                                    @if (staffByGroup.Contains(group))
+                                    {
+                                        <div class="opf-chip-list">
+                                            @foreach (var member in staffByGroup[group])
+                                            {
+                                                var selected = model.AssignedStaffMemberIds.Contains(member.Id);
+                                                <button type="button" @key="member.Id" class="@ChipClass(selected)"
+                                                        aria-pressed="@(selected ? "true" : "false")" @onclick="@(() => ToggleStaff(member))">
+                                                    <RadzenIcon Icon="person" aria-hidden="true" />
+                                                    <span>@member.FullName</span>
+                                                    <small>@member.StationCode</small>
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <p class="opf-staff-group-empty">@(string.IsNullOrWhiteSpace(staffSearchTerm) ? "No staff" : "No matches")</p>
+                                    }
+                                </section>
                             }
                         </div>
                     }
@@ -790,6 +812,13 @@
             member.StationCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
             member.ManpowerTypeName.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static string StaffGroupFor(string? manpowerTypeName) => manpowerTypeName?.Trim().ToUpperInvariant() switch
+    {
+        CertifiedEngineerGroup => CertifiedEngineerGroup,
+        TechnicianMechanicGroup or "TECHNICAN/MECHANIC" => TechnicianMechanicGroup,
+        _ => OtherStaffGroup
+    };
 
     private async Task LoadStaffForSelectedStationAsync()
     {

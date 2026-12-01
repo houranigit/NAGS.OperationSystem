@@ -353,6 +353,46 @@ button.opf-chip:not(:disabled):hover {
     color: var(--os-color-primary-strong);
 }
 
+.opf-staff-groups {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--os-space-3);
+}
+
+.opf-staff-group-heading {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    margin: 0 0 var(--os-space-2);
+    padding-block: var(--os-space-1) var(--os-space-2);
+    border-block-end: 1px solid var(--os-color-border);
+    background: white;
+    font-size: var(--os-text-xs);
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.opf-staff-group .opf-chip-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.opf-staff-group .opf-chip {
+    text-align: start;
+}
+
+.opf-staff-group .opf-chip span {
+    flex: 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.opf-staff-group-empty {
+    margin: 0;
+    color: var(--os-color-text-muted);
+    font-size: var(--os-text-sm);
+}
+
 .opf-weekday-list {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -544,6 +584,15 @@ button.opf-chip:not(:disabled):hover {
 
     .opf-grid-2 {
         grid-template-columns: 1fr;
+    }
+
+    .opf-staff-groups {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: var(--os-space-4);
+    }
+
+    .opf-staff-group-heading {
+        position: static;
     }
 
     .opf-weekday-list {
