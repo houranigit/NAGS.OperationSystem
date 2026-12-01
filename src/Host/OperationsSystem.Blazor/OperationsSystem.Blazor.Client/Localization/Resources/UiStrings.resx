@@ -769,6 +769,10 @@
   <data name="PortalAccess.PendingLoginEmailDetail" xml:space="preserve"><value>Waiting for {0} to confirm before the linked login email changes.</value></data>
   <data name="PortalAccess.LoginEmailChangeFailed" xml:space="preserve"><value>Login email change failed</value></data>
   <data name="PortalAccess.LoginEmailChangeFailedDetail" xml:space="preserve"><value>Identity could not start verification: {0}</value></data>
+  <data name="Flights.DeleteFlight" xml:space="preserve"><value>Delete flight</value></data>
+  <data name="Flights.ConfirmDeleteFlight" xml:space="preserve"><value>Permanently delete flight {0} at {1}? Scheduled arrival is {2} local time.</value></data>
+  <data name="Flights.FlightDeleted" xml:space="preserve"><value>Flight deleted</value></data>
+  <data name="Flights.DeleteFlightFailed" xml:space="preserve"><value>Could not confirm deletion. Refresh the list before trying again.</value></data>
   <data name="Flights.Export" xml:space="preserve"><value>Export</value></data>
   <data name="Flights.Exporting" xml:space="preserve"><value>Exporting...</value></data>
   <data name="Flights.ExcelWorkbook" xml:space="preserve"><value>Excel workbook (.xlsx)</value></data>

@@ -69,20 +69,21 @@ internal static class FlightServiceFiles
         return position == bytes.Length;
     }
 
+    internal static string[] WorkOrderStorageKeys(Flight flight) =>
+        flight.ServiceRecords.SelectMany(record => record.Attachments.Select(file => file.Details.StorageKey))
+            .Concat(flight.TaskRecords.SelectMany(record => record.Attachments.Select(file => file.Details.StorageKey)))
+            .Concat(flight.DepartureSubmissions.Select(record => record.Details.CustomerSignature?.StorageKey).OfType<string>())
+            .Concat(flight.ReturnToRamps.Select(record => record.DepartureDetails?.CustomerSignature?.StorageKey).OfType<string>())
+            .Distinct()
+            .ToArray();
+
     internal static async Task DeleteUnreferencedAsync(IOperationsDbContext db, IFileStorage storage, IEnumerable<string> keys)
     {
         foreach (var key in keys.Distinct())
         {
             try
             {
-                // Check persisted references, including ambiguous commits; tracked unsaved intent is not durable ownership.
-                var referenced = await db.Flights.AsNoTracking().AnyAsync(f =>
-                    f.ServiceRecords.Any(s => s.Attachments.Any(a => a.Details.StorageKey == key)) ||
-                    f.TaskRecords.Any(t => t.Attachments.Any(a => a.Details.StorageKey == key)) ||
-                    f.DepartureSubmissions.Any(d => d.Details.CustomerSignature != null && d.Details.CustomerSignature.StorageKey == key) ||
-                    f.ReturnToRamps.Any(r => r.DepartureDetails != null && r.DepartureDetails.CustomerSignature != null &&
-                        r.DepartureDetails.CustomerSignature.StorageKey == key), CancellationToken.None);
-                if (!referenced) await storage.DeleteAsync(key, CancellationToken.None);
+                await DeleteUnreferencedFileAsync(db, storage, key, CancellationToken.None);
             }
             catch
             {
@@ -90,6 +91,21 @@ internal static class FlightServiceFiles
             }
         }
     }
+
+    internal static async Task DeleteUnreferencedFileAsync(IOperationsDbContext db, IFileStorage storage,
+        string key, CancellationToken cancellationToken)
+    {
+        // Check persisted references, including ambiguous commits; tracked unsaved intent is not durable ownership.
+        var referenced = await db.Flights.AsNoTracking().AnyAsync(f =>
+            f.ServiceRecords.Any(s => s.Attachments.Any(a => a.Details.StorageKey == key)) ||
+            f.TaskRecords.Any(t => t.Attachments.Any(a => a.Details.StorageKey == key)) ||
+            f.DepartureSubmissions.Any(d => d.Details.CustomerSignature != null && d.Details.CustomerSignature.StorageKey == key) ||
+            f.ReturnToRamps.Any(r => r.DepartureDetails != null && r.DepartureDetails.CustomerSignature != null &&
+                r.DepartureDetails.CustomerSignature.StorageKey == key), cancellationToken);
+        if (!referenced)
+            await storage.DeleteAsync(key, cancellationToken);
+    }
+
     private static string NormalizeName(string value)
     {
         var name = Path.GetFileName(value.Trim().Replace('\\', '/'));

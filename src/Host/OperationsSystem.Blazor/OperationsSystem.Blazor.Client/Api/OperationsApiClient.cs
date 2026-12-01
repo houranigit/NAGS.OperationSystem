@@ -127,6 +127,9 @@ public sealed class OperationsApiClient(BrowserApiClient api)
     public Task<FlightDetail> GetFlightAsync(Guid id, CancellationToken ct = default) =>
         api.GetAsync<FlightDetail>($"/operations/flights/{id}", ct);
 
+    public Task DeleteFlightAsync(Guid id, string rowVersion, CancellationToken ct = default) =>
+        api.DeleteAsync($"/operations/flights/{id}", rowVersion, ct);
+
     public Task<PortalFlightOperations> GetPortalFlightOperationsAsync(Guid id, CancellationToken ct = default) =>
         api.GetAsync<PortalFlightOperations>(PortalOperationsPath(id), ct);
 

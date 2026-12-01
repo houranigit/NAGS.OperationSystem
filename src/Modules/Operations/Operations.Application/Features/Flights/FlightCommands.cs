@@ -370,6 +370,8 @@ public sealed class UpdateScheduledFlightCommandHandler(
         var update = flight.UpdatePlanning(schedule.Value, aircraft.Value, services.Value, employees, now);
         if (update.IsFailure)
             return update.Error;
+        if (!planningChanged)
+            db.SuppressFlightEditTrackingForSave(flight);
 
         if (employees is not null)
         {
@@ -553,6 +555,8 @@ public sealed class AssignEmployeesCommandHandler(
         var assign = flight.ReplaceAssignedEmployees(employees, now);
         if (assign.IsFailure)
             return assign.Error;
+        if (!rosterChanged)
+            db.SuppressFlightEditTrackingForSave(flight);
 
         FlightAssignmentEvents.Enqueue(db, flight,
             added.Value.Select(employee => employee.StaffMemberId), user, auditContext, now);

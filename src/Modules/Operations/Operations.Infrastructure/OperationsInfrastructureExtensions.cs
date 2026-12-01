@@ -51,6 +51,7 @@ public static class OperationsInfrastructureExtensions
 
         services.AddSingleton<IPermissionCatalog, OperationsPermissionCatalog>();
         services.AddModuleOutbox<OperationsDbContext>();
+        services.AddIntegrationEventHandler<FlightFileCleanupRequested, FlightFileCleanupRequestedHandler>();
 
         return services;
     }

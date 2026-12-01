@@ -30,6 +30,8 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     public ScheduledTime Schedule { get; private set; } = null!;
     public AircraftTypeSnapshot? AircraftType { get; private set; }
     public Guid CreatedByUserId { get; private set; }
+    // Null means the flight was edited before editor history was tracked.
+    public bool? HasBeenEditedByAnotherUser { get; private set; } = false;
     public string? AdHocCreationFingerprint { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset? UpdatedAtUtc { get; private set; }
@@ -121,6 +123,12 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         CreatedByUserId == userId && !HasOperationalRecords();
 
     public bool HasOperationalRecords() => _cancellationSubmissions.Count > 0 || HasWorkOrderRecords();
+
+    public void RecordEditBy(Guid userId)
+    {
+        if (userId != CreatedByUserId)
+            HasBeenEditedByAnotherUser = true;
+    }
 
     private bool HasWorkOrderRecords() => _arrivalSubmissions.Count > 0 || _departureSubmissions.Count > 0 ||
         _services.Count > 0 || _tasks.Count > 0 || _returnToRamps.Count > 0;

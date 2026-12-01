@@ -1,3 +1,4 @@
+using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Application.Pagination;
 using BuildingBlocks.Domain.Results;
@@ -47,7 +48,7 @@ public sealed record GetFlightsQuery(
     WorkOrderStatusFilter? WorkOrderStatus = null) : IQuery<PagedResult<FlightListItemDto>>;
 
 public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsScope scope, ICustomerLogoReader logos,
-    IMasterDataReader masterData, TimeProvider? timeProvider = null)
+    IMasterDataReader masterData, TimeProvider? timeProvider = null, IUserContext? user = null)
     : IQueryHandler<GetFlightsQuery, PagedResult<FlightListItemDto>>
 {
     public async Task<Result<PagedResult<FlightListItemDto>>> Handle(GetFlightsQuery request, CancellationToken cancellationToken)
@@ -79,6 +80,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             select new
             {
                 flight.Id,
+                flight.CreatedByUserId,
+                flight.HasBeenEditedByAnotherUser,
                 FlightNumber = flight.FlightNumber.Value,
                 CustomerIataCode = flight.Customer.IataCode,
                 CustomerName = flight.Customer.Name,
@@ -137,7 +140,9 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             item.ApprovedReturnToRampSequence, item.ApprovalNumber, item.IsAdHocFlight, item.ActualArrivalUtc,
             item.ReturnedToRampUtc, item.IsOnCall, item.HasOperationalRecords, item.ActualDepartureUtc,
             item.CanceledAtUtc, item.HasWorkOrderRecords, item.CancellationType?.ToString(),
-            item.ServiceRecordCount, item.TaskRecordCount, item.HasOpenServiceRecords, item.HasOpenTaskRecords)).ToList();
+            item.ServiceRecordCount, item.TaskRecordCount, item.HasOpenServiceRecords, item.HasOpenTaskRecords,
+            CanDelete: user is not null && FlightDeletionAccess.CanDelete(scopeResult.Value, user, item.CreatedByUserId,
+                item.HasBeenEditedByAnotherUser, item.HasOperationalRecords))).ToList();
         return paging.ToResult(versionedItems, total);
     }
 }

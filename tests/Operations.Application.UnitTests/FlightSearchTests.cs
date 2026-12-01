@@ -282,6 +282,10 @@ public sealed class FlightSearchTests
         public int SaveCalls { get; private set; }
         public DbSet<Flight> Flights => db.Flights; public DbSet<FlightShare> FlightShares => db.FlightShares; public DbSet<FlightUserActivity> FlightUserActivities => db.FlightUserActivities;
         public DbSet<OutboxMessage> OutboxMessages => db.OutboxMessages; public DbSet<InboxMessage> InboxMessages => db.InboxMessages;
+        public Task<bool> IsFlightIdReservedAsync(Guid flightId, CancellationToken cancellationToken) =>
+            db.IsFlightIdReservedAsync(flightId, cancellationToken);
+        public void RemoveFlight(Flight flight) => db.RemoveFlight(flight);
+        public void SuppressFlightEditTrackingForSave(Flight flight) => db.SuppressFlightEditTrackingForSave(flight);
         public void SetOriginalRowVersion<TEntity>(TEntity entity, byte[] version) where TEntity : class => db.SetOriginalRowVersion(entity, version);
         public Task<int> SaveChangesAsync(CancellationToken ct = default) { SaveCalls++; return db.SaveChangesAsync(ct); }
     }

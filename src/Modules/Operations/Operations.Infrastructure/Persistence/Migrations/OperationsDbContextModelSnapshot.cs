@@ -113,6 +113,9 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool?>("HasBeenEditedByAnotherUser")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsAutoClosed")
                         .HasColumnType("bit");
 
@@ -765,6 +768,16 @@ namespace Operations.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("flight_reminder_schedules", "operations");
+                });
+
+            modelBuilder.Entity("Operations.Infrastructure.Persistence.OperationsDbContext+FlightIdReservation", b =>
+                {
+                    b.Property<Guid>("FlightId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("FlightId");
+
+                    b.ToTable("flight_id_reservations", "operations");
                 });
 
             modelBuilder.Entity("Operations.Domain.Flights.Flight", b =>

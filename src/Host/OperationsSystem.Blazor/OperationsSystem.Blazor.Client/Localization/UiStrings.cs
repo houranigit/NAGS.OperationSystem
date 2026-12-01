@@ -54,6 +54,12 @@ public static class UiStrings
 
     public static class Flights
     {
+        public static string DeleteFlight => UiText.Get("Flights.DeleteFlight", "Delete flight");
+        public static string ConfirmDeleteFlight(string flightNumber, string station, string arrival) => string.Format(
+            UiText.Get("Flights.ConfirmDeleteFlight", "Permanently delete flight {0} at {1}? Scheduled arrival is {2} local time."),
+            flightNumber, station, arrival);
+        public static string FlightDeleted => UiText.Get("Flights.FlightDeleted", "Flight deleted");
+        public static string DeleteFlightFailed => UiText.Get("Flights.DeleteFlightFailed", "Could not confirm deletion. Refresh the list before trying again.");
         public static string Export => UiText.Get("Flights.Export", "Export");
         public static string Exporting => UiText.Get("Flights.Exporting", "Exporting…");
         public static string ExcelWorkbook => UiText.Get("Flights.ExcelWorkbook", "Excel workbook (.xlsx)");

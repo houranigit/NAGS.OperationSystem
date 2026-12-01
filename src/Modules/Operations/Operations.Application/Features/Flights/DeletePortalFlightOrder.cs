@@ -7,7 +7,6 @@ using BuildingBlocks.Contracts.Auditing;
 using BuildingBlocks.Domain.Results;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
-using Operations.Domain.Flights;
 
 namespace Operations.Application.Features.Flights;
 
@@ -35,7 +34,7 @@ public sealed class DeletePortalFlightOrderCommandHandler(IOperationsDbContext d
             return ConcurrencyErrors.Stale;
 
         var now = clock.GetUtcNow();
-        var storageKeys = request.Kind == FlightOrderKind.Work ? WorkOrderStorageKeys(flight) : [];
+        var storageKeys = request.Kind == FlightOrderKind.Work ? FlightServiceFiles.WorkOrderStorageKeys(flight) : [];
         var deletion = request.Kind switch
         {
             FlightOrderKind.Work => flight.DeleteWorkOrder(now),
@@ -69,11 +68,4 @@ public sealed class DeletePortalFlightOrderCommandHandler(IOperationsDbContext d
         FlightServiceWrites.Notify(mobileSync, clock);
         return Result.Success();
     }
-
-    private static string[] WorkOrderStorageKeys(Flight flight) =>
-        flight.ServiceRecords.SelectMany(record => record.Attachments.Select(file => file.Details.StorageKey))
-            .Concat(flight.TaskRecords.SelectMany(record => record.Attachments.Select(file => file.Details.StorageKey)))
-            .Concat(flight.DepartureSubmissions.Select(record => record.Details.CustomerSignature?.StorageKey).OfType<string>())
-            .Concat(flight.ReturnToRamps.Select(record => record.DepartureDetails?.CustomerSignature?.StorageKey).OfType<string>())
-            .ToArray();
 }

@@ -769,6 +769,10 @@
   <data name="PortalAccess.PendingLoginEmailDetail" xml:space="preserve"><value>بانتظار تأكيد {0} قبل تغيير بريد تسجيل الدخول المرتبط.</value></data>
   <data name="PortalAccess.LoginEmailChangeFailed" xml:space="preserve"><value>فشل تغيير بريد تسجيل الدخول</value></data>
   <data name="PortalAccess.LoginEmailChangeFailedDetail" xml:space="preserve"><value>تعذر على الهوية بدء التحقق: {0}</value></data>
+  <data name="Flights.DeleteFlight" xml:space="preserve"><value>حذف الرحلة</value></data>
+  <data name="Flights.ConfirmDeleteFlight" xml:space="preserve"><value>هل تريد حذف الرحلة {0} في محطة {1} نهائيًا؟ موعد الوصول المجدول {2} بالتوقيت المحلي.</value></data>
+  <data name="Flights.FlightDeleted" xml:space="preserve"><value>تم حذف الرحلة</value></data>
+  <data name="Flights.DeleteFlightFailed" xml:space="preserve"><value>تعذّر تأكيد الحذف. حدّث القائمة قبل إعادة المحاولة.</value></data>
   <data name="Flights.Export" xml:space="preserve"><value>تصدير</value></data>
   <data name="Flights.Exporting" xml:space="preserve"><value>جارٍ التصدير...</value></data>
   <data name="Flights.ExcelWorkbook" xml:space="preserve"><value>مصنف Excel (.xlsx)</value></data>

@@ -1,5 +1,8 @@
+using System.Text.RegularExpressions;
 using BuildingBlocks.Application.Messaging;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Operations.Contracts;
 using Operations.Infrastructure.Persistence;
 using Shouldly;
@@ -102,6 +105,19 @@ public sealed class FlightSchedulingMigrationTests : IAsyncLifetime
         appliedMigrations.Last().ShouldEndWith("_Operations_FlightSchedulingBaseline");
         (await ScalarIntAsync(db, "SELECT COUNT(*) FROM sys.tables WHERE object_id = OBJECT_ID('operations.flight_reminder_schedules')"))
             .ShouldBe(0);
+
+        const string beforeFlightDeletion = "20261125214131_Operations_FlightAutoClose";
+        const string flightDeletion = "20261201190225_Operations_FlightDeletion";
+        await db.Database.MigrateAsync(beforeFlightDeletion);
+        var sql = db.GetService<IMigrator>().GenerateScript(beforeFlightDeletion, flightDeletion, MigrationsSqlGenerationOptions.Idempotent);
+        var batches = Regex.Split(sql, @"^GO\r?$", RegexOptions.Multiline)
+            .Where(batch => !string.IsNullOrWhiteSpace(batch)).ToArray();
+        foreach (var batch in batches)
+            await db.Database.ExecuteSqlRawAsync(batch);
+        foreach (var batch in batches)
+            await db.Database.ExecuteSqlRawAsync(batch);
+        (await db.Database.GetAppliedMigrationsAsync()).ShouldContain(flightDeletion);
+
         await db.Database.MigrateAsync();
         (await db.FlightReminderSchedules.CountAsync()).ShouldBe(0);
 
@@ -121,6 +137,8 @@ public sealed class FlightSchedulingMigrationTests : IAsyncLifetime
         flight.Schedule.Std.ShouldBe(departure);
         flight.CreatedByUserId.ShouldBe(createdByUserId);
         flight.CreatedAtUtc.ShouldBe(arrival);
+        flight.HasBeenEditedByAnotherUser.ShouldBe(false);
+        (await db.IsFlightIdReservedAsync(flightId, CancellationToken.None)).ShouldBeTrue();
         var planned = flight.PlannedServices.ShouldHaveSingleItem();
         planned.Id.ShouldBe(plannedServiceId);
         planned.Service.ServiceId.ShouldBe(serviceId);

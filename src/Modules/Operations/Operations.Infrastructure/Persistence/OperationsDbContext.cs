@@ -1,4 +1,5 @@
 using System.Reflection;
+using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Infrastructure.Messaging;
 using Microsoft.Data.SqlClient;
@@ -11,10 +12,12 @@ using Operations.Domain.ValueObjects;
 
 namespace Operations.Infrastructure.Persistence;
 
-public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> options)
+public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> options, IUserContext? user = null)
     : DbContext(options), IOperationsDbContext, IOutboxDbContext
 {
     public const string Schema = "operations";
+
+    private readonly HashSet<Guid> editTrackingSuppressed = [];
 
     public DbSet<Flight> Flights => Set<Flight>();
     public DbSet<FlightUserActivity> FlightUserActivities => Set<FlightUserActivity>();
@@ -24,12 +27,25 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
 
+    public Task<bool> IsFlightIdReservedAsync(Guid flightId, CancellationToken cancellationToken) =>
+        Set<FlightIdReservation>().AnyAsync(reservation => reservation.FlightId == flightId, cancellationToken);
+
+    public void RemoveFlight(Flight flight)
+    {
+        // Return-to-ramp work has a second, non-cascading relationship to its occurrence.
+        RemoveRange(flight.ServiceRecords);
+        RemoveRange(flight.TaskRecords);
+        Flights.Remove(flight);
+    }
+
+    public void SuppressFlightEditTrackingForSave(Flight flight) => editTrackingSuppressed.Add(flight.Id);
+
     public void SetOriginalRowVersion<TEntity>(TEntity entity, byte[] rowVersion) where TEntity : class =>
         Entry(entity).Property("RowVersion").OriginalValue = rowVersion;
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        EnsureSubmissionConcurrencyChecks();
+        PrepareFlightChanges();
         try { return base.SaveChanges(acceptAllChangesOnSuccess); }
         catch (DbUpdateException error) when (IsActivityInsertCollision(error))
         {
@@ -43,7 +59,7 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        EnsureSubmissionConcurrencyChecks();
+        PrepareFlightChanges();
         try { return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken); }
         catch (DbUpdateException error) when (IsActivityInsertCollision(error))
         {
@@ -65,9 +81,18 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
         error.InnerException is SqlException sql && sql.Errors.Cast<SqlError>().Any(detail =>
             detail.Number is 2601 or 2627 && detail.Message.Contains("'UX_flights_StationId_ApprovalSequence'", StringComparison.Ordinal));
 
-    private void EnsureSubmissionConcurrencyChecks()
+    private void PrepareFlightChanges()
     {
         ChangeTracker.DetectChanges();
+        var flights = ChangeTracker.Entries<Flight>().ToList();
+        var reservations = Set<FlightIdReservation>();
+        var trackedReservationIds = reservations.Local.Select(reservation => reservation.FlightId).ToHashSet();
+        foreach (var flight in flights.Where(entry => entry.State == EntityState.Added))
+        {
+            if (trackedReservationIds.Add(flight.Entity.Id))
+                reservations.Add(new FlightIdReservation(flight.Entity.Id));
+        }
+
         // Removed submissions are no longer reachable through the aggregate's collections.
         var changedSubmissionFlightIds = ChangeTracker.Entries<FlightArrivalSubmission>().Where(HasChangedOwnedGraph)
             .Select(entry => entry.Entity.FlightId)
@@ -120,19 +145,24 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
         var changedReturnFlightIds = returnEntries.Where(entry => changedReturnIds.Contains(entry.Entity.Id))
             .Select(entry => entry.Entity.FlightId).ToHashSet();
 
-        foreach (var flight in ChangeTracker.Entries<Flight>()
-            .Where(entry => entry.State is EntityState.Unchanged or EntityState.Modified).ToList())
+        var actorId = user is { IsAuthenticated: true } ? user.UserId : null;
+        foreach (var flight in flights.Where(entry => entry.State is EntityState.Unchanged or EntityState.Modified))
         {
-            if (changedSubmissionFlightIds.Contains(flight.Entity.Id)
+            var changedChildren = changedSubmissionFlightIds.Contains(flight.Entity.Id)
                 || changedPlanningFlightIds.Contains(flight.Entity.Id)
                 || changedServiceFlightIds.Contains(flight.Entity.Id)
                 || changedTaskFlightIds.Contains(flight.Entity.Id)
-                || changedReturnFlightIds.Contains(flight.Entity.Id))
+                || changedReturnFlightIds.Contains(flight.Entity.Id);
+            if (changedChildren)
             {
                 // Force the flight rowversion check even when the supplied timestamp is unchanged.
                 flight.Property(item => item.UpdatedAtUtc).IsModified = true;
             }
+            if (actorId is { } editorId && !editTrackingSuppressed.Contains(flight.Entity.Id)
+                && (changedChildren || HasChangedOwnedGraph(flight)))
+                flight.Entity.RecordEditBy(editorId);
         }
+        editTrackingSuppressed.Clear();
     }
 
     private static bool HasChangedOwnedGraph(EntityEntry entry) =>
@@ -144,7 +174,15 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
     {
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
+        modelBuilder.Entity<FlightIdReservation>(reservation =>
+        {
+            reservation.ToTable("flight_id_reservations");
+            reservation.HasKey(item => item.FlightId);
+            reservation.Property(item => item.FlightId).ValueGeneratedNever();
+        });
         modelBuilder.ApplyOutboxInbox();
         base.OnModelCreating(modelBuilder);
     }
+
+    private sealed record FlightIdReservation(Guid FlightId);
 }

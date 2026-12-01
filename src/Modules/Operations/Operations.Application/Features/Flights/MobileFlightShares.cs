@@ -80,8 +80,11 @@ public sealed class PublishFlightShareCommandHandler(IOperationsDbContext db, IM
         {
             var saved = await db.FlightShares.AsNoTracking().Include(item => item.Recipients)
                 .SingleOrDefaultAsync(item => item.Id == request.ShareId, ct);
-            if (saved is null) throw;
-            return await Existing(saved);
+            if (saved is not null)
+                return await Existing(saved);
+            if (!await db.Flights.AsNoTracking().AnyAsync(item => item.Id == request.FlightId, ct))
+                return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
+            throw;
         }
         return await Map(created.Value);
 

@@ -366,6 +366,14 @@ internal static class FlightEndpoints
             return result.ToNoContent();
         }).RequirePermission(OperationsPermissions.Flights.Update);
 
+        flights.MapDelete("/{id:guid}", async (Guid id, HttpRequest http, ISender sender, CancellationToken ct) =>
+        {
+            if (http.GetIfMatch() is not { Length: 8 } rowVersion)
+                return ApiResults.Problem(ConcurrencyErrors.PreconditionRequired);
+
+            return (await sender.Send(new DeleteFlightCommand(id, rowVersion), ct)).ToNoContent();
+        }).RequirePermission(OperationsPermissions.Flights.View);
+
         flights.MapPost("/{id:guid}/change-number", async (Guid id, ChangeFlightNumberRequest request, HttpRequest http, ISender sender, CancellationToken ct) =>
         {
             if (http.GetIfMatch() is not { } rowVersion)

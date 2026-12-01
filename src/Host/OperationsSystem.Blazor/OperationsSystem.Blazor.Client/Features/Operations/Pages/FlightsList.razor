@@ -208,21 +208,28 @@
                 }
             </Columns>
             <RowActions Context="flight">
-                @if (flight.HasOperationalRecords || flight.IsAutoClosed || CanOpenFlightOperations || CanEditSchedule)
+                @if (flight.HasOperationalRecords || flight.IsAutoClosed || CanOpenFlightOperations || CanEditSchedule
+                    || (!WorkOrdersOnly && flight.CanDelete))
                 {
-                    <RowActionMenu>
+                    <RowActionMenu Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
                         <ChildContent>
                             @if (CanEditSchedule)
                             {
                                 <RowAction Text="Edit schedule" Icon="edit" Permission="@OperationsPermissions.FlightsUpdate"
                                            OnClick="@(() => OpenEditAsync(flight.Id))" />
                             }
+                            @if (!WorkOrdersOnly && flight.CanDelete)
+                            {
+                                <RowAction Text="@UiStrings.Flights.DeleteFlight" Icon="delete" Danger="true"
+                                           OnClick="@(() => DeleteFlightAsync(flight))" />
+                            }
                         </ChildContent>
                         <MenuContent>
                             @if (flight.HasOperationalRecords || flight.IsAutoClosed || CanOpenFlightOperations)
                             {
                                 <PortalFlightOperationsMenu @key="flight.Id" Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
-                                    ShowDivider="@CanEditSchedule" WorkOrdersOnly="@WorkOrdersOnly" Changed="@ReloadAsync" />
+                                    ShowDivider="@(CanEditSchedule || (!WorkOrdersOnly && flight.CanDelete))"
+                                    WorkOrdersOnly="@WorkOrdersOnly" Changed="@ReloadAsync" />
                             }
                         </MenuContent>
                     </RowActionMenu>
@@ -266,6 +273,7 @@
     private WorkOrderStatus workOrderStatus = WorkOrderStatus.All;
     private bool isLoading;
     private bool loadError;
+    private Guid? deletingFlightId;
     private bool isExporting;
     private bool exportFailed;
     private string? exportMessage;
@@ -707,6 +715,40 @@
         {
             Notifications.Notify(NotificationSeverity.Success, "Flight updated");
             await ReloadAsync();
+        }
+    }
+
+    private async Task DeleteFlightAsync(FlightListItem flight)
+    {
+        if (WorkOrdersOnly || !flight.CanDelete || deletingFlightId is not null)
+            return;
+
+        deletingFlightId = flight.Id;
+        try
+        {
+            var detail = await Operations.GetFlightAsync(flight.Id);
+            var arrival = StationTimeZone.FromId(detail.StationTimeZoneId).Format(detail.ScheduledArrivalUtc, "dd MMM yyyy HH:mm");
+            if (await DialogService.Confirm(
+                    UiStrings.Flights.ConfirmDeleteFlight(detail.FlightNumber, detail.StationIata, arrival),
+                    UiStrings.Flights.DeleteFlight,
+                    new ConfirmOptions { OkButtonText = UiStrings.Flights.DeleteFlight, CancelButtonText = UiStrings.Common.Cancel }) != true)
+                return;
+
+            await Operations.DeleteFlightAsync(flight.Id, detail.RowVersion);
+            Notifications.Notify(NotificationSeverity.Success, UiStrings.Flights.FlightDeleted);
+            await ReloadAsync();
+        }
+        catch (ApiException ex)
+        {
+            Notifications.Notify(NotificationSeverity.Error, ex.ToDisplayMessage(UiStrings.Flights.DeleteFlightFailed));
+        }
+        catch (JSException)
+        {
+            Notifications.Notify(NotificationSeverity.Error, UiStrings.Flights.DeleteFlightFailed);
+        }
+        finally
+        {
+            deletingFlightId = null;
         }
     }
 

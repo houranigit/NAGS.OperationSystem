@@ -209,6 +209,10 @@ public sealed class FlightDepartureSaveTests
         public DbSet<FlightUserActivity> FlightUserActivities => ThrowOnActivityRead ? throw new IOException("Injected activity read failure") : db.FlightUserActivities;
         public DbSet<OutboxMessage> OutboxMessages => db.OutboxMessages;
         public DbSet<InboxMessage> InboxMessages => db.InboxMessages;
+        public Task<bool> IsFlightIdReservedAsync(Guid flightId, CancellationToken cancellationToken) =>
+            db.IsFlightIdReservedAsync(flightId, cancellationToken);
+        public void RemoveFlight(Flight flight) => db.RemoveFlight(flight);
+        public void SuppressFlightEditTrackingForSave(Flight flight) => db.SuppressFlightEditTrackingForSave(flight);
         public void SetOriginalRowVersion<TEntity>(TEntity entity, byte[] rowVersion) where TEntity : class =>
             db.SetOriginalRowVersion(entity, rowVersion);
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>

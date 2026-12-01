@@ -54,8 +54,10 @@ public sealed class CreateMobileAdHocFlightCommandHandler(IOperationsDbContext d
         if (resolved.IsFailure) return resolved.Error;
         var actor = resolved.Value;
         var fingerprint = MobileAdHocFlights.Fingerprint(actor.StationId, request.Input, parsed.Value);
-        var existing = await MobileAdHocFlights.Load(db.Flights.AsNoTracking()).SingleOrDefaultAsync(item => item.Id == request.FlightId, ct);
+        var existing = await FindFlightAsync();
         if (existing is not null) return await ReplayAsync(existing);
+        if (await db.IsFlightIdReservedAsync(request.FlightId, ct))
+            return await ReplayOrNotFoundAsync();
         var window = MobileAdHocFlights.InWindow(parsed.Value.Schedule, actor);
         if (window.IsFailure) return window.Error;
         var references = await MobileAdHocFlights.ReferencesAsync(resolver, request.Input.CustomerId, actor.StationId, ct);
@@ -70,12 +72,26 @@ public sealed class CreateMobileAdHocFlightCommandHandler(IOperationsDbContext d
         catch (DbUpdateException)
         {
             // A concurrent identical creation can win the primary key before this request publishes.
-            var persisted = await MobileAdHocFlights.Load(db.Flights.AsNoTracking()).SingleOrDefaultAsync(item => item.Id == request.FlightId, ct);
+            var persisted = await FindFlightAsync();
             if (persisted is not null) return await ReplayAsync(persisted);
+            if (await db.IsFlightIdReservedAsync(request.FlightId, ct))
+                return await ReplayOrNotFoundAsync();
             throw;
         }
         FlightServiceWrites.Notify(mobileSync, clock);
         return await MobileAdHocFlights.MapAsync(created.Value, actor, resolver, masterData, userNames, ct);
+
+        Task<Flight?> FindFlightAsync() =>
+            MobileAdHocFlights.Load(db.Flights.AsNoTracking()).SingleOrDefaultAsync(item => item.Id == request.FlightId, ct);
+
+        async Task<Result<FlightDetailDto>> ReplayOrNotFoundAsync()
+        {
+            // A creation can have claimed this ID between the two reads.
+            var persisted = await FindFlightAsync();
+            return persisted is not null
+                ? await ReplayAsync(persisted)
+                : Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
+        }
 
         async Task<Result<FlightDetailDto>> ReplayAsync(Flight flight)
         {

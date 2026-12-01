@@ -54,7 +54,8 @@ public sealed record FlightListItemDto(
     int ServiceRecordCount = 0,
     int TaskRecordCount = 0,
     bool HasOpenServiceRecords = false,
-    bool HasOpenTaskRecords = false);
+    bool HasOpenTaskRecords = false,
+    bool CanDelete = false);
 
 public sealed record CalendarFlightDto(
     Guid Id,
