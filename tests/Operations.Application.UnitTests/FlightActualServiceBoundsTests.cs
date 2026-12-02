@@ -2,6 +2,7 @@ using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Domain.Results;
 using MasterData.Contracts.Readers;
+using MasterData.Contracts.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
@@ -241,6 +242,41 @@ public sealed class FlightActualServiceBoundsTests
         fixture.Storage.SaveCalls.ShouldBe(1);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Departure_requires_every_planned_service_as_normal_work_before_writing(bool rtrOnly)
+    {
+        await using var fixture = await Fixture.CreateAsync(existingDeparture: rtrOnly,
+            work: rtrOnly ? Work.Rtr : Work.Normal, missingPlannedService: true);
+        var atd = rtrOnly ? FirstReturnArrival.AddMinutes(-5) : Now.AddMinutes(90);
+
+        var result = await fixture.SaveDepartureAsync(atd);
+
+        result.Error.Code.ShouldBe("Operations.Departure.PlannedServicesMissing");
+        var message = result.Error.Failures!["PlannedServices"].ShouldHaveSingleItem();
+        message.ShouldContain(rtrOnly ? "Service" : "Another scheduled service");
+        fixture.Writes.SaveCalls.ShouldBe(0);
+        fixture.Storage.SaveCalls.ShouldBe(0);
+        var retained = await fixture.ReadAsync();
+        if (rtrOnly) retained.DepartureSubmissions.ShouldHaveSingleItem().Details.Atd.ShouldBe(fixture.InitialDeparture);
+        else retained.DepartureSubmissions.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Exact_departure_replay_acknowledges_legacy_departure_with_a_missing_planned_service()
+    {
+        await using var fixture = await Fixture.CreateAsync(work: Work.None, missingPlannedService: true);
+        await fixture.ChangeVersionAsync();
+
+        var result = await fixture.SaveDepartureAsync(fixture.InitialDeparture, version: InitialVersion);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.RowVersion.ShouldNotBe(Convert.ToBase64String(InitialVersion));
+        fixture.Writes.SaveCalls.ShouldBe(0);
+        fixture.Storage.SaveCalls.ShouldBe(0);
+    }
+
     [Fact]
     public async Task Departure_remarks_correction_requires_complete_work_even_if_actual_departure_time_is_unchanged()
     {
@@ -315,7 +351,7 @@ public sealed class FlightActualServiceBoundsTests
 
         public static async Task<Fixture> CreateAsync(bool existingArrival = true, bool existingDeparture = true,
             bool closedService = true, bool closedPerformer = true, DateTimeOffset? arrival = null,
-            DateTimeOffset? departure = null, Work work = Work.Normal, bool withPerformers = true)
+            DateTimeOffset? departure = null, Work work = Work.Normal, bool withPerformers = true, bool missingPlannedService = false)
         {
             var db = new OperationsDbContext(new DbContextOptionsBuilder<OperationsDbContext>()
                 .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -327,10 +363,18 @@ public sealed class FlightActualServiceBoundsTests
             var employee = new StaffMemberSnapshot(staffId, "Operating employee", "E1");
             var initialArrival = arrival ?? Now.AddMinutes(-30);
             var initialDeparture = departure ?? (work == Work.Rtr ? FirstReturnArrival.AddMinutes(-10) : Now.AddHours(1));
+            var isAdHoc = work != Work.Normal && !missingPlannedService;
+            var plans = new List<ServiceSnapshot>();
+            if (!isAdHoc)
+                plans.Add(new(inner.ServiceId, "Service"));
+            if (work == Work.Normal && missingPlannedService)
+                plans.Add(new(Guid.NewGuid(), "Another scheduled service"));
             var flight = Flight.ScheduleNew(new CustomerSnapshot(Guid.NewGuid(), "SV", "Customer"),
-                new StationSnapshot(inner.StationId, "RUH", "Riyadh"), new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
+                new StationSnapshot(inner.StationId, "RUH", "Riyadh"), isAdHoc
+                    ? new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "Ad Hoc")
+                    : new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
                 FlightNumber.Create("SV100", "SV").Value, ScheduledTime.Create(Now.AddHours(-1), Now.AddHours(1)).Value,
-                null, [new ServiceSnapshot(inner.ServiceId, "Service")], [employee], userId, Now).Value;
+                null, plans, isAdHoc ? [] : [employee], userId, Now).Value;
             if (existingArrival || work == Work.Rtr)
                 flight.SubmitArrival(employee, ArrivalDetails.Create("REF-ARR", initialArrival,
                     new AircraftTypeSnapshot(reader.AircraftId, "Airbus", "A320"), "HZ-TEST", employee, "Arrival").Value,
@@ -357,9 +401,10 @@ public sealed class FlightActualServiceBoundsTests
             else if (work == Work.Rtr)
             {
                 var occurrence = flight.StartReturnToRamp(RtrArrivalDetails.Create(FirstReturnArrival, employee, null).Value, userId, Now).Value;
+                DateTimeOffset? end = missingPlannedService ? Now.AddMinutes(145) : null;
                 flight.AddService(new ServiceSnapshot(inner.ServiceId, "Service"), null,
-                    TimeWindow.Create(Now.AddMinutes(135), null).Value, null, userId, Now, occurrence.Id,
-                    [new(employee, TimeWindow.Create(Now.AddMinutes(140), null).Value)]).IsSuccess.ShouldBeTrue();
+                    TimeWindow.Create(Now.AddMinutes(135), end).Value, null, userId, Now, occurrence.Id,
+                    [new(employee, TimeWindow.Create(Now.AddMinutes(140), end).Value)]).IsSuccess.ShouldBeTrue();
             }
             db.Flights.Add(flight);
             db.Entry(flight).Property(f => f.RowVersion).CurrentValue = InitialVersion.ToArray();

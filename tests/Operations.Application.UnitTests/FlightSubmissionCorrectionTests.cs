@@ -400,6 +400,12 @@ public sealed class FlightSubmissionCorrectionTests
                 assigned ? [editor, author] : [], authorUserId, Now.AddHours(-2)).Value;
             var arrival = flight.SubmitArrival(author, ArrivalDetails.Create("REF", Now.AddHours(-1), aircraft, "HZ-TEST", receiver, "Arrival").Value,
                 authorUserId, Now.AddMinutes(-10)).Value;
+            if (assigned)
+            {
+                var window = TimeWindow.Create(Now.AddMinutes(-40), Now.AddMinutes(-20)).Value;
+                flight.AddService(new(reader.ServiceId, "Service"), null, window, null, authorUserId, Now,
+                    initialPerformers: [new(author, window)]).IsSuccess.ShouldBeTrue();
+            }
             if (anotherArrival)
                 flight.SubmitArrival(new(Guid.NewGuid(), "Another submitter", "E4"),
                     ArrivalDetails.Create("REF", Now.AddHours(-1), aircraft, "HZ-OTHER", receiver, "Another arrival").Value,

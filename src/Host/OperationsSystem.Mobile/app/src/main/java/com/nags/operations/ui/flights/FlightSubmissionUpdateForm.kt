@@ -59,6 +59,7 @@ import com.nags.operations.data.canUpdateDepartureSubmission
 import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
 import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
+import com.nags.operations.data.db.entities.FlightServicePendingEntity
 import com.nags.operations.data.userMessage
 import com.nags.operations.data.validationErrors
 import com.nags.operations.data.requiresArrivalRemarks
@@ -160,6 +161,7 @@ internal fun FlightSubmissionUpdateForm(
     onSaveReviewed: suspend (FlightDetail, FlightOperationReviewTarget, suspend () -> Unit) -> Unit = { _, _, _ -> error("Review saving is unavailable.") },
     onDiscardReviewed: suspend (FlightOperationReviewTarget) -> Unit = { error("Review discard is unavailable.") },
     pendingReturns: List<FlightReturnToRampPendingEntity> = emptyList(),
+    pendingServices: List<FlightServicePendingEntity> = emptyList(),
 ) {
     val arrival = if (submissionId.isBlank()) flight.visibleArrival() else flight.arrivalSubmissions.firstOrNull { it.id.equals(submissionId, true) }
     val departure = if (submissionId.isBlank()) flight.visibleDeparture() else flight.departureSubmissions.firstOrNull { it.id.equals(submissionId, true) }
@@ -270,6 +272,13 @@ internal fun FlightSubmissionUpdateForm(
     var onlineSignaturePreview by remember { mutableStateOf<ByteArray?>(null) }
     var previewRetry by remember { mutableIntStateOf(0) }
     val reviewedDeparture = if (submissionId.isBlank()) reviewed.visibleDeparture() else reviewed.departureSubmissions.firstOrNull { it.id.equals(submissionId, true) }
+    val changesRecordedDeparture = !isArrival && (reviewedDeparture == null ||
+        !runCatching { OffsetDateTime.parse(inputTime).isEqual(OffsetDateTime.parse(reviewedDeparture.atd)) }.getOrDefault(false) ||
+        departureValue().remarks != reviewedDeparture.remarks || signature.isNotBlank() || applyLocalSignature)
+    val departureServices = if (changesRecordedDeparture) validateDepartureServices(reviewed, pendingServices) else null
+    val missingPlannedServices = departureServices?.missingPlannedServices.orEmpty()
+    val plannedServicesMessage = stringResource(R.string.departure_planned_services_missing, missingPlannedServices.joinToString())
+    val serviceCompletionMessage = stringResource(R.string.departure_services_incomplete)
     LaunchedEffect(reviewedDeparture, previewRetry) {
         if (reviewing && !isArrival && reviewedDeparture?.hasSignature == true) {
             try { onlineSignaturePreview = loadSignature(reviewed.copy(departureSubmissions = listOf(reviewedDeparture)), null) }
@@ -294,6 +303,11 @@ internal fun FlightSubmissionUpdateForm(
         if (!enabled) return
         if (inputTime.isBlank() || departureBeforeArrival || departureBeforeFirstReturn || departureMissingArrival || requiredRemarksMissing ||
             isArrival && (errors.isNotEmpty() || !aircraftAvailable || arrivalValue().validationErrors(reviewed.rowVersion).isNotEmpty())) {
+            validationRequest++
+            return
+        }
+        if (missingPlannedServices.isNotEmpty() || departureServices?.completionErrors.orEmpty().isNotEmpty()) {
+            saveError = if (missingPlannedServices.isNotEmpty()) plannedServicesMessage else serviceCompletionMessage
             validationRequest++
             return
         }

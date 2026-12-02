@@ -51,8 +51,11 @@ public sealed partial class FlightVisibilityScopeTests
 
         var arrival = new SaveFlightArrivalRequest(ata, aircraft, "HZ-APPROVAL", null, null);
         var departure = new SaveFlightDepartureRequest(ata, null, null, null);
+        var serviceId = Guid.NewGuid();
+        var service = new SaveFlightServiceRequest(refs.ServiceId, ata, ata, null, null,
+            [new(Guid.NewGuid(), operatorLogin.StaffId, ata, ata)]);
         using var beforeReview = await WritePortalOperationsAsync(flightOperator, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(arrival, departure), initial.RowVersion);
+            OperationsBatchInput(arrival, departure, [new(serviceId, service)]), initial.RowVersion);
         beforeReview.StatusCode.ShouldBe(HttpStatusCode.OK);
         var beforeReviewDetail = (await beforeReview.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         using var invalidTimes = await WritePortalOperationsAsync(reviewer, id, HttpMethod.Put, "approval", null, beforeReviewDetail.RowVersion);
@@ -60,8 +63,15 @@ public sealed partial class FlightVisibilityScopeTests
         (await invalidTimes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
             .ShouldBe("Operations.FlightApproval.ActualTimesInvalid");
 
+        var serviceEnd = ata.AddMinutes(20);
+        var correctedService = service with
+        {
+            EndUtc = serviceEnd,
+            Performers = [service.Performers.Single() with { EndUtc = serviceEnd }]
+        };
         using var corrected = await WritePortalOperationsAsync(flightOperator, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(departure: departure with { Atd = ata.AddMinutes(40) }), beforeReviewDetail.RowVersion);
+            OperationsBatchInput(departure: departure with { Atd = ata.AddMinutes(40) }, services: [new(serviceId, correctedService)]),
+            beforeReviewDetail.RowVersion);
         corrected.StatusCode.ShouldBe(HttpStatusCode.OK);
         var ready = (await corrected.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         var approved = await ApprovePortalFlightAsync(reviewer, id, ready.RowVersion);
@@ -193,12 +203,30 @@ public sealed partial class FlightVisibilityScopeTests
             [new(serviceId, OperationsBatchClosedService(unrestrictedServiceId, receiver.StaffId, ata.AddMinutes(5), ata.AddMinutes(20)))],
             [new(taskId, OperationsBatchClosedTask(handler.StaffId, ata.AddMinutes(18), ata.AddMinutes(30)))]);
 
+        var beforeDeparture = await OperationsBatchSnapshotAsync(receiverClient, id);
+        using (var missingPlanned = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch", input, initial.RowVersion))
+        {
+            missingPlanned.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            var problem = await missingPlanned.Content.ReadFromJsonAsync<JsonElement>();
+            problem.GetProperty("code").GetString().ShouldBe("Operations.Departure.PlannedServicesMissing");
+            problem.GetProperty("errors").GetProperty("PlannedServices")[0].GetString()!
+                .ShouldContain(initial.PlannedServices.ShouldHaveSingleItem().Name);
+        }
+        await AssertOperationsBatchUnchangedAsync(receiverClient, id, beforeDeparture);
+        var plannedRecordId = Guid.NewGuid();
+        input = input with
+        {
+            ServiceChanges = [.. input.ServiceChanges!, new(plannedRecordId,
+                OperationsBatchClosedService(refs.ServiceId, receiver.StaffId, ata.AddMinutes(15), ata.AddMinutes(30)))]
+        };
         using var response = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch", input, initial.RowVersion);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await response.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         var arrivalId = saved.ArrivalSubmissions!.ShouldHaveSingleItem().Id;
         var departureId = saved.DepartureSubmissions!.ShouldHaveSingleItem().Id;
-        saved.Services!.ShouldHaveSingleItem().CreatedByUserId.ShouldBe(administratorId);
+        saved.Services!.Count.ShouldBe(2);
+        saved.Services.Single(service => service.Id == serviceId).CreatedByUserId.ShouldBe(administratorId);
+        saved.Services.Single(service => service.Id == plannedRecordId).ServiceId.ShouldBe(refs.ServiceId);
         saved.Tasks!.ShouldHaveSingleItem().CreatedByUserId.ShouldBe(administratorId);
         saved.CanSaveCancellation.ShouldBeFalse();
         using var cancellation = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "cancellation",
@@ -209,10 +237,19 @@ public sealed partial class FlightVisibilityScopeTests
         retry.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await retry.Content.ReadFromJsonAsync<FlightDetailDto>())!.RowVersion.ShouldBe(saved.RowVersion);
 
-        using var correction = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(arrival with { Remarks = "Administrator arrival correction", ReceivedByStaffMemberId = handler.StaffId },
-                departure with { Remarks = "Administrator departure correction", SignatureContent = null, SignatureSignedAtUtc = null }),
-            saved.RowVersion);
+        var correctionInput = OperationsBatchInput(
+            arrival with { Remarks = "Administrator arrival correction", ReceivedByStaffMemberId = handler.StaffId },
+            departure with { Remarks = "Administrator departure correction", SignatureContent = null, SignatureSignedAtUtc = null });
+        var beforeCorrection = await OperationsBatchSnapshotAsync(receiverClient, id);
+        using (var removePlanned = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch",
+            correctionInput with { ServiceChanges = [new(plannedRecordId, null)] }, saved.RowVersion))
+        {
+            removePlanned.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await removePlanned.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+                .ShouldBe("Operations.Departure.PlannedServicesMissing");
+        }
+        await AssertOperationsBatchUnchangedAsync(receiverClient, id, beforeCorrection);
+        using var correction = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch", correctionInput, saved.RowVersion);
         correction.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var portalDetail = await PortalOperationsDetailAsync(receiverClient, id);
@@ -911,8 +948,13 @@ public sealed partial class FlightVisibilityScopeTests
         var aircraftId = await OperationsBatchAircraftAsync(admin);
         var initial = await PortalOperationsDetailAsync(ownerClient, id);
         var departure = returnToRamp ? new SaveFlightDepartureRequest(ata.AddHours(1), null, null, null) : null;
+        var normalWork = returnToRamp
+            ? new FlightServiceBatchChange(Guid.NewGuid(),
+                OperationsBatchClosedService(refs.ServiceId, owner.StaffId, ata.AddMinutes(10), ata.AddMinutes(30)))
+            : null;
         using var actualsResponse = await WritePortalOperationsAsync(ownerClient, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(new(ata, aircraftId, "HZ-PORTAL", null, null), departure), initial.RowVersion);
+            OperationsBatchInput(new(ata, aircraftId, "HZ-PORTAL", null, null), departure, normalWork is null ? [] : [normalWork]),
+            initial.RowVersion);
         actualsResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
         var actuals = (await actualsResponse.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         if (returnToRamp)
@@ -1001,8 +1043,13 @@ public sealed partial class FlightVisibilityScopeTests
         var aircraftId = await OperationsBatchAircraftAsync(admin);
         var initial = await PortalOperationsDetailAsync(ownerClient, id);
         var departure = returnToRamp ? new SaveFlightDepartureRequest(ata.AddHours(1), null, null, null) : null;
+        var normalWork = returnToRamp
+            ? new FlightServiceBatchChange(Guid.NewGuid(),
+                OperationsBatchClosedService(refs.ServiceId, owner.StaffId, ata.AddMinutes(10), ata.AddMinutes(30)))
+            : null;
         using var actualsResponse = await WritePortalOperationsAsync(ownerClient, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(new(ata, aircraftId, "HZ-PORTAL", null, null), departure), initial.RowVersion);
+            OperationsBatchInput(new(ata, aircraftId, "HZ-PORTAL", null, null), departure, normalWork is null ? [] : [normalWork]),
+            initial.RowVersion);
         actualsResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
         var actuals = (await actualsResponse.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         if (returnToRamp)

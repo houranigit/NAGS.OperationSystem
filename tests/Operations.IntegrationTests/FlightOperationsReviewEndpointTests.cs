@@ -32,7 +32,9 @@ public sealed partial class FlightVisibilityScopeTests
         var arrival = new SaveFlightArrivalRequest(now.AddHours(-2), aircraftId, "HZ-REVIEW", "ONLINE-REF", "Arrival");
         var departure = new SaveFlightDepartureRequest(now.AddMinutes(-5), ServicePng(), now.AddMinutes(-10), "Departure");
         var original = await OperationsBatchDetailAsync(client, id);
-        using (var seed = await SendOperationsBatchAsync(authorClient, id, OperationsBatchInput(arrival, departure), original.RowVersion))
+        var service = OperationsBatchClosedService(refs.ServiceId, author.StaffId, now.AddMinutes(-115), now.AddMinutes(-100));
+        using (var seed = await SendOperationsBatchAsync(authorClient, id,
+            OperationsBatchInput(arrival, departure, [new(Guid.NewGuid(), service)]), original.RowVersion))
             seed.StatusCode.ShouldBe(HttpStatusCode.OK);
         var before = await OperationsBatchSnapshotAsync(client, id);
         var onlineArrival = before.Detail.ArrivalSubmissions!.ShouldHaveSingleItem();
@@ -76,7 +78,9 @@ public sealed partial class FlightVisibilityScopeTests
         var arrival = new SaveFlightArrivalRequest(now.AddHours(-2), aircraftId, "HZ-ONLINE", "ONLINE-REF", "Arrival");
         var departure = new SaveFlightDepartureRequest(now.AddMinutes(-5), ServicePng(), now.AddMinutes(-10), "Departure");
         var original = await OperationsBatchDetailAsync(client, id);
-        using (var seed = await SendOperationsBatchAsync(authorClient, id, OperationsBatchInput(arrival, departure), original.RowVersion))
+        var service = OperationsBatchClosedService(refs.ServiceId, author.StaffId, now.AddMinutes(-115), now.AddMinutes(-100));
+        using (var seed = await SendOperationsBatchAsync(authorClient, id,
+            OperationsBatchInput(arrival, departure, [new(Guid.NewGuid(), service)]), original.RowVersion))
             seed.StatusCode.ShouldBe(HttpStatusCode.OK);
         var before = await OperationsBatchSnapshotAsync(client, id);
         var local = OperationsBatchInput(arrival with { AircraftTailNumber = "HZ-LOCAL" }, departure with { Remarks = "Local departure" },
@@ -104,7 +108,9 @@ public sealed partial class FlightVisibilityScopeTests
         var arrival = new SaveFlightArrivalRequest(now.AddHours(-2), aircraftId, "HZ-ONLINE", "ORIGINAL-REF", "Original arrival");
         var departure = new SaveFlightDepartureRequest(now.AddMinutes(-5), ServicePng(), now.AddMinutes(-10), "Original departure");
         var original = await OperationsBatchDetailAsync(client, id);
-        using (var seed = await SendOperationsBatchAsync(authorClient, id, OperationsBatchInput(arrival, departure), original.RowVersion))
+        var service = OperationsBatchClosedService(refs.ServiceId, author.StaffId, now.AddMinutes(-115), now.AddMinutes(-100));
+        using (var seed = await SendOperationsBatchAsync(authorClient, id,
+            OperationsBatchInput(arrival, departure, [new(Guid.NewGuid(), service)]), original.RowVersion))
             seed.StatusCode.ShouldBe(HttpStatusCode.OK);
         var reviewed = await OperationsBatchDetailAsync(client, id);
         var arrivalId = reviewed.ArrivalSubmissions!.ShouldHaveSingleItem().Id;

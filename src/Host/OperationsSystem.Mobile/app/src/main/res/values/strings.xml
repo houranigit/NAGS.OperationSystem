@@ -381,6 +381,7 @@
     <string name="departure_signature_required">Add the customer signature before saving departure.</string>
     <string name="departure_service_end_required">Service End time is required for departure.</string>
     <string name="departure_staff_end_required">Staff End time is required for departure.</string>
+    <string name="departure_planned_services_missing">Record and complete the planned services (%1$s) before saving departure.</string>
     <string name="departure_services_incomplete">Complete every started service and staff period before saving departure.</string>
     <string name="service_departed_periods_required">Complete the changed service and staff periods because actual departure is recorded.</string>
     <string name="departure_review_before_save">Review the saved departure, then tap Save to send it again.</string>

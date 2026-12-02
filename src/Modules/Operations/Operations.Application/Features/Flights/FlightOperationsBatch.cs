@@ -439,6 +439,8 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             if (complete.IsFailure) return complete.Error;
             var taskComplete = FlightTaskBounds.RequireCompletedForDeparture(flight);
             if (taskComplete.IsFailure) return taskComplete.Error;
+            var plannedServices = FlightServiceBounds.RequirePlannedServicesForDeparture(flight);
+            if (plannedServices.IsFailure) return plannedServices.Error;
         }
 
         var createdKeys = new List<string>();

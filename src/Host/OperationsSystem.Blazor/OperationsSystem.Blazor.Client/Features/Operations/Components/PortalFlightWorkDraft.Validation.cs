@@ -33,6 +33,17 @@ public sealed partial class PortalWorkDraft
         }
     }
 
+    internal static void ValidatePlannedServicesForDeparture(IReadOnlyList<PlannedServiceModel> plannedServices,
+        IReadOnlyList<PortalWorkDraft> services, PortalFlightValidation errors, string departureTimeField)
+    {
+        var recordedServiceIds = services.Where(row => !row.Deleted && row.Start.Local.HasValue)
+            .Select(row => row.ServiceId).ToHashSet();
+        var missing = plannedServices.Where(planned => !planned.IsAircraftPerLanding && !recordedServiceIds.Contains(planned.ServiceId))
+            .Select(planned => planned.Name).ToArray();
+        if (missing.Length > 0)
+            errors.Add(departureTimeField, $"Add and complete {string.Join(", ", missing)} in Services before saving departure.");
+    }
+
     internal static void ValidateDeparturePeriods(IReadOnlyList<PortalWorkDraft> services, IReadOnlyList<PortalWorkDraft> tasks,
         PortalFlightValidation errors, string departureTimeField)
     {

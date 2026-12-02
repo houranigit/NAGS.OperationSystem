@@ -184,9 +184,13 @@ public sealed class FlightDepartureSaveTests
             if (withArrival)
             {
                 var employee = new StaffMemberSnapshot(staffId, "Handling employee", "E1");
-                flight.SubmitArrival(employee, ArrivalDetails.Create(null, Now.AddHours(-1),
+                var ata = Now.AddHours(-1);
+                flight.SubmitArrival(employee, ArrivalDetails.Create(null, ata,
                     new AircraftTypeSnapshot(Guid.NewGuid(), "Boeing", "737"), "HZ-TEST", employee, null).Value,
-                    userId, Now.AddHours(-1)).IsSuccess.ShouldBeTrue();
+                    userId, ata).IsSuccess.ShouldBeTrue();
+                var window = TimeWindow.Create(ata, ata).Value;
+                flight.AddService(new(reader.ServiceId, "Service"), null, window, null, userId, Now,
+                    initialPerformers: [new(employee, window)]).IsSuccess.ShouldBeTrue();
             }
             db.Flights.Add(flight);
             await db.SaveChangesAsync();

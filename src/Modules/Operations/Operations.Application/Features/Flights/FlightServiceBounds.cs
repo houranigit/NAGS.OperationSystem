@@ -57,6 +57,21 @@ internal static class FlightServiceBounds
             "Operations.FlightService.OpenPerformerPeriods");
     }
 
+    internal static Result RequirePlannedServicesForDeparture(Flight flight)
+    {
+        var recordedServiceIds = flight.Services.Select(service => service.Service.ServiceId).ToHashSet();
+        var missingPlannedServices = flight.PlannedServices
+            .Where(planned => !planned.IsAircraftPerLanding && !recordedServiceIds.Contains(planned.Service.ServiceId))
+            .Select(planned => planned.Service.Name)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (missingPlannedServices.Length == 0) return Result.Success();
+
+        var message = $"Record and complete the planned services before saving departure: {string.Join(", ", missingPlannedServices)}.";
+        return Error.Validation(new Dictionary<string, string[]> { ["PlannedServices"] = [message] }, message,
+            "Operations.Departure.PlannedServicesMissing");
+    }
+
     internal static Result RequireCompletedForDeparture(Flight flight)
     {
         var failures = new Dictionary<string, string[]>();

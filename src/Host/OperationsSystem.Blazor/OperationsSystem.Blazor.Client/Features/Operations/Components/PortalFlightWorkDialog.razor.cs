@@ -373,6 +373,12 @@ public partial class PortalFlightWorkDialog
 
     private void RefreshValidation()
     {
+        if (step == 1 && validation.HasErrorsInStep(3))
+        {
+            validation.ClearStep(3);
+            ReadDeparture(validation);
+        }
+
         if (!validation.HasErrorsInStep(step))
             return;
 
@@ -442,6 +448,7 @@ public partial class PortalFlightWorkDialog
             errors.Add(DepartureTimeField, UiStrings.ReturnsToRamp.FlightDepartureBeforeFirstArrival);
         if (AdministratorEntry && (handledByStaffMemberId is null || handledByStaffMemberId == Guid.Empty))
             errors.Add(HandlerField, "Handling employee is required.");
+        PortalWorkDraft.ValidatePlannedServicesForDeparture(flight!.PlannedServices, services, errors, DepartureTimeField);
         PortalWorkDraft.ValidateDeparturePeriods(services, tasks, errors, DepartureTimeField);
         var signedAt = signature.Bytes is null ? null : atd;
         return new(atd.GetValueOrDefault(), signature.Bytes, signedAt,

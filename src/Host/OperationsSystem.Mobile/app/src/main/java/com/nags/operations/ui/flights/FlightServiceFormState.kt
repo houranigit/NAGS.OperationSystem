@@ -194,23 +194,50 @@ private fun serviceActualTimeError(value: java.time.Instant?, arrival: java.time
     else -> null
 }
 
-/** Departure closes recorded/queued/started work, never unstarted planned rows or task drafts. */
+private fun effectiveServiceInputs(saved: List<FlightServiceRecord>, pending: List<FlightServicePendingEntity>,
+    changes: List<FlightServiceChange>, newInputs: Map<String, SaveFlightServiceRequest> = emptyMap()
+): Map<String, SaveFlightServiceRequest?> = buildMap {
+    putAll(newInputs)
+    saved.forEach { put(it.id, it.input()) }
+    pending.forEach { row ->
+        if (row.operation == "delete") remove(row.serviceRecordId)
+        else put(row.serviceRecordId, row.inputJson?.let { raw ->
+            runCatching { Json.decodeFromString<SaveFlightServiceRequest>(raw) }.getOrNull()
+        })
+    }
+    changes.forEach { change ->
+        if (change.input == null) remove(change.serviceRecordId)
+        else put(change.serviceRecordId, change.input)
+    }
+}
+
+internal data class DepartureServiceValidation(
+    val missingPlannedServices: List<String>,
+    val completionErrors: Map<String, Map<String, Int>>,
+)
+
+internal fun validateDepartureServices(flight: FlightDetail, pending: List<FlightServicePendingEntity>,
+    changes: List<FlightServiceChange> = emptyList()): DepartureServiceValidation {
+    val effective = effectiveServiceInputs(flight.services, pending.filter { it.status == "pending" }, changes)
+    val recordedIds = effective.values.filterNotNull().filter { it.startUtc.isNotBlank() }
+        .map { it.serviceId.lowercase() }.toSet()
+    val missing = flight.plannedServices.filter { !it.isAircraftPerLanding && it.serviceId.lowercase() !in recordedIds }
+        .map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+    return DepartureServiceValidation(missing, serviceCompletionErrors(effective))
+}
+
+/** Departure requires every recorded or started service and performer period to be closed. */
 internal fun departureServiceCompletionValidation(items: List<FlightServiceDraft>, saved: List<FlightServiceRecord>,
     pending: List<FlightServicePendingEntity>, changes: List<FlightServiceChange>, zone: ZoneId,
     onlyRecordIds: Set<String>? = null): Map<String, Map<String, Int>> {
-    val effective = mutableMapOf<String, SaveFlightServiceRequest?>()
-    saved.forEach { effective[it.id] = it.input() }
-    val removed = mutableSetOf<String>()
-    fun apply(id: String, input: SaveFlightServiceRequest?, delete: Boolean) {
-        if (delete) { effective.remove(id); removed += id }
-        else { effective[id] = input; removed -= id }
-    }
-    pending.forEach { row -> apply(row.serviceRecordId, row.inputJson?.let {
-        runCatching { Json.decodeFromString<SaveFlightServiceRequest>(it) }.getOrNull()
-    }, row.operation == "delete") }
-    changes.forEach { apply(it.serviceRecordId, it.input, it.input == null) }
-    items.filter { it.period.start.isNotBlank() && it.id !in effective && it.id !in removed }
-        .forEach { effective[it.id] = it.serviceInput(zone) }
+    val editedIds = saved.map { it.id }.toSet() + pending.map { it.serviceRecordId } + changes.map { it.serviceRecordId }
+    val newInputs = items.filter { it.period.start.isNotBlank() && it.id !in editedIds }
+        .associate { it.id to it.serviceInput(zone) }
+    return serviceCompletionErrors(effectiveServiceInputs(saved, pending, changes, newInputs), onlyRecordIds)
+}
+
+private fun serviceCompletionErrors(effective: Map<String, SaveFlightServiceRequest?>,
+    onlyRecordIds: Set<String>? = null): Map<String, Map<String, Int>> {
     fun instant(raw: String?) = raw?.let { runCatching { OffsetDateTime.parse(it).takeIf { value ->
         value.year in 1..9999 && value.toInstant() != java.time.Instant.parse("0001-01-01T00:00:00Z")
     }?.toInstant() }.getOrNull() }

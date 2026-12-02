@@ -24,7 +24,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var cancelerClient = canceler.Client;
         using var secondCancelerClient = secondCanceler.Client;
         var ata = DateTimeOffset.UtcNow.AddHours(-1);
-        var id = await SchedulePortalFlightAtAsync(admin, refs, number, ata, [worker.StaffId, canceler.StaffId, secondCanceler.StaffId]);
+        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, number, perLanding: true);
         var aircraft = await OperationsBatchAircraftAsync(admin);
         var initial = await PortalOperationsDetailAsync(admin, id);
         using var workResponse = await WritePortalOperationsAsync(workerClient, id, HttpMethod.Put, "batch",

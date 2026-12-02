@@ -732,6 +732,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         using var secondClient = second.Client;
         var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "7300", [first.StaffId, second.StaffId]);
         await SeedWorkArrivalAsync(admin, firstClient, id);
+        await SeedCompletedPlannedServiceAsync(firstClient, id, refs.ServiceId, first.StaffId);
         var path = $"{Base}/flights/{id}/departure";
         var detail = (await firstClient.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/mobile/{id}"))!;
         detail.CanSaveDeparture.ShouldBeTrue();
@@ -896,7 +897,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         using var workerClient = worker.Client;
         var aircraftId = await PostForIdAsync(admin, $"{MasterDataBase}/aircraft-types",
             new { manufacturer = "Airbus", model = $"A-{Guid.NewGuid():N}" });
-        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "7500", [reporter.StaffId, worker.StaffId]);
+        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "7500", perLanding: true);
         var path = $"{Base}/flights/{id}";
         async Task<FlightDetailDto> Detail(HttpClient client) => (await client.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/mobile/{id}"))!;
         async Task<HttpResponseMessage> Write(HttpClient client, HttpMethod method, string suffix, object? body, string version)

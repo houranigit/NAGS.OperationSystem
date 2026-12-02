@@ -357,6 +357,7 @@
     <string name="departure_signature_required">أضف توقيع العميل قبل حفظ المغادرة.</string>
     <string name="departure_service_end_required">وقت انتهاء الخدمة مطلوب للمغادرة.</string>
     <string name="departure_staff_end_required">وقت انتهاء عمل الموظف مطلوب للمغادرة.</string>
+    <string name="departure_planned_services_missing">سجّل الخدمات المخطط لها (%1$s) وأكملها قبل حفظ المغادرة.</string>
     <string name="departure_services_incomplete">أكمل جميع الخدمات التي بدأت وفترات عمل الموظفين قبل حفظ المغادرة.</string>
     <string name="service_departed_periods_required">أكمل فترات الخدمة والموظفين المعدّلة لأن المغادرة الفعلية مسجّلة.</string>
     <string name="departure_review_before_save">راجع بيانات المغادرة المحفوظة ثم اضغط حفظ لإرسالها مجددًا.</string>

@@ -9,7 +9,7 @@ public static class UiStrings
     {
         public static string Name => UiText.Get("App.Name", "Operations System");
         public static string Portal => UiText.Get("App.Portal", "");
-        public static string Version => UiText.Get("App.Version", "v2.0.1");
+        public static string Version => UiText.Get("App.Version", "v2.0.2");
     }
 
     public static class Common

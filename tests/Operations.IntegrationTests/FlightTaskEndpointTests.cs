@@ -180,8 +180,8 @@ public sealed partial class FlightVisibilityScopeTests
         var completed = input with { EndUtc = end, Performers = [input.Performers.Single() with { EndUtc = end }],
             Tools = [input.Tools.Single() with { EndUtc = end }] };
         using var finish = await SendTaskAsync(client, id, recordId, completed, open.RowVersion); finish.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var done = (await finish.Content.ReadFromJsonAsync<FlightTaskSavedDto>())!;
-        using var depart = await Depart(done.RowVersion); depart.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var completedServiceVersion = await SeedCompletedPlannedServiceAsync(client, id, refs.ServiceId, actor.StaffId);
+        using var depart = await Depart(completedServiceVersion); depart.StatusCode.ShouldBe(HttpStatusCode.OK);
         var departed = (await depart.Content.ReadFromJsonAsync<FlightDepartureSavedDto>())!;
         using var reopenResource = await SendTaskAsync(client, id, recordId, completed with { Tools = input.Tools }, departed.RowVersion);
         reopenResource.StatusCode.ShouldBe(HttpStatusCode.BadRequest);

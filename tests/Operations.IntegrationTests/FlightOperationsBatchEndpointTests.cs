@@ -364,6 +364,17 @@ public sealed partial class FlightVisibilityScopeTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    private static async Task<string> SeedCompletedPlannedServiceAsync(HttpClient client, Guid flightId, Guid serviceId,
+        Guid staffId)
+    {
+        var detail = await OperationsBatchDetailAsync(client, flightId);
+        var ata = detail.ArrivalSubmissions!.ShouldHaveSingleItem().Ata;
+        var service = OperationsBatchClosedService(serviceId, staffId, ata, ata.AddMinutes(20));
+        using var response = await SendServiceAsync(client, flightId, Guid.NewGuid(), service, detail.RowVersion);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<FlightServiceSavedDto>())!.RowVersion;
+    }
+
     private static SaveFlightOperationsBatchRequest OperationsBatchInput(SaveFlightArrivalRequest? arrival = null,
         SaveFlightDepartureRequest? departure = null, IReadOnlyList<FlightServiceBatchChange>? services = null,
         IReadOnlyList<FlightTaskBatchChange>? tasks = null) => new(arrival, departure, services ?? [], tasks ?? []);
