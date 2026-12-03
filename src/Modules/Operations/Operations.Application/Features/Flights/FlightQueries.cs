@@ -123,6 +123,19 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             return paging.Empty<FlightListItemDto>(total);
 
         var items = await query.Skip(paging.Skip).Take(paging.PageSize).ToListAsync(cancellationToken);
+        ILookup<Guid, string>? assignedEmployeeNames = null;
+        if (!request.WorkOrdersOnly)
+        {
+            var flightIds = items.Select(item => item.Id).ToArray();
+            var assigned = await flights.Where(flight => flightIds.Contains(flight.Id))
+                .SelectMany(flight => flight.AssignedEmployees)
+                .OrderBy(assignment => assignment.Employee.FullName)
+                .ThenBy(assignment => assignment.Employee.StaffMemberId)
+                .Select(assignment => new { assignment.FlightId, assignment.Employee.FullName })
+                .ToListAsync(cancellationToken);
+            assignedEmployeeNames = assigned.ToLookup(assignment => assignment.FlightId, assignment => assignment.FullName);
+        }
+
         var customerIds = items.Select(item => item.CustomerId).Distinct().ToArray();
         var versions = await logos.GetLogoVersionsAsync(customerIds, cancellationToken);
         var stations = await masterData.GetStationsAsync(items.Select(item => item.StationId).Distinct().ToArray(), cancellationToken);
@@ -142,7 +155,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             item.CanceledAtUtc, item.HasWorkOrderRecords, item.CancellationType?.ToString(),
             item.ServiceRecordCount, item.TaskRecordCount, item.HasOpenServiceRecords, item.HasOpenTaskRecords,
             CanDelete: user is not null && FlightDeletionAccess.CanDelete(scopeResult.Value, user, item.CreatedByUserId,
-                item.HasBeenEditedByAnotherUser, item.HasOperationalRecords))).ToList();
+                item.HasBeenEditedByAnotherUser, item.HasOperationalRecords),
+            AssignedEmployeeNames: assignedEmployeeNames?[item.Id].ToArray())).ToList();
         return paging.ToResult(versionedItems, total);
     }
 }

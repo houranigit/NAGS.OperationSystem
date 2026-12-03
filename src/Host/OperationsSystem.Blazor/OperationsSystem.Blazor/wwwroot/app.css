@@ -324,6 +324,11 @@ a {
 .os-pill--purple { background: var(--os-color-purple-bg); color: var(--os-color-purple); }
 .os-pill--critical { background: var(--os-color-danger-strong); color: var(--os-color-danger-contrast); }
 
+.assigned-employee-tooltip {
+    --rz-tooltip-background-color: var(--os-color-text);
+    --rz-tooltip-color: var(--os-color-surface);
+}
+
 .os-pill--with-icon::before {
     content: none;
 }

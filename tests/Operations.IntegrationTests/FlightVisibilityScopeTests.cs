@@ -72,6 +72,36 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
     }
 
     [Fact]
+    public async Task Flights_register_returns_ordered_assignment_snapshot_names_on_the_scoped_page()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var reader = await CreateStaffLoginAsync(admin, refs, RegularStaffPermissions);
+        var colleague = await CreateStaffLoginAsync(admin, refs, RegularStaffPermissions);
+        using var client = reader.Client;
+        using var colleagueClient = colleague.Client;
+
+        await ScheduleFlightAsync(admin, refs.StationId, refs, "4101", [colleague.StaffId]);
+        var assignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4102", [colleague.StaffId, reader.StaffId]);
+        var perLandingId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4103", perLanding: true);
+        var savedFlight = (await client.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/{assignedId}"))!;
+        var names = savedFlight.AssignedEmployees.Select(assignment => assignment.FullName).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        names.Length.ShouldBe(2);
+
+        var register = $"{Base}/flights?search=410&sort=flightnumber:asc&pageSize=1";
+        var first = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{register}&page=1"))!;
+        first.TotalCount.ShouldBe(2);
+        var assigned = first.Items.ShouldHaveSingleItem();
+        assigned.Id.ShouldBe(assignedId);
+        assigned.AssignedEmployeeNames.ShouldBe(names);
+
+        var second = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{register}&page=2"))!;
+        var unassigned = second.Items.ShouldHaveSingleItem();
+        unassigned.Id.ShouldBe(perLandingId);
+        unassigned.AssignedEmployeeNames.ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Station_dispatcher_cannot_see_flights_at_other_stations()
     {
         var admin = await factory.CreateAuthenticatedAdminClientAsync();

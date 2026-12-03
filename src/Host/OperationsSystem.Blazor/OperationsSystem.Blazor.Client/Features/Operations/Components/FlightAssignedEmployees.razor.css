@@ -1,0 +1,45 @@
+.assigned-employee-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--os-space-2);
+}
+
+.assigned-employee-name {
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.assigned-employee-count {
+    flex: 0 0 auto;
+    border: 1px solid transparent;
+    padding: 0.125rem var(--os-space-2);
+    cursor: pointer;
+}
+
+.assigned-employee-count::before {
+    content: none;
+}
+
+.assigned-employee-count:hover {
+    border-color: var(--os-color-border);
+    color: var(--os-color-text);
+}
+
+.assigned-employee-count:focus-visible {
+    outline: 2px solid var(--os-color-primary);
+    outline-offset: 2px;
+}
+
+.assigned-employee-list {
+    display: grid;
+    gap: var(--os-space-1);
+    margin: 0;
+    padding: 0;
+    max-inline-size: min(20rem, calc(100vw - 3rem));
+    max-block-size: min(16rem, calc(100dvh - 3rem));
+    overflow: auto;
+    list-style: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

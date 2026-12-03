@@ -217,6 +217,15 @@
                         </Template>
                     </RadzenDataGridColumn>
                 }
+                else
+                {
+                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="assigned-employees" Title="Assigned employee"
+                                          Width="240px" MinWidth="180px" Sortable="false">
+                        <Template Context="flight">
+                            <FlightAssignedEmployees @key="flight.Id" Names="@flight.AssignedEmployeeNames" />
+                        </Template>
+                    </RadzenDataGridColumn>
+                }
             </Columns>
             <RowActions Context="flight">
                 @if (flight.HasOperationalRecords || flight.IsAutoClosed || CanOpenFlightOperations || CanEditSchedule

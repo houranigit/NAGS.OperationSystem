@@ -1,0 +1,96 @@
+@implements IAsyncDisposable
+@inject TooltipService Tooltips
+
+@if (Names is { Count: > 0 } employees)
+{
+    <div class="assigned-employee-cell">
+        <span class="assigned-employee-name">@employees[0]</span>
+        @if (employees.Count > 1)
+        {
+            var otherCount = employees.Count - 1;
+            <button type="button" class="os-pill os-pill--neutral assigned-employee-count" @ref="badge"
+                    @onmouseenter="ShowOthers" @onmouseleave="CloseAfterPointerMoveAsync"
+                    @onfocus="ShowOthers" @onblur="CloseAfterPointerMoveAsync"
+                    @onclick="ShowOthers" @onclick:stopPropagation="true">
+                +@otherCount @(otherCount == 1 ? "other" : "others")
+            </button>
+        }
+    </div>
+}
+else
+{
+    <span class="os-muted">Unassigned</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string>? Names { get; set; }
+
+    private ElementReference badge;
+    private bool tooltipOpen;
+    private CancellationTokenSource? closeDelay;
+
+    private void ShowOthers()
+    {
+        CancelScheduledClose();
+        if (tooltipOpen || Names is not { Count: > 1 } employees)
+            return;
+
+        Tooltips.Close();
+        tooltipOpen = true;
+        Tooltips.OnClose += OnTooltipClosed;
+        Tooltips.Open(badge, _ => @<ul class="assigned-employee-list"
+                                      @onmouseenter="CancelScheduledClose" @onmouseleave="CloseAfterPointerMoveAsync">
+            @for (var index = 1; index < employees.Count; index++)
+            {
+                <li @key="index">@employees[index]</li>
+            }
+        </ul>, new TooltipOptions { Duration = null, CssClass = "assigned-employee-tooltip" });
+    }
+
+    private async Task CloseAfterPointerMoveAsync()
+    {
+        if (!tooltipOpen)
+            return;
+
+        CancelScheduledClose();
+        using var delay = new CancellationTokenSource();
+        closeDelay = delay;
+        try
+        {
+            // Allow the pointer to move from the badge into the tooltip.
+            await Task.Delay(180, delay.Token);
+            if (ReferenceEquals(closeDelay, delay))
+                Tooltips.Close();
+        }
+        catch (OperationCanceledException) when (delay.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(closeDelay, delay))
+                closeDelay = null;
+        }
+    }
+
+    private void CancelScheduledClose()
+    {
+        var pending = closeDelay;
+        closeDelay = null;
+        pending?.Cancel();
+    }
+
+    private void OnTooltipClosed()
+    {
+        Tooltips.OnClose -= OnTooltipClosed;
+        tooltipOpen = false;
+        CancelScheduledClose();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (tooltipOpen)
+            Tooltips.Close();
+
+        return ValueTask.CompletedTask;
+    }
+}
