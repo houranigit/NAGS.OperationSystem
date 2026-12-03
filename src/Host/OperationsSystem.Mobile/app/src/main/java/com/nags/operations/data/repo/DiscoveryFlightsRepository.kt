@@ -56,6 +56,8 @@ class DiscoveryFlightsRepository internal constructor(
     @Volatile private var acknowledgmentRevision = 0L
     private val epochs = mutableMapOf<String, Long>()
     private val staging = mutableMapOf<String, StagedPages>()
+    private var readSequence = 0L
+    private var activeTypedSearchKey: String? = null
     private val deniedFlightVersions = mutableMapOf<String, Long>()
     private val confirmedLiveReads = mutableMapOf<String, Long>()
     private var liveReadSequence = 0L
@@ -105,7 +107,7 @@ class DiscoveryFlightsRepository internal constructor(
         val term = normalize(source, query)
         val number = page.coerceAtLeast(1); val size = pageSize.coerceIn(1, SYNC_PAGE_SIZE)
         if (!online()) return cachedPage(owner, source, term, number, size)
-        val read = beginRead(owner, source, term, newSequence = number == 1)
+        val read = beginRead(owner, source, term, newSequence = number == 1, foreground = true)
         try {
             val result = fetchRemotePage(source, term, number, size)
             val scope = validatePage(result, source, term, number, size)
@@ -120,17 +122,21 @@ class DiscoveryFlightsRepository internal constructor(
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {
             if (!isCurrent(read)) throw error
-            if (handleAccessError(owner, error, source)) throw error
+            if (handleAccessError(owner, error, source, read)) throw error
             if (!error.isDiscoveryTransient()) throw error
             return cachedPageOrNull(owner, source, term, number, size) ?: throw error
         }
     }
 
-    /** Full readiness covers all regular unassigned flights, cross-device History/Recent and known exact queries. */
+    /** Full readiness covers the station index, cross-device History/Recent, and the last complete typed Search. */
     suspend fun refreshKnownAndPrepare() = syncGate.withLock {
         val owner = currentOwner() ?: return@withLock
         for (source in Feed.entries.filter { it != Feed.OfflineSearch || fetchOfflinePage != null }) register(owner, source, "")
-        val queries = dao.queries(owner).mapNotNull { row -> Feed.entries.firstOrNull { it.key == row.source }?.let { it to row.query } }
+        val saved = dao.queries(owner)
+        val lastTyped = saved.filter { it.isTypedSearch && !it.denied && it.payloadJson != null }
+            .maxByOrNull { instant(it.lastSuccessUtc) }
+        val queries = saved.filter { !it.isTypedSearch || it.query == lastTyped?.query }
+            .mapNotNull { row -> Feed.entries.firstOrNull { it.key == row.source }?.let { it to row.query } }
             .distinct().sortedWith(compareBy({ it.first.ordinal }, { it.second }))
         val seen = mutableSetOf<String>()
         val prepared = mutableMapOf<String, String>()
@@ -138,8 +144,10 @@ class DiscoveryFlightsRepository internal constructor(
         val unavailableSources = mutableSetOf<Feed>()
         for ((source, term) in queries) {
             if (source in unavailableSources) continue
+            if (source == Feed.Search && term.isNotEmpty() && dao.query(owner, source.key, term)?.payloadJson == null)
+                continue
             // A background recheck joins the current sequence; only a newer foreground page1 may replace it.
-            val read = beginRead(owner, source, term, newSequence = false)
+            val read = beginRead(owner, source, term, newSequence = false, foreground = false)
             try {
                 val snapshot = readComplete(read).let { it.copy(items = it.items.filterNot { item -> item.id in deniedFlights }) }
                 // Membership is complete before downloads; revoke only this source's missing rows immediately.
@@ -166,22 +174,26 @@ class DiscoveryFlightsRepository internal constructor(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (read.owner != currentOwner() || read.generation != generation) throw error
+                if (isSupersededTypedRefresh(read)) continue
                 if (source == Feed.OfflineSearch && error is ApiException && error.statusCode == 404) {
                     markError(read, "Offline flight search is not available on this server. Retry after the server is updated.")
                     throw IOException("Offline flight search is not available on this server.", error)
                 }
-                if (!handleAccessError(owner, error, source)) {
+                if (!handleAccessError(owner, error, source, read)) {
+                    if (isSupersededTypedRefresh(read)) continue
                     markError(read, "Offline preparation is incomplete. Retry when connected.")
                     throw error
                 } else {
                     if (error is ApiException && error.statusCode == 401) throw error
                     unavailableSources += accessFamily(source)
                 }
+            } finally {
+                releaseBackgroundTypedRead(read)
             }
         }
         if (owner != currentOwner()) throw IOException("Your flight session changed during synchronization.")
         val latest = dao.queries(owner)
-        if (latest.any { it.payloadJson == null && !it.denied }) throw IOException("A new flight query is awaiting complete synchronization.")
+        if (latest.any { !it.isTypedSearch && it.payloadJson == null && !it.denied }) throw IOException("A new flight query is awaiting complete synchronization.")
         val required = (logoFlights().map { it.id } + localDetails(owner).map { it.id }).toSet()
         for (id in required) {
             val expected = prepared[id] ?: throw IOException("New flight data became available during synchronization. Retry.")
@@ -479,25 +491,46 @@ class DiscoveryFlightsRepository internal constructor(
 
     suspend fun clear() {
         generation++; stationRevision++; acknowledgmentRevision = 0L
-        synchronized(readGate) { epochs.clear(); staging.clear(); deniedFlightVersions.clear(); confirmedLiveReads.clear() }
+        synchronized(readGate) {
+            epochs.clear(); staging.clear(); deniedFlightVersions.clear(); confirmedLiveReads.clear()
+            activeTypedSearchKey = null
+        }
         synchronized(manifestGate) { manifests.clear() }
         transaction { dao.clearQueries(); dao.clearDetails(); dao.clearStations(); dao.clearInteractions() }
     }
 
-    private suspend fun beginRead(owner: String, source: Feed, term: String, newSequence: Boolean): Read {
+    private suspend fun beginRead(owner: String, source: Feed, term: String, newSequence: Boolean, foreground: Boolean): Read {
         val external = beginScopeRead()
         val logos = beginLogoRead()
         val key = "$owner\u0000${source.key}\u0000$term"
+        val typedSearch = source == Feed.Search && term.isNotEmpty()
         val epoch = synchronized(readGate) {
+            if (foreground && source == Feed.Search && activeTypedSearchKey != key && (typedSearch || newSequence)) {
+                if (!newSequence && activeTypedSearchKey != null)
+                    throw IOException("A newer flight search replaced this page.")
+                activeTypedSearchKey?.let {
+                    epochs.remove(it)
+                    staging.remove(it)
+                }
+                activeTypedSearchKey = key.takeIf { typedSearch }
+            }
             if (newSequence || key !in epochs) {
-                epochs[key] = (epochs[key] ?: 0L) + 1; staging.remove(key)
+                epochs[key] = ++readSequence
+                staging.remove(key)
             }
             checkNotNull(epochs[key])
         }
         acknowledgmentRevision = maxOf(acknowledgmentRevision, dao.maxDetailRevision(owner))
-        val read = Read(owner, source, term, key, generation, stationRevision, epoch, acknowledgmentRevision, external, logos)
-        register(owner, source, term)
+        val read = Read(owner, source, term, key, generation, stationRevision, epoch, acknowledgmentRevision, external, logos, foreground)
+        if (!typedSearch) register(owner, source, term)
         return read
+    }
+
+    private fun releaseBackgroundTypedRead(read: Read) {
+        if (!read.isTypedSearch) return
+        synchronized(readGate) {
+            if (read.key != activeTypedSearchKey && epochs[read.key] == read.epoch) epochs.remove(read.key)
+        }
     }
     private suspend fun register(owner: String, source: Feed, term: String) {
         transaction {
@@ -511,6 +544,7 @@ class DiscoveryFlightsRepository internal constructor(
         while (true) {
             ensureCurrent(read)
             val page = fetchRemotePage(read.source, read.term, number, SYNC_PAGE_SIZE)
+            if (isSupersededTypedRefresh(read)) throw IOException("A newer complete flight search replaced this query.")
             val incoming = validatePage(page, read.source, read.term, number, SYNC_PAGE_SIZE)
             confirmScopeRead(page, read.external)
             acceptStation(read, incoming.stationId)
@@ -538,18 +572,25 @@ class DiscoveryFlightsRepository internal constructor(
         val rows = (1..last).flatMap { state.pages.getValue(it).items }
         if (rows.size.toLong() != state.total || rows.distinctBy { it.id }.size != rows.size)
             throw IOException("Flight pagination is incomplete or overlapping.")
+        if (read.isTypedSearch) staging.remove(read.key)
         DiscoverySnapshot(1, state.scope, rows)
     }
     private suspend fun publish(read: Read, downloaded: DiscoverySnapshot) {
         transaction {
             ensureCurrent(read)
             check(dao.station(read.owner)?.stationId == downloaded.scope.stationId) { "Your flight station changed." }
+            if (isSupersededTypedRefresh(read)) throw IOException("A newer complete flight search replaced this query.")
             val known = dao.detailsNewerThan(read.owner, read.acknowledgments).associateBy { it.flightId }
             val retained = downloaded.items.filter { it.isInFlightWindow(Instant.parse(now())) }.map { item ->
                 known[item.id]?.let { decodeDetail(it.payloadJson) }?.let { item.withAcknowledged(it) } ?: item
             }.filter { it.isInFlightWindow(parseFlightInstant(downloaded.scope.asOfUtc)) }
+            // An older server may ignore matchPrefix. A longer returned number confirms prefix coverage.
+            val supportsRefinement = read.isTypedSearch && downloaded.items.any { normalize(read.source, it.flightNumber) != read.term }
             dao.putQuery(FlightDiscoveryQueryEntity(read.owner, read.source.key, read.term,
-                json.encodeToString(downloaded.copy(items = retained)), now(), now()))
+                json.encodeToString(downloaded.copy(items = retained, supportsRefinement = supportsRefinement)), now(), now()))
+            if (read.isTypedSearch) dao.deleteOtherTypedQueries(read.owner, read.source.key, read.term)
+            else if (read.source != Feed.History)
+                dao.deleteOtherTypedQueries(read.owner, Feed.Search.key, "", deniedOnly = true)
             if (read.source == Feed.History && read.term.isEmpty()) {
                 for (local in dao.interactions(read.owner)) if (!hasPendingWork(local.flightId) &&
                     (dao.detail(read.owner, local.flightId)?.revision ?: 0L) <= read.acknowledgments)
@@ -615,10 +656,19 @@ class DiscoveryFlightsRepository internal constructor(
     private suspend fun cachedPageOrNull(owner: String, source: Feed, term: String, page: Int, size: Int): FlightPage? {
         if (owner != currentOwner()) return null
         val row = dao.query(owner, source.key, term)
-        if (row?.denied == true) throw ApiException(row.accessStatus ?: 403, row.error ?: "This flight source is unavailable.")
+        val typedSearch = source == Feed.Search && term.isNotEmpty()
+        if (!typedSearch && row?.denied == true)
+            throw ApiException(row.accessStatus ?: 403, row.error ?: "This flight source is unavailable.")
+        if (typedSearch && row?.payloadJson == null) {
+            val recent = dao.query(owner, source.key, "")
+            if (recent?.denied == true) throw ApiException(recent.accessStatus ?: 403, recent.error ?: "This flight source is unavailable.")
+        }
         val station = dao.station(owner)?.stationId ?: return null
-        val exact = row?.let(::manifest)?.takeIf { it.snapshot.scope.stationId == station }
-        // Typed Search uses the station index; My Work filters its own complete default membership.
+        val queried = row?.takeUnless { it.denied }?.let(::manifest)?.takeIf { it.snapshot.scope.stationId == station }
+            ?: if (typedSearch) dao.broaderTypedQuery(owner, source.key, term)?.let(::manifest)
+                ?.takeIf { it.snapshot.supportsRefinement && it.snapshot.scope.stationId == station }
+            else null
+        // Typed Search can refine a verified complete prefix or use the station index.
         val catalogRow = if (term.isEmpty()) null else when (source) {
             Feed.Search -> dao.query(owner, Feed.OfflineSearch.key, "")
             Feed.History -> dao.query(owner, Feed.History.key, "")
@@ -627,13 +677,18 @@ class DiscoveryFlightsRepository internal constructor(
         if (source == Feed.History && catalogRow?.denied == true)
             throw ApiException(catalogRow.accessStatus ?: 403, catalogRow.error ?: "This flight source is unavailable.")
         val catalog = catalogRow?.takeUnless { it.denied }?.let(::manifest)?.takeIf { it.snapshot.scope.stationId == station }
-        val available = (if (source == Feed.History) listOfNotNull(exact ?: catalog) else listOfNotNull(exact, catalog))
+        if (typedSearch && row?.denied == true && catalog == null)
+            throw ApiException(row.accessStatus ?: 403, row.error ?: "This flight source is unavailable.")
+        val available = (if (source == Feed.History) listOfNotNull(queried ?: catalog) else listOfNotNull(queried, catalog))
             .sortedByDescending { parseFlightInstant(it.snapshot.scope.asOfUtc) }
         val at = Instant.parse(now())
         val remote = linkedMapOf<String, FlightListItem>()
         available.forEach { value ->
-            val rows = if (value !== catalog) value.snapshot.items else if (source == Feed.History)
-                value.snapshot.items.filter { it.discoveryMatches(term) } else value.byNumber[term].orEmpty()
+            val rows = when {
+                source == Feed.Search && term.isNotEmpty() -> value.snapshot.items.filter { it.flightNumber.matchesSearchPrefix(term) }
+                source == Feed.History && value === catalog -> value.snapshot.items.filter { it.discoveryMatches(term) }
+                else -> value.snapshot.items
+            }
             rows.filter { it.isInFlightWindow(at) }.forEach { remote.putIfAbsent(it.id, it) }
         }
         val local = localItems(owner, source, term)
@@ -653,6 +708,17 @@ class DiscoveryFlightsRepository internal constructor(
     }
     private suspend fun overlayLocal(owner: String, source: Feed, term: String, page: FlightPage, knownIds: Set<String>): FlightPage {
         val local = localItems(owner, source, term)
+        if (source == Feed.Search && term.isNotEmpty()) {
+            val localById = local.associateBy { it.id }
+            val items = page.items.map { remote ->
+                val pending = localById[remote.id]
+                if (pending != null && instant(pending.lastInteractionAtUtc) >= instant(remote.lastInteractionAtUtc))
+                    pending.copy(isMyFlight = remote.isMyFlight,
+                        customerLogoVersion = remote.customerLogoVersion.takeIf { pending.customerId == remote.customerId })
+                else remote
+            }
+            return page.copy(items = items)
+        }
         val additions = local.filter { it.id !in knownIds }
         val items = if (page.page == 1) mergeItems(source, term, page.items, local) else page.items
         return page.copy(items = items, totalCount = page.totalCount + additions.size)
@@ -663,7 +729,7 @@ class DiscoveryFlightsRepository internal constructor(
         return rows.mapNotNull { row ->
             val detail = decodeDetail(row.payloadJson)?.takeIf { it.isInFlightWindow(Instant.parse(now())) } ?: return@mapNotNull null
             if (source == Feed.Search && (detail.isPerLanding || detail.isAdHocFlight ||
-                    if (term.isEmpty()) !row.usedSearch else detail.flightNumber.trim().uppercase(Locale.ROOT) != term)) return@mapNotNull null
+                    if (term.isEmpty()) !row.usedSearch else !detail.flightNumber.matchesSearchPrefix(term))) return@mapNotNull null
             val card = detail.discoveryCard(row.interactionAtUtc)
             card.takeIf { source != Feed.History || term.isEmpty() || it.discoveryMatches(term) }
         }
@@ -681,33 +747,40 @@ class DiscoveryFlightsRepository internal constructor(
         transaction {
             if (isCurrent(read)) {
                 val row = dao.query(read.owner, read.source.key, read.term)
-                    ?: FlightDiscoveryQueryEntity(read.owner, read.source.key, read.term)
+                    ?: if (read.isTypedSearch) return@transaction else FlightDiscoveryQueryEntity(read.owner, read.source.key, read.term)
                 dao.putQuery(row.copy(lastAttemptUtc = now(), error = message))
             }
         }
     }
-    private suspend fun handleAccessError(owner: String, error: Exception, source: Feed): Boolean {
-        if (error !is ApiException) return false
+    private suspend fun handleAccessError(owner: String, error: Exception, source: Feed, read: Read): Boolean {
+        if (error !is ApiException || read.isTypedSearch && (!isCurrent(read) || isSupersededTypedRefresh(read))) return false
         if (error.statusCode == 401) {
             revokeForOwner(owner)
             return true
         }
         if (error.statusCode == 403 || error.statusCode == 404) {
+            var handled = false
             transaction {
-                if (owner != currentOwner()) return@transaction
+                if (owner != currentOwner() || read.isTypedSearch && (!isCurrent(read) || isSupersededTypedRefresh(read)))
+                    return@transaction
                 val family = accessFamily(source)
                 synchronized(readGate) {
                     for (key in epochs.keys.toList()) if (family.any { key.startsWith("$owner\u0000${it.key}\u0000") }) {
-                        epochs[key] = checkNotNull(epochs[key]) + 1
+                        epochs[key] = ++readSequence
                         staging.remove(key)
                     }
                 }
-                val rows = dao.queries(owner).filter { row -> family.any { it.key == row.source } }
+                val rows = dao.queries(owner).filter { row -> !row.isTypedSearch && family.any { it.key == row.source } }.toMutableList()
+                if (source != Feed.History) {
+                    dao.deleteOtherTypedQueries(owner, Feed.Search.key, "")
+                    if (rows.none { it.source == Feed.Search.key }) rows += FlightDiscoveryQueryEntity(owner, Feed.Search.key, "")
+                }
                 for (row in rows) dao.putQuery(row.copy(payloadJson = null, denied = true, lastAttemptUtc = now(),
                     lastSuccessUtc = null, accessStatus = error.statusCode, error = "This flight source is unavailable for this account."))
                 pruneDetailsLocked(owner)
+                handled = true
             }
-            return true
+            return handled
         }
         return false
     }
@@ -721,7 +794,7 @@ class DiscoveryFlightsRepository internal constructor(
                 val value = json.decodeFromString<DiscoverySnapshot>(raw)
                 check(value.version == 1 && value.scope.isValid())
                 check(value.items.all { it.stationId == value.scope.stationId && it.isInFlightWindow(parseFlightInstant(value.scope.asOfUtc)) })
-                DecodedManifest(value, value.items.associateBy { it.id }, value.items.groupBy { it.flightNumber.trim().uppercase(Locale.ROOT) })
+                DecodedManifest(value, value.items.associateBy { it.id })
             }.getOrNull()
             manifests[key] = ManifestDecode(raw, decoded)
             decoded
@@ -735,8 +808,7 @@ class DiscoveryFlightsRepository internal constructor(
         val denied = synchronized(readGate) { deniedFlightVersions["$owner/$id"] }
         return id in membership && (denied == null || denied <= read.acknowledgments)
     }
-    private data class DecodedManifest(val snapshot: DiscoverySnapshot, val byId: Map<String, FlightListItem>,
-        val byNumber: Map<String, List<FlightListItem>>)
+    private data class DecodedManifest(val snapshot: DiscoverySnapshot, val byId: Map<String, FlightListItem>)
     private data class ManifestDecode(val raw: String, val value: DecodedManifest?)
     private fun decodeDetail(raw: String): FlightDetail? = runCatching { json.decodeFromString<FlightDetail>(raw) }.getOrNull()
     private fun normalize(source: Feed, term: String) = term.trim().let {
@@ -747,7 +819,7 @@ class DiscoveryFlightsRepository internal constructor(
         if (page.page != number || page.pageSize !in 1..size || page.totalCount < 0 || page.items.size > page.pageSize ||
             page.items.any { it.stationId != scope.stationId || !it.isInFlightWindow(parseFlightInstant(scope.asOfUtc)) ||
                 (source == Feed.Search || source == Feed.OfflineSearch) && (it.isPerLanding || it.isAdHocFlight || it.isMyAdHocFlight ||
-                    source == Feed.OfflineSearch && it.isMyFlight || source == Feed.Search && term.isNotEmpty() && it.flightNumber.trim().uppercase(Locale.ROOT) != term) }) throw IOException("The flight query is outside its bounded source.")
+                    source == Feed.OfflineSearch && it.isMyFlight || source == Feed.Search && term.isNotEmpty() && !it.flightNumber.matchesSearchPrefix(term)) }) throw IOException("The flight query is outside its bounded source.")
         return scope
     }
     private suspend fun ensureReadScope(read: Read, station: String) {
@@ -758,10 +830,16 @@ class DiscoveryFlightsRepository internal constructor(
     private suspend fun isCurrent(read: Read) = read.owner == currentOwner() && read.generation == generation &&
         synchronized(readGate) { epochs[read.key] == read.epoch }
     private suspend fun ensureCurrent(read: Read) { check(isCurrent(read)) { "The flight query or account changed. Reload the page." } }
+    private suspend fun isSupersededTypedRefresh(read: Read): Boolean = read.isTypedSearch && !read.foreground &&
+        (!isCurrent(read) || dao.query(read.owner, read.source.key, read.term)?.payloadJson == null)
     private data class ResolvedDetail(val detail: FlightDetail, val revision: Long, val restoreLocal: Boolean = false)
     private data class DetailPreparationRead(val revision: Long, val liveRead: Long, val external: FlightExternalDetailRead?)
     private data class Read(val owner: String, val source: Feed, val term: String, val key: String,
-        val generation: Long, val stationRevision: Long, val epoch: Long, val acknowledgments: Long, val external: FlightExternalScopeRead?, val logos: LogoMetadataRead?)
+        val generation: Long, val stationRevision: Long, val epoch: Long, val acknowledgments: Long, val external: FlightExternalScopeRead?,
+        val logos: LogoMetadataRead?, val foreground: Boolean) {
+        val isTypedSearch get() = source == Feed.Search && term.isNotEmpty()
+    }
+    private val FlightDiscoveryQueryEntity.isTypedSearch get() = source == Feed.Search.key && query.isNotEmpty()
     private data class StagedPages(val total: Long, val scope: FlightScope, val pages: MutableMap<Int, FlightPage> = sortedMapOf()) {
         fun ids() = pages.values.flatMap { it.items }.mapTo(mutableSetOf()) { it.id }
     }
@@ -778,7 +856,12 @@ class DiscoveryFlightsRepository internal constructor(
 }
 
 @Serializable
-private data class DiscoverySnapshot(val version: Int, val scope: FlightScope, val items: List<FlightListItem>)
+private data class DiscoverySnapshot(
+    val version: Int,
+    val scope: FlightScope,
+    val items: List<FlightListItem>,
+    val supportsRefinement: Boolean = false,
+)
 
 private fun Exception.isDiscoveryTransient() = this is IOException || this is HttpRequestTimeoutException || this is SerializationException ||
     this is ApiException && (statusCode >= 500 || statusCode in listOf(408, 429))
@@ -796,6 +879,7 @@ private fun FlightListItem.withAcknowledged(detail: FlightDetail) = copy(flightN
     hasDepartureSubmission = detail.departureSubmissions.isNotEmpty(),
     hasCancellationSubmission = detail.hasCancellationSubmission || detail.cancellationSubmissions.isNotEmpty(),
     latestCancellationAtUtc = detail.cancellationSubmissions.maxByOrNull { instant(it.canceledAtUtc) }?.canceledAtUtc).withReturnToRampReports(detail)
+private fun String.matchesSearchPrefix(term: String) = trim().uppercase(Locale.ROOT).startsWith(term)
 private fun FlightListItem.discoveryMatches(term: String): Boolean {
     val lower = term.lowercase(Locale.ROOT); val compact = lower.replace("-", "").replace(" ", "")
     return flightNumber.lowercase(Locale.ROOT).contains(lower) || customerName.lowercase(Locale.ROOT).contains(lower) ||

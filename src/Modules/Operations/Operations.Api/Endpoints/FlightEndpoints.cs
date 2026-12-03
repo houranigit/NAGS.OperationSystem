@@ -45,11 +45,11 @@ internal static class FlightEndpoints
         }).RequirePermission(OperationsPermissions.Flights.View);
 
         mobile.MapGet("/search", async (ISender sender, CancellationToken ct, string? flightNumber = null,
-            int page = 1, int pageSize = 20) =>
+            int page = 1, int pageSize = 20, bool matchPrefix = false) =>
         {
             var result = string.IsNullOrWhiteSpace(flightNumber)
                 ? await sender.Send(new GetMobileFlightHistoryQuery(page, pageSize, UsedSearchOnly: true), ct)
-                : await sender.Send(new GetMobileFlightSearchQuery(flightNumber, page, pageSize), ct);
+                : await sender.Send(new GetMobileFlightSearchQuery(flightNumber, page, pageSize, MatchPrefix: matchPrefix), ct);
             return result.ToOk();
         }).RequirePermission(OperationsPermissions.Flights.View);
 

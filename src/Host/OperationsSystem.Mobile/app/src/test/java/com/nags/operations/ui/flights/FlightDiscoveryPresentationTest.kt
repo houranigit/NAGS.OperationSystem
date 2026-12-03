@@ -11,7 +11,7 @@ class FlightDiscoveryPresentationTest {
         stationIataCode = "JED", operationTypeName = "Transit", scheduledArrivalUtc = arrival,
         scheduledDepartureUtc = arrival, isPerLanding = false, stationTimeZoneId = "Asia/Riyadh")
 
-    @Test fun exactSearchGroupsByStationDateRegardlessOfDeviceTimeZone() {
+    @Test fun searchGroupsByStationDateRegardlessOfDeviceTimeZone() {
         val previous = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))

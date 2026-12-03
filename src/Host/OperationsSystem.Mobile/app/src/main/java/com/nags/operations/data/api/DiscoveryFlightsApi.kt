@@ -16,6 +16,7 @@ class DiscoveryFlightsApi(private val client: HttpClient) {
     suspend fun page(source: FlightDiscoverySource, query: String, page: Int, size: Int): FlightPage = client.get(
         HttpClientFactory.url("api/v1/operations/flights/mobile/${source.key}")) {
         parameter(if (source == FlightDiscoverySource.Search) "flightNumber" else "search", query)
+        if (source == FlightDiscoverySource.Search && query.isNotBlank()) parameter("matchPrefix", true)
         parameter("page", page); parameter("pageSize", size)
     }.bodyOrThrow()
 }

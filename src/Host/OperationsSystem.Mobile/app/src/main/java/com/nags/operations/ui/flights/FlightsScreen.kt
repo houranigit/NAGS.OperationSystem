@@ -587,7 +587,7 @@ private fun FlightListPage(
                         }),
                     message = stringResource(when {
                         discoverySource == FlightDiscoverySource.History && state.search.isBlank() -> R.string.flight_history_empty_hint
-                        discoverySource == FlightDiscoverySource.Search -> R.string.flight_exact_search_empty_hint
+                        discoverySource == FlightDiscoverySource.Search -> R.string.flight_number_search_empty_hint
                         state.search.isBlank() -> R.string.flights_empty_hint
                         else -> R.string.flights_search_hint
                     }))
