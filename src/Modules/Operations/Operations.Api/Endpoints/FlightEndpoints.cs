@@ -290,7 +290,8 @@ internal static class FlightEndpoints
         flights.MapGet("/", async (ISender sender, CancellationToken ct,
             int page = 1, int pageSize = 20, string? search = null, Guid? stationId = null, Guid? customerId = null,
             Guid? operationTypeId = null, DateTimeOffset? fromUtc = null, DateTimeOffset? toUtc = null, string? sort = null,
-            string? status = null, string? flightType = null, bool? hasOperationalRecords = null, string? workOrderStatus = null) =>
+            string? status = null, string? flightType = null, bool? hasOperationalRecords = null, string? workOrderStatus = null,
+            bool workOrdersOnly = false) =>
         {
             var statuses = ParseStatuses(status);
             if (statuses is null)
@@ -303,7 +304,7 @@ internal static class FlightEndpoints
 
             var result = await sender.Send(new GetFlightsQuery(
                 page, pageSize, search, stationId, customerId, operationTypeId, fromUtc, toUtc, sort, statuses, type,
-                hasOperationalRecords, orderStatus), ct);
+                hasOperationalRecords, orderStatus, workOrdersOnly), ct);
             return result.ToOk();
         }).RequirePermission(OperationsPermissions.Flights.View);
 
@@ -413,7 +414,7 @@ internal static class FlightEndpoints
         string? format = null, string? search = null, Guid? stationId = null, Guid? customerId = null,
         Guid? operationTypeId = null, DateTimeOffset? fromUtc = null, DateTimeOffset? toUtc = null, string? sort = null,
         string? status = null, string? flightType = null, string? timeZoneId = null, string? report = null,
-        bool? hasOperationalRecords = null, string? workOrderStatus = null)
+        bool? hasOperationalRecords = null, string? workOrderStatus = null, bool workOrdersOnly = false)
     {
         if (!FlightExportDocumentFactory.TryParseFormat(format, out var exportFormat))
             return ApiResults.Problem(Error.Validation(
@@ -442,7 +443,7 @@ internal static class FlightEndpoints
 
         var result = await sender.Send(new GetFlightsExportQuery(search, stationId, customerId, operationTypeId,
             fromUtc, toUtc, sort, statuses, type, IncludeManpower: billing, HasOperationalRecords: hasOperationalRecords,
-            WorkOrderStatus: orderStatus), ct);
+            WorkOrderStatus: orderStatus, WorkOrdersOnly: workOrdersOnly), ct);
         if (result.IsFailure)
             return ApiResults.Problem(result.Error);
 

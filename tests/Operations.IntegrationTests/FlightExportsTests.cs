@@ -76,7 +76,14 @@ public sealed partial class FlightVisibilityScopeTests
             saved.StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
-        using var billing = await admin.GetAsync($"{Base}/flights/export?format=xlsx&report=billing&customerId={refs.CustomerId}");
+        var scratch = AdHocDetails(refs.CustomerId);
+        using var createScratch = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{Guid.NewGuid()}",
+            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, scratch.FlightNumber,
+                scratch.ScheduledArrivalUtc, scratch.ScheduledDepartureUtc));
+        createScratch.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var billing = await admin.GetAsync(
+            $"{Base}/flights/export?format=xlsx&report=billing&workOrdersOnly=true&customerId={refs.CustomerId}");
         billing.StatusCode.ShouldBe(HttpStatusCode.OK);
         billing.Content.Headers.ContentDisposition!.FileNameStar!.ShouldStartWith("billing-report-");
         using var workbook = new XLWorkbook(new MemoryStream(await billing.Content.ReadAsByteArrayAsync()));

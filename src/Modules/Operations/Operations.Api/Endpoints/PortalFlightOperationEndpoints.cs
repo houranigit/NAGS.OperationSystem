@@ -21,6 +21,20 @@ internal static class PortalFlightOperationEndpoints
 {
     internal static void Map(RouteGroupBuilder flights)
     {
+        flights.MapPut("/adhoc/{id:guid}", async (Guid id, CreatePortalAdHocFlightRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new CreatePortalAdHocFlightCommand(id, request), ct)).ToOk())
+            .RequirePermission(OperationsPermissions.Flights.View)
+            .RequirePermission(OperationsPermissions.Flights.Operate);
+
+        flights.MapPut("/adhoc/{id:guid}/details", async (Guid id, SaveMobileAdHocFlightDetailsRequest request,
+            HttpRequest http, ISender sender, CancellationToken ct) =>
+        {
+            if (http.GetIfMatch() is not { Length: 8 } rowVersion)
+                return ApiResults.Problem(ConcurrencyErrors.PreconditionRequired);
+            return (await sender.Send(new UpdatePortalAdHocFlightDetailsCommand(id, request, rowVersion), ct)).ToNoContent();
+        }).RequirePermission(OperationsPermissions.Flights.View)
+            .RequirePermission(OperationsPermissions.Flights.Operate);
+
         var operations = flights.MapGroup("/{id:guid}/operations")
             .RequirePermission(OperationsPermissions.Flights.View);
         var writes = operations.MapGroup("").RequirePermission(OperationsPermissions.Flights.Operate);

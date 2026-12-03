@@ -117,6 +117,10 @@ public sealed class FlightSchedulingTests
         { null, "456/12", "456/12" },
         { "SV", "456A", "SV456A" },
         { "SV", "1234a", "SV1234A" },
+        { "SV", "test", "SVTEST" },
+        { "SV", "svab123", "SVAB123" },
+        { "SV", "456AB", "SV456AB" },
+        { null, "AB456", "AB456" },
         { "SV", "sv1234a", "SV1234A" },
         { "5Y", "1234a", "5Y1234A" },
         { null, "1234a", "1234A" },
@@ -130,8 +134,7 @@ public sealed class FlightSchedulingTests
         { "SV", "", "Operations.FlightNumber.Required" },
         { "SV", "  ", "Operations.FlightNumber.Required" },
         { "SV", "SV", "Operations.FlightNumber.InvalidFormat" },
-        { "SV", "XY456", "Operations.FlightNumber.InvalidFormat" },
-        { "SV", "SVSV456", "Operations.FlightNumber.InvalidFormat" },
+        { "SV", "SV12345", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456/", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456/12345", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456//1", "Operations.FlightNumber.InvalidFormat" },
@@ -139,16 +142,14 @@ public sealed class FlightSchedulingTests
         { "SV", " 456", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456 ", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456-1", "Operations.FlightNumber.InvalidFormat" },
-        { "SV", "456AB", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456A/1", "Operations.FlightNumber.InvalidFormat" },
         { null, "1234a/12", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456AB/1", "Operations.FlightNumber.InvalidFormat" },
-        { "SV", "456ABC", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "456@1", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "٤٥٦", "Operations.FlightNumber.InvalidFormat" },
         { "SV", "12345", "Operations.FlightNumber.InvalidFormat" },
-        { null, "SV456", "Operations.FlightNumber.InvalidFormat" },
-        { "5Y", "SV456", "Operations.FlightNumber.InvalidFormat" }
+        { "SV", "AB123456789", "Operations.FlightNumber.TooLong" },
+        { "5Y", "SV456/1", "Operations.FlightNumber.InvalidFormat" }
     };
 
     [Theory]

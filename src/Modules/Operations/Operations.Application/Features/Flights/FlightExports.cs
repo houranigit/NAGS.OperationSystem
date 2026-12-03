@@ -22,7 +22,8 @@ public sealed record GetFlightsExportQuery(
     FlightListType FlightType,
     bool IncludeManpower,
     bool? HasOperationalRecords = null,
-    WorkOrderStatusFilter? WorkOrderStatus = null) : IQuery<IReadOnlyList<FlightExportRowDto>>;
+    WorkOrderStatusFilter? WorkOrderStatus = null,
+    bool WorkOrdersOnly = false) : IQuery<IReadOnlyList<FlightExportRowDto>>;
 
 public sealed class GetFlightsExportQueryHandler(
     IOperationsDbContext db, IOperationsScope scope, IMasterDataReader masterData, TimeProvider clock)
@@ -36,9 +37,9 @@ public sealed class GetFlightsExportQueryHandler(
 
         var visible = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), resolved.Value,
             new FlightListFilter(request.Search, request.StationId, request.CustomerId, request.OperationTypeId,
-                request.FromUtc, request.ToUtc, SearchWorkOrderNumber: request.HasOperationalRecords is true));
-        var matches = FlightListQuery.MatchReportFilters(FlightListQuery.ApplySort(visible, request.Sort),
-            request.FlightType, request.Statuses, clock.GetUtcNow(), request.HasOperationalRecords, request.WorkOrderStatus);
+                request.FromUtc, request.ToUtc, SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true));
+        var matches = FlightListQuery.MatchPortalRegister(visible, request.Sort, request.FlightType, request.Statuses,
+            clock.GetUtcNow(), request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
         return await new FlightExportRows(masterData).LoadAsync(visible, matches, request.IncludeManpower, ct);
     }
 }

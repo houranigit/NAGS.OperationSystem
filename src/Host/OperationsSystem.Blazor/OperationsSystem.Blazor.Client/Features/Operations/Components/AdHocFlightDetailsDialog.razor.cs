@@ -1,0 +1,236 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using OperationsSystem.Blazor.Client.Api;
+using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.State;
+using Radzen;
+
+namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
+
+public partial class AdHocFlightDetailsDialog
+{
+    [Parameter] public bool AdministratorEntry { get; set; }
+    [Parameter] public PortalFlightOperations? EditingFlight { get; set; }
+
+    private const string StationField = "ad-hoc-station";
+    private const string CustomerField = "ad-hoc-customer";
+    private const string NumberField = "ad-hoc-number";
+    private const string ArrivalField = "ad-hoc-scheduled-arrival";
+    private const string DepartureField = "ad-hoc-scheduled-departure";
+    private const string LoadFailed = "Could not load the flight details form. Try again.";
+    private const string CreationUnconfirmed = "Could not confirm that the flight was created. Retry to check the same flight.";
+    private const string UpdateUnconfirmed = "Could not confirm the changes were saved. Retry to check the same update.";
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Guid creationId = Guid.NewGuid();
+    private string? stationDisplay;
+    private IReadOnlyList<StationOption> stations = [];
+    private IReadOnlyList<CustomerOption> customers = [];
+    private PortalOperationTime? arrivalTime;
+    private PortalOperationTime? departureTime;
+    private PortalFlightValidation validation = new();
+    private AdHocFlightDetails? pendingRequest;
+    private Guid? stationId;
+    private Guid? customerId;
+    private string? flightNumber;
+    private string? error;
+    private bool loading;
+    private bool canRetryLoad;
+    private bool saving;
+
+    private bool IsEditing => EditingFlight is not null;
+    private bool CanChooseStation => !IsEditing && AdministratorEntry;
+    private bool HasForm => customers.Count > 0;
+    private bool FieldsDisabled => saving || pendingRequest is not null;
+    private string SubmitLabel => (IsEditing, pendingRequest is not null) switch
+    {
+        (true, true) => "Retry save",
+        (true, false) => "Save changes",
+        (false, true) => "Retry creation",
+        _ => "Create flight"
+    };
+
+    internal static DialogOptions CreateOptions() => new()
+    {
+        Width = "min(760px, calc(100vw - 2rem))",
+        CloseDialogOnOverlayClick = false,
+        CloseDialogOnEsc = false,
+        ShowClose = false
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        canRetryLoad = false;
+        error = null;
+        var loadingLookups = CanChooseStation;
+
+        try
+        {
+            var token = lifetime.Token;
+            if (EditingFlight is { } flight)
+            {
+                if (!flight.CanEditFlightDetails)
+                {
+                    error = "This flight's details are no longer editable.";
+                    return;
+                }
+
+                var zone = StationTimeZone.FromId(flight.StationTimeZoneId);
+                arrivalTime = new PortalOperationTime(zone, flight.ScheduledArrivalUtc);
+                departureTime = new PortalOperationTime(zone, flight.ScheduledDepartureUtc);
+                stationDisplay = string.IsNullOrWhiteSpace(flight.StationName)
+                    ? flight.StationIata
+                    : $"{flight.StationIata} · {flight.StationName}";
+                customerId = flight.CustomerId;
+                flightNumber = flight.FlightNumber;
+            }
+            else if (CanChooseStation)
+            {
+                stations = await MasterData.GetStationOptionsAsync(token);
+                if (stations.Count == 0)
+                {
+                    error = "No active stations are available.";
+                    canRetryLoad = true;
+                    return;
+                }
+            }
+            else
+            {
+                var context = await Operations.GetAdHocFlightCreationContextAsync(token);
+                if (!context.CanCreate)
+                {
+                    error = "Your account cannot create ad hoc flights.";
+                    return;
+                }
+
+                stationDisplay = $"{context.StationIata} · {context.StationName}";
+                SetScheduledTimeZone(context.StationTimeZoneId);
+            }
+
+            loadingLookups = true;
+            customers = await MasterData.GetCustomerOptionsAsync(token);
+            if (customers.Count == 0)
+            {
+                error = "No active customers are available.";
+                canRetryLoad = true;
+            }
+            else if (IsEditing && !customers.Any(option => option.Id == customerId))
+            {
+                customerId = null;
+            }
+        }
+        catch (ApiException ex)
+        {
+            error = ex.ToDisplayMessage(ex.IsForbidden && loadingLookups
+                ? UiStrings.Errors.ReferenceLookupsForbidden
+                : LoadFailed);
+            canRetryLoad = ex.StatusCode >= 500;
+        }
+        catch (JSException)
+        {
+            error = LoadFailed;
+            canRetryLoad = true;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ChangeStation()
+    {
+        if (stations.FirstOrDefault(station => station.Id == stationId) is { } selected)
+        {
+            SetScheduledTimeZone(selected.TimeZoneId);
+            validation.ClearField(StationField);
+            ClearScheduledTimeErrors();
+        }
+    }
+
+    private void ClearScheduledTimeErrors()
+    {
+        validation.ClearField(ArrivalField);
+        validation.ClearField(DepartureField);
+    }
+
+    private void SetScheduledTimeZone(string timeZoneId)
+    {
+        var zone = StationTimeZone.FromId(timeZoneId);
+        arrivalTime = new PortalOperationTime(zone) { Local = arrivalTime?.Local };
+        departureTime = new PortalOperationTime(zone) { Local = departureTime?.Local };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving || !HasForm)
+            return;
+
+        error = null;
+        pendingRequest ??= ReadRequest();
+        if (pendingRequest is null)
+            return;
+
+        saving = true;
+        try
+        {
+            if (EditingFlight is { } flight)
+            {
+                await Operations.UpdateAdHocFlightDetailsAsync(flight.Id, pendingRequest, flight.RowVersion, lifetime.Token);
+                DialogService.Close(true);
+                return;
+            }
+
+            var created = CanChooseStation
+                ? await Operations.CreateAdministratorAdHocFlightAsync(creationId, stationId!.Value, pendingRequest, lifetime.Token)
+                : await Operations.CreateAdHocFlightAsync(creationId, pendingRequest, lifetime.Token);
+            DialogService.Close(created);
+        }
+        catch (ApiException ex) when (ex.StatusCode < 500)
+        {
+            pendingRequest = null;
+            error = ex.ToDisplayMessage(IsEditing ? "Could not save the flight details." : "Could not create the ad hoc flight.");
+        }
+        catch (ApiException)
+        {
+            error = IsEditing ? UpdateUnconfirmed : CreationUnconfirmed;
+        }
+        catch (JSException)
+        {
+            error = IsEditing ? UpdateUnconfirmed : CreationUnconfirmed;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private AdHocFlightDetails? ReadRequest()
+    {
+        validation = new PortalFlightValidation();
+        var number = flightNumber?.Trim();
+        if (CanChooseStation && stationId is null)
+            validation.Add(StationField, "Select a station.");
+        if (customerId is null)
+            validation.Add(CustomerField, "Select a customer.");
+        if (string.IsNullOrEmpty(number))
+            validation.Add(NumberField, "Enter a flight number.");
+        else if (number.Length > 12)
+            validation.Add(NumberField, "Flight number must be at most 12 characters.");
+
+        var arrival = arrivalTime?.Read("Scheduled arrival", validation, ArrivalField, required: true);
+        var departure = departureTime?.Read("Scheduled departure", validation, DepartureField, required: true);
+        if (departure < arrival)
+            validation.Add(DepartureField, "Scheduled departure must be at or after scheduled arrival.");
+
+        return validation.Count == 0 ? new AdHocFlightDetails(customerId!.Value, number!, arrival!.Value, departure!.Value) : null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await lifetime.CancelAsync();
+        lifetime.Dispose();
+    }
+}

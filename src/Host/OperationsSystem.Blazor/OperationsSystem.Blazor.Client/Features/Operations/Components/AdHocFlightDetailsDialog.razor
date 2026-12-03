@@ -1,0 +1,80 @@
+@implements IAsyncDisposable
+@inject OperationsApiClient Operations
+@inject MasterDataApiClient MasterData
+@inject DialogService DialogService
+
+<form class="ad-hoc-flight-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    @if (loading)
+    {
+        <LoadingCard />
+    }
+    else if (HasForm)
+    {
+        @if (CanChooseStation)
+        {
+            <PortalOperationFormField Label="Station" Required="true" Icon="place" Validation="@validation" Field="@StationField">
+                <RadzenDropDown TValue="Guid?" Data="@stations" TextProperty="@nameof(StationOption.IataCode)"
+                                ValueProperty="@nameof(StationOption.Id)" @bind-Value="stationId" @bind-Value:after="ChangeStation"
+                                Placeholder="Select station" AllowFiltering="true"
+                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@FieldsDisabled"
+                                aria-label="Station" aria-required="true" aria-invalid="@validation.InvalidAttribute(StationField)"
+                                aria-describedby="@validation.DescriptionId(StationField)" />
+            </PortalOperationFormField>
+        }
+        else if (stationDisplay is not null)
+        {
+            <div class="ad-hoc-flight-station">
+                <RadzenIcon Icon="place" aria-hidden="true" />
+                <span>@stationDisplay</span>
+            </div>
+        }
+        <div class="ad-hoc-flight-fields">
+            <PortalOperationFormField Label="Customer" Required="true" Icon="business" Validation="@validation" Field="@CustomerField">
+                <RadzenDropDown TValue="Guid?" Data="@customers" TextProperty="@nameof(CustomerOption.Name)"
+                                ValueProperty="@nameof(CustomerOption.Id)" @bind-Value="customerId"
+                                @bind-Value:after="@(() => validation.ClearField(CustomerField))"
+                                Placeholder="Select customer" AllowFiltering="true"
+                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@FieldsDisabled"
+                                aria-label="Customer" aria-required="true" aria-invalid="@validation.InvalidAttribute(CustomerField)"
+                                aria-describedby="@validation.DescriptionId(CustomerField)" />
+            </PortalOperationFormField>
+            <PortalOperationFormField Label="Flight number" Required="true" Validation="@validation" Field="@NumberField">
+                <RadzenTextBox @bind-Value="flightNumber" @bind-Value:after="@(() => validation.ClearField(NumberField))"
+                               Immediate="true" MaxLength="12" Disabled="@FieldsDisabled"
+                               Placeholder="e.g. AB123" aria-required="true" aria-invalid="@validation.InvalidAttribute(NumberField)"
+                               aria-describedby="@validation.DescriptionId(NumberField)" />
+            </PortalOperationFormField>
+            @if (arrivalTime is not null && departureTime is not null)
+            {
+                <PortalOperationDateField Label="Scheduled arrival" Time="@arrivalTime" Icon="flight_land"
+                                          Required="true" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
+                                          Validation="@validation" ValidationField="@ArrivalField" />
+                <PortalOperationDateField Label="Scheduled departure" Time="@departureTime" Icon="flight_takeoff"
+                                          Required="true" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
+                                          Validation="@validation" ValidationField="@DepartureField" />
+            }
+        </div>
+    }
+
+    @if (error is not null)
+    {
+        <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error" OnDismiss="@(() => error = null)">
+            @error
+        </DismissibleDialogMessage>
+    }
+
+    <div class="ad-hoc-flight-actions">
+        <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Disabled="@saving"
+                      Click="@(() => DialogService.Close(false))" />
+        @if (canRetryLoad)
+        {
+            <RadzenButton Text="Retry" ButtonStyle="ButtonStyle.Primary" Click="@LoadAsync" />
+        }
+        else if (HasForm)
+        {
+            <RadzenButton Text="@SubmitLabel" BusyText="@(IsEditing ? "Saving changes…" : "Creating flight…")"
+                          Icon="@(IsEditing ? "check" : "add")" ButtonType="ButtonType.Submit" ButtonStyle="ButtonStyle.Primary"
+                          Disabled="@saving" IsBusy="@saving" />
+        }
+    </div>
+</form>

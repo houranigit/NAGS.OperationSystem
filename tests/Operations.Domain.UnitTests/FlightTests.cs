@@ -52,7 +52,7 @@ public sealed class FlightTests
 
     [Theory]
     [InlineData(null, "123", "Operations.FlightNumber.CustomerPrefixRequired")]
-    [InlineData("XY", "XY123", "Operations.FlightNumber.InvalidFormat")]
+    [InlineData("XY", "XY123", "Operations.FlightNumber.CustomerPrefixRequired")]
     [InlineData("5Y", "5Y123/12", "Operations.FlightNumber.InvalidFormat")]
     public void ScheduleNew_RequiresTheFlightCustomersCode(string? numberCustomerCode, string number, string errorCode)
     {
@@ -82,7 +82,7 @@ public sealed class FlightTests
 
     [Theory]
     [InlineData(null, "123", "Operations.FlightNumber.CustomerPrefixRequired")]
-    [InlineData("XY", "XY123", "Operations.FlightNumber.InvalidFormat")]
+    [InlineData("XY", "XY123", "Operations.FlightNumber.CustomerPrefixRequired")]
     public void ChangeFlightNumber_RejectsAnotherCustomersNumber_WithoutMutation(string? numberCustomerCode, string number, string errorCode)
     {
         var flight = ScheduleFlight(TestData.Service());

@@ -14,7 +14,11 @@
     <div class="@(WorkOrdersOnly ? "os-list-page ofl-work-orders" : "os-list-page")">
         <PageHeader Title="@PageName" Section="@UiStrings.Nav.Operations">
             <Actions>
-                @if (!WorkOrdersOnly)
+                @if (CanCreateAdHocFlight)
+                {
+                    <RadzenButton Text="Create ad hoc flight" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenAdHocFlightAsync" />
+                }
+                else if (!WorkOrdersOnly)
                 {
                     <AuthorizeView Context="schedule">
                         @if (schedule.User.HasClaim(PortalAuthStateProvider.PermissionClaimType, OperationsPermissions.FlightsSchedule))
@@ -30,11 +34,11 @@
         <DataListCard @ref="list" TItem="FlightListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
                       HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
-                      PageSizeText="@ResultCountText"
+                      PageSizeText="@UiStrings.Flights.TotalCount(totalCount)"
                       ColumnLayoutKey="@ColumnLayoutKey" PreviousColumnLayoutKeys="@(WorkOrdersOnly ? PreviousWorkOrderLayoutKeys : [])"
                       CellRender="@(WorkOrdersOnly ? RenderWorkOrderCell : null)"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
-                      SearchPlaceholder="@SearchPlaceholder" CountLabel="@CountLabel" EmptyText="@EmptyText"
+                      SearchPlaceholder="@SearchPlaceholder" CountLabel="flights" EmptyText="@EmptyText"
                       UseCollapsibleFilters="true" ActiveFilterCount="@ActiveFilterCount" OnClearFilters="@ClearFiltersAsync"
                       ToolbarPanelLabel="@(CanExport ? UiStrings.Flights.Export : null)" ToolbarPanelIcon="download">
             <Toolbar>
@@ -176,17 +180,24 @@
                             @{ var zone = StationTimeZone.FromId(flight.StationTimeZoneId); }
                             <div class="ofl-order-times">
                                 @OrderTime("ATA", flight.ActualArrivalUtc, zone, flight.ScheduledArrivalUtc)
-                                @OrderTime("ATD", flight.ActualDepartureUtc, zone, flight.ScheduledDepartureUtc, showOngoing: true)
+                                @OrderTime("ATD", flight.ActualDepartureUtc, zone, flight.ScheduledDepartureUtc, showOngoing: flight.HasOperationalRecords)
                             </div>
                         </Template>
                     </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@RecordedWorkColumnId" Title="Work" Sortable="false" Width="100px">
                         <Template Context="flight">
                             <div class="ofl-order-work">
-                                <span class="@(flight.HasOpenServiceRecords ? "ofl-order-open-work" : null)"
-                                      title="@(flight.HasOpenServiceRecords ? "Includes open services" : null)">@flight.ServiceRecordCount @(flight.ServiceRecordCount == 1 ? "service" : "services")</span>
-                                <span class="@(flight.HasOpenTaskRecords ? "ofl-order-open-work" : null)"
-                                      title="@(flight.HasOpenTaskRecords ? "Includes open tasks" : null)">@flight.TaskRecordCount @(flight.TaskRecordCount == 1 ? "task" : "tasks")</span>
+                                @if (flight.HasOperationalRecords)
+                                {
+                                    <span class="@(flight.HasOpenServiceRecords ? "ofl-order-open-work" : null)"
+                                          title="@(flight.HasOpenServiceRecords ? "Includes open services" : null)">@flight.ServiceRecordCount @(flight.ServiceRecordCount == 1 ? "service" : "services")</span>
+                                    <span class="@(flight.HasOpenTaskRecords ? "ofl-order-open-work" : null)"
+                                          title="@(flight.HasOpenTaskRecords ? "Includes open tasks" : null)">@flight.TaskRecordCount @(flight.TaskRecordCount == 1 ? "task" : "tasks")</span>
+                                }
+                                else
+                                {
+                                    <span>No work recorded</span>
+                                }
                             </div>
                         </Template>
                     </RadzenDataGridColumn>
@@ -251,8 +262,7 @@
     private string SearchPlaceholder => WorkOrdersOnly
         ? "Search WO number, flight number, customer, or ID"
         : "Search flight number, customer, or ID";
-    private string CountLabel => WorkOrdersOnly ? "flights with orders" : "flights";
-    private string EmptyText => WorkOrdersOnly ? "No work or cancellation orders match your filters." : "No flights match your filters.";
+    private string EmptyText => WorkOrdersOnly ? "No work orders or ad hoc flights match your filters." : "No flights match your filters.";
     private const string ScheduledTimesColumnId = "scheduled-times";
     private const string ActualTimesColumnId = "recorded-times";
     private const string RecordedWorkColumnId = "recorded-work";
@@ -293,6 +303,11 @@
     private IReadOnlyList<CustomerFilterOption> customerOptions = [];
     private IReadOnlyList<OperationTypeFilterOption> operationTypeOptions = [];
     private bool CanEditSchedule => !WorkOrdersOnly && Auth.HasPermission(OperationsPermissions.FlightsUpdate);
+    private bool CanCreateAdHocFlight => WorkOrdersOnly &&
+        (IsStationFlightOperator || Auth.IsSystemAdministrator && Auth.HasPermission(OperationsPermissions.FlightsOperate));
+    private bool IsStationFlightOperator =>
+        Auth.User is { UserType: UserTypes.StationStaff, ExternalReferenceId: not null } &&
+        Auth.HasPermission(OperationsPermissions.FlightsOperate);
     private bool CanExport => Auth.HasPermission(OperationsPermissions.FlightsExport);
     private bool ExportAvailable => CanExport && !isExporting && !isLoading && !loadError && totalCount > 0;
     private string? SearchFilter => string.IsNullOrWhiteSpace(searchTerm) ? null : searchTerm;
@@ -300,9 +315,7 @@
     private string? WorkOrderStatusFilter => WorkOrdersOnly && workOrderStatus != WorkOrderStatus.All ? workOrderStatus.ToString() : null;
     private bool CanOpenFlightOperations => Auth.IsSystemAdministrator
         ? Auth.HasPermission(OperationsPermissions.FlightsView)
-        : Auth.HasPermission(OperationsPermissions.FlightsApprove)
-          || Auth.User is { UserType: UserTypes.StationStaff, ExternalReferenceId: not null }
-          && Auth.HasPermission(OperationsPermissions.FlightsOperate);
+        : Auth.HasPermission(OperationsPermissions.FlightsApprove) || IsStationFlightOperator;
 
     private static (string Abbreviation, string Label, string Tone) FlightTypeBadge(FlightListItem flight)
     {
@@ -313,8 +326,6 @@
             ? ("PL", UiStrings.Flights.TypePerLanding, "orange")
             : ("S", UiStrings.Flights.TypeScheduled, "info");
     }
-
-    private string ResultCountText => WorkOrdersOnly ? $"{totalCount:N0} {CountLabel}" : UiStrings.Flights.TotalCount(totalCount);
 
     private static bool IsConflict(FlightListItem flight) =>
         flight.Status == "Conflict" || (flight.HasCancellationSubmission && flight.HasWorkOrderRecords);
@@ -680,6 +691,28 @@
                 StateHasChanged();
             }
         }
+    }
+
+    private async Task OpenAdHocFlightAsync()
+    {
+        var administratorEntry = Auth.IsSystemAdministrator;
+        var result = await DialogService.OpenAsync<AdHocFlightDetailsDialog>("Create ad hoc flight",
+            new() { [nameof(AdHocFlightDetailsDialog.AdministratorEntry)] = administratorEntry },
+            AdHocFlightDetailsDialog.CreateOptions());
+        if (result is not CreatedAdHocFlight flight)
+            return;
+
+        Notifications.Notify(NotificationSeverity.Success, "Ad hoc flight created", flight.FlightNumber);
+        await ReloadAsync();
+        var changed = await DialogService.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.FlightNumber}",
+            new()
+            {
+                [nameof(PortalFlightWorkDialog.FlightId)] = flight.Id,
+                [nameof(PortalFlightWorkDialog.AdministratorEntry)] = administratorEntry
+            },
+            PortalWorkDialogLayout.CreateOptions());
+        if (changed is true)
+            await ReloadAsync();
     }
 
     private async Task OpenScheduleAsync()

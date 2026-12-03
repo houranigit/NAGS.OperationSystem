@@ -18,6 +18,227 @@ public sealed partial class FlightVisibilityScopeTests
         ["operations.flights.view", "operations.flights.operate"];
 
     [Fact]
+    public async Task Portal_operators_can_record_work_on_scratch_ad_hoc_flights_at_their_station()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var creator = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        var colleague = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        var otherStation = await CreateStaffLoginAsync(admin, await SetupMasterDataAsync(admin), PortalOperatorPermissions);
+        using var creatorClient = creator.Client;
+        using var colleagueClient = colleague.Client;
+        using var otherStationClient = otherStation.Client;
+
+        var id = Guid.NewGuid();
+        var input = AdHocDetails(refs.CustomerId);
+        using var create = await CreateMobileAdHocAsync(creatorClient, id, input);
+        create.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var initial = await PortalOperationsDetailAsync(creatorClient, id);
+        initial.CanSaveArrival.ShouldBeTrue();
+        var shared = (await colleagueClient.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/{id}"))!;
+        shared.AssignedEmployees.ShouldBeEmpty();
+        shared.CanEditSchedule.ShouldBeFalse();
+        var sharedWork = await PortalOperationsDetailAsync(colleagueClient, id);
+        sharedWork.CanSaveArrival.ShouldBeTrue();
+
+        var regularId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8710");
+        var scheduledAdHocId = await PostForIdAsync(admin, $"{Base}/flights", new
+        {
+            customerId = refs.CustomerId, refs.StationId,
+            operationTypeId = WellKnownMasterDataIds.AdHocOperationType, flightNumber = "8714",
+            input.ScheduledArrivalUtc, input.ScheduledDepartureUtc
+        });
+        var flightsPath = $"{Base}/flights?pageSize=100";
+        var register = (await colleagueClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(flightsPath))!;
+        register.Items.ShouldContain(item => item.Id == id);
+        register.Items.ShouldNotContain(item => item.Id == regularId || item.Id == scheduledAdHocId);
+        using var foreignDetail = await otherStationClient.GetAsync($"{Base}/flights/{id}/operations");
+        foreignDetail.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var foreignRegister = (await otherStationClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(flightsPath))!;
+        foreignRegister.Items.ShouldNotContain(item => item.Id == id);
+        await AssertFlightDeleteStatusAsync(colleagueClient, id, initial.RowVersion, HttpStatusCode.Forbidden);
+
+        var savedWorkPath = $"{flightsPath}&hasOperationalRecords=true";
+        var beforeWork = (await creatorClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(savedWorkPath))!;
+        beforeWork.Items.ShouldNotContain(item => item.Id == id);
+
+        var newerId = Guid.NewGuid();
+        using var createNewer = await CreateMobileAdHocAsync(creatorClient, newerId, input with
+        {
+            FlightNumber = "FERRY-2",
+            ScheduledArrivalUtc = input.ScheduledArrivalUtc.AddDays(-4),
+            ScheduledDepartureUtc = input.ScheduledDepartureUtc.AddDays(-4)
+        });
+        createNewer.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var ordersPath = $"{flightsPath}&workOrdersOnly=true";
+        var drafts = (await creatorClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(
+            $"{ordersPath}&workOrderStatus=NotApproved"))!;
+        drafts.Items.Select(item => item.Id).ShouldBe([newerId, id]);
+        drafts.Items.ShouldAllBe(item => item.IsAdHocFlight && !item.HasOperationalRecords);
+        var adminOrders = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>(
+            $"{ordersPath}&stationId={refs.StationId}"))!;
+        adminOrders.Items.Select(item => item.Id).ShouldBe([newerId, id]);
+        var foreignOrders = (await otherStationClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(ordersPath))!;
+        foreignOrders.Items.ShouldBeEmpty();
+
+        var aircraftId = await OperationsBatchAircraftAsync(admin);
+        var arrival = new SaveFlightArrivalRequest(DateTimeOffset.UtcNow.AddMinutes(-5), aircraftId, "HZ-ADHOC", null, null);
+        using var submit = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Put, "batch",
+            OperationsBatchInput(arrival), sharedWork.RowVersion);
+        submit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var afterWork = (await creatorClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(ordersPath))!;
+        afterWork.Items.Select(item => item.Id).ShouldBe([newerId, id]);
+        afterWork.Items.Last().HasWorkOrderRecords.ShouldBeTrue();
+        var savedWork = (await creatorClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(savedWorkPath))!;
+        savedWork.Items.ShouldHaveSingleItem().Id.ShouldBe(id);
+        var explicitSort = (await creatorClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(
+            $"{ordersPath}&sort=flightnumber:asc"))!;
+        explicitSort.Items.Select(item => item.Id).ShouldBe([id, newerId]);
+
+        var csv = await admin.GetStringAsync($"{Base}/flights/export?workOrdersOnly=true&stationId={refs.StationId}&format=csv");
+        csv.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Skip(1)
+            .Select(line => line.Split(',')[2].Trim('"')).ShouldBe(["FERRY-2", "FERRY-1"]);
+    }
+
+    [Fact]
+    public async Task Portal_administrators_can_create_scratch_ad_hoc_flights_at_a_selected_station_without_schedule_permission()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        using var operatorAdmin = await CreatePortalAccountAsync(admin, "SystemAdministrator", PortalOperatorPermissions);
+        var staff = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var staffClient = staff.Client;
+        var administrator = await operatorAdmin.GetFromJsonAsync<JsonElement>($"{IdentityBase}/me");
+        var id = Guid.NewGuid();
+        var path = $"{Base}/flights/adhoc/{id}";
+        var scratch = AdHocDetails(refs.CustomerId);
+        var input = new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, " ferry/x ",
+            scratch.ScheduledArrivalUtc, scratch.ScheduledDepartureUtc);
+
+        using var denied = await staffClient.PutAsJsonAsync(path, input);
+        denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var missingStation = await operatorAdmin.PutAsJsonAsync(path, input with { StationId = Guid.NewGuid() });
+        missingStation.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var beyondWindow = DateTimeOffset.UtcNow.AddHours(13);
+        using var lateArrival = await operatorAdmin.PutAsJsonAsync(path, input with
+        {
+            ScheduledArrivalUtc = beyondWindow,
+            ScheduledDepartureUtc = beyondWindow.AddHours(1)
+        });
+        lateArrival.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        using var created = await operatorAdmin.PutAsJsonAsync(path, input);
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var receipt = await created.Content.ReadFromJsonAsync<CreatedAdHocFlightDto>();
+        receipt.ShouldBe(new CreatedAdHocFlightDto(id, "FERRY/X"));
+        using var retry = await operatorAdmin.PutAsJsonAsync(path, input with { FlightNumber = "FERRY/X" });
+        retry.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await retry.Content.ReadFromJsonAsync<CreatedAdHocFlightDto>()).ShouldBe(receipt);
+
+        var work = await PortalOperationsDetailAsync(operatorAdmin, id);
+        work.StationId.ShouldBe(refs.StationId);
+        work.OperationTypeId.ShouldBe(WellKnownMasterDataIds.AdHocOperationType);
+        work.CreatedByUserId.ShouldBe(administrator.GetProperty("id").GetGuid());
+        work.CurrentStaffMemberId.ShouldBeNull();
+        work.AssignedEmployees.ShouldBeEmpty();
+        work.PlannedServices.ShouldBeEmpty();
+        work.CanSaveArrival.ShouldBeTrue();
+        var mobile = await OperationsBatchDetailAsync(staffClient, id);
+        mobile.CreatedByUserId.ShouldBe(work.CreatedByUserId);
+        mobile.FlightNumber.ShouldBe("FERRY/X");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Portal_scratch_flight_details_allow_only_the_creator_until_work_is_saved(bool administrator)
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var colleague = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var colleagueClient = colleague.Client;
+        using var creator = administrator
+            ? await CreatePortalAccountAsync(admin, "SystemAdministrator", PortalOperatorPermissions)
+            : (await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions)).Client;
+        var id = Guid.NewGuid();
+        var details = AdHocDetails(refs.CustomerId);
+        using var created = await CreateInitialAsync();
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var initial = await PortalOperationsDetailAsync(creator, id);
+        initial.CanEditFlightDetails.ShouldBeTrue();
+        (await PortalOperationsDetailAsync(colleagueClient, id)).CanEditFlightDetails.ShouldBeFalse();
+        (await PortalOperationsDetailAsync(admin, id)).CanEditFlightDetails.ShouldBeFalse();
+        var changed = details with
+        {
+            CustomerId = WellKnownMasterDataIds.UnknownCustomer,
+            FlightNumber = " rescue/x ",
+            ScheduledArrivalUtc = details.ScheduledArrivalUtc.AddMinutes(-30),
+            ScheduledDepartureUtc = details.ScheduledDepartureUtc.AddMinutes(30)
+        };
+
+        using var otherEmployee = await EditAsync(colleagueClient, changed, initial.RowVersion);
+        otherEmployee.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var otherAdministrator = await EditAsync(admin, changed, initial.RowVersion);
+        otherAdministrator.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var missingVersion = await EditAsync(creator, changed, null);
+        missingVersion.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        using var edit = await EditAsync(creator, changed, initial.RowVersion);
+        edit.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var updated = await PortalOperationsDetailAsync(creator, id);
+        updated.CanEditFlightDetails.ShouldBeTrue();
+        updated.CustomerId.ShouldBe(changed.CustomerId);
+        updated.FlightNumber.ShouldBe("RESCUE/X");
+        updated.StationId.ShouldBe(refs.StationId);
+        updated.ScheduledArrivalUtc.ShouldBe(changed.ScheduledArrivalUtc);
+        updated.ScheduledDepartureUtc.ShouldBe(changed.ScheduledDepartureUtc);
+        updated.RowVersion.ShouldNotBe(initial.RowVersion);
+        using var stale = await EditAsync(creator, changed with { FlightNumber = "STALE" }, initial.RowVersion);
+        stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await stale.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("General.ConcurrencyConflict");
+        using var creationRetry = await CreateInitialAsync();
+        creationRetry.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await creationRetry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("flightNumber").GetString().ShouldBe("RESCUE/X");
+
+        var aircraftId = await OperationsBatchAircraftAsync(admin);
+        var arrival = new SaveFlightArrivalRequest(DateTimeOffset.UtcNow.AddMinutes(-5), aircraftId, "HZ-ADHOC", null,
+            "Unknown customer arrival", ReceivedByStaffMemberId: administrator ? colleague.StaffId : null);
+        using var work = await WritePortalOperationsAsync(creator, id, HttpMethod.Put, "batch",
+            OperationsBatchInput(arrival), updated.RowVersion);
+        work.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var locked = await PortalOperationsDetailAsync(creator, id);
+        locked.CanEditFlightDetails.ShouldBeFalse();
+
+        using var lockedChange = await EditAsync(creator, changed with { FlightNumber = "LOCKED" }, locked.RowVersion);
+        lockedChange.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await lockedChange.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("Operations.AdHoc.DetailsLocked");
+        using var unchangedRetry = await EditAsync(creator, changed, initial.RowVersion);
+        unchangedRetry.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PortalOperationsDetailAsync(creator, id)).RowVersion.ShouldBe(locked.RowVersion);
+
+        Task<HttpResponseMessage> CreateInitialAsync() => administrator
+            ? creator.PutAsJsonAsync($"{Base}/flights/adhoc/{id}",
+                new CreatePortalAdHocFlightRequest(refs.StationId, details.CustomerId, details.FlightNumber,
+                    details.ScheduledArrivalUtc, details.ScheduledDepartureUtc))
+            : CreateMobileAdHocAsync(creator, id, details);
+
+        async Task<HttpResponseMessage> EditAsync(HttpClient client, SaveMobileAdHocFlightDetailsRequest input, string? rowVersion)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/adhoc/{id}/details")
+            {
+                Content = JsonContent.Create(input)
+            };
+            if (rowVersion is not null)
+                request.Headers.TryAddWithoutValidation("If-Match", rowVersion);
+            return await client.SendAsync(request);
+        }
+    }
+
+    [Fact]
     public async Task Portal_approval_permission_is_scoped_and_locks_validated_work_until_unlocked()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();

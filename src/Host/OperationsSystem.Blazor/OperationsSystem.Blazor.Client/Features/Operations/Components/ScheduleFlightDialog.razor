@@ -158,7 +158,7 @@
                 </div>
             </div>
             <div class="os-operation-field">
-                <label class="os-operation-label">Flight number <span class="os-operation-required">*</span></label>
+                <label class="os-operation-label" for="@flightNumberName">Flight number <span class="os-operation-required">*</span></label>
                 <div class="os-operation-input-wrap">
                     <span class="opf-flight-prefix">
                         <span>@CustomerIataPrefix</span>
@@ -167,8 +167,8 @@
                             <span class="opf-flight-prefix-divider">-</span>
                         }
                     </span>
-                    <RadzenTextBox @bind-Value="model.FlightNumber" Name="@flightNumberName" MaxLength="12" Disabled="@ScheduleReadOnly"
-                                   class="opf-control os-operation-control-icon opf-flight-number-control" Placeholder="e.g. 123A or 1234/1234" />
+                    <RadzenTextBox @bind-Value="model.FlightNumber" Name="@flightNumberName" Immediate="true" MaxLength="12" Disabled="@ScheduleReadOnly"
+                                   class="opf-control os-operation-control-icon opf-flight-number-control" inputmode="text" Placeholder="e.g. AB123 or 1234/1234" />
                 </div>
             </div>
         </div>
@@ -985,14 +985,22 @@
             return "Flight number is required.";
         if (original is null || !string.Equals(original.FlightNumber, model.FlightNumber, StringComparison.OrdinalIgnoreCase))
         {
-            const string format = @"\A[0-9]{1,4}(?:[A-Za-z]|/[0-9]{1,4})?\z";
+            const string format = @"\A(?:[0-9]{1,4}(?:/[0-9]{1,4})?|[0-9]*[A-Za-z][A-Za-z0-9]*)\z";
             var number = model.FlightNumber;
-            var prefix = (original is null ? SelectedCustomer?.IataCode : original.CustomerIataCode)?.Trim();
-            var validNumber = Regex.IsMatch(number, format, RegexOptions.CultureInvariant);
-            if (!validNumber && !string.IsNullOrEmpty(prefix) && number.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                validNumber = Regex.IsMatch(number[prefix.Length..], format, RegexOptions.CultureInvariant);
-            if (!validNumber)
-                return "Use 1-4 flight digits, optionally followed by one letter or '/' and 1-4 route digits. Spaces and other characters are not allowed.";
+            var prefix = (original is null ? SelectedCustomer?.IataCode : original.CustomerIataCode)?.Trim() ?? string.Empty;
+            if (prefix.Length > 0 && number.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                const string numericFlightNumber = @"\A[0-9]{1,4}(?:[A-Za-z]|/[0-9]{1,4})?\z";
+                var suffix = number[prefix.Length..];
+                // A digit-leading customer code can match a complete numeric flight number, such as 12/1 or 5Y.
+                if (Regex.IsMatch(suffix, format, RegexOptions.CultureInvariant) ||
+                    !Regex.IsMatch(number, numericFlightNumber, RegexOptions.CultureInvariant))
+                    number = suffix;
+            }
+            if (!Regex.IsMatch(number, format, RegexOptions.CultureInvariant))
+                return "Use letters with optional digits, 1–4 digits alone, or a numeric route such as 1234/1234. Spaces and other characters are not allowed.";
+            if (prefix.Length + number.Length > 12)
+                return "Flight number must be at most 12 characters including the customer code.";
         }
         if (model.CustomerId == Guid.Empty)
             return "Customer is required.";

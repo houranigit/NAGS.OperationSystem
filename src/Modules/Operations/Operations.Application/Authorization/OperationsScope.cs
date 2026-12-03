@@ -10,11 +10,10 @@ namespace Operations.Application.Authorization;
 /// <summary>
 /// The data boundary the current caller may read within. A <see cref="UserType.SystemAdministrator"/>
 /// and <see cref="UserType.ViewerOnly"/> can read globally; only the administrator can also write
-/// globally. A <see cref="UserType.StationStaff"/> is confined to <see cref="StationId"/> and, for
-/// non-Per-Landing flights, to flights they are assigned to — unless they hold the
-/// <c>operations.flights.view-station</c> permission (<see cref="CanViewStationWide"/>), which widens
-/// visibility to every flight at their station (station dispatchers). CustomerContacts have no
-/// Operations access in this release.
+/// globally. A <see cref="UserType.StationStaff"/> can access same-station Per-Landing flights,
+/// scratch Ad Hoc flights, and flights assigned to them. The <c>operations.flights.view-station</c>
+/// permission (<see cref="CanViewStationWide"/>) grants access to every flight at their station.
+/// CustomerContacts have no Operations access in this release.
 /// </summary>
 public sealed record OperationsScopeContext(
     UserType UserType,
@@ -39,10 +38,8 @@ public sealed record OperationsScopeContext(
                 "Operations.Scope.ReadOnly");
 
     /// <summary>
-    /// True when the caller may see/act on <paramref name="flight"/>: administrators always; station
-    /// staff when the flight is at their station AND they hold station-wide visibility, or the flight
-    /// is Per-Landing (station-wide by nature), or they are on its assigned-employee roster. Requires
-    /// <c>PlannedServices</c> and <c>AssignedEmployees</c> to be loaded on the flight.
+    /// True when the flight is visible within the caller's Operations scope. Requires <c>PlannedServices</c>
+    /// and <c>AssignedEmployees</c> to be loaded on the flight.
     /// </summary>
     public bool CanAccessFlight(Flight flight)
     {
@@ -55,7 +52,7 @@ public sealed record OperationsScopeContext(
         if (CanViewStationWide)
             return true;
 
-        if (flight.IsPerLanding)
+        if (flight.IsPerLanding || flight.AdHocCreationFingerprint is not null)
             return true;
 
         return StaffMemberId is { } staffId &&
@@ -67,7 +64,7 @@ public sealed record OperationsScopeContext(
         CanAccessFlight(flight)
             ? Result.Success()
             : Error.Forbidden(
-                "You do not have access to this flight. Non-Per-Landing flights are visible only to their assigned staff.",
+                "You do not have access to this flight.",
                 "Operations.Scope.FlightForbidden");
 }
 

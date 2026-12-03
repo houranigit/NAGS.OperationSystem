@@ -64,6 +64,9 @@ public sealed class FlightNumberDialogTests
 
     [Theory]
     [InlineData("XY", "12345")]
+    [InlineData("XY", "XY")]
+    [InlineData("XY", "XY12345")]
+    [InlineData("5Y", "5Y12345")]
     [InlineData("XY", " 123 ")]
     [InlineData("XY", "12 3")]
     [InlineData("XY", "12-3")]
@@ -72,12 +75,10 @@ public sealed class FlightNumberDialogTests
     [InlineData("XY", "12345/1234")]
     [InlineData("XY", "123AB/1")]
     [InlineData("XY", "XY123AB/1")]
-    [InlineData("XY", "123ABC")]
-    [InlineData("XY", "123AB")]
     [InlineData("XY", "123A/1")]
     [InlineData(null, "1234A/12")]
-    [InlineData("XY", "ZZ123")]
-    [InlineData(null, "XY123")]
+    [InlineData("XY", "ZZ123/1")]
+    [InlineData("XY", "AB123456789")]
     [InlineData("XY", "١٢٣")]
     public async Task First_next_rejects_bad_numbers_locally(string? code, string input)
     {
@@ -99,6 +100,10 @@ public sealed class FlightNumberDialogTests
     [InlineData(false, "XY", "1234/1234")]
     [InlineData(false, "XY", "XY123")]
     [InlineData(false, "XY", "xy123a")]
+    [InlineData(false, "XY", "123AB")]
+    [InlineData(false, "XY", "test")]
+    [InlineData(false, "XY", "XYAB12345678")]
+    [InlineData(true, "XY", "AB123")]
     [InlineData(true, "XY", "123/01")]
     [InlineData(true, "XY", "xy1234/1234")]
     [InlineData(true, null, "1234/12")]
@@ -106,6 +111,7 @@ public sealed class FlightNumberDialogTests
     [InlineData(false, null, "123A")]
     [InlineData(false, "5Y", "5Y")]
     [InlineData(false, "12", "12")]
+    [InlineData(false, "12", "12/1")]
     public async Task First_next_accepts_valid_numbers_locally_without_writes(bool bulkMode, string? code, string input)
     {
         var (dialog, runtime) = CreateDialog(code, input, bulkMode);
@@ -122,9 +128,10 @@ public sealed class FlightNumberDialogTests
 
     [Theory]
     [InlineData("XY", "XY123", true)]
-    [InlineData("XY", "ZZ123", false)]
+    [InlineData("XY", "ZZ123/1", false)]
     [InlineData(null, "123", true)]
-    [InlineData(null, "ZZ123", false)]
+    [InlineData(null, "ZZ123", true)]
+    [InlineData(null, "ZZ123/1", false)]
     public async Task First_next_uses_the_saved_customer_code_for_number_edits(string? savedCode, string input, bool valid)
     {
         var (dialog, runtime) = CreateDialog("ZZ", input);

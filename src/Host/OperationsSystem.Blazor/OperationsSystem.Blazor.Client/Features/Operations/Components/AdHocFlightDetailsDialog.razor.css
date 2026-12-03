@@ -1,0 +1,28 @@
+.ad-hoc-flight-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--os-space-4);
+}
+
+.ad-hoc-flight-station {
+    display: flex;
+    align-items: center;
+    gap: var(--os-space-2);
+    color: var(--os-color-text-muted);
+    font-size: var(--os-text-sm);
+}
+
+.ad-hoc-flight-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--os-space-4);
+}
+
+.ad-hoc-flight-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--os-space-2);
+    padding-block-start: var(--os-space-2);
+}

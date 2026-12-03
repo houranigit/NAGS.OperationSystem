@@ -111,7 +111,7 @@ public sealed class OperationsApiClient(BrowserApiClient api)
             .Add("stationId", stationId).Add("customerId", customerId).Add("operationTypeId", operationTypeId)
             .Add("status", statuses is { Count: > 0 } ? string.Join(',', statuses) : null)
             .Add("flightType", flightType)
-            .Add("hasOperationalRecords", workOrdersOnly ? "true" : null)
+            .Add("workOrdersOnly", workOrdersOnly ? "true" : null)
             .Add("workOrderStatus", workOrderStatus)
             .Add("fromUtc", fromUtc).Add("toUtc", toUtc).Add("sort", sort);
 
@@ -126,6 +126,21 @@ public sealed class OperationsApiClient(BrowserApiClient api)
 
     public Task<FlightDetail> GetFlightAsync(Guid id, CancellationToken ct = default) =>
         api.GetAsync<FlightDetail>($"/operations/flights/{id}", ct);
+
+    internal Task<AdHocFlightCreationContext> GetAdHocFlightCreationContextAsync(CancellationToken ct) =>
+        api.GetAsync<AdHocFlightCreationContext>("/operations/flights/mobile/adhoc/context", ct);
+
+    internal Task<CreatedAdHocFlight> CreateAdHocFlightAsync(Guid id, AdHocFlightDetails request, CancellationToken ct) =>
+        api.PutAsync<AdHocFlightDetails, CreatedAdHocFlight>($"/operations/flights/mobile/adhoc/{id}", request, ifMatch: null, ct);
+
+    internal Task<CreatedAdHocFlight> CreateAdministratorAdHocFlightAsync(Guid id, Guid stationId, AdHocFlightDetails request,
+        CancellationToken ct) =>
+        api.PutAsync<object, CreatedAdHocFlight>($"/operations/flights/adhoc/{id}",
+            new { stationId, request.CustomerId, request.FlightNumber, request.ScheduledArrivalUtc, request.ScheduledDepartureUtc },
+            ifMatch: null, ct);
+
+    internal Task UpdateAdHocFlightDetailsAsync(Guid id, AdHocFlightDetails request, string rowVersion, CancellationToken ct) =>
+        api.PutAsync($"/operations/flights/adhoc/{id}/details", request, rowVersion, ct);
 
     public Task DeleteFlightAsync(Guid id, string rowVersion, CancellationToken ct = default) =>
         api.DeleteAsync($"/operations/flights/{id}", rowVersion, ct);

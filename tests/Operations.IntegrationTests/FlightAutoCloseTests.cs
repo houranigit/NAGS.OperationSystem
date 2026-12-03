@@ -85,6 +85,9 @@ public sealed partial class FlightVisibilityScopeTests
         recordedOrders.Items.Select(item => item.Id).ShouldBe(
             [withArrival.Id, withService.Id, withTask.Id, canceled.Id, manuallyApproved.Id], ignoreOrder: true);
 
+        var workOrders = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{portalPath}&workOrdersOnly=true"))!;
+        workOrders.Items.Select(item => item.Id).ShouldBe(recordedOrders.Items.Select(item => item.Id));
+
         var mobileAfter = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{mobilePath}?category=PerLanding"))!;
         mobileAfter.Items.Select(item => item.Id).ShouldBe(
             [tooSoon.Id, withArrival.Id, withService.Id, withTask.Id, canceled.Id, manuallyApproved.Id], ignoreOrder: true);

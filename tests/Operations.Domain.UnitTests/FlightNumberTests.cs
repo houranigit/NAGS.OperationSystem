@@ -22,6 +22,7 @@ public sealed class FlightNumberTests
     [InlineData("12", "123", "123")]
     [InlineData("12", "789", "12789")]
     [InlineData("12", "12", "1212")]
+    [InlineData("12", "12/1", "1212/1")]
     [InlineData("12", "1212", "1212")]
     [InlineData("5Y", "5Y", "5Y5Y")]
     [InlineData("5Y", "5Y5Y", "5Y5Y")]
@@ -29,7 +30,11 @@ public sealed class FlightNumberTests
     [InlineData("XY", "1234a", "XY1234A")]
     [InlineData("XY", "xy123A", "XY123A")]
     [InlineData(null, "1a", "1A")]
-    public void Create_AcceptsOnlyTheCustomerCodeDigitsAndOptionalRoute(string? code, string input, string expected)
+    [InlineData(null, "test", "TEST")]
+    [InlineData("XY", "test", "XYTEST")]
+    [InlineData("XY", "xyab123", "XYAB123")]
+    [InlineData(null, "123AB", "123AB")]
+    public void Create_NormalizesFlightIdentifiersAndNumericRoutes(string? code, string input, string expected)
     {
         var result = FlightNumber.Create(input, code);
 
@@ -37,10 +42,12 @@ public sealed class FlightNumberTests
         result.Value.Value.ShouldBe(expected);
     }
 
-    [Fact]
-    public void Create_RejectsNormalizedNumbersLongerThanTwelveCharacters()
+    [Theory]
+    [InlineData("1234/1234", "ABCD")]
+    [InlineData("AB123456789", "XY")]
+    public void Create_RejectsNormalizedNumbersLongerThanTwelveCharacters(string input, string code)
     {
-        var result = FlightNumber.Create("1234/1234", "ABCD");
+        var result = FlightNumber.Create(input, code);
 
         result.Error.Code.ShouldBe("Operations.FlightNumber.TooLong");
     }
@@ -58,8 +65,9 @@ public sealed class FlightNumberTests
 
     [Theory]
     [InlineData("XY", "XY")]
-    [InlineData("XY", "ZZ123")]
-    [InlineData("XY", "XYXY123")]
+    [InlineData("XY", "XY12345")]
+    [InlineData("5Y", "5Y12345")]
+    [InlineData("XY", "ZZ123/1")]
     [InlineData("XY", "123/")]
     [InlineData("XY", "/1")]
     [InlineData("XY", "123/12345")]
@@ -81,11 +89,8 @@ public sealed class FlightNumberTests
     [InlineData("XY", "١٢٣")]
     [InlineData("XY", "123/١")]
     [InlineData("SV", "ſV123")]
-    [InlineData(null, "XY123")]
-    [InlineData(null, "ABC")]
     [InlineData("XY", "12345")]
     [InlineData("XY", "XY12345A/12")]
-    [InlineData(null, "123AB")]
     [InlineData("XY", "123A/1")]
     [InlineData(null, "1a/01")]
     [InlineData("XY", "123aB/12")]

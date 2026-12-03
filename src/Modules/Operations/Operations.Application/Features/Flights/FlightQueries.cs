@@ -45,7 +45,8 @@ public sealed record GetFlightsQuery(
     IReadOnlyList<FlightReportStatus>? Statuses = null,
     FlightListType FlightType = FlightListType.All,
     bool? HasOperationalRecords = null,
-    WorkOrderStatusFilter? WorkOrderStatus = null) : IQuery<PagedResult<FlightListItemDto>>;
+    WorkOrderStatusFilter? WorkOrderStatus = null,
+    bool WorkOrdersOnly = false) : IQuery<PagedResult<FlightListItemDto>>;
 
 public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsScope scope, ICustomerLogoReader logos,
     IMasterDataReader masterData, TimeProvider? timeProvider = null, IUserContext? user = null)
@@ -61,11 +62,10 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
         var flights = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), scopeResult.Value,
             new FlightListFilter(request.Search, request.StationId, request.CustomerId,
                 request.OperationTypeId, request.FromUtc, request.ToUtc,
-                SearchWorkOrderNumber: request.HasOperationalRecords is true));
+                SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true));
         var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
-        var matches = FlightListQuery.MatchReportFilters(
-            FlightListQuery.ApplySort(flights, request.Sort), request.FlightType, request.Statuses, now,
-            request.HasOperationalRecords, request.WorkOrderStatus);
+        var matches = FlightListQuery.MatchPortalRegister(flights, request.Sort, request.FlightType, request.Statuses, now,
+            request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
 
         var query =
             from match in matches
@@ -207,7 +207,8 @@ internal static class FlightDetails
             currentUserId: currentUserId,
             canSaveTasks: canSaveWork,
             assignedWorkCorrection: canSaveWork,
-            userDisplayNames: names, creatorOnlyWorkDelete: true, unrestrictedServices: true, canReview: canReview);
+            userDisplayNames: names, canEditFlightDetails: canCorrect && flight.AdHocCreationFingerprint is not null,
+            creatorOnlyWorkDelete: true, unrestrictedServices: true, canReview: canReview);
     }
 
     internal static FlightDetailDto MapOperational(Flight flight, string stationTimeZoneId, MobileFlightScopeContext actor,
@@ -222,8 +223,9 @@ internal static class FlightDetails
             (!portalOnly || flight.ReturnToRamps.Count == 0);
         return Map(flight, stationTimeZoneId, staffId, canOperate && !ownCancellation, canOperate && !ownCancellation,
             canSaveCancellation, canSaveWork && allowedServiceIds.Count > 0, actor.UserId, allowedServiceIds,
-            canSaveWork, flight.CanCorrectOperationalWork(staffId), names, canEditFlightDetails: canOperate, creatorOnlyWorkDelete: portalOnly,
-            legacyStaffAttribution: !portalOnly, canReview: canReview);
+            canSaveWork, flight.CanCorrectOperationalWork(staffId), names,
+            canEditFlightDetails: canOperate && (!portalOnly || flight.AdHocCreationFingerprint is not null),
+            creatorOnlyWorkDelete: portalOnly, legacyStaffAttribution: !portalOnly, canReview: canReview);
     }
 
     public static FlightDetailDto Map(Flight flight, string stationTimeZoneId, Guid? currentStaffMemberId = null, bool canSaveArrival = false, bool canSaveDeparture = false, bool canSaveCancellation = false, bool canSaveServices = false, Guid? currentUserId = null, IReadOnlyList<Guid>? allowedServiceIds = null, bool canSaveTasks = false, bool assignedWorkCorrection = false, IReadOnlyDictionary<Guid, string>? userDisplayNames = null, bool canEditFlightDetails = false, bool creatorOnlyWorkDelete = false, bool unrestrictedServices = false, bool legacyStaffAttribution = false, bool canReview = false)
@@ -321,6 +323,24 @@ internal static class FlightListQuery
         public FlightReportStatus Status { get; init; }
     }
 
+    internal static IQueryable<ReportMatch> MatchPortalRegister(IQueryable<Flight> flights, string? sort,
+        FlightListType type, IReadOnlyList<FlightReportStatus>? statuses, DateTimeOffset now, bool? hasOperationalRecords,
+        WorkOrderStatusFilter? workOrderStatus, bool workOrdersOnly)
+    {
+        var matches = MatchReportFilters(ApplySort(flights, sort), type, statuses, now, hasOperationalRecords, workOrderStatus);
+        if (!workOrdersOnly)
+            return matches;
+
+        matches = matches.Where(item => item.HasOperationalRecords ||
+            item.Flight.AdHocCreationFingerprint != null && !item.Flight.IsAutoClosed);
+        if (!string.IsNullOrWhiteSpace(sort))
+            return matches;
+
+        return matches.OrderBy(item => item.HasOperationalRecords)
+            .ThenByDescending(item => item.HasOperationalRecords ? (DateTimeOffset?)null : item.Flight.CreatedAtUtc)
+            .ThenByDescending(item => item.Flight.Schedule.Sta).ThenBy(item => item.Flight.Id);
+    }
+
     internal static IQueryable<ReportMatch> MatchReportFilters(IQueryable<Flight> flights, FlightListType type,
         IReadOnlyList<FlightReportStatus>? statuses, DateTimeOffset now, bool? hasOperationalRecords,
         WorkOrderStatusFilter? workOrderStatus)
@@ -398,9 +418,8 @@ internal static class FlightListQuery
         OperationsScopeContext scope,
         FlightListFilter filter)
     {
-        // Station staff see their station's Per-Landing flights (station-wide) plus the flights they
-        // are assigned to; holders of view-station (station dispatchers) see every flight at their
-        // station; global readers see everything (optionally filtered).
+        // Station staff see same-station Per-Landing and scratch Ad Hoc flights and flights
+        // assigned to them. Holders of view-station see every flight at their station.
         if (!scope.HasGlobalReadAccess && scope.StationId.HasValue)
             query = ApplyPortalVisibility(query, scope);
         else if (filter.StationId is { } filterStation)
@@ -429,6 +448,7 @@ internal static class FlightListQuery
 
         var staffId = scope.StaffMemberId;
         return query.Where(f =>
+            f.AdHocCreationFingerprint != null ||
             f.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) ||
             f.AssignedEmployees.Any(e => e.Employee.StaffMemberId == staffId));
     }

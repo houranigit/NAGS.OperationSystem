@@ -158,6 +158,13 @@ public sealed record FlightDetail(
     bool CanEditSchedule = false,
     string ApprovalStatus = FlightApprovalStatuses.NotApproved);
 
+internal sealed record AdHocFlightCreationContext(string StationIata, string StationName, string StationTimeZoneId, bool CanCreate);
+
+internal sealed record AdHocFlightDetails(Guid CustomerId, string FlightNumber,
+    DateTimeOffset ScheduledArrivalUtc, DateTimeOffset ScheduledDepartureUtc);
+
+internal sealed record CreatedAdHocFlight(Guid Id, string FlightNumber);
+
 public sealed record ScheduleFlightRequestModel(
     Guid CustomerId,
     Guid StationId,

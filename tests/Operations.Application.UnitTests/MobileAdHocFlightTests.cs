@@ -197,12 +197,12 @@ public sealed class MobileAdHocFlightTests
         }
 
         public Task<Result<FlightDetailDto>> CreateAsync(Guid id, SaveMobileAdHocFlightDetailsRequest? input = null, MobileFlightScopeContext? actor = null) =>
-            new CreateMobileAdHocFlightCommandHandler(Writes, new Scope(actor ?? Owner), new MasterDataResolver(Reader), Reader,
-                Clock, NoopMobileSyncBroadcaster.Instance, Names).Handle(new(id, input ?? Input), CancellationToken.None);
+            new CreateAdHocFlightCommandHandler(Writes, new Scope(actor ?? Owner), new MasterDataResolver(Reader), Reader,
+                Clock, NoopMobileSyncBroadcaster.Instance, Names).Handle(new CreateMobileAdHocFlightCommand(id, input ?? Input), CancellationToken.None);
 
         public Task<Result<FlightDetailDto>> UpdateAsync(Guid id, SaveMobileAdHocFlightDetailsRequest input, string version, MobileFlightScopeContext? actor = null) =>
-            new UpdateMobileAdHocFlightDetailsCommandHandler(Writes, new Scope(actor ?? Owner), new MasterDataResolver(Reader), Reader,
-                Clock, NoopMobileSyncBroadcaster.Instance, Names).Handle(new(id, input, Convert.FromBase64String(version)), CancellationToken.None);
+            new UpdateAdHocFlightDetailsCommandHandler(Writes, new Scope(actor ?? Owner), new MasterDataResolver(Reader), Reader,
+                Clock, NoopMobileSyncBroadcaster.Instance, Names).Handle(new UpdateMobileAdHocFlightDetailsCommand(id, input, Convert.FromBase64String(version)), CancellationToken.None);
 
         public async Task<Flight> ReadAsync(Guid id)
         {

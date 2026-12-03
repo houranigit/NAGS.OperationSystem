@@ -35,6 +35,8 @@ public sealed class PortalFlightValidation
 
     internal bool HasErrorsInStep(int step) => issues.Any(issue => issue.Step == step);
 
+    internal void ClearField(string field) => issues.RemoveAll(issue => issue.Field == field);
+
     internal void ClearStep(int step) => issues.RemoveAll(issue => issue.Step == step);
 
     private sealed record Issue(int Step, string Field, string Message);

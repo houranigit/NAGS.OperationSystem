@@ -16,8 +16,8 @@ namespace Operations.IntegrationTests;
 /// <summary>
 /// Flight visibility tiers: station dispatchers (station staff holding
 /// <c>operations.flights.view-station</c>) see every flight at their own station without being on
-/// the assigned-employee roster while staying blind to other stations. Regular station staff keep
-/// the default Per-Landing-plus-assigned visibility.
+/// the assigned-employee roster while staying blind to other stations. Regular station staff can see
+/// same-station Per-Landing and scratch Ad Hoc flights and flights assigned to them.
 /// </summary>
 public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory factory) : IClassFixture<OperationsApiFactory>
 {
@@ -468,6 +468,9 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         var numberQuery = $"stationId={refs.StationId}&search={completeWork.WorkOrderNumber.ShouldNotBeNull()}";
         var byNumber = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{Base}/flights?{numberQuery}&hasOperationalRecords=true"))!;
         byNumber.Items.ShouldHaveSingleItem().Id.ShouldBe(completeWork.Id);
+        var workOrdersByNumber = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>(
+            $"{Base}/flights?{numberQuery}&workOrdersOnly=true"))!;
+        workOrdersByNumber.Items.ShouldHaveSingleItem().Id.ShouldBe(completeWork.Id);
         var ordinarySearch = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{Base}/flights?{numberQuery}"))!;
         ordinarySearch.Items.ShouldBeEmpty();
 
