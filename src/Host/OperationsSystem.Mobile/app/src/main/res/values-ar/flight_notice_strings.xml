@@ -14,10 +14,9 @@
     <string name="flight_complete_work_end_required">حدد وقت الانتهاء لإكمال هذا العمل.</string>
     <string name="flight_search_work_limits">يمكنك إكمال الخدمات والمهام المفتوحة وإضافة تفاصيل المغادرة الناقصة.</string>
     <string name="flight_work_no_longer_editable">لم يعد تعديل هذا العمل متاحًا. تم الاحتفاظ بمدخلاتك المحفوظة للمراجعة.</string>
-    <string name="flight_recently_viewed">تم عرضها مؤخرًا</string>
     <string name="flight_history_empty">لا توجد أعمال بعد</string>
     <string name="flight_history_empty_hint">ستظهر هنا الرحلات التي تحفظها أو تعدلها أو تكمل أعمالها.</string>
-    <string name="flight_exact_search_empty_hint">أدخل رقم الرحلة كاملًا للبحث في محطتك ضمن الفترة الحالية البالغة 12 ساعة قبل الوقت الحالي وبعده.</string>
+    <string name="flight_search_no_matches_hint">جرّب رقم رحلة آخر.</string>
     <string name="feed_today">اليوم</string>
     <string name="feed_yesterday">أمس</string>
     <string name="feed_earlier">سابقًا</string>

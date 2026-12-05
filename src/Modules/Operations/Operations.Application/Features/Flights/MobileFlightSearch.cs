@@ -13,7 +13,7 @@ using Operations.Application.Contracts;
 namespace Operations.Application.Features.Flights;
 
 public sealed record GetMobileFlightSearchQuery(string FlightNumber, int Page = 1, int PageSize = 20,
-    bool UnassignedIndex = false) : IQuery<MobileFlightPageDto>;
+    bool UnassignedIndex = false, bool Browse = false) : IQuery<MobileFlightPageDto>;
 
 /// <summary>Regular-flight discovery and its bounded unassigned offline index; the normal feed stays assigned-only.</summary>
 public sealed class GetMobileFlightSearchQueryHandler(IOperationsDbContext db, IMobileFlightScope scope,
@@ -25,16 +25,19 @@ public sealed class GetMobileFlightSearchQueryHandler(IOperationsDbContext db, I
         var resolved = await scope.ResolveAsync(ct);
         if (resolved.IsFailure) return resolved.Error;
         var actor = resolved.Value;
-        var number = request.FlightNumber?.Trim().ToUpperInvariant();
+        var number = request.FlightNumber?.Trim().ToUpperInvariant() ?? string.Empty;
         var paging = PageRequest.From(request.Page, request.PageSize);
-        if (!request.UnassignedIndex && string.IsNullOrEmpty(number)) return new MobileFlightPageDto([], paging.Page, paging.PageSize, 0,
+        if (!request.UnassignedIndex && !request.Browse && number.Length == 0) return new MobileFlightPageDto([], paging.Page, paging.PageSize, 0,
             actor.StationId, actor.AsOfUtc, actor.WindowStartUtc, actor.WindowEndUtc);
         var query = MobileFlightQuery.ApplyReadScope(db.Flights.AsNoTracking(), actor).Where(flight =>
             flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
             !flight.PlannedServices.Any(item => item.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService));
-        query = request.UnassignedIndex
-            ? query.Where(flight => !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == actor.StaffMemberId))
-            : query.Where(flight => flight.FlightNumber.Value.Trim().ToUpper() == number);
+        if (request.UnassignedIndex)
+            query = query.Where(flight => !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == actor.StaffMemberId));
+        else if (number.Length > 0)
+            query = request.Browse
+                ? query.Where(flight => flight.FlightNumber.Value.ToUpper().Contains(number))
+                : query.Where(flight => flight.FlightNumber.Value.Trim().ToUpper() == number);
         var total = await query.LongCountAsync(ct);
         List<MobileFlightListItemDto> items = [];
         if (!paging.IsOutOfRange(total))
@@ -52,6 +55,9 @@ public sealed class GetMobileFlightSearchQueryHandler(IOperationsDbContext db, I
                 CreatedByDisplayName = item.CreatedByUserId is { } creator ? names.GetValueOrDefault(creator) : null
             }).ToList();
         }
-        return new MobileFlightPageDto(items, paging.Page, paging.PageSize, total, actor.StationId, actor.AsOfUtc, actor.WindowStartUtc, actor.WindowEndUtc);
+        return new MobileFlightPageDto(items, paging.Page, paging.PageSize, total, actor.StationId, actor.AsOfUtc, actor.WindowStartUtc, actor.WindowEndUtc)
+        {
+            SearchBrowse = request.Browse
+        };
     }
 }

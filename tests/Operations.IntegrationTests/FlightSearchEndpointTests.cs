@@ -188,6 +188,68 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
+    public async Task Mobile_browse_lists_eligible_regular_flights_and_filters_by_a_literal_number_fragment()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var staff = await CreateStaffLoginAsync(admin, refs, RegularStaffPermissions);
+        using var client = staff.Client;
+        var path = $"{Base}/flights/mobile/search";
+        var now = DateTimeOffset.UtcNow;
+        var otherStation = await CreateStationAsync(admin, refs.CountryId);
+        var employee = new StaffMemberSnapshot(staff.StaffId, "Search employee", "SEARCH");
+        var assigned = Seed("205", now.AddHours(2), refs.StationId, assigned: true);
+        var unmatched = Seed("305", now.AddHours(-1), refs.StationId);
+        var overdue = Seed("217", now.AddHours(-14), refs.StationId);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
+            db.Flights.AddRange(assigned, unmatched, overdue, Seed("223", now, otherStation),
+                Seed("224", now.AddHours(13), refs.StationId), Seed("225", now, refs.StationId, perLanding: true),
+                Seed("226", now, refs.StationId, adHoc: true));
+            await db.SaveChangesAsync();
+        }
+
+        using var unlinked = await admin.GetAsync($"{path}?browse=true");
+        unlinked.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var first = await SearchAsync("?browse=true&pageSize=1");
+        first.SearchBrowse.ShouldBeTrue();
+        first.TotalCount.ShouldBe(3);
+        first.Items.ShouldHaveSingleItem().Id.ShouldBe(assigned.Id);
+        first.Items[0].IsMyFlight.ShouldBeTrue();
+        var next = await SearchAsync("?browse=true&pageSize=1&page=2");
+        next.Items.ShouldHaveSingleItem().Id.ShouldBe(unmatched.Id);
+        var rest = await SearchAsync("?browse=true&pageSize=1&page=3");
+        rest.Items.ShouldHaveSingleItem().Id.ShouldBe(overdue.Id);
+
+        var matches = await SearchAsync("?browse=true&flightNumber=%20j2%20");
+        matches.SearchBrowse.ShouldBeTrue();
+        matches.Items.Select(item => item.Id).ShouldBe([assigned.Id, overdue.Id]);
+        var noMatches = await SearchAsync("?browse=true&flightNumber=j_");
+        noMatches.Items.ShouldBeEmpty();
+        noMatches.SearchBrowse.ShouldBeTrue();
+        var legacy = await SearchAsync("?flightNumber=rj205");
+        legacy.Items.ShouldHaveSingleItem().Id.ShouldBe(assigned.Id);
+        legacy.SearchBrowse.ShouldBeFalse();
+        (await SearchAsync("?flightNumber=j2")).Items.ShouldBeEmpty();
+        (await SearchAsync("?browse=false")).Items.ShouldBeEmpty();
+        (await SearchAsync("/offline")).Items.Select(item => item.Id).ShouldBe([unmatched.Id, overdue.Id]);
+        var myFlights = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile?category=MyFlights"))!;
+        myFlights.Items.ShouldHaveSingleItem().Id.ShouldBe(assigned.Id);
+
+        async Task<MobileFlightPageDto> SearchAsync(string suffix) =>
+            (await client.GetFromJsonAsync<MobileFlightPageDto>(path + suffix))!;
+
+        Flight Seed(string localNumber, DateTimeOffset sta, Guid stationId, bool assigned = false,
+            bool perLanding = false, bool adHoc = false) =>
+            Flight.ScheduleNew(new(refs.CustomerId, "RJ", "Search customer"), new(stationId, "TST", "Search station"),
+                new(adHoc ? WellKnownMasterDataIds.AdHocOperationType : refs.OperationTypeId, "Operation"),
+                FlightNumber.Create(localNumber, "RJ").Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
+                null, [new(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId, "Service")],
+                assigned ? [employee] : [], Guid.NewGuid(), now).Value;
+    }
+
+    [Fact]
     public async Task Unassigned_first_combined_save_is_account_history_across_clients_and_later_additions_are_blocked()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync(); var refs = await SetupMasterDataAsync(admin);

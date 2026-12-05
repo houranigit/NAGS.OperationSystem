@@ -14,10 +14,9 @@
     <string name="flight_complete_work_end_required">Set the End time to complete this work.</string>
     <string name="flight_search_work_limits">You can complete open services and tasks and add missing departure details.</string>
     <string name="flight_work_no_longer_editable">This work is no longer editable. Your saved input is retained for review.</string>
-    <string name="flight_recently_viewed">Recently Viewed</string>
     <string name="flight_history_empty">No work yet</string>
     <string name="flight_history_empty_hint">Flights you save, update or complete will appear here.</string>
-    <string name="flight_exact_search_empty_hint">Enter the complete flight number to search your station’s current flight window.</string>
+    <string name="flight_search_no_matches_hint">Try another flight number.</string>
     <string name="feed_today">Today</string>
     <string name="feed_yesterday">Yesterday</string>
     <string name="feed_earlier">Earlier</string>

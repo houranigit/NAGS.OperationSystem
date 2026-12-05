@@ -11,7 +11,7 @@ class FlightDiscoveryPresentationTest {
         stationIataCode = "JED", operationTypeName = "Transit", scheduledArrivalUtc = arrival,
         scheduledDepartureUtc = arrival, isPerLanding = false, stationTimeZoneId = "Asia/Riyadh")
 
-    @Test fun exactSearchGroupsByStationDateRegardlessOfDeviceTimeZone() {
+    @Test fun searchGroupsByStationDateRegardlessOfDeviceTimeZone() {
         val previous = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
@@ -27,7 +27,7 @@ class FlightDiscoveryPresentationTest {
         }
     }
 
-    @Test fun historyAndRecentKeepServerInteractionOrderWithoutDateHeadingsOrDuplicateCards() {
+    @Test fun historyKeepsServerInteractionOrderWithoutDateHeadingsOrDuplicateCards() {
         val recent = row("recent", "2026-11-12T20:00:00Z")
         val older = row("older", "2026-11-12T22:00:00Z")
         val rows = flightDiscoveryRows(listOf(recent, older, recent), groupDates = false)

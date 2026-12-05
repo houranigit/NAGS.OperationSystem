@@ -57,6 +57,9 @@ public sealed record MobileFlightPageDto(
     DateTimeOffset WindowStartUtc,
     DateTimeOffset WindowEndUtc)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SearchBrowse { get; init; }
+
     public int TotalPages => PageSize <= 0 || TotalCount <= 0
         ? 0
         : (int)Math.Min(int.MaxValue, ((TotalCount - 1) / PageSize) + 1);

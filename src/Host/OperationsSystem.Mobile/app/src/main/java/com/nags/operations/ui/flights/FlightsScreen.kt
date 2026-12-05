@@ -543,9 +543,9 @@ private fun FlightListPage(
     }
     val onRefresh: () -> Unit = { if (active) viewModel.refresh() }
     val onLoadMore: () -> Unit = { if (active) viewModel.loadMore() }
-    val feedRows = remember(state.items, discoverySource, state.search, state.totalCount) {
+    val feedRows = remember(state.items, discoverySource, state.totalCount) {
         flightDiscoveryRows(state.items, discoverySource == FlightDiscoverySource.Search &&
-            state.search.isNotBlank() && (state.totalCount > 1 || state.items.size > 1))
+            (state.totalCount > 1 || state.items.size > 1))
     }
     val refreshState = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = state.showRefreshIndicator, state = refreshState,
@@ -559,12 +559,6 @@ private fun FlightListPage(
         }, onRefresh = onRefresh,
         modifier = if (active) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics { }) {
         when {
-            discoverySource == FlightDiscoverySource.Search && state.search.isBlank() && state.items.isEmpty() ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    if (state.permissionDenied || state.isOnline) state.error?.let {
-                        InlineNotice(it, kind = InlineNoticeKind.Error, onRetry = onRefresh)
-                    }
-                }
             !state.hasLoadedList && state.items.isEmpty() && (state.isLoading || state.isRefreshing ||
                 (state.hasMore && state.error == null && state.loadMoreError == null)) ->
                 FlightListSkeleton(Modifier.fillMaxSize())
@@ -587,8 +581,8 @@ private fun FlightListPage(
                         }),
                     message = stringResource(when {
                         discoverySource == FlightDiscoverySource.History && state.search.isBlank() -> R.string.flight_history_empty_hint
-                        discoverySource == FlightDiscoverySource.Search -> R.string.flight_exact_search_empty_hint
                         state.search.isBlank() -> R.string.flights_empty_hint
+                        discoverySource == FlightDiscoverySource.Search -> R.string.flight_search_no_matches_hint
                         else -> R.string.flights_search_hint
                     }))
             }
@@ -604,9 +598,6 @@ private fun FlightListPage(
                     item(key = "list-error") {
                         InlineNotice(error, kind = InlineNoticeKind.Error, onRetry = onRefresh)
                     }
-                }
-                if (discoverySource == FlightDiscoverySource.Search && state.search.isBlank()) item(key = "recently-viewed") {
-                    FeedDateHeading(stringResource(R.string.flight_recently_viewed), horizontalPadding = 0.dp)
                 }
                 items(feedRows, key = { it.key }, contentType = { if (it is FlightDiscoveryFeedRow.Heading) "heading" else "flight" }) { row ->
                     if (row is FlightDiscoveryFeedRow.Heading) {

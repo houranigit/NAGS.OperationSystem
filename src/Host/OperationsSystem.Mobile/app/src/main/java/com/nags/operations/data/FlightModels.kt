@@ -21,6 +21,7 @@ data class FlightPage(
     val asOfUtc: String? = null,
     val windowStartUtc: String? = null,
     val windowEndUtc: String? = null,
+    val searchBrowse: Boolean = false,
 )
 
 @Serializable

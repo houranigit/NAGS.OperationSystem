@@ -1403,20 +1403,24 @@ class FlightsViewModelTest {
     }
 
     @Test
-    fun discoveryClearingAQueryReloadsRecentSavedWorkInsteadOfRestoringAnOldSnapshot() {
+    fun discoveryListsFlightsBeforeTypingAndReloadsTheListWhenCleared() {
         val requests = mutableListOf<String?>()
-        var recent = "old-recent"
+        var flights = listOf("RJ101", "ARJ900")
         val vm = model(discovery = true, searchDebounce = {}, list = { _, _, query ->
             requests += query
-            page(query ?: recent).copy(items = listOf(row(query ?: recent).copy(isMyFlight = false)))
+            val numbers = if (query == null) flights else flights.filter { it.contains(query, ignoreCase = true) }
+            FlightPage(items = numbers.map { number -> row(number).copy(flightNumber = number, isMyFlight = false) },
+                totalCount = numbers.size.toLong())
         })
         vm.openSearch()
         vm.refresh()
-        vm.setSearch(" 123 ")
-        recent = "newly-saved"
+        assertEquals(listOf("RJ101", "ARJ900"), vm.state.value.items.map { it.flightNumber })
+        vm.setSearch(" rj9 ")
+        assertEquals(listOf("ARJ900"), vm.state.value.items.map { it.flightNumber })
+        flights = listOf("RJ101", "ARJ900", "RJ205")
         vm.setSearch("")
-        assertEquals(listOf(null, "123", null), requests)
-        assertEquals(listOf("newly-saved"), vm.state.value.items.map { it.id })
+        assertEquals(listOf(null, "rj9", null), requests)
+        assertEquals(flights, vm.state.value.items.map { it.flightNumber })
         assertTrue(vm.state.value.isSearchOpen)
     }
 
