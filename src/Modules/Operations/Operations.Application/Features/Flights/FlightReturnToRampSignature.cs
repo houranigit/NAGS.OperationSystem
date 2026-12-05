@@ -17,7 +17,7 @@ public sealed class GetMobileFlightReturnToRampSignatureQueryHandler(IOperations
     {
         var resolved = await FlightOperationAccess.ResolveReadAsync(scope, portalScope, request.PortalOnly, ct);
         if (resolved.IsFailure) return resolved.Error;
-        var flight = await resolved.Value.Apply(db.Flights.AsNoTracking()).Include(f => f.ReturnToRamps)
+        var flight = await resolved.Value.ApplyForWork(db.Flights.AsNoTracking()).Include(f => f.ReturnToRamps)
             .SingleOrDefaultAsync(f => f.Id == request.FlightId, ct);
         var occurrence = flight?.ReturnToRamps.SingleOrDefault(r => r.Id == request.OccurrenceId);
         if (occurrence?.DepartureDetails?.CustomerSignature is not { } signature) return Missing();

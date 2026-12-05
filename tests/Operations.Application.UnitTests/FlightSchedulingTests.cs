@@ -455,20 +455,25 @@ public sealed class FlightSchedulingTests
     }
 
     [Fact]
-    public async Task StationStaff_SeeOnlyAssignedOrPerLandingFlightsAtTheirStation()
+    public async Task StationStaff_SeeAssignedPerLandingAndEligibleDiscoveryFlightsAtTheirStation()
     {
         await using var db = NewDb();
         var stationId = Guid.NewGuid();
         var staffId = Guid.NewGuid();
         var assigned = NewFlight(stationId, [new StaffMemberSnapshot(staffId, "Assigned staff", "E1")]);
         var perLanding = NewFlight(stationId, [], perLanding: true);
-        db.Flights.AddRange(assigned, perLanding, NewFlight(stationId, []), NewFlight(Guid.NewGuid(), [], perLanding: true));
+        var discovery = NewFlight(stationId, []);
+        var outsideWindow = NewFlight(stationId, [], arrivalDay: 2);
+        db.Flights.AddRange(assigned, perLanding, discovery, outsideWindow, NewFlight(Guid.NewGuid(), [], perLanding: true));
         await db.SaveChangesAsync();
 
-        var result = await new GetFlightsQueryHandler(db, new StaticScope(new OperationsScopeContext(UserType.StationStaff, stationId, staffId)), NoopCustomerLogoReader.Instance, new SchedulingMasterDataReader())
+        var scope = new StaticScope(new OperationsScopeContext(UserType.StationStaff, stationId, staffId));
+        var result = await new GetFlightsQueryHandler(db, scope, NoopCustomerLogoReader.Instance,
+                new SchedulingMasterDataReader(), new SchedulingClock(assigned.Schedule.Sta))
             .Handle(new GetFlightsQuery(), CancellationToken.None);
 
-        result.Value.Items.Select(flight => flight.Id).ShouldBe([assigned.Id, perLanding.Id], ignoreOrder: true);
+        result.Value.Items.Select(flight => flight.Id).ShouldBe([assigned.Id, perLanding.Id, discovery.Id], ignoreOrder: true);
+        result.Value.Items.Where(flight => flight.IsDiscoveryOnly).ShouldHaveSingleItem().Id.ShouldBe(discovery.Id);
     }
 
     [Fact]
@@ -767,6 +772,11 @@ public sealed class FlightSchedulingTests
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
     private static StaticScope AdminScope() => new(new OperationsScopeContext(UserType.SystemAdministrator, null, null));
+
+    private sealed class SchedulingClock(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
 
     private sealed class StaticScope(OperationsScopeContext context) : IOperationsScope
     {

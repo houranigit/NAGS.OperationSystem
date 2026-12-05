@@ -9,10 +9,11 @@ public sealed record MobileFlightScopeContext(
     Guid UserId,
     DateTimeOffset AsOfUtc)
 {
+    internal const int TerminalFlightRetentionHours = 12;
     internal const int UnrecordedFlightLookaheadHours = 12;
 
     /// <summary>Departed/canceled flights remain visible through twelve hours after their actual terminal time.</summary>
-    public DateTimeOffset WindowStartUtc => AsOfUtc.AddHours(-12);
+    public DateTimeOffset WindowStartUtc => AsOfUtc.AddHours(-TerminalFlightRetentionHours);
     /// <summary>Unrecorded flights become visible twelve hours before scheduled arrival and remain visible while overdue.</summary>
     public DateTimeOffset WindowEndUtc => AsOfUtc.AddHours(UnrecordedFlightLookaheadHours);
 }

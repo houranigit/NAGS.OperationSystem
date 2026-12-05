@@ -13,7 +13,7 @@ public sealed partial class FlightVisibilityScopeTests
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
         var refs = await SetupMasterDataAsync(admin);
-        var exporter = await CreateStaffLoginAsync(admin, refs, [.. DispatcherPermissions, "operations.flights.export"]);
+        var exporter = await CreateStaffLoginAsync(admin, refs, [.. RegularStaffPermissions, "operations.flights.export"]);
         var noExport = await CreateStaffLoginAsync(admin, refs, DispatcherPermissions);
         using var exportClient = exporter.Client;
         using var noExportClient = noExport.Client;
@@ -22,11 +22,14 @@ public sealed partial class FlightVisibilityScopeTests
         await ScheduleFlightAsync(admin, refs.StationId, refs, "9302");
         await ScheduleFlightAsync(admin, refs.StationId, refs, "9303", perLanding: true);
         await ScheduleFlightAsync(admin, await CreateStationAsync(admin, refs.CountryId), refs, "9304");
+        await SchedulePortalFlightAtAsync(admin, refs, "9305", DateTimeOffset.UtcNow.AddHours(13), []);
 
         var query = $"customerId={refs.CustomerId}&search=930&flightType=Scheduled&status=Scheduled&sort=flightNumber%20desc&page=1&pageSize=1";
         var page = await exportClient.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{Base}/flights?{query}");
         page!.TotalCount.ShouldBe(2);
-        page.Items.Select(item => item.FlightNumber).ShouldBe(["9302"]);
+        var discovered = page.Items.ShouldHaveSingleItem();
+        discovered.FlightNumber.ShouldBe("9302");
+        discovered.IsDiscoveryOnly.ShouldBeTrue();
 
         using var denied = await noExportClient.GetAsync($"{Base}/flights/export?format=csv&{query}");
         denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);

@@ -83,6 +83,13 @@ internal sealed record FlightOperationAccess(MobileFlightScopeContext? StaffActo
         ? FlightListQuery.ApplyPortalVisibility(flights, portal)
         : MobileFlightQuery.ApplyReadScope(flights, Actor);
 
+    internal IQueryable<Flight> ApplyForWork(IQueryable<Flight> flights) => PortalScope is { } portal && StaffActor is { } staff
+        ? FlightSearchPolicy.ApplyPortalScope(flights, portal, staff.AsOfUtc)
+        : Apply(flights);
+
+    internal bool CanReview(IUserContext? user, Flight flight) =>
+        PortalFlightScope.CanReview(user) && PortalScope?.CanAccessFlight(flight) == true;
+
     internal static Task<Result<FlightOperationAccess>> ResolveReadAsync(IMobileFlightScope mobileScope,
         PortalFlightScope? portalScope, bool portalOnly, CancellationToken cancellationToken) =>
         portalOnly && portalScope is not null

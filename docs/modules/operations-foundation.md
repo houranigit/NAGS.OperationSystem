@@ -257,14 +257,16 @@ This model has no terminal flight status. Any cancellation submission, including
 
 ## Authorization and API
 
-Retained permissions are `operations.flights.view`, `view-station`, `schedule`, `update`, `assign`, `invite`, and `operate`. Existing staff roles must be granted `operations.flights.operate` explicitly; arrival saving does not reuse planning-update permission. Existing account/station scope remains enforced on the backend. Viewer accounts are read-only. Station staff with Flight View can see their assigned flights and their station’s Per Landing and scratch Ad Hoc flights in the portal register. Flight View Station grants visibility to all flights at their station. Customer contacts have no Operations access.
+Retained permissions are `operations.flights.view`, `view-station`, `schedule`, `update`, `assign`, `invite`, and `operate`. Existing staff roles must be granted `operations.flights.operate` explicitly. Viewer accounts are read-only. Station staff with Flight View can see assigned flights, their station’s Per Landing and scratch Ad Hoc flights, and regular flights eligible for Android Search in the Portal Flights register. Work Orders applies its existing entry criteria to the same scope. Calendar and dashboard views use their assignment and station visibility rules. Flight View Station grants visibility to all flights at the caller’s station. Customer contacts have no Operations access.
+
+Staff with Flight Operate can open eligible unassigned regular flights in the Portal work editor. First saves, missing Departure, completion of existing open work, and edits to the employee’s own work follow the Android Search rules below. Planning, assignment, approval, and flight or order deletion use their own existing permissions and scope.
 
 All flight routes are under `/api/v1/operations/flights`:
 
 | Method | Route | Behavior |
 |---|---|---|
 | GET | `/` | Filtered, sorted, paged flight register with optional `flightType` (`All`, `Scheduled`, `PerLanding`, `OnCall`, or `AdHoc`), `hasOperationalRecords`, and `workOrdersOnly` |
-| GET | `/calendar` | Calendar flights in the same visibility scope, with scheduled arrival in the requested UTC range and optional station and customer filters |
+| GET | `/calendar` | Calendar flights within the assigned and station scope, with scheduled arrival in the requested UTC range and optional station and customer filters |
 | GET | `/{id}` | Flight planning details, arrival/departure/cancellation submissions, and rowversion |
 | DELETE | `/{id}` | Permanently delete an eligible portal flight using its current `If-Match` rowversion |
 | GET | `/{id}/operations` | Portal work and cancellation editor details within the register scope |

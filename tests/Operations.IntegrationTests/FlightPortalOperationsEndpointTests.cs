@@ -52,7 +52,8 @@ public sealed partial class FlightVisibilityScopeTests
         var flightsPath = $"{Base}/flights?pageSize=100";
         var register = (await colleagueClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(flightsPath))!;
         register.Items.ShouldContain(item => item.Id == id);
-        register.Items.ShouldNotContain(item => item.Id == regularId || item.Id == scheduledAdHocId);
+        register.Items.Single(item => item.Id == regularId).IsDiscoveryOnly.ShouldBeTrue();
+        register.Items.ShouldNotContain(item => item.Id == scheduledAdHocId);
         using var foreignDetail = await otherStationClient.GetAsync($"{Base}/flights/{id}/operations");
         foreignDetail.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         var foreignRegister = (await otherStationClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(flightsPath))!;

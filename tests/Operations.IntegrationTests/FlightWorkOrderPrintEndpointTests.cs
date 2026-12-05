@@ -22,14 +22,17 @@ public sealed partial class FlightVisibilityScopeTests
         var flight = await SchedulePortalFlightAtAsync(admin, refs, "8799", arrivalTime, [viewer.StaffId, operatorAccount.StaffId]);
         var otherFlight = await SchedulePortalFlightAtAsync(admin, refs, "8798", arrivalTime, [operatorAccount.StaffId]);
         var outsideWindow = await SchedulePortalFlightAtAsync(admin, refs, "8797", arrivalTime.AddHours(25), [viewer.StaffId]);
+        var discoveryOutsideWindow = await SchedulePortalFlightAtAsync(admin, refs, "8796", arrivalTime.AddHours(25), []);
         var path = $"{Base}/flights/{flight}/operations/print";
         var mobilePath = $"{Base}/flights/mobile/{flight}/print";
 
         await AssertWorkOrderPdfAsync(viewerClient, path, "8799", expectedMinPages: 1);
         await AssertWorkOrderPdfAsync(viewerClient, mobilePath, "8799", expectedMinPages: 1);
-        using var hidden = await viewerClient.GetAsync($"{Base}/flights/{otherFlight}/operations/print");
-        hidden.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await AssertWorkOrderPdfAsync(viewerClient, $"{Base}/flights/{otherFlight}/operations/print", "8798", expectedMinPages: 1);
         await AssertWorkOrderPdfAsync(viewerClient, $"{Base}/flights/mobile/{otherFlight}/print", "8798", expectedMinPages: 1);
+        await AssertWorkOrderPdfAsync(viewerClient, $"{Base}/flights/{outsideWindow}/operations/print", "8797", expectedMinPages: 1);
+        using var hidden = await viewerClient.GetAsync($"{Base}/flights/{discoveryOutsideWindow}/operations/print");
+        hidden.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using var notYetVisible = await viewerClient.GetAsync($"{Base}/flights/mobile/{outsideWindow}/print");
         notYetVisible.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using var missingStaffLink = await admin.GetAsync(mobilePath);

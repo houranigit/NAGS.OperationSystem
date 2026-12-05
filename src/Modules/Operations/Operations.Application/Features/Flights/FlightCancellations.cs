@@ -46,7 +46,7 @@ public sealed class SaveFlightCancellationCommandHandler(
         var administrator = access.IsAdministratorView;
         if (request.TargetSubmissionId.HasValue && !administrator) return PortalFlightScope.Denied();
         var actor = access.StaffActor;
-        var flight = await FlightServiceWrites.Load(access.Apply(db.Flights))
+        var flight = await FlightServiceWrites.Load(access.ApplyForWork(db.Flights))
             .SingleOrDefaultAsync(f => f.Id == request.FlightId, cancellationToken);
         if (flight is null) return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
 
@@ -150,7 +150,7 @@ public sealed class RevertFlightCancellationCommandHandler(
         if (resolved.IsFailure) return resolved.Error;
         var access = resolved.Value;
         var actor = access.StaffActor;
-        var flight = await FlightServiceWrites.Load(access.Apply(db.Flights))
+        var flight = await FlightServiceWrites.Load(access.ApplyForWork(db.Flights))
             .SingleOrDefaultAsync(f => f.Id == request.FlightId, cancellationToken);
         if (flight is null) return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
         var own = flight.CancellationSubmissions.SingleOrDefault(c => c.IsOwnedBy(actor?.StaffMemberId, access.UserId));

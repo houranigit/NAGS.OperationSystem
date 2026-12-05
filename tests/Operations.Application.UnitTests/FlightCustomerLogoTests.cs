@@ -20,7 +20,7 @@ public sealed class FlightCustomerLogoTests
     [InlineData("assigned", true)]
     [InlineData("per-landing", true)]
     [InlineData("dispatcher", true)]
-    [InlineData("unassigned", false)]
+    [InlineData("unassigned", true)]
     [InlineData("other-station", false)]
     public async Task LogoRead_UsesTheFlightVisibilityBoundaryBeforeReadingMasterData(string visibility, bool allowed)
     {
@@ -150,15 +150,17 @@ public sealed class FlightCustomerLogoTests
     private static OperationsDbContext NewDb() => new(new DbContextOptionsBuilder<OperationsDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-    private static Flight NewFlight(Guid customerId, Guid stationId, Guid? assignedStaffId = null, bool perLanding = false) =>
-        Flight.ScheduleNew(new CustomerSnapshot(customerId, "SV", "Saudia"),
+    private static Flight NewFlight(Guid customerId, Guid stationId, Guid? assignedStaffId = null, bool perLanding = false)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return Flight.ScheduleNew(new CustomerSnapshot(customerId, "SV", "Saudia"),
             new StationSnapshot(stationId, "RUH", "Station"), new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
             FlightNumber.Create("SV123", "SV").Value,
-            ScheduledTime.Create(new DateTimeOffset(2026, 11, 4, 10, 0, 0, TimeSpan.Zero),
-                new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.Zero)).Value,
+            ScheduledTime.Create(now, now.AddHours(2)).Value,
             null, [new ServiceSnapshot(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : Guid.NewGuid(), "Service")],
             assignedStaffId is { } staffId ? [new StaffMemberSnapshot(staffId, "Assigned staff", "E1")] : [],
-            Guid.NewGuid(), DateTimeOffset.UtcNow).Value;
+            Guid.NewGuid(), now).Value;
+    }
 
     private sealed class StaticScope(OperationsScopeContext context) : IOperationsScope
     {

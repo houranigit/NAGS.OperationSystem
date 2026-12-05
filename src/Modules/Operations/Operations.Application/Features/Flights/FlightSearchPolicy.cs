@@ -9,6 +9,22 @@ namespace Operations.Application.Features.Flights;
 /// <summary>Unassigned regular flights have first-save or immutable closure grants, never virtual assignment.</summary>
 internal static class FlightSearchPolicy
 {
+    internal static IQueryable<Flight> ApplyRegularVisibility(IQueryable<Flight> flights, Guid stationId, DateTimeOffset asOfUtc) =>
+        MobileFlightQuery.ApplyStationVisibility(flights, stationId, asOfUtc).Where(flight =>
+            flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+            !flight.PlannedServices.Any(item => item.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService));
+
+    internal static IQueryable<Flight> ApplyPortalScope(IQueryable<Flight> flights, OperationsScopeContext portal, DateTimeOffset asOfUtc)
+    {
+        var existing = FlightListQuery.ApplyPortalVisibility(flights, portal);
+        if (portal.HasGlobalReadAccess || portal.CanViewStationWide || portal.StationId is not { } stationId || portal.StaffMemberId is null)
+            return existing;
+
+        var existingIds = existing.Select(flight => flight.Id);
+        var searchIds = ApplyRegularVisibility(flights, stationId, asOfUtc).Select(flight => flight.Id);
+        return flights.Where(flight => existingIds.Contains(flight.Id) || searchIds.Contains(flight.Id));
+    }
+
     internal static bool IsUnassignedRegular(Flight flight, Guid staffId) => !flight.IsPerLanding &&
         flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
         !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == staffId);

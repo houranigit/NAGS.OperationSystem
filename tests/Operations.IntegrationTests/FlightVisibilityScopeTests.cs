@@ -16,8 +16,8 @@ namespace Operations.IntegrationTests;
 /// <summary>
 /// Flight visibility tiers: station dispatchers (station staff holding
 /// <c>operations.flights.view-station</c>) see every flight at their own station without being on
-/// the assigned-employee roster while staying blind to other stations. Regular station staff can see
-/// same-station Per-Landing and scratch Ad Hoc flights and flights assigned to them.
+/// the assigned-employee roster while staying blind to other stations. Regular station staff's register
+/// also includes same-station regular flights eligible for Android Search.
 /// </summary>
 public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory factory) : IClassFixture<OperationsApiFactory>
 {
@@ -39,7 +39,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
     ];
 
     [Fact]
-    public async Task Station_dispatcher_sees_unassigned_flights_at_own_station_but_regular_staff_do_not()
+    public async Task Station_dispatcher_retains_planning_visibility_on_search_eligible_unassigned_flights()
     {
         var admin = await factory.CreateAuthenticatedAdminClientAsync();
         var refs = await SetupMasterDataAsync(admin);
@@ -51,13 +51,13 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
 
         // Dispatcher: full station-wide visibility without assignment.
         (await dispatcher.Client.GetAsync($"{Base}/flights/{flightId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        var dispatcherList = await dispatcher.Client.GetFromJsonAsync<PagedList<FlightListItem>>($"{Base}/flights?page=1&pageSize=100");
-        dispatcherList!.Items.ShouldContain(f => f.Id == flightId);
+        var dispatcherList = await dispatcher.Client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{Base}/flights?page=1&pageSize=100");
+        dispatcherList!.Items.Single(flight => flight.Id == flightId).IsDiscoveryOnly.ShouldBeFalse();
 
-        // Regular staff without view-station keep assigned-only visibility.
+        // A discovery row does not grant generic planning visibility.
         (await regular.Client.GetAsync($"{Base}/flights/{flightId}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        var regularList = await regular.Client.GetFromJsonAsync<PagedList<FlightListItem>>($"{Base}/flights?page=1&pageSize=100");
-        regularList!.Items.ShouldNotContain(f => f.Id == flightId);
+        var regularList = await regular.Client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{Base}/flights?page=1&pageSize=100");
+        regularList!.Items.Single(flight => flight.Id == flightId).IsDiscoveryOnly.ShouldBeTrue();
 
         // Batch notification targets mirror detail visibility and never echo nonexistent IDs.
         var targets = new { flightIds = new[] { flightId, Guid.NewGuid(), flightId, Guid.Empty } };
@@ -81,7 +81,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         using var client = reader.Client;
         using var colleagueClient = colleague.Client;
 
-        await ScheduleFlightAsync(admin, refs.StationId, refs, "4101", [colleague.StaffId]);
+        var discoveryId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4101", [colleague.StaffId]);
         var assignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4102", [colleague.StaffId, reader.StaffId]);
         var perLandingId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4103", perLanding: true);
         var savedFlight = (await client.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/{assignedId}"))!;
@@ -90,13 +90,19 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
 
         var register = $"{Base}/flights?search=410&sort=flightnumber:asc&pageSize=1";
         var first = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{register}&page=1"))!;
-        first.TotalCount.ShouldBe(2);
-        var assigned = first.Items.ShouldHaveSingleItem();
+        first.TotalCount.ShouldBe(3);
+        var discovery = first.Items.ShouldHaveSingleItem();
+        discovery.Id.ShouldBe(discoveryId);
+        discovery.IsDiscoveryOnly.ShouldBeTrue();
+        names.ShouldContain(discovery.AssignedEmployeeNames.ShouldNotBeNull().ShouldHaveSingleItem());
+
+        var second = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{register}&page=2"))!;
+        var assigned = second.Items.ShouldHaveSingleItem();
         assigned.Id.ShouldBe(assignedId);
         assigned.AssignedEmployeeNames.ShouldBe(names);
 
-        var second = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{register}&page=2"))!;
-        var unassigned = second.Items.ShouldHaveSingleItem();
+        var third = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{register}&page=3"))!;
+        var unassigned = third.Items.ShouldHaveSingleItem();
         unassigned.Id.ShouldBe(perLandingId);
         unassigned.AssignedEmployeeNames.ShouldNotBeNull().ShouldBeEmpty();
     }
@@ -183,7 +189,11 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         (await replacementLogo.Content.ReadAsByteArrayAsync()).ShouldBe(replacementBytes);
         replacementLogo.Headers.ETag!.Tag.ShouldBe($"\"{replacementVersion}\"");
 
-        (await regular.Client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var discoveryLogo = await regular.Client.GetAsync(path);
+        discoveryLogo.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await discoveryLogo.Content.ReadAsByteArrayAsync()).ShouldBe(replacementBytes);
+        (await regular.Client.GetAsync($"{MasterDataBase}/customers/{refs.CustomerId}/logo"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await dispatcher.Client.GetAsync($"{Base}/flights/customer-logos/{Guid.NewGuid()}"))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await dispatcher.Client.GetAsync($"{MasterDataBase}/customers/{refs.CustomerId}/logo"))

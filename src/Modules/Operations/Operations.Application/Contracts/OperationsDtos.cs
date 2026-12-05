@@ -57,7 +57,9 @@ public sealed record FlightListItemDto(
     bool HasOpenTaskRecords = false,
     bool CanDelete = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? AssignedEmployeeNames = null);
+    IReadOnlyList<string>? AssignedEmployeeNames = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsDiscoveryOnly = false);
 
 public sealed record CalendarFlightDto(
     Guid Id,

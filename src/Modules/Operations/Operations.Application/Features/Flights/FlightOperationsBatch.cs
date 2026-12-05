@@ -57,7 +57,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         var actor = access.StaffActor;
         var actorUserId = access.UserId;
         var staffId = actor?.StaffMemberId;
-        var flight = await FlightServiceWrites.Load(resolvedScope.Value.Apply(db.Flights)).SingleOrDefaultAsync(f => f.Id == request.FlightId, ct);
+        var flight = await FlightServiceWrites.Load(access.ApplyForWork(db.Flights)).SingleOrDefaultAsync(f => f.Id == request.FlightId, ct);
         if (flight is null) return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
         var station = await masterData.GetStationAsync(flight.Station.StationId, ct);
         if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
@@ -199,7 +199,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             FlightWorkAttribution.UserIds(flight).Append(actorUserId), ct);
         FlightDetailDto Response() => actor is null
             ? FlightDetails.MapAdministrator(flight, station.TimeZoneId, names, canCorrect: true, currentUserId: actorUserId)
-            : FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedIds, names, request.PortalOnly, canReview: request.PortalOnly && PortalFlightScope.CanReview(user));
+            : FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedIds, names, request.PortalOnly, canReview: request.PortalOnly && access.CanReview(user, flight));
         // Recover only a complete prior success. Never acknowledge individual members of a stale batch.
         if (arrivalMatches && departureMatches && preparedServices.All(item => item.Matches) && preparedTasks.All(item => item.Matches))
             return Response();

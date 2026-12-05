@@ -22,7 +22,7 @@ public sealed class GetMobileFlightServiceAttachmentQueryHandler(IOperationsDbCo
     {
         var resolved = await FlightOperationAccess.ResolveReadAsync(scope, portalScope, request.PortalOnly, cancellationToken);
         if (resolved.IsFailure) return resolved.Error;
-        var flight = await resolved.Value.Apply(db.Flights.AsNoTracking())
+        var flight = await resolved.Value.ApplyForWork(db.Flights.AsNoTracking())
             .Include(f => f.ServiceRecords).ThenInclude(s => s.Attachments)
             .SingleOrDefaultAsync(f => f.Id == request.FlightId, cancellationToken);
         var attachment = flight?.ServiceRecords.SingleOrDefault(s => s.Id == request.RecordId)?.Attachments.SingleOrDefault(a => a.Id == request.AttachmentId);

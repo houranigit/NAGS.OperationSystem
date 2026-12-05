@@ -3,7 +3,6 @@ using BuildingBlocks.Application.Pagination;
 using BuildingBlocks.Domain.Results;
 using Identity.Contracts;
 using MasterData.Contracts.Readers;
-using MasterData.Contracts.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
@@ -29,9 +28,7 @@ public sealed class GetMobileFlightSearchQueryHandler(IOperationsDbContext db, I
         var paging = PageRequest.From(request.Page, request.PageSize);
         if (!request.UnassignedIndex && !request.Browse && number.Length == 0) return new MobileFlightPageDto([], paging.Page, paging.PageSize, 0,
             actor.StationId, actor.AsOfUtc, actor.WindowStartUtc, actor.WindowEndUtc);
-        var query = MobileFlightQuery.ApplyReadScope(db.Flights.AsNoTracking(), actor).Where(flight =>
-            flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
-            !flight.PlannedServices.Any(item => item.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService));
+        var query = FlightSearchPolicy.ApplyRegularVisibility(db.Flights.AsNoTracking(), actor.StationId, actor.AsOfUtc);
         if (request.UnassignedIndex)
             query = query.Where(flight => !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == actor.StaffMemberId));
         else if (number.Length > 0)

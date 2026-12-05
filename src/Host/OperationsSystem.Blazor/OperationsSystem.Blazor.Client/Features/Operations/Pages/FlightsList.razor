@@ -228,27 +228,32 @@
                 }
             </Columns>
             <RowActions Context="flight">
-                @if (flight.HasOperationalRecords || flight.IsAutoClosed || CanOpenFlightOperations || CanEditSchedule
-                    || (!WorkOrdersOnly && flight.CanDelete))
+                @{
+                    var canEditSchedule = CanEditSchedule && !flight.IsDiscoveryOnly;
+                    var canDelete = CanDeleteFlight(flight);
+                    var showOperations = flight.HasOperationalRecords || flight.IsAutoClosed ||
+                        (flight.IsDiscoveryOnly ? IsStationFlightOperator : CanOpenFlightOperations);
+                }
+                @if (showOperations || canEditSchedule || canDelete)
                 {
                     <RowActionMenu Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
                         <ChildContent>
-                            @if (CanEditSchedule)
+                            @if (canEditSchedule)
                             {
                                 <RowAction Text="Edit schedule" Icon="edit" Permission="@OperationsPermissions.FlightsUpdate"
                                            OnClick="@(() => OpenEditAsync(flight.Id))" />
                             }
-                            @if (!WorkOrdersOnly && flight.CanDelete)
+                            @if (canDelete)
                             {
                                 <RowAction Text="@UiStrings.Flights.DeleteFlight" Icon="delete" Danger="true"
                                            OnClick="@(() => DeleteFlightAsync(flight))" />
                             }
                         </ChildContent>
                         <MenuContent>
-                            @if (flight.HasOperationalRecords || flight.IsAutoClosed || CanOpenFlightOperations)
+                            @if (showOperations)
                             {
                                 <PortalFlightOperationsMenu @key="flight.Id" Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
-                                    ShowDivider="@(CanEditSchedule || (!WorkOrdersOnly && flight.CanDelete))"
+                                    ShowDivider="@(canEditSchedule || canDelete)"
                                     WorkOrdersOnly="@WorkOrdersOnly" Changed="@ReloadAsync" />
                             }
                         </MenuContent>
@@ -312,6 +317,7 @@
     private IReadOnlyList<CustomerFilterOption> customerOptions = [];
     private IReadOnlyList<OperationTypeFilterOption> operationTypeOptions = [];
     private bool CanEditSchedule => !WorkOrdersOnly && Auth.HasPermission(OperationsPermissions.FlightsUpdate);
+    private bool CanDeleteFlight(FlightListItem flight) => !WorkOrdersOnly && !flight.IsDiscoveryOnly && flight.CanDelete;
     private bool CanCreateAdHocFlight => WorkOrdersOnly &&
         (IsStationFlightOperator || Auth.IsSystemAdministrator && Auth.HasPermission(OperationsPermissions.FlightsOperate));
     private bool IsStationFlightOperator =>
@@ -762,7 +768,7 @@
 
     private async Task DeleteFlightAsync(FlightListItem flight)
     {
-        if (WorkOrdersOnly || !flight.CanDelete || deletingFlightId is not null)
+        if (!CanDeleteFlight(flight) || deletingFlightId is not null)
             return;
 
         deletingFlightId = flight.Id;

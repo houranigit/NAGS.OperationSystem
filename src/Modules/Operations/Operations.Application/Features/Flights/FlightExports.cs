@@ -35,11 +35,12 @@ public sealed class GetFlightsExportQueryHandler(
         if (resolved.IsFailure)
             return resolved.Error;
 
+        var now = clock.GetUtcNow();
         var visible = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), resolved.Value,
             new FlightListFilter(request.Search, request.StationId, request.CustomerId, request.OperationTypeId,
-                request.FromUtc, request.ToUtc, SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true));
+                request.FromUtc, request.ToUtc, SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true), now);
         var matches = FlightListQuery.MatchPortalRegister(visible, request.Sort, request.FlightType, request.Statuses,
-            clock.GetUtcNow(), request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
+            now, request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
         return await new FlightExportRows(masterData).LoadAsync(visible, matches, request.IncludeManpower, ct);
     }
 }

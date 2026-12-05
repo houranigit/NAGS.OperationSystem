@@ -12,7 +12,8 @@ public sealed record GetFlightCustomerLogoQuery(Guid CustomerId, string? Expecte
 public sealed class GetFlightCustomerLogoQueryHandler(
     IOperationsDbContext db,
     IOperationsScope scope,
-    ICustomerLogoReader logos) : IQueryHandler<GetFlightCustomerLogoQuery, CustomerLogoReadContent>
+    ICustomerLogoReader logos,
+    TimeProvider? timeProvider = null) : IQueryHandler<GetFlightCustomerLogoQuery, CustomerLogoReadContent>
 {
     public async Task<Result<CustomerLogoReadContent>> Handle(GetFlightCustomerLogoQuery request, CancellationToken cancellationToken)
     {
@@ -21,7 +22,8 @@ public sealed class GetFlightCustomerLogoQueryHandler(
             return resolved.Error;
 
         var visibleFlights = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), resolved.Value,
-            new FlightListFilter(null, null, request.CustomerId, null, null, null));
+            new FlightListFilter(null, null, request.CustomerId, null, null, null),
+            (timeProvider ?? TimeProvider.System).GetUtcNow());
         if (!await visibleFlights.AnyAsync(cancellationToken))
             return LogoNotFound();
 

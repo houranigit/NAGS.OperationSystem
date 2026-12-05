@@ -21,7 +21,7 @@ public interface IFlightWorkOrderPdfRenderer
 public sealed record GetFlightWorkOrderPrintQuery(Guid Id, bool MobileOnly = false) : IQuery<WorkOrderPrintDto>;
 
 public sealed class GetFlightWorkOrderPrintQueryHandler(IOperationsDbContext db, IOperationsScope scope, IMobileFlightScope mobileScope,
-    FlightWorkOrderPrintSource printSource)
+    FlightWorkOrderPrintSource printSource, TimeProvider? clock = null)
     : IQueryHandler<GetFlightWorkOrderPrintQuery, WorkOrderPrintDto>
 {
     public async Task<Result<WorkOrderPrintDto>> Handle(GetFlightWorkOrderPrintQuery request, CancellationToken ct)
@@ -40,7 +40,7 @@ public sealed class GetFlightWorkOrderPrintQueryHandler(IOperationsDbContext db,
             var resolved = await scope.ResolveAsync(ct);
             if (resolved.IsFailure)
                 return resolved.Error;
-            visible = FlightListQuery.ApplyPortalVisibility(flights, resolved.Value);
+            visible = FlightSearchPolicy.ApplyPortalScope(flights, resolved.Value, (clock ?? TimeProvider.System).GetUtcNow());
         }
 
         var flight = await FlightServiceWrites.Load(visible).SingleOrDefaultAsync(f => f.Id == request.Id, ct);

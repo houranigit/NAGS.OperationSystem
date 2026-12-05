@@ -92,7 +92,8 @@ public sealed record FlightListItem(
     bool HasOpenServiceRecords = false,
     bool HasOpenTaskRecords = false,
     bool CanDelete = false,
-    IReadOnlyList<string>? AssignedEmployeeNames = null)
+    IReadOnlyList<string>? AssignedEmployeeNames = null,
+    bool IsDiscoveryOnly = false)
 {
     internal const string AutoClosedStatus = "AutoClosed";
 

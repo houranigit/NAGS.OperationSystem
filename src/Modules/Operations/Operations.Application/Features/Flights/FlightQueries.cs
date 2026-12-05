@@ -59,11 +59,14 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             return scopeResult.Error;
 
         var paging = PageRequest.From(request.Page, request.PageSize);
-        var flights = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), scopeResult.Value,
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
+        var portalScope = scopeResult.Value;
+        var discoveryStaffId = portalScope is { CanViewStationWide: false, HasGlobalReadAccess: false, StationId: not null }
+            ? portalScope.StaffMemberId : null;
+        var flights = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), portalScope,
             new FlightListFilter(request.Search, request.StationId, request.CustomerId,
                 request.OperationTypeId, request.FromUtc, request.ToUtc,
-                SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true));
-        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
+                SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true), now);
         var matches = FlightListQuery.MatchPortalRegister(flights, request.Sort, request.FlightType, request.Statuses, now,
             request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
 
@@ -93,6 +96,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
                 ScheduledDepartureUtc = flight.Schedule.Std,
                 match.IsAdHocFlight,
                 match.IsPerLanding,
+                IsDiscoveryOnly = discoveryStaffId != null && !match.IsAdHocFlight && !match.IsPerLanding &&
+                    !flight.AssignedEmployees.Any(assignment => assignment.Employee.StaffMemberId == discoveryStaffId),
                 match.IsOnCall,
                 match.ActualArrivalUtc,
                 match.ActualDepartureUtc,
@@ -154,9 +159,10 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             item.ReturnedToRampUtc, item.IsOnCall, item.HasOperationalRecords, item.ActualDepartureUtc,
             item.CanceledAtUtc, item.HasWorkOrderRecords, item.CancellationType?.ToString(),
             item.ServiceRecordCount, item.TaskRecordCount, item.HasOpenServiceRecords, item.HasOpenTaskRecords,
-            CanDelete: user is not null && FlightDeletionAccess.CanDelete(scopeResult.Value, user, item.CreatedByUserId,
+            CanDelete: !item.IsDiscoveryOnly && user is not null && FlightDeletionAccess.CanDelete(portalScope, user, item.CreatedByUserId,
                 item.HasBeenEditedByAnotherUser, item.HasOperationalRecords),
-            AssignedEmployeeNames: assignedEmployeeNames?[item.Id].ToArray())).ToList();
+            AssignedEmployeeNames: assignedEmployeeNames?[item.Id].ToArray(),
+            IsDiscoveryOnly: item.IsDiscoveryOnly)).ToList();
         return paging.ToResult(versionedItems, total);
     }
 }
@@ -430,12 +436,15 @@ internal static class FlightListQuery
     public static IQueryable<Flight> ApplyScopeAndFilters(
         IQueryable<Flight> query,
         OperationsScopeContext scope,
-        FlightListFilter filter)
+        FlightListFilter filter,
+        DateTimeOffset? searchAtUtc = null)
     {
         // Station staff see same-station Per-Landing and scratch Ad Hoc flights and flights
         // assigned to them. Holders of view-station see every flight at their station.
         if (!scope.HasGlobalReadAccess && scope.StationId.HasValue)
-            query = ApplyPortalVisibility(query, scope);
+            query = searchAtUtc is { } asOfUtc
+                ? FlightSearchPolicy.ApplyPortalScope(query, scope, asOfUtc)
+                : ApplyPortalVisibility(query, scope);
         else if (filter.StationId is { } filterStation)
             query = query.Where(f => f.Station.StationId == filterStation);
 

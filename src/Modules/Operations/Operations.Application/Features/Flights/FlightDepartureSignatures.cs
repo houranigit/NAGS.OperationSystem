@@ -24,7 +24,7 @@ public sealed class GetMobileFlightDepartureSignatureQueryHandler(
         var resolved = await FlightOperationAccess.ResolveReadAsync(scope, portalScope, request.PortalOnly, cancellationToken);
         if (resolved.IsFailure) return resolved.Error;
         var staffId = resolved.Value.StaffActor?.StaffMemberId;
-        var flight = await resolved.Value.Apply(db.Flights.AsNoTracking())
+        var flight = await resolved.Value.ApplyForWork(db.Flights.AsNoTracking())
             .Include(f => f.DepartureSubmissions).Include(f => f.AssignedEmployees).Include(f => f.PlannedServices)
             .SingleOrDefaultAsync(f => f.Id == request.FlightId, cancellationToken);
         if (flight is null) return NotFound();

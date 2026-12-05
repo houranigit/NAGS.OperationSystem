@@ -169,7 +169,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
     }
 
     [Fact]
-    public async Task Non_per_landing_flight_is_visible_only_to_assigned_staff()
+    public async Task Regular_flight_register_discovery_does_not_grant_planning_access()
     {
         var admin = await factory.CreateAuthenticatedAdminClientAsync();
         var refs = await SetupMasterDataAsync(admin);
@@ -182,9 +182,9 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         (await unassignedClient.GetAsync($"{Base}/flights/{flightId}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         var assignedList = await assignedClient.GetFromJsonAsync<PagedList<FlightListItem>>($"{Base}/flights?page=1&pageSize=100");
-        assignedList!.Items.ShouldContain(f => f.Id == flightId);
+        assignedList!.Items.ShouldContain(f => f.Id == flightId && !f.IsDiscoveryOnly);
         var unassignedList = await unassignedClient.GetFromJsonAsync<PagedList<FlightListItem>>($"{Base}/flights?page=1&pageSize=100");
-        unassignedList!.Items.ShouldNotContain(f => f.Id == flightId);
+        unassignedList!.Items.ShouldContain(f => f.Id == flightId && f.IsDiscoveryOnly);
     }
 
     [Fact]
@@ -535,7 +535,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         (await FlightMutationAsync(admin, HttpMethod.Post, id, "assign", new { staffMemberIds = new[] { secondStaffId } }, changed.RowVersion))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ExpectFlight();
-        (await FlightIdsAsync(first)).ShouldNotContain(id);
+        (await FlightIdsAsync(first)).ShouldContain(id);
         (await first.GetAsync($"{Base}/flights/{id}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await FlightIdsAsync(second)).ShouldContain(id);
         (await FlightIdsAsync(other)).ShouldNotContain(id);
@@ -578,8 +578,10 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         (await FlightMutationAsync(admin, HttpMethod.Put, id, null, PlanningBody(), changed.RowVersion))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ExpectFlight();
-        (await FlightIdsAsync(first)).ShouldNotContain(id);
-        (await FlightIdsAsync(second)).ShouldNotContain(id);
+        (await FlightIdsAsync(first)).ShouldContain(id);
+        (await FlightIdsAsync(second)).ShouldContain(id);
+        (await first.GetAsync($"{Base}/flights/{id}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await second.GetAsync($"{Base}/flights/{id}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await FlightIdsAsync(admin)).ShouldContain(id);
         await ExpectNone();
     }
@@ -608,7 +610,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         visible.ShouldContain(secondPerLanding);
         visible.ShouldNotContain(assigned);
         visible.ShouldNotContain(firstPerLanding);
-        visible.ShouldNotContain(unassigned);
+        visible.ShouldContain(unassigned);
         (await first.GetAsync($"{Base}/flights/{assigned}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await FlightIdsAsync(second)).ShouldContain(secondPerLanding);
 
@@ -1386,7 +1388,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
 
     private sealed record CountryItem(Guid Id, string Name, string IsoCode, bool IsActive);
 
-    private sealed record FlightListItem(Guid Id, string FlightNumber, bool IsPerLanding);
+    private sealed record FlightListItem(Guid Id, string FlightNumber, bool IsPerLanding, bool IsDiscoveryOnly = false);
 
     private sealed record PlannedService(Guid ServiceId, string Name, bool IsAircraftPerLanding);
 

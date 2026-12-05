@@ -38,7 +38,7 @@ public sealed class SaveFlightReturnToRampCommandHandler(IOperationsDbContext db
         var access = resolved.Value;
         var isAdministrator = access.IsAdministratorView;
         var userId = access.UserId;
-        var flight = await FlightServiceWrites.Load(access.Apply(db.Flights)).SingleOrDefaultAsync(f => f.Id == request.FlightId, ct);
+        var flight = await FlightServiceWrites.Load(access.ApplyForWork(db.Flights)).SingleOrDefaultAsync(f => f.Id == request.FlightId, ct);
         if (flight is null) return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
         var existing = flight.ReturnToRamps.SingleOrDefault(r => r.Id == request.OccurrenceId);
         var priorServices = flight.ServiceRecords.Where(s => s.ReturnToRampId == request.OccurrenceId).ToArray();
@@ -63,7 +63,7 @@ public sealed class SaveFlightReturnToRampCommandHandler(IOperationsDbContext db
                 return FlightDetails.MapAdministrator(flight, station.TimeZoneId, names, canCorrect: true, currentUserId: userId);
             var actor = access.Actor;
             return request.PortalOnly
-                ? FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedServiceIds, names, portalOnly: true, canReview: PortalFlightScope.CanReview(user))
+                ? FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedServiceIds, names, portalOnly: true, canReview: access.CanReview(user, flight))
                 : FlightDetails.Map(flight, station.TimeZoneId, actor.StaffMemberId, true, true, false, allowedServiceIds.Count > 0,
                     userId, allowedServiceIds, true, flight.CanCorrectOperationalWork(actor.StaffMemberId), names, true, legacyStaffAttribution: true);
         }

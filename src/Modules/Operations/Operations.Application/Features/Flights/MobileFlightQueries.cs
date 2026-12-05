@@ -104,7 +104,7 @@ public sealed class GetMobileFlightByIdQueryHandler(IOperationsDbContext db, IMo
         if (resolved.IsFailure)
             return resolved.Error;
 
-        var flight = await FlightServiceWrites.Load(resolved.Value.Apply(db.Flights.AsNoTracking()))
+        var flight = await FlightServiceWrites.Load(resolved.Value.ApplyForWork(db.Flights.AsNoTracking()))
             .FirstOrDefaultAsync(f => f.Id == id, cancellationToken);
         if (flight is null)
             return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
@@ -122,7 +122,7 @@ public sealed class GetMobileFlightByIdQueryHandler(IOperationsDbContext db, IMo
         var allowed = await new MasterDataResolver(masterData).AllowedServiceIdsForStaffAsync(actor.StaffMemberId, flight.Station.StationId, cancellationToken);
         var allowedIds = allowed.IsSuccess ? allowed.Value : [];
         return FlightDetails.MapOperational(flight, station.TimeZoneId, actor, canOperate, allowedIds, names, portalOnly,
-            canReview: portalOnly && PortalFlightScope.CanReview(user));
+            canReview: portalOnly && resolved.Value.CanReview(user, flight));
     }
 }
 
@@ -242,11 +242,13 @@ internal static class MobileFlightQuery
     public static IQueryable<Flight> ApplyReadScope(IQueryable<Flight> query, MobileFlightScopeContext scope,
         MobileFlightCategory? category = null) => category.HasValue ? ApplyScope(query, scope, category) : ApplyVisibility(query, scope);
 
-    private static IQueryable<Flight> ApplyVisibility(IQueryable<Flight> query, MobileFlightScopeContext scope)
+    private static IQueryable<Flight> ApplyVisibility(IQueryable<Flight> query, MobileFlightScopeContext scope) =>
+        ApplyStationVisibility(query, scope.StationId, scope.AsOfUtc);
+
+    internal static IQueryable<Flight> ApplyStationVisibility(IQueryable<Flight> query, Guid stationId, DateTimeOffset asOfUtc)
     {
-        var stationId = scope.StationId;
-        var terminalCutoff = scope.WindowStartUtc;
-        var arrivalLookahead = scope.WindowEndUtc;
+        var terminalCutoff = asOfUtc.AddHours(-MobileFlightScopeContext.TerminalFlightRetentionHours);
+        var arrivalLookahead = asOfUtc.AddHours(MobileFlightScopeContext.UnrecordedFlightLookaheadHours);
         return query.Where(f => f.Station.StationId == stationId && !f.IsAutoClosed && (
             f.ReturnToRamps.Any(r => r.DepartureDetails == null) ||
             f.ArrivalSubmissions.Any() && !f.DepartureSubmissions.Any() ||
