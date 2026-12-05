@@ -17,25 +17,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiscoveryFlightsRepositoryTest {
-    @Test fun prefixQueriesNormalizeAndKeepSourceMembershipSeparateWithoutCreatingScheduledAssignments() = runBlocking {
+    @Test fun exactQueriesNormalizeAndKeepSourceMembershipSeparateWithoutCreatingScheduledAssignments() = runBlocking {
         val f = Fixture()
         val repo = f.repository()
         f.fetch = { source, term, number, size ->
             if (source == FlightDiscoverySource.Search) {
-                assertEquals("SV12", term)
+                assertEquals("SV123", term)
                 f.page(listOf(f.row("searched")), number, size)
             } else {
                 assertEquals("airline", term)
                 f.page(listOf(f.row("history")), number, size)
             }
         }
-        assertFalse(repo.page(FlightDiscoverySource.Search, " sv12 ").items.single().isMyFlight)
+        assertFalse(repo.page(FlightDiscoverySource.Search, " sv123 ").items.single().isMyFlight)
         repo.recordFetched(f.detail("searched"), repo.detailRevision("searched"))
         repo.page(FlightDiscoverySource.History, " AIRLINE ")
         repo.recordFetched(f.detail("history"), repo.detailRevision("history"))
         assertTrue(f.dao.interactions(f.firstOwner).isEmpty())
         f.online = false
-        assertEquals(listOf("searched"), repo.page(FlightDiscoverySource.Search, "SV12").items.map { it.id })
+        assertEquals(listOf("searched"), repo.page(FlightDiscoverySource.Search, "SV123").items.map { it.id })
         assertEquals(listOf("history"), repo.page(FlightDiscoverySource.History, "airline").items.map { it.id })
         assertTrue(runCatching { repo.page(FlightDiscoverySource.Search, "history") }.isFailure)
         assertTrue(runCatching { repo.page(FlightDiscoverySource.History) }.isFailure)
@@ -63,80 +63,6 @@ class DiscoveryFlightsRepositoryTest {
         assertTrue(cached.fromCache)
         assertEquals(2L, cached.totalCount)
         assertEquals(listOf("two"), cached.items.map { it.id })
-    }
-
-    @Test fun livePrefixOverlaysSavedWorkOnItsServerPageWithoutChangingMembership() = runBlocking {
-        val f = Fixture()
-        val repo = f.repository()
-        repo.page(FlightDiscoverySource.Search, "SV12")
-        repo.recordLocalSave(f.detail("two").copy(customerName = "Saved locally", isUnassignedSearchFlight = true))
-        f.fetch = { _, _, number, size ->
-            val row = if (number == 1) f.row("one") else f.row("two").copy(isMyFlight = true)
-            f.page(listOf(row), number, size, total = 2, hasNext = number == 1)
-        }
-        val first = repo.page(FlightDiscoverySource.Search, "SV12", pageSize = 1)
-        assertEquals(listOf("one"), first.items.map { it.id })
-        assertEquals(2L, first.totalCount)
-        val second = repo.page(FlightDiscoverySource.Search, "SV12", page = 2, pageSize = 1)
-        assertEquals(listOf("two"), second.items.map { it.id })
-        assertEquals("Saved locally", second.items.single().customerName)
-        assertTrue(second.items.single().isMyFlight)
-        assertEquals(2L, second.totalCount)
-    }
-
-    @Test fun fullSyncRevalidatesOnlyTheLastCompleteTypedSearch() = runBlocking {
-        val f = Fixture()
-        val searches = mutableListOf<String>()
-        f.fetch = { source, term, number, size ->
-            if (source == FlightDiscoverySource.Search && term.isNotEmpty()) searches += term
-            when (term) {
-                "SV1" -> f.page(listOf(f.row("partial")), number, size, total = 2, hasNext = true)
-                "S" -> f.page(listOf(f.row("older-prefix")), number, size)
-                "SV" -> f.page(listOf(f.row("retained-prefix")), number, size)
-                else -> f.page(emptyList(), number, size)
-            }
-        }
-        val repo = f.repository()
-        repo.page(FlightDiscoverySource.Search, "S")
-        repo.page(FlightDiscoverySource.Search, "SV")
-        repo.page(FlightDiscoverySource.Search, "SV1", pageSize = 1)
-        assertEquals(listOf("SV"), f.dao.queries(f.firstOwner).map { it.query })
-        f.online = false
-        assertEquals("retained-prefix", repo.page(FlightDiscoverySource.Search, "SV").items.single().id)
-        assertEquals("retained-prefix", repo.page(FlightDiscoverySource.Search, "SV1").items.single().id)
-        assertTrue(repo.page(FlightDiscoverySource.Search, "SV9").items.isEmpty())
-        f.online = true
-        searches.clear()
-        repo.refreshKnownAndPrepare()
-        assertEquals(listOf("SV"), searches)
-        assertEquals(listOf("retained-prefix"), f.prepared)
-    }
-
-    @Test fun exactOnlyServerResponseDoesNotAuthorizeAnOfflinePrefixRefinement() = runBlocking {
-        val f = Fixture()
-        val repo = f.repository()
-        f.fetch = { _, _, number, size -> f.page(listOf(f.row("exact").copy(flightNumber = "SV")), number, size) }
-        repo.page(FlightDiscoverySource.Search, "SV")
-        f.online = false
-        assertEquals("exact", repo.page(FlightDiscoverySource.Search, "SV").items.single().id)
-        assertTrue(runCatching { repo.page(FlightDiscoverySource.Search, "SV1") }.isFailure)
-    }
-
-    @Test fun aStaleNextPageCannotReplaceTheCurrentPrefixSequence() = runBlocking {
-        val f = Fixture()
-        val repo = f.repository()
-        val requests = mutableListOf<Pair<String, Int>>()
-        f.fetch = { _, term, number, size ->
-            requests += term to number
-            f.page(listOf(f.row("page-$number")), number, size, total = 2, hasNext = number == 1)
-        }
-        repo.page(FlightDiscoverySource.Search, "S", pageSize = 1)
-        repo.page(FlightDiscoverySource.Search, "SV", pageSize = 1)
-        assertTrue(runCatching { repo.page(FlightDiscoverySource.Search, "S", page = 2, pageSize = 1) }.isFailure)
-        repo.page(FlightDiscoverySource.Search, "SV", page = 2, pageSize = 1)
-        assertEquals(listOf("S" to 1, "SV" to 1, "SV" to 2), requests)
-        f.online = false
-        assertEquals(listOf("page-1", "page-2"), repo.page(FlightDiscoverySource.Search, "SV").items.map { it.id })
     }
 
     @Test fun overlappingOrOutOfSourcePagesNeverReplaceAValidatedSnapshot() = runBlocking {
@@ -351,8 +277,7 @@ class DiscoveryFlightsRepositoryTest {
     @Test fun fullStationIndexFindsNeverSearchedFlightsOfflineWithoutAddingThemToRecentOrHistory() = runBlocking {
         val f = Fixture()
         val rows = listOf(f.row("never-searched").copy(flightNumber = "NX999"),
-            f.row("first-date").copy(flightNumber = "SV123"), f.row("next-number").copy(flightNumber = "SV124"),
-            f.row("second-date").copy(flightNumber = "SV123"), f.row("middle-only").copy(flightNumber = "XSv123"))
+            f.row("first-date").copy(flightNumber = "SV123"), f.row("second-date").copy(flightNumber = "SV123"))
         f.offlineFetch = { number, size -> f.page(rows, number, size) }
         f.fetch = { _, _, number, size -> f.page(emptyList(), number, size) }
         f.readDetail = { id -> f.detail(id).copy(flightNumber = rows.first { it.id == id }.flightNumber,
@@ -372,10 +297,6 @@ class DiscoveryFlightsRepositoryTest {
         assertTrue(detail.assignedEmployees.isEmpty())
         assertEquals(2L, repo.page(FlightDiscoverySource.Search, "SV123", pageSize = 1).totalCount)
         assertEquals("second-date", repo.page(FlightDiscoverySource.Search, "SV123", page = 2, pageSize = 1).items.single().id)
-        val prefix = repo.page(FlightDiscoverySource.Search, " sv12 ", page = 2, pageSize = 1)
-        assertEquals(3L, prefix.totalCount)
-        assertTrue(prefix.hasNextPage)
-        assertEquals("next-number", prefix.items.single().id)
         assertTrue(repo.page(FlightDiscoverySource.Search, "UNKNOWN").items.isEmpty())
         assertTrue(repo.page(FlightDiscoverySource.Search).items.isEmpty())
         assertTrue(repo.page(FlightDiscoverySource.History).items.isEmpty())
@@ -481,58 +402,6 @@ class DiscoveryFlightsRepositoryTest {
         f.online = false
         assertEquals("foreground", repo.page(FlightDiscoverySource.Search, "SV123").items.single().id)
         assertNull(repo.cachedFlight("old-background"))
-    }
-
-    @Test fun supersededBackgroundPrefixCannotReplaceOrDenyNewerSearchMembership() = runBlocking {
-        for (status in listOf(null, 403, 404)) withTimeout(5_000L) {
-            val f = Fixture()
-            f.offlineFetch = { number, size -> f.page(listOf(f.row("one")), number, size) }
-            val repo = f.repository()
-            repo.page(FlightDiscoverySource.Search, "SV")
-            val started = CompletableDeferred<Unit>()
-            val response = CompletableDeferred<FlightPage>()
-            f.fetch = { source, term, number, size ->
-                when {
-                    source != FlightDiscoverySource.Search || term.isEmpty() -> f.page(emptyList(), number, size)
-                    term == "SV" -> {
-                        started.complete(Unit)
-                        response.await()
-                    }
-                    else -> f.page(listOf(f.row("one")), number, size)
-                }
-            }
-            val background = async { repo.refreshKnownAndPrepare() }
-            started.await()
-            assertEquals("one", repo.page(FlightDiscoverySource.Search, "SV12").items.single().id)
-            if (status == null) response.complete(f.page(listOf(f.row("old-background")), size = 100))
-            else response.completeExceptionally(ApiException(status, "Superseded prefix access response"))
-            background.await()
-            assertFalse(repo.offlineSearchStatus.first().permissionDenied)
-            assertEquals(listOf("SV12"), f.dao.queries(f.firstOwner).map { it.query }.filter { it.isNotEmpty() })
-            f.online = false
-            assertEquals("one", repo.page(FlightDiscoverySource.Search, "SV12").items.single().id)
-            assertNotNull(repo.cachedFlight("one"))
-            assertNull(repo.cachedFlight("old-background"))
-        }
-    }
-
-    @Test fun recoveredSearchAccessRemovesObsoleteTypedDenials() = runBlocking {
-        val f = Fixture()
-        f.offlineFetch = { number, size -> f.page(listOf(f.row("one")), number, size) }
-        val repo = f.repository()
-        repo.page(FlightDiscoverySource.Search, "SV12")
-        f.fetch = { _, _, _, _ -> throw ApiException(403, "Search denied") }
-        assertTrue(runCatching { repo.page(FlightDiscoverySource.Search, "SV12") }.exceptionOrNull() is ApiException)
-        assertTrue(f.dao.queries(f.firstOwner).none { it.source == "search" && it.query.isNotEmpty() })
-        f.online = false
-        assertTrue(runCatching { repo.page(FlightDiscoverySource.Search, "SV12") }.exceptionOrNull() is ApiException)
-        f.dao.putQuery(FlightDiscoveryQueryEntity(f.firstOwner, "search", "SV12", denied = true, accessStatus = 403))
-        f.online = true
-        f.fetch = { _, _, number, size -> f.page(emptyList(), number, size) }
-        repo.refreshKnownAndPrepare()
-        assertNull(f.dao.query(f.firstOwner, "search", "SV12"))
-        f.online = false
-        assertEquals("one", repo.page(FlightDiscoverySource.Search, "SV12").items.single().id)
     }
 
     @Test fun incompleteOrInvalidStationIndexPreservesOnlyItsPriorValidatedRegister() = runBlocking {
@@ -662,7 +531,7 @@ class DiscoveryFlightsRepositoryTest {
         assertNull(other.lastSuccessUtc)
     }
 
-    @Test fun stationIndexStressKeepsPreparationManifestReadsBoundedAndWarmPrefixSearchesLocal() = runBlocking {
+    @Test fun stationIndexStressKeepsPreparationManifestReadsBoundedAndWarmExactSearchesLocal() = runBlocking {
         val f = Fixture()
         val rows = (1..2500).map { id -> f.row("index-$id").copy(flightNumber = "NX$id") }
         f.offlineFetch = { number, size -> f.page(rows.drop((number - 1) * size).take(size), number, size,
@@ -678,7 +547,7 @@ class DiscoveryFlightsRepositoryTest {
         f.online = false
         val lookupStarted = System.nanoTime()
         repeat(500) { index ->
-            assertEquals("index-${index + 1}", repo.page(FlightDiscoverySource.Search, "nx${index + 1}", pageSize = 1).items.single().id)
+            assertEquals("index-${index + 1}", repo.page(FlightDiscoverySource.Search, "nx${index + 1}").items.single().id)
         }
         val lookupsMs = (System.nanoTime() - lookupStarted) / 1_000_000L
         assertTrue(f.dao.interactions(f.firstOwner).isEmpty())
@@ -799,17 +668,6 @@ private class MemoryDiscoveryDao : FlightDiscoveryDao {
     override suspend fun sourceDenied(owner: String, source: String) = queryRows.value.any { it.ownerSubject == owner && it.source == source && it.denied }
     override fun observeQueries(owner: String) = queryRows.map { rows -> rows.filter { it.ownerSubject == owner } }
     override suspend fun putQuery(row: FlightDiscoveryQueryEntity) { queryRows.value = queryRows.value.filterNot { it.ownerSubject == row.ownerSubject && it.source == row.source && it.query == row.query } + row }
-    override suspend fun broaderTypedQuery(owner: String, source: String, term: String) = queryRows.value
-        .filter { it.ownerSubject == owner && it.source == source && it.query.isNotEmpty() && it.query.length < term.length &&
-            term.startsWith(it.query) && it.payloadJson != null && !it.denied }
-        .maxByOrNull { it.lastSuccessUtc.orEmpty() }
-
-    override suspend fun deleteOtherTypedQueries(owner: String, source: String, retainedTerm: String, deniedOnly: Boolean) {
-        queryRows.value = queryRows.value.filterNot {
-            it.ownerSubject == owner && it.source == source && it.query.isNotEmpty() && it.query != retainedTerm &&
-                (!deniedOnly || it.denied)
-        }
-    }
     override suspend fun deleteQueries(owner: String) { queryRows.value = queryRows.value.filterNot { it.ownerSubject == owner } }
     override suspend fun detail(owner: String, id: String) = detailRows[owner to id]
     override suspend fun details(owner: String) = detailRows.values.filter { it.ownerSubject == owner }

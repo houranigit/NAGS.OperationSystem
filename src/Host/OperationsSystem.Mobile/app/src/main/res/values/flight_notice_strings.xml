@@ -17,7 +17,7 @@
     <string name="flight_recently_viewed">Recently Viewed</string>
     <string name="flight_history_empty">No work yet</string>
     <string name="flight_history_empty_hint">Flights you save, update or complete will appear here.</string>
-    <string name="flight_number_search_empty_hint">Try the first letters or digits of a flight number.</string>
+    <string name="flight_exact_search_empty_hint">Enter the complete flight number to search your station’s current flight window.</string>
     <string name="feed_today">Today</string>
     <string name="feed_yesterday">Yesterday</string>
     <string name="feed_earlier">Earlier</string>

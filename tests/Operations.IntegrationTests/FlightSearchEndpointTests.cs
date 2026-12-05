@@ -188,58 +188,6 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
-    public async Task Mobile_prefix_search_matches_the_full_number_and_preserves_scope_order_and_exact_default()
-    {
-        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
-        var refs = await SetupMasterDataAsync(admin);
-        var staff = await CreateStaffLoginAsync(admin, refs, RegularStaffPermissions);
-        using var client = staff.Client;
-        var path = $"{Base}/flights/mobile/search";
-        var now = DateTimeOffset.UtcNow;
-        var otherStation = await CreateStationAsync(admin, refs.CountryId);
-        var employee = new StaffMemberSnapshot(staff.StaffId, "Prefix search employee", "SEARCH");
-        var newest = Seed("6701", now.AddHours(2), refs.StationId, assigned: true);
-        var overdue = Seed("6702", now.AddHours(-14), refs.StationId);
-        await using (var scope = factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
-            db.Flights.AddRange(newest, overdue, Seed("6703", now, otherStation),
-                Seed("6704", now.AddHours(13), refs.StationId), Seed("6705", now, refs.StationId, perLanding: true),
-                Seed("6706", now, refs.StationId, adHoc: true));
-            await db.SaveChangesAsync();
-        }
-
-        using var unlinked = await admin.GetAsync($"{path}?matchPrefix=true&flightNumber=QV");
-        unlinked.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        var exact = await SearchAsync(" qv6701 ");
-        exact.Items.ShouldHaveSingleItem().Id.ShouldBe(newest.Id);
-        (await SearchAsync("qv670")).Items.ShouldBeEmpty();
-        (await SearchAsync("qv670", "&matchPrefix=false")).Items.ShouldBeEmpty();
-
-        var first = await SearchAsync(" qv670 ", "&matchPrefix=true&pageSize=1");
-        first.TotalCount.ShouldBe(2);
-        first.Items.ShouldHaveSingleItem().Id.ShouldBe(newest.Id);
-        first.Items[0].IsMyFlight.ShouldBeTrue();
-        var second = await SearchAsync("qv670", "&matchPrefix=true&pageSize=1&page=2");
-        second.Items.ShouldHaveSingleItem().Id.ShouldBe(overdue.Id);
-        second.Items[0].IsMyFlight.ShouldBeFalse();
-        (await SearchAsync("670", "&matchPrefix=true")).Items.ShouldBeEmpty();
-        (await SearchAsync("qv_", "&matchPrefix=true")).Items.ShouldBeEmpty();
-        (await SearchAsync(" ", "&matchPrefix=true")).Items.ShouldBeEmpty();
-
-        async Task<MobileFlightPageDto> SearchAsync(string number, string options = "") =>
-            (await client.GetFromJsonAsync<MobileFlightPageDto>($"{path}?flightNumber={Uri.EscapeDataString(number)}{options}"))!;
-
-        Flight Seed(string localNumber, DateTimeOffset sta, Guid stationId, bool assigned = false,
-            bool perLanding = false, bool adHoc = false) =>
-            Flight.ScheduleNew(new(refs.CustomerId, "QV", "Prefix customer"), new(stationId, "PFX", "Prefix station"),
-                new(adHoc ? WellKnownMasterDataIds.AdHocOperationType : refs.OperationTypeId, "Operation"),
-                FlightNumber.Create(localNumber, "QV").Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
-                null, [new(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId, "Service")],
-                assigned ? [employee] : [], Guid.NewGuid(), now).Value;
-    }
-
-    [Fact]
     public async Task Unassigned_first_combined_save_is_account_history_across_clients_and_later_additions_are_blocked()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync(); var refs = await SetupMasterDataAsync(admin);
@@ -257,8 +205,6 @@ public sealed partial class FlightVisibilityScopeTests
         var history = (await secondDevice.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/history"))!;
         history.Items.ShouldHaveSingleItem().Id.ShouldBe(id); history.Items.Single().LastInteractionAtUtc.ShouldNotBeNull();
         (await secondDevice.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/search"))!.Items.ShouldHaveSingleItem().Id.ShouldBe(id);
-        (await secondDevice.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/search?matchPrefix=true&flightNumber=%20"))!
-            .Items.ShouldHaveSingleItem().Id.ShouldBe(id);
         using var denied = await SendServiceAsync(client, id, Guid.NewGuid(), ServiceInput(refs.ServiceId, staff.StaffId), saved.RowVersion);
         denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         var beforeReplay = history.Items.Single().LastInteractionAtUtc;
