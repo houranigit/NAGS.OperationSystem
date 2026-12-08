@@ -16,12 +16,29 @@
     </section>
 
     <div class="schedule-import-upload">
-        <label for="schedule-import-workbook">@ImportText.CompletedWorkbook</label>
-        <div class="schedule-import-picker">
-            <InputFile @key="filePickerRevision" id="schedule-import-workbook" accept=".xlsx" OnChange="@SelectWorkbook"
-                       disabled="@IsBusy" aria-describedby="@FileDescriptionIds" aria-invalid="@(fileError is null ? null : "true")" />
+        <div @ref="workbookDropZone" class="schedule-import-drop-zone" data-has-workbook="@(workbook is not null ? "true" : "false")">
+            <span class="schedule-import-upload-icon">
+                <RadzenIcon Icon="@(workbook is null ? "cloud_upload" : "description")" aria-hidden="true" />
+            </span>
+            <div class="schedule-import-upload-copy">
+                <p class="schedule-import-file-title" aria-live="polite">
+                    @if (workbook is { } selected)
+                    {
+                        <bdi>@selected.Name</bdi>
+                    }
+                    else
+                    {
+                        @(canDropWorkbook ? ImportText.DropWorkbook : ImportText.CompletedWorkbook)
+                    }
+                </p>
+                <p id="schedule-import-file-hint" class="schedule-import-file-hint">@ImportText.FileHint</p>
+            </div>
+            <div class="schedule-import-browse">
+                <InputFile @key="filePickerRevision" id="schedule-import-workbook" accept=".xlsx" OnChange="@SelectWorkbook"
+                           disabled="@IsBusy" aria-describedby="@FileDescriptionIds" aria-invalid="@(fileError is null ? null : "true")" />
+                <label for="schedule-import-workbook">@(workbook is null ? ImportText.ChooseWorkbook : ImportText.ReplaceWorkbook)</label>
+            </div>
         </div>
-        <p id="schedule-import-file-hint">@ImportText.FileHint</p>
         @if (fileError is not null)
         {
             <p id="schedule-import-file-error" class="schedule-import-error" role="alert">@fileError</p>

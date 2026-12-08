@@ -7,16 +7,17 @@ public static class FlightScheduleImportColumns
     public const string Station = "Station";
     public const string Customer = "Customer";
     public const string FlightNumber = "Flight Number";
+    public const string OperationType = "Operation Type";
+    public const string AircraftType = "Aircraft Type";
     public const string ArrivalDate = "Arrival Date";
     public const string ArrivalTime = "Arrival Time (24 format)";
     public const string DepartureDate = "Departure Date";
     public const string DepartureTime = "Departure Time (24 format)";
     public const string ScheduledServices = "Scheduled Services";
-    public const string OperationType = "Operation Type";
 
     public static IReadOnlyList<string> Headers { get; } = Array.AsReadOnly(new[]
     {
-        Station, Customer, FlightNumber, ArrivalDate, ArrivalTime, DepartureDate, DepartureTime, ScheduledServices, OperationType
+        Station, Customer, FlightNumber, OperationType, AircraftType, ArrivalDate, ArrivalTime, DepartureDate, DepartureTime, ScheduledServices
     });
 }
 
@@ -26,11 +27,14 @@ public sealed record FlightScheduleImportCatalog(
     IReadOnlyList<FlightScheduleImportOption> Stations,
     IReadOnlyList<FlightScheduleImportOption> Customers,
     IReadOnlyList<FlightScheduleImportOption> Services,
-    IReadOnlyList<FlightScheduleImportOption> OperationTypes);
+    IReadOnlyList<FlightScheduleImportOption> OperationTypes,
+    IReadOnlyList<FlightScheduleImportOption> AircraftTypes);
 
 public sealed record CheckFlightScheduleImportAccessQuery : IQuery<bool>;
 
 public sealed record GetFlightScheduleImportCatalogQuery : IQuery<FlightScheduleImportCatalog>;
+
+public sealed record FlightScheduleImportService(Guid Id, string Column);
 
 public sealed record FlightScheduleImportRow(
     int RowNumber,
@@ -41,8 +45,9 @@ public sealed record FlightScheduleImportRow(
     TimeOnly? ArrivalTime,
     DateOnly? DepartureDate,
     TimeOnly? DepartureTime,
-    IReadOnlyList<Guid>? ServiceIds,
-    Guid? OperationTypeId);
+    IReadOnlyList<FlightScheduleImportService>? Services,
+    Guid? OperationTypeId,
+    Guid? AircraftTypeId);
 
 public sealed record FlightScheduleImportIssue(int Row, string Column, string Code, string Message);
 
@@ -50,4 +55,5 @@ public sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<
 
 public sealed record ImportFlightScheduleCommand(
     IReadOnlyList<FlightScheduleImportRow> Rows,
-    IReadOnlyList<FlightScheduleImportIssue> Issues) : ICommand<FlightScheduleImportResult>;
+    IReadOnlyList<FlightScheduleImportIssue> Issues,
+    IReadOnlyList<string> AdditionalServiceColumns) : ICommand<FlightScheduleImportResult>;

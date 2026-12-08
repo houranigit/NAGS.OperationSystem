@@ -16,7 +16,7 @@
 
 .schedule-import-summary,
 .schedule-import-template p,
-.schedule-import-upload p:not(.schedule-import-error) {
+.schedule-import-file-hint {
     color: var(--os-color-text-muted);
 }
 
@@ -60,45 +60,91 @@
     gap: var(--os-space-2);
 }
 
-.schedule-import-upload label,
+.schedule-import-file-title,
 .schedule-import-issue-location {
     font-weight: 650;
 }
 
-.schedule-import-picker ::deep input {
-    display: block;
-    inline-size: 100%;
+.schedule-import-drop-zone {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--os-space-3);
     min-inline-size: 0;
-    padding: var(--os-space-2);
+    padding: var(--os-space-4);
+    border: 1px dashed var(--os-color-border-strong);
+    border-radius: var(--os-radius-md);
+    background: var(--os-color-surface-muted);
+}
+
+.schedule-import-drop-zone[data-has-workbook="true"] {
+    border-style: solid;
+}
+
+.schedule-import-drop-zone.is-dragging:not(:has(input:disabled)) {
+    border-color: var(--os-color-primary);
+    background: var(--os-color-primary-soft);
+}
+
+.schedule-import-upload-icon {
+    display: grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: var(--os-radius-sm);
+    background: var(--os-color-surface);
+    color: var(--os-color-primary-strong);
+}
+
+.schedule-import-upload-copy {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.schedule-import-upload .schedule-import-file-title {
+    margin-block-end: var(--os-space-1);
+    color: var(--os-color-text);
+    font-size: var(--os-text-base);
+}
+
+.schedule-import-browse {
+    position: relative;
+    justify-self: start;
+}
+
+.schedule-import-browse ::deep input {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.schedule-import-browse label {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.25rem;
+    padding: var(--os-space-1) var(--os-space-3);
     border: 1px solid var(--os-color-border-strong);
     border-radius: var(--os-radius-sm);
     background: var(--os-color-surface);
     color: var(--os-color-text);
-    font: inherit;
-}
-
-.schedule-import-picker ::deep input::file-selector-button {
-    margin-inline-end: var(--os-space-3);
-    padding: var(--os-space-1) var(--os-space-2);
-    border: 1px solid var(--os-color-border);
-    border-radius: var(--os-radius-sm);
-    background: var(--os-color-surface-muted);
-    color: var(--os-color-text);
-    font: inherit;
+    font-size: var(--os-text-sm);
     font-weight: 600;
     cursor: pointer;
 }
 
-.schedule-import-picker ::deep input:not(:disabled):hover::file-selector-button {
+.schedule-import-browse ::deep input:not(:disabled) + label:hover {
     background: var(--os-color-surface-hover);
 }
 
-.schedule-import-picker ::deep input:focus-visible {
+.schedule-import-browse ::deep input:focus-visible + label {
     outline: 2px solid var(--os-color-primary);
     outline-offset: 2px;
 }
 
-.schedule-import-picker ::deep input:disabled::file-selector-button {
+.schedule-import-browse ::deep input:disabled + label {
+    color: var(--os-color-text-muted);
     cursor: default;
 }
 
@@ -170,6 +216,14 @@
 }
 
 @media (max-width: 480px) {
+    .schedule-import-drop-zone {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .schedule-import-browse {
+        grid-column: 2;
+    }
+
     .schedule-import-issues-list li {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--os-space-1);

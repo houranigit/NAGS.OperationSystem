@@ -836,11 +836,14 @@
   <data name="FlightScheduleImport.MenuLabel" xml:space="preserve"><value>More scheduling options</value></data>
   <data name="FlightScheduleImport.Description" xml:space="preserve"><value>Schedule flights for multiple customers and stations in one Excel workbook.</value></data>
   <data name="FlightScheduleImport.TemplateHeading" xml:space="preserve"><value>Prepare the workbook</value></data>
-  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>Use the system template. Enter times in the station’s local time using 24-hour format, and separate multiple services with commas.</value></data>
+  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>Use the system template and enter station-local times in 24-hour format. Choose one service per Scheduled Services column. Copy the column to the right for each additional service.</value></data>
   <data name="FlightScheduleImport.DownloadTemplate" xml:space="preserve"><value>Download template</value></data>
   <data name="FlightScheduleImport.Downloading" xml:space="preserve"><value>Downloading…</value></data>
   <data name="FlightScheduleImport.DownloadFailed" xml:space="preserve"><value>The template could not be downloaded. Try again.</value></data>
   <data name="FlightScheduleImport.CompletedWorkbook" xml:space="preserve"><value>Completed workbook</value></data>
+  <data name="FlightScheduleImport.DropWorkbook" xml:space="preserve"><value>Drag and drop your workbook here</value></data>
+  <data name="FlightScheduleImport.ChooseWorkbook" xml:space="preserve"><value>Choose workbook</value></data>
+  <data name="FlightScheduleImport.ReplaceWorkbook" xml:space="preserve"><value>Replace workbook</value></data>
   <data name="FlightScheduleImport.FileHint" xml:space="preserve"><value>Excel workbook (.xlsx) · Up to 5 MiB and 5,000 flights</value></data>
   <data name="FlightScheduleImport.InvalidWorkbook" xml:space="preserve"><value>Choose one nonempty .xlsx workbook up to 5 MiB.</value></data>
   <data name="FlightScheduleImport.ImportFlights" xml:space="preserve"><value>Import flights</value></data>

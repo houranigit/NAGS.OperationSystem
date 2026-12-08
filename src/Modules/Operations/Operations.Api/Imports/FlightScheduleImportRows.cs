@@ -1,6 +1,5 @@
 using System.Globalization;
 using ClosedXML.Excel;
-using Microsoft.VisualBasic.FileIO;
 using Operations.Application.Features.Flights;
 using static Operations.Application.Features.Flights.FlightScheduleImportColumns;
 
@@ -10,15 +9,16 @@ internal static class FlightScheduleImportRows
 {
     private const string ErrorPrefix = "Operations.FlightScheduleImport.";
     private static readonly CultureInfo WorkbookCulture = CultureInfo.InvariantCulture;
-    private static readonly char[] ServiceQuoteCharacters = [',', '"', '\r', '\n'];
 
     public static ImportFlightScheduleCommand Read(IXLWorksheet schedule,
+        IReadOnlyList<string> additionalServiceColumns,
         IReadOnlyList<IReadOnlyList<FlightScheduleImportOption>> issuedLookups, CancellationToken cancellationToken)
     {
         var stations = ByLabel(issuedLookups[0]);
         var customers = ByLabel(issuedLookups[1]);
         var services = ByLabel(issuedLookups[2]);
         var operationTypes = ByLabel(issuedLookups[3]);
+        var aircraftTypes = ByLabel(issuedLookups[4]);
         var rows = new List<FlightScheduleImportRow>();
         var issues = new List<FlightScheduleImportIssue>();
 
@@ -30,24 +30,29 @@ internal static class FlightScheduleImportRows
                 continue;
 
             var hasValue = false;
-            var values = new XLCellValue[Headers.Count];
-            for (var index = 0; index < values.Length; index++)
+            var values = new XLCellValue[Headers.Count - 1];
+            var selectedServices = new List<FlightScheduleImportService>();
+            foreach (var cell in row.CellsUsed(XLCellsUsedOptions.Contents))
             {
-                var cell = row.Cell(index + 1);
+                var index = cell.Address.ColumnNumber - 1;
+                var column = index < Headers.Count ? Headers[index] : additionalServiceColumns[index - Headers.Count];
                 if (cell.HasFormula)
                 {
                     hasValue = true;
-                    issues.Add(new(rowNumber, Headers[index], ErrorPrefix + "FormulaNotAllowed",
+                    issues.Add(new(rowNumber, column, ErrorPrefix + "FormulaNotAllowed",
                         "Enter a value or paste values only. Formulas are not allowed."));
                     continue;
                 }
 
                 var value = cell.Value;
-                if (!value.IsBlank && (!value.IsText || !string.IsNullOrWhiteSpace(value.GetText())))
-                {
-                    hasValue = true;
+                if (value.IsBlank || (value.IsText && string.IsNullOrWhiteSpace(value.GetText())))
+                    continue;
+
+                hasValue = true;
+                if (index < values.Length)
                     values[index] = value;
-                }
+                else if (ResolveOption(value, services, rowNumber, column, issues) is { } serviceId)
+                    selectedServices.Add(new FlightScheduleImportService(serviceId, column));
             }
 
             if (!hasValue)
@@ -58,20 +63,17 @@ internal static class FlightScheduleImportRows
                 ResolveOption(values[0], stations, rowNumber, Station, issues),
                 ResolveOption(values[1], customers, rowNumber, Customer, issues),
                 ReadFlightNumber(values[2], rowNumber, issues),
-                ReadDate(values[3], rowNumber, ArrivalDate, issues),
-                ReadTime(values[4], rowNumber, ArrivalTime, issues),
-                ReadDate(values[5], rowNumber, DepartureDate, issues),
-                ReadTime(values[6], rowNumber, DepartureTime, issues),
-                ReadServices(values[7], services, rowNumber, issues),
-                ResolveOption(values[8], operationTypes, rowNumber, OperationType, issues)));
+                ReadDate(values[5], rowNumber, ArrivalDate, issues),
+                ReadTime(values[6], rowNumber, ArrivalTime, issues),
+                ReadDate(values[7], rowNumber, DepartureDate, issues),
+                ReadTime(values[8], rowNumber, DepartureTime, issues),
+                selectedServices,
+                ResolveOption(values[3], operationTypes, rowNumber, OperationType, issues),
+                ResolveOption(values[4], aircraftTypes, rowNumber, AircraftType, issues)));
         }
 
-        return new ImportFlightScheduleCommand(rows, issues);
+        return new ImportFlightScheduleCommand(rows, issues, additionalServiceColumns);
     }
-
-    public static string QuoteService(string label) => label.IndexOfAny(ServiceQuoteCharacters) < 0
-        ? label
-        : $"\"{label.Replace("\"", "\"\"")}\"";
 
     private static Dictionary<string, Guid> ByLabel(IReadOnlyList<FlightScheduleImportOption> options) =>
         options.ToDictionary(option => option.Label, option => option.Id, StringComparer.OrdinalIgnoreCase);
@@ -141,47 +143,5 @@ internal static class FlightScheduleImportRows
 
         issues.Add(new(row, column, ErrorPrefix + "TimeInvalid", "Enter a 24-hour time in HH:mm format."));
         return null;
-    }
-
-    private static IReadOnlyList<Guid>? ReadServices(XLCellValue value, Dictionary<string, Guid> options,
-        int row, List<FlightScheduleImportIssue> issues)
-    {
-        if (value.IsBlank)
-            return [];
-        if (value.TryGetText(out var text) && ReadServiceNames(text) is { Length: > 0 } names)
-        {
-            var selected = new HashSet<Guid>();
-            foreach (var name in names)
-            {
-                if (!options.TryGetValue(QuoteService(name), out var id))
-                {
-                    issues.Add(new(row, ScheduledServices, ErrorPrefix + "UnknownOption",
-                        "Use services from this template's drop-down list."));
-                    return null;
-                }
-                selected.Add(id);
-            }
-            return selected.ToArray();
-        }
-
-        issues.Add(new(row, ScheduledServices, ErrorPrefix + "ServicesInvalid",
-            "Separate service names with commas. Keep quotes around names containing commas or quotes."));
-        return null;
-    }
-
-    private static string[]? ReadServiceNames(string text)
-    {
-        using var parser = new TextFieldParser(new StringReader(text));
-        parser.SetDelimiters(",");
-
-        try
-        {
-            var names = parser.ReadFields();
-            return parser.EndOfData && names?.All(name => !string.IsNullOrWhiteSpace(name)) == true ? names : null;
-        }
-        catch (MalformedLineException)
-        {
-            return null;
-        }
     }
 }

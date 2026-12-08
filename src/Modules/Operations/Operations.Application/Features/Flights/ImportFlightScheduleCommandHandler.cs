@@ -20,9 +20,6 @@ public sealed class ImportFlightScheduleCommandHandler(
     TimeProvider clock,
     IMobileSyncBroadcaster mobileSync) : ICommandHandler<ImportFlightScheduleCommand, FlightScheduleImportResult>
 {
-    private static readonly IReadOnlyDictionary<string, int> ColumnOrder = Columns.Headers
-        .Select((column, index) => (column, index)).ToDictionary(item => item.column, item => item.index);
-
     public async Task<Result<FlightScheduleImportResult>> Handle(
         ImportFlightScheduleCommand request,
         CancellationToken cancellationToken)
@@ -37,13 +34,16 @@ public sealed class ImportFlightScheduleCommandHandler(
         var references = new ReferenceOptions(catalog.Value);
         var issues = request.Issues.ToList();
         var parserIssueColumns = request.Issues.ToLookup(issue => issue.Row, issue => issue.Column);
+        var serviceColumns = request.AdditionalServiceColumns.ToHashSet(StringComparer.Ordinal);
+        serviceColumns.Add(Columns.ScheduledServices);
         var keysByRow = new List<(int Row, FlightScheduleImportKey Key)>(request.Rows.Count);
         var flights = new List<Flight>(request.Rows.Count);
         var now = clock.GetUtcNow();
         foreach (var row in request.Rows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (key, flight) = BuildRow(row, references, parserIssueColumns[row.RowNumber], issues, user.UserId ?? Guid.Empty, now);
+            var (key, flight) = BuildRow(row, references, parserIssueColumns[row.RowNumber], serviceColumns,
+                issues, user.UserId ?? Guid.Empty, now);
             if (key is not null)
                 keysByRow.Add((row.RowNumber, key));
             if (flight is not null)
@@ -75,9 +75,13 @@ public sealed class ImportFlightScheduleCommandHandler(
 
         if (issues.Count > 0)
         {
+            var columnOrder = Columns.Headers.Concat(request.AdditionalServiceColumns)
+                .Distinct(StringComparer.Ordinal)
+                .Select((column, index) => (column, index))
+                .ToDictionary(item => item.column, item => item.index, StringComparer.Ordinal);
             return new FlightScheduleImportResult(0,
                 issues.OrderBy(issue => issue.Row)
-                    .ThenBy(issue => ColumnOrder.GetValueOrDefault(issue.Column, -1))
+                    .ThenBy(issue => columnOrder.GetValueOrDefault(issue.Column, int.MaxValue))
                     .ToArray());
         }
 
@@ -90,6 +94,7 @@ public sealed class ImportFlightScheduleCommandHandler(
         FlightScheduleImportRow row,
         ReferenceOptions references,
         IEnumerable<string> parserIssueColumns,
+        IReadOnlySet<string> serviceColumns,
         List<FlightScheduleImportIssue> issues,
         Guid userId,
         DateTimeOffset now)
@@ -98,6 +103,15 @@ public sealed class ImportFlightScheduleCommandHandler(
         var station = RequiredOption(row.StationId, references.Stations, Columns.Station);
         var customer = RequiredOption(row.CustomerId, references.Customers, Columns.Customer);
         var operationType = RequiredOption(row.OperationTypeId, references.OperationTypes, Columns.OperationType);
+
+        AircraftTypeSnapshot? aircraftType = null;
+        if (row.AircraftTypeId is { } aircraftTypeId)
+        {
+            if (references.AircraftTypes.TryGetValue(aircraftTypeId, out var aircraft))
+                aircraftType = new AircraftTypeSnapshot(aircraft.Id, aircraft.Manufacturer, aircraft.Model);
+            else
+                OptionUnavailable(Columns.AircraftType);
+        }
 
         FlightNumber? number = null;
         if (string.IsNullOrWhiteSpace(row.FlightNumber))
@@ -133,15 +147,16 @@ public sealed class ImportFlightScheduleCommandHandler(
         }
 
         var services = new List<ServiceSnapshot>();
-        foreach (var serviceId in (row.ServiceIds ?? []).Distinct())
+        var uniqueServiceIds = new HashSet<Guid>();
+        foreach (var selection in row.Services ?? [])
         {
-            if (references.Services.TryGetValue(serviceId, out var service))
+            if (!references.Services.TryGetValue(selection.Id, out var service))
+                OptionUnavailable(selection.Column);
+            else if (uniqueServiceIds.Add(selection.Id))
                 services.Add(new ServiceSnapshot(service.Id, service.Name));
-            else
-                OptionUnavailable(Columns.ScheduledServices);
         }
 
-        if (operationType is not null || services.Count > 0)
+        if (services.Count > 0 || operationType is not null && !invalidColumns.Any(serviceColumns.Contains))
         {
             var serviceCheck = PerLandingPolicy.ValidatePlannedServices(services,
                 allowEmpty: operationType?.Id == WellKnownMasterDataIds.AdHocOperationType);
@@ -158,7 +173,7 @@ public sealed class ImportFlightScheduleCommandHandler(
 
         var flight = Flight.ScheduleNew(new CustomerSnapshot(customer.Id, customer.IataCode, customer.Name),
             new StationSnapshot(station.Id, station.IataCode, station.Name), new OperationTypeSnapshot(operationType.Id, operationType.Name),
-            number, schedule, aircraftType: null, services, assignedEmployees: [], createdByUserId: userId, now: now);
+            number, schedule, aircraftType, services, assignedEmployees: [], createdByUserId: userId, now: now);
         if (flight.IsSuccess)
             return (key, flight.Value);
 
@@ -216,5 +231,6 @@ public sealed class ImportFlightScheduleCommandHandler(
         public IReadOnlyDictionary<Guid, FlightSchedulingCustomer> Customers { get; } = catalog.Customers.ToDictionary(customer => customer.Id);
         public IReadOnlyDictionary<Guid, FlightSchedulingOption> Services { get; } = catalog.Services.ToDictionary(service => service.Id);
         public IReadOnlyDictionary<Guid, FlightSchedulingOption> OperationTypes { get; } = catalog.OperationTypes.ToDictionary(type => type.Id);
+        public IReadOnlyDictionary<Guid, FlightSchedulingAircraftType> AircraftTypes { get; } = catalog.AircraftTypes.ToDictionary(type => type.Id);
     }
 }

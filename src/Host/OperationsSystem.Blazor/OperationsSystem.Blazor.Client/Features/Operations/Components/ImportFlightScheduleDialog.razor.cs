@@ -16,8 +16,11 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
 
     [Inject] private OperationsApiClient Operations { get; set; } = default!;
     [Inject] private DialogService DialogService { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private readonly CancellationTokenSource dialogLifetime = new();
+    private ElementReference workbookDropZone;
+    private WorkbookDropInterop? dropInterop;
     private IBrowserFile? workbook;
     private IReadOnlyList<FlightScheduleImportIssue> issues = [];
     private int firstIssueIndex;
@@ -26,6 +29,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
     private string? requestError;
     private bool isDownloading;
     private bool isImporting;
+    private bool canDropWorkbook;
 
     private bool IsBusy => isDownloading || isImporting;
     private string FileDescriptionIds => fileError is null ? "schedule-import-file-hint" : "schedule-import-file-hint schedule-import-file-error";
@@ -38,6 +42,20 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
         CloseDialogOnEsc = false,
         ShowClose = false
     };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        var binding = new WorkbookDropInterop(JS, workbookDropZone);
+        dropInterop = binding;
+        if (await binding.ConnectAsync() && dropInterop == binding)
+        {
+            canDropWorkbook = true;
+            StateHasChanged();
+        }
+    }
 
     private void SelectWorkbook(InputFileChangeEventArgs args)
     {
@@ -151,7 +169,50 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        var binding = dropInterop;
+        dropInterop = null;
         await dialogLifetime.CancelAsync();
         dialogLifetime.Dispose();
+        if (binding is not null)
+            await binding.DisposeAsync();
+    }
+
+    private sealed class WorkbookDropInterop(IJSRuntime runtime, ElementReference zone) : IAsyncDisposable
+    {
+        private const string ModulePath = "./Features/Operations/Components/ImportFlightScheduleDialog.razor.js";
+        private Task<IJSObjectReference>? module;
+        private Task? connect;
+
+        public async Task<bool> ConnectAsync()
+        {
+            try
+            {
+                module = runtime.InvokeAsync<IJSObjectReference>("import", ModulePath).AsTask();
+                connect = AttachAsync(module);
+                await connect;
+                return true;
+            }
+            catch (JSDisconnectedException) { return false; }
+            catch (JSException) { return false; }
+        }
+
+        private async Task AttachAsync(Task<IJSObjectReference> moduleTask) =>
+            await (await moduleTask).InvokeVoidAsync("attach", zone);
+
+        public async ValueTask DisposeAsync()
+        {
+            if (module is not { } moduleTask)
+                return;
+
+            try
+            {
+                await using var reference = await moduleTask;
+                if (connect is not null)
+                    await connect;
+                await reference.InvokeVoidAsync("detach", zone);
+            }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+        }
     }
 }

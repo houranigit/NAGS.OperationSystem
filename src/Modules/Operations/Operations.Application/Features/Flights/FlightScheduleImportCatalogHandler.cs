@@ -32,7 +32,8 @@ public sealed class FlightScheduleImportCatalogHandler(
             Options(catalog.Value.Stations.Select(station => new FlightScheduleImportOption(station.Id, station.IataCode))),
             Options(catalog.Value.Customers.Select(customer => new FlightScheduleImportOption(customer.Id, customer.Name))),
             Options(catalog.Value.Services.Select(service => new FlightScheduleImportOption(service.Id, service.Name))),
-            Options(catalog.Value.OperationTypes.Select(type => new FlightScheduleImportOption(type.Id, type.Name))));
+            Options(catalog.Value.OperationTypes.Select(type => new FlightScheduleImportOption(type.Id, type.Name))),
+            Options(catalog.Value.AircraftTypes.Select(type => new FlightScheduleImportOption(type.Id, $"{type.Manufacturer} {type.Model}"))));
     }
 
     internal static async Task<Result<FlightSchedulingCatalog>> ReadCatalogAsync(

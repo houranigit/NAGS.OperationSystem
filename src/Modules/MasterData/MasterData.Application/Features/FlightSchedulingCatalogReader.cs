@@ -1,4 +1,5 @@
 using BuildingBlocks.Application.Abstractions;
+using MasterData.Application.Features.AircraftTypes;
 using MasterData.Application.Features.Customers;
 using MasterData.Application.Features.OperationTypes;
 using MasterData.Application.Features.Services;
@@ -40,11 +41,22 @@ public sealed class FlightSchedulingCatalogReader(IUserContext user, IPermission
         if (types.IsFailure)
             return null;
 
+        IReadOnlyList<FlightSchedulingAircraftType> aircraftTypes = [];
+        if (CanRead(MasterDataPermissions.Reference.ViewOptions) || CanRead(MasterDataPermissions.AircraftTypes.View))
+        {
+            var aircraft = await sender.Send(new GetActiveAircraftTypeOptionsQuery(), cancellationToken);
+            if (aircraft.IsFailure)
+                return null;
+
+            aircraftTypes = aircraft.Value.Select(type => new FlightSchedulingAircraftType(type.Id, type.Manufacturer.ToString(), type.Model)).ToArray();
+        }
+
         return new FlightSchedulingCatalog(
             stations.Value.Select(station => new FlightSchedulingStation(station.Id, station.IataCode, station.Name, station.TimeZoneId)).ToArray(),
             customers.Value.Select(customer => new FlightSchedulingCustomer(customer.Id, customer.IataCode, customer.Name)).ToArray(),
             services.Value.Select(service => new FlightSchedulingOption(service.Id, service.Name)).ToArray(),
-            types.Value.Select(type => new FlightSchedulingOption(type.Id, type.Name)).ToArray());
+            types.Value.Select(type => new FlightSchedulingOption(type.Id, type.Name)).ToArray(),
+            aircraftTypes);
     }
 
     private bool CanRead(string permission) => user.UserType is { } userType && user.HasPermission(permission) &&

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -23,7 +24,7 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
     private const string ScheduleSheetName = "Flight Schedule";
     private const string LookupSheetName = "_Lists";
     private const string IssuanceCell = "J1";
-    private const string TemplateVersion = "1";
+    private const string TemplateVersion = "3";
     private const string ErrorPrefix = "Operations.FlightScheduleImport.";
 
     public static readonly Error InvalidTemplate = Error.Validation(
@@ -41,8 +42,9 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
     [
         new(1, 1, Station, "ScheduleStations", catalog => catalog.Stations),
         new(2, 3, Customer, "ScheduleCustomers", catalog => catalog.Customers),
-        new(8, 5, ScheduledServices, "ScheduleServices", catalog => catalog.Services, IsServiceList: true),
-        new(9, 7, OperationType, "ScheduleOperationTypes", catalog => catalog.OperationTypes)
+        new(10, 5, ScheduledServices, "ScheduleServices", catalog => catalog.Services),
+        new(4, 7, OperationType, "ScheduleOperationTypes", catalog => catalog.OperationTypes),
+        new(5, 11, AircraftType, "ScheduleAircraftTypes", catalog => catalog.AircraftTypes)
     ];
 
     private readonly IDataProtector protector = protection.CreateProtector("OperationsSystem.FlightScheduleImport.Template");
@@ -53,7 +55,7 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         var schedule = workbook.AddWorksheet(ScheduleSheetName);
         var lists = workbook.AddWorksheet(LookupSheetName);
 
-        int[] widths = [12, 34, 17, 19, 24, 19, 25, 40, 25];
+        int[] widths = [12, 34, 17, 25, 30, 19, 24, 19, 25, 40];
         for (var index = 0; index < Headers.Count; index++)
         {
             var column = index + 1;
@@ -73,18 +75,15 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         SetRuleMessage(flightNumberRule, FlightNumber,
             "Enter the flight number as text to preserve leading zeros. The maximum is 12 characters including the customer code.");
 
-        SetDateRule(DataColumn(schedule, 4), ArrivalDate);
-        SetDateRule(DataColumn(schedule, 6), DepartureDate);
-        SetTimeRule(DataColumn(schedule, 5), ArrivalTime);
-        SetTimeRule(DataColumn(schedule, 7), DepartureTime);
+        SetDateRule(DataColumn(schedule, 6), ArrivalDate);
+        SetDateRule(DataColumn(schedule, 8), DepartureDate);
+        SetTimeRule(DataColumn(schedule, 7), ArrivalTime);
+        SetTimeRule(DataColumn(schedule, 9), DepartureTime);
 
         var issuedLookups = new List<IReadOnlyList<FlightScheduleImportOption>>(Lookups.Length);
         foreach (var lookup in Lookups)
         {
             var options = lookup.GetOptions(catalog);
-            if (lookup.IsServiceList)
-                options = options.Select(option => option with { Label = FlightScheduleImportRows.QuoteService(option.Label) }).ToList();
-
             issuedLookups.Add(options);
             WriteLookup(workbook, lists, schedule, lookup, options);
         }
@@ -107,8 +106,7 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
             using var workbook = new XLWorkbook(stream);
             if (workbook.Worksheets.Count != 2 ||
                 !workbook.TryGetWorksheet(ScheduleSheetName, out var schedule) ||
-                !workbook.TryGetWorksheet(LookupSheetName, out var lists) ||
-                !Headers.Select((header, index) => ReadText(schedule.Cell(1, index + 1)) == header).All(matches => matches))
+                !workbook.TryGetWorksheet(LookupSheetName, out var lists))
             {
                 return InvalidTemplate;
             }
@@ -117,6 +115,27 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
             if (issuance is null)
                 return InvalidTemplate;
             var expectedIssuance = protector.Unprotect(issuance);
+            if (!expectedIssuance.StartsWith($"{TemplateVersion}:", StringComparison.Ordinal))
+                return InvalidTemplate;
+
+            if (!Headers.Select((_, index) => ReadText(schedule.Cell(1, index + 1))).SequenceEqual(Headers))
+                return InvalidTemplate;
+
+            var additionalServiceColumns = new List<string>();
+            var lastColumnUsed = schedule.LastColumnUsed(XLCellsUsedOptions.Contents)?.ColumnNumber() ?? Headers.Count;
+            for (var column = Headers.Count + 1; column <= lastColumnUsed; column++)
+            {
+                var cell = schedule.Cell(1, column);
+                var header = ReadText(cell);
+                if (!IsServiceColumnHeader(header))
+                {
+                    return Error.Validation(
+                        $"Column {cell.Address.ColumnLetter} needs a Scheduled Services header. Copy the Scheduled Services column to the right to add services.",
+                        InvalidTemplate.Code);
+                }
+
+                additionalServiceColumns.Add($"{header} ({cell.Address.ColumnLetter})");
+            }
 
             var issuedLookups = new List<IReadOnlyList<FlightScheduleImportOption>>(Lookups.Length);
             foreach (var lookup in Lookups)
@@ -130,16 +149,13 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
             if (!string.Equals(expectedIssuance, DescribeIssuance(issuedLookups), StringComparison.Ordinal))
                 return InvalidTemplate;
 
-            if (schedule.LastColumnUsed(XLCellsUsedOptions.Contents)?.ColumnNumber() > Headers.Count)
-                return InvalidTemplate;
-
             if (schedule.LastRowUsed(XLCellsUsedOptions.Contents)?.RowNumber() > LastDataRow)
             {
                 return Error.Validation($"The template supports up to {MaxRows:N0} data rows.",
                     ErrorPrefix + "RowLimitExceeded");
             }
 
-            var parsed = FlightScheduleImportRows.Read(schedule, issuedLookups, cancellationToken);
+            var parsed = FlightScheduleImportRows.Read(schedule, additionalServiceColumns, issuedLookups, cancellationToken);
             if (parsed.Rows.Count == 0)
             {
                 return Error.Validation("The workbook has no flight rows. Enter at least one flight and upload it again.",
@@ -211,12 +227,12 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         values.Style.NumberFormat.Format = "@";
         var validation = values.CreateDataValidation();
         validation.List(lookup.RangeName, inCellDropdown: true);
-        SetRuleMessage(validation, lookup.Header, lookup.IsServiceList
-            ? "Choose one service, or type multiple service names separated by commas. Keep quotes around names containing commas."
-            : "Choose a value from the drop-down list.");
-
-        if (lookup.IsServiceList)
-            validation.ShowErrorMessage = false;
+        SetRuleMessage(validation, lookup.Header, lookup.Header switch
+        {
+            ScheduledServices => "Choose one service per cell. To add more services, copy the Scheduled Services column to the right.",
+            AircraftType => "Choose an aircraft type from the drop-down list or leave this cell blank.",
+            _ => "Choose a value from the drop-down list."
+        });
     }
 
     private static List<FlightScheduleImportOption>? ReadLookup(IXLWorksheet lists, Lookup lookup)
@@ -249,6 +265,20 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
 
     private static string? ReadText(IXLCell cell) => !cell.HasFormula && cell.Value.TryGetText(out var text) ? text : null;
 
+    private static bool IsServiceColumnHeader(string? header)
+    {
+        if (header == ScheduledServices)
+            return true;
+        if (header is null || !header.StartsWith(ScheduledServices, StringComparison.Ordinal))
+            return false;
+
+        var suffix = header.AsSpan(ScheduledServices.Length);
+        if (suffix.StartsWith(" ", StringComparison.Ordinal))
+            suffix = suffix[1..];
+
+        return int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 2;
+    }
+
     private static IXLRange DataColumn(IXLWorksheet sheet, int column) => sheet.Range(FirstDataRow, column, LastDataRow, column);
 
     private static void SetDateRule(IXLRange range, string heading)
@@ -280,10 +310,10 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         rule.ShowInputMessage = true;
         rule.ErrorTitle = "Check this value";
         rule.ErrorMessage = instruction;
+        rule.ErrorStyle = XLErrorStyle.Stop;
         rule.ShowErrorMessage = true;
     }
 
     private sealed record Lookup(int InputColumn, int LookupColumn, string Header, string RangeName,
-        Func<FlightScheduleImportCatalog, IReadOnlyList<FlightScheduleImportOption>> GetOptions,
-        bool IsServiceList = false);
+        Func<FlightScheduleImportCatalog, IReadOnlyList<FlightScheduleImportOption>> GetOptions);
 }

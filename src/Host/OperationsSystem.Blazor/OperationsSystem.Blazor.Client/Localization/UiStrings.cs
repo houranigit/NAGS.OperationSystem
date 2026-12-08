@@ -112,11 +112,14 @@ public static class UiStrings
         public static string MenuLabel => UiText.Get("FlightScheduleImport.MenuLabel", "More scheduling options");
         public static string Description => UiText.Get("FlightScheduleImport.Description", "Schedule flights for multiple customers and stations in one Excel workbook.");
         public static string TemplateHeading => UiText.Get("FlightScheduleImport.TemplateHeading", "Prepare the workbook");
-        public static string TemplateDescription => UiText.Get("FlightScheduleImport.TemplateDescription", "Use the system template. Enter times in the station’s local time using 24-hour format, and separate multiple services with commas.");
+        public static string TemplateDescription => UiText.Get("FlightScheduleImport.TemplateDescription", "Use the system template and enter station-local times in 24-hour format. Choose one service per Scheduled Services column. Copy the column to the right for each additional service.");
         public static string DownloadTemplate => UiText.Get("FlightScheduleImport.DownloadTemplate", "Download template");
         public static string Downloading => UiText.Get("FlightScheduleImport.Downloading", "Downloading…");
         public static string DownloadFailed => UiText.Get("FlightScheduleImport.DownloadFailed", "The template could not be downloaded. Try again.");
         public static string CompletedWorkbook => UiText.Get("FlightScheduleImport.CompletedWorkbook", "Completed workbook");
+        public static string DropWorkbook => UiText.Get("FlightScheduleImport.DropWorkbook", "Drag and drop your workbook here");
+        public static string ChooseWorkbook => UiText.Get("FlightScheduleImport.ChooseWorkbook", "Choose workbook");
+        public static string ReplaceWorkbook => UiText.Get("FlightScheduleImport.ReplaceWorkbook", "Replace workbook");
         public static string FileHint => UiText.Get("FlightScheduleImport.FileHint", "Excel workbook (.xlsx) · Up to 5 MiB and 5,000 flights");
         public static string InvalidWorkbook => UiText.Get("FlightScheduleImport.InvalidWorkbook", "Choose one nonempty .xlsx workbook up to 5 MiB.");
         public static string ImportFlights => UiText.Get("FlightScheduleImport.ImportFlights", "Import flights");

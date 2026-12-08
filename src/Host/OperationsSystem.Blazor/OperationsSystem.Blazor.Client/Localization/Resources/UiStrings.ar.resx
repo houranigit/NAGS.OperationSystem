@@ -836,11 +836,14 @@
   <data name="FlightScheduleImport.MenuLabel" xml:space="preserve"><value>المزيد من خيارات الجدولة</value></data>
   <data name="FlightScheduleImport.Description" xml:space="preserve"><value>جدوِل رحلات لعدة عملاء ومحطات في ملف Excel واحد.</value></data>
   <data name="FlightScheduleImport.TemplateHeading" xml:space="preserve"><value>إعداد ملف الرحلات</value></data>
-  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>استخدم قالب النظام. أدخل المواعيد بالتوقيت المحلي للمحطة بنظام 24 ساعة، وافصل بين الخدمات بفواصل إنجليزية.</value></data>
+  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>استخدم قالب النظام وأدخل المواعيد بالتوقيت المحلي للمحطة بنظام 24 ساعة. اختر خدمة واحدة في كل عمود «Scheduled Services»، وانسخ العمود إلى اليمين لكل خدمة إضافية.</value></data>
   <data name="FlightScheduleImport.DownloadTemplate" xml:space="preserve"><value>تنزيل القالب</value></data>
   <data name="FlightScheduleImport.Downloading" xml:space="preserve"><value>جارٍ التنزيل…</value></data>
   <data name="FlightScheduleImport.DownloadFailed" xml:space="preserve"><value>تعذر تنزيل القالب. حاول مرة أخرى.</value></data>
   <data name="FlightScheduleImport.CompletedWorkbook" xml:space="preserve"><value>ملف الرحلات المكتمل</value></data>
+  <data name="FlightScheduleImport.DropWorkbook" xml:space="preserve"><value>اسحب ملف الرحلات وأفلته هنا</value></data>
+  <data name="FlightScheduleImport.ChooseWorkbook" xml:space="preserve"><value>اختيار ملف الرحلات</value></data>
+  <data name="FlightScheduleImport.ReplaceWorkbook" xml:space="preserve"><value>استبدال ملف الرحلات</value></data>
   <data name="FlightScheduleImport.FileHint" xml:space="preserve"><value>ملف Excel ‏(.xlsx) · حتى 5 ميبيبايت و5,000 رحلة</value></data>
   <data name="FlightScheduleImport.InvalidWorkbook" xml:space="preserve"><value>اختر ملف Excel ‏(.xlsx) غير فارغ لا يتجاوز 5 ميبيبايت.</value></data>
   <data name="FlightScheduleImport.ImportFlights" xml:space="preserve"><value>استيراد الرحلات</value></data>
