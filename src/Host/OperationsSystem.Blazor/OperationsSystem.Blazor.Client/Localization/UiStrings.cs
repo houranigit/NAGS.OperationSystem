@@ -54,6 +54,21 @@ public static class UiStrings
 
     public static class Flights
     {
+        public static string FlightsPage => UiText.Get("Flights.FlightsPage", "Flights");
+        public static string WorkOrdersPage => UiText.Get("Flights.WorkOrdersPage", "Work Orders");
+        public static string SearchFlights => UiText.Get("Flights.SearchFlights", "Search flights");
+        public static string SearchWorkOrders => UiText.Get("Flights.SearchWorkOrders", "Search work orders");
+        public static string NonFlight => UiText.Get("Flights.NonFlight", "Non-flight");
+        public static string StationLocalTime => UiText.Get("Flights.StationLocalTime", "Station local time");
+        public static string CreateWorkOrder => UiText.Get("Flights.CreateWorkOrder", "Create Work Order");
+        public static string OpenWorkOrder => UiText.Get("Flights.OpenWorkOrder", "Open Work Order");
+        public static string WorkOrderLoadFailed => UiText.Get("Flights.WorkOrderLoadFailed", "Could not load this work order. Try again.");
+        public static string WorkOrderUnavailable => UiText.Get("Flights.WorkOrderUnavailable", "A work order is unavailable for this flight.");
+        public static string Pages => UiText.Get("Flights.Pages", "Result pages");
+        public static string PreviousPage => UiText.Get("Flights.PreviousPage", "Previous");
+        public static string NextPage => UiText.Get("Flights.NextPage", "Next");
+        public static string PageOf(int page, int count) =>
+            string.Format(UiText.Get("Flights.PageOf", "Page {0} of {1}"), page, count);
         public static string DeleteFlight => UiText.Get("Flights.DeleteFlight", "Delete flight");
         public static string ConfirmDeleteFlight(string flightNumber, string station, string arrival) => string.Format(
             UiText.Get("Flights.ConfirmDeleteFlight", "Permanently delete flight {0} at {1}? Scheduled arrival is {2} local time."),
@@ -91,6 +106,11 @@ public static class UiStrings
         public static string WorkOrderDownloadFailedDetail => UiText.Get("Flights.WorkOrderDownloadFailedDetail", "The approved work order could not be generated. Please try again.");
         public static string PrintWorkOrder => UiText.Get("Flights.PrintWorkOrder", "Print WO");
         public static string TypeAdHoc => UiText.Get("Flights.TypeAdHoc", "Ad Hoc");
+        public static string WorkOrderTitle => UiText.Get("Flights.WorkOrderTitle", "Work Order");
+        public static string ApproveWorkOrderTitle => UiText.Get("Flights.ApproveWorkOrderTitle", "Approve Work Order");
+        public static string UnlockWorkOrderTitle => UiText.Get("Flights.UnlockWorkOrderTitle", "Unlock Work Order");
+        public static string WorkOrderStep(int step, int total) =>
+            string.Format(UiText.Get("Flights.WorkOrderStep", "Step {0} of {1}"), step, total);
         public static string AwaitingAta => UiText.Get("Flights.AwaitingAta", "Awaiting ATA");
         public static string AutoClosed => UiText.Get("Flights.AutoClosed", "Auto Closed");
         public static string StaNow => UiText.Get("Flights.StaNow", "STA now");
@@ -324,6 +344,7 @@ public static class UiStrings
         public static string UserManual => UiText.Get("Nav.UserManual", "User manual");
         public static string DownloadUserManual =>
             UiText.Get("Nav.DownloadUserManual", "Download manual");
+        public static string Menu => UiText.Get("Nav.Menu", "Menu");
         public static string ToggleMenu => UiText.Get("Nav.ToggleMenu", "Toggle navigation");
         public static string Language => UiText.Get("Nav.Language", "Language");
     }

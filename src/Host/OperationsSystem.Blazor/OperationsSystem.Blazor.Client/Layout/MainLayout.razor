@@ -15,8 +15,9 @@
 <RadzenContextMenu />
 
 <RadzenMediaQuery Query="(max-width: 700px)" Change="SetCompactLayout" />
+<RadzenMediaQuery Query="@PhoneLayoutQuery" Change="SetPhoneLayout" />
 
-<div class="os-shell @(SidebarCollapsed ? "os-shell--rail" : null) @(compactSidebarExpanded ? "os-shell--nav-open" : null) @(!ShowSidebar ? "os-shell--sidebarless" : null)"
+<div class="os-shell @(SidebarCollapsed ? "os-shell--rail" : null) @(compactSidebarExpanded ? "os-shell--nav-open" : null) @(!ShowSidebar ? "os-shell--sidebarless" : null) @(OperationsPhoneLayout ? "os-shell--operations-phone" : null)"
      @onclick="CloseShellMenus" @onkeydown="OnShellKeyDownAsync">
     @if (ShowSidebar)
     {
@@ -298,6 +299,21 @@
     }
 
     <div class="os-main">
+        @if (OperationsPhoneLayout)
+        {
+            <header class="os-operations-phone-header" inert="@(ShowSidebar && compactSidebarExpanded)">
+                <strong>@UiStrings.App.Name</strong>
+                @if (ShowSidebar)
+                {
+                    <button type="button" class="os-operations-phone-menu" aria-controls="os-primary-nav"
+                            aria-expanded="@(compactSidebarExpanded ? "true" : "false")"
+                            @ref="operationsMenuToggle" @onclick="ToggleSidebar" @onclick:stopPropagation="true">
+                        @UiStrings.Nav.Menu
+                        <RadzenIcon Icon="menu" aria-hidden="true" />
+                    </button>
+                }
+            </header>
+        }
         <section class="os-content" inert="@(ShowSidebar && compactSidebarExpanded)">
             <div class="os-content-inner" @key="Locale.Language">
                 @Body
@@ -322,9 +338,12 @@
     private const string NavGroupAdministration = "administration";
     private const string NavGroupOperations = "operations";
     private const string NavGroupMasterData = "master-data";
+    private const string PhoneLayoutQuery = "(max-width: 700px) and (pointer: coarse), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)";
 
     private bool compactLayout;
+    private bool phoneLayout;
     private bool compactSidebarExpanded;
+    private bool focusOperationsDrawerToggle;
     private bool railCollapsed;
     private bool profileOpen;
     private bool notificationsOpen;
@@ -333,12 +352,24 @@
     private string? hoveredNavGroup;
 
     private ElementReference sidebarToggle;
+    private ElementReference operationsMenuToggle;
     private ElementReference administrationTrigger;
     private ElementReference operationsTrigger;
     private ElementReference masterDataTrigger;
     private ElementReference profileTrigger;
 
-    private bool SidebarCollapsed => compactLayout ? !compactSidebarExpanded : railCollapsed;
+    private bool OperationsPhoneLayout => phoneLayout && IsOperationsRegister;
+    private bool IsOperationsRegister
+    {
+        get
+        {
+            var path = CurrentPath;
+            return string.Equals(path, "operations/flights", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(path, "operations/work-orders", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+    private bool UsesCompactSidebar => compactLayout || OperationsPhoneLayout;
+    private bool SidebarCollapsed => UsesCompactSidebar ? !compactSidebarExpanded : railCollapsed;
     private string? OpenNavGroup => hoveredNavGroup ?? expandedNavGroup;
 
     private bool ShowSidebar => Auth.User is not { } user
@@ -416,6 +447,21 @@
             return;
 
         compactLayout = matches;
+        ResetCompactNavigation();
+    }
+
+    private void SetPhoneLayout(bool matches)
+    {
+        if (phoneLayout == matches)
+            return;
+
+        phoneLayout = matches;
+        if (IsOperationsRegister)
+            ResetCompactNavigation();
+    }
+
+    private void ResetCompactNavigation()
+    {
         compactSidebarExpanded = false;
         CloseAccountMenus();
         ExpandActiveNavGroup();
@@ -423,13 +469,14 @@
 
     private void ToggleSidebar()
     {
-        if (compactLayout)
+        if (UsesCompactSidebar)
             compactSidebarExpanded = !compactSidebarExpanded;
         else
             railCollapsed = !railCollapsed;
 
         CloseAccountMenus();
         ExpandActiveNavGroup();
+        focusOperationsDrawerToggle = OperationsPhoneLayout;
     }
 
     private void CloseNav()
@@ -441,7 +488,23 @@
     private async Task CloseDrawerAsync()
     {
         CloseNav();
-        await sidebarToggle.FocusAsync(preventScroll: true);
+        if (OperationsPhoneLayout)
+            focusOperationsDrawerToggle = true;
+        else
+            await sidebarToggle.FocusAsync(preventScroll: true);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusOperationsDrawerToggle)
+            return;
+
+        focusOperationsDrawerToggle = false;
+        if (OperationsPhoneLayout && ShowSidebar)
+        {
+            var toggle = compactSidebarExpanded ? sidebarToggle : operationsMenuToggle;
+            await toggle.FocusAsync(preventScroll: true);
+        }
     }
 
     private async Task OnShellKeyDownAsync(KeyboardEventArgs args)

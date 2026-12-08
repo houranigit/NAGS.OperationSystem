@@ -586,6 +586,31 @@ a {
     overflow: hidden;
 }
 
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .rz-dialog-wrapper:has(> .rz-dialog > .portal-work-dialog-content > .portal-operations-editor--work-order) {
+        top: var(--portal-work-viewport-top, 0);
+        bottom: auto;
+        height: var(--portal-work-viewport-height, 100dvh);
+    }
+
+    .rz-dialog:has(> .portal-work-dialog-content > .portal-operations-editor--work-order) {
+        inset: 0;
+        width: 100% !important;
+        height: 100% !important;
+        min-height: 0;
+        border-radius: 0;
+    }
+
+    .rz-dialog:has(> .portal-work-dialog-content > .portal-operations-editor--work-order) > .rz-dialog-titlebar {
+        display: none;
+    }
+
+    .portal-work-dialog-content:has(> .portal-operations-editor--work-order) {
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    }
+}
+
 /* Operations dialog forms */
 .os-operation-section-title {
     display: grid;

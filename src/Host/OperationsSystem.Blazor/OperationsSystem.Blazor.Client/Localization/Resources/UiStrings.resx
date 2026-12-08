@@ -116,6 +116,7 @@
   <data name="Nav.StaffMembers" xml:space="preserve"><value>Staff members</value></data>
   <data name="Nav.UserManual" xml:space="preserve"><value>User manual</value></data>
   <data name="Nav.DownloadUserManual" xml:space="preserve"><value>Download manual</value></data>
+  <data name="Nav.Menu" xml:space="preserve"><value>Menu</value></data>
   <data name="Nav.ToggleMenu" xml:space="preserve"><value>Toggle navigation</value></data>
   <data name="Nav.Language" xml:space="preserve"><value>Language</value></data>
   <data name="Audit.Title" xml:space="preserve"><value>Audit log</value></data>
@@ -789,6 +790,20 @@
   <data name="PortalAccess.PendingLoginEmailDetail" xml:space="preserve"><value>Waiting for {0} to confirm before the linked login email changes.</value></data>
   <data name="PortalAccess.LoginEmailChangeFailed" xml:space="preserve"><value>Login email change failed</value></data>
   <data name="PortalAccess.LoginEmailChangeFailedDetail" xml:space="preserve"><value>Identity could not start verification: {0}</value></data>
+  <data name="Flights.FlightsPage" xml:space="preserve"><value>Flights</value></data>
+  <data name="Flights.WorkOrdersPage" xml:space="preserve"><value>Work Orders</value></data>
+  <data name="Flights.SearchFlights" xml:space="preserve"><value>Search flights</value></data>
+  <data name="Flights.SearchWorkOrders" xml:space="preserve"><value>Search work orders</value></data>
+  <data name="Flights.NonFlight" xml:space="preserve"><value>Non-flight</value></data>
+  <data name="Flights.StationLocalTime" xml:space="preserve"><value>Station local time</value></data>
+  <data name="Flights.CreateWorkOrder" xml:space="preserve"><value>Create Work Order</value></data>
+  <data name="Flights.OpenWorkOrder" xml:space="preserve"><value>Open Work Order</value></data>
+  <data name="Flights.WorkOrderLoadFailed" xml:space="preserve"><value>Could not load this work order. Try again.</value></data>
+  <data name="Flights.WorkOrderUnavailable" xml:space="preserve"><value>A work order is unavailable for this flight.</value></data>
+  <data name="Flights.Pages" xml:space="preserve"><value>Result pages</value></data>
+  <data name="Flights.PreviousPage" xml:space="preserve"><value>Previous</value></data>
+  <data name="Flights.NextPage" xml:space="preserve"><value>Next</value></data>
+  <data name="Flights.PageOf" xml:space="preserve"><value>Page {0} of {1}</value></data>
   <data name="Flights.DeleteFlight" xml:space="preserve"><value>Delete flight</value></data>
   <data name="Flights.ConfirmDeleteFlight" xml:space="preserve"><value>Permanently delete flight {0} at {1}? Scheduled arrival is {2} local time.</value></data>
   <data name="Flights.FlightDeleted" xml:space="preserve"><value>Flight deleted</value></data>
@@ -820,6 +835,10 @@
   <data name="Flights.TypeOnCall" xml:space="preserve"><value>On Call</value></data>
   <data name="Flights.PrintWorkOrder" xml:space="preserve"><value>Print WO</value></data>
   <data name="Flights.TypeAdHoc" xml:space="preserve"><value>Ad Hoc</value></data>
+  <data name="Flights.WorkOrderTitle" xml:space="preserve"><value>Work Order</value></data>
+  <data name="Flights.ApproveWorkOrderTitle" xml:space="preserve"><value>Approve Work Order</value></data>
+  <data name="Flights.UnlockWorkOrderTitle" xml:space="preserve"><value>Unlock Work Order</value></data>
+  <data name="Flights.WorkOrderStep" xml:space="preserve"><value>Step {0} of {1}</value></data>
   <data name="Flights.AwaitingAta" xml:space="preserve"><value>Awaiting ATA</value></data>
   <data name="Flights.AutoClosed" xml:space="preserve"><value>Auto Closed</value></data>
   <data name="Flights.StaNow" xml:space="preserve"><value>STA now</value></data>

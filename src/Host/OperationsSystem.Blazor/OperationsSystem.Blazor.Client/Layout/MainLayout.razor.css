@@ -529,6 +529,22 @@
 
 .os-scrim {
     display: none;
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    background: color-mix(in srgb, var(--os-color-text) 35%, transparent);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--os-shell-transition), visibility var(--os-shell-transition);
+}
+
+.os-shell--nav-open .os-scrim {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
 }
 
 @media (max-width: 700px) {
@@ -557,23 +573,7 @@
     }
 
     .os-scrim {
-        position: fixed;
-        z-index: 40;
-        inset: 0;
         display: block;
-        padding: 0;
-        border: 0;
-        background: color-mix(in srgb, var(--os-color-text) 35%, transparent);
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-        transition: opacity var(--os-shell-transition), visibility var(--os-shell-transition);
-    }
-
-    .os-shell--nav-open .os-scrim {
-        opacity: 1;
-        visibility: visible;
-        pointer-events: auto;
     }
 }
 
@@ -605,6 +605,83 @@
     .os-shell--rail .os-nav-children {
         max-height: min(50dvh, calc(100dvh - 12rem));
     }
+}
+
+.os-shell.os-shell--operations-phone {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.os-shell--operations-phone .os-main {
+    grid-column: 1;
+    border-radius: 0;
+    background: var(--os-color-bg);
+}
+
+.os-shell--operations-phone .os-sidebar {
+    --os-sidebar-control-size: 2.75rem;
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--os-panel-width);
+    visibility: hidden;
+}
+
+.os-shell--operations-phone.os-shell--nav-open .os-sidebar {
+    visibility: visible;
+}
+
+.os-shell--operations-phone .os-scrim {
+    display: block;
+}
+
+.os-shell--operations-phone .os-rail-toggle {
+    --os-toggle-size: 2.75rem;
+}
+
+.os-operations-phone-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--os-space-3);
+    padding-block: var(--os-space-2);
+    padding-left: max(var(--os-space-4), env(safe-area-inset-left));
+    padding-right: max(var(--os-space-4), env(safe-area-inset-right));
+    border-block-end: 1px solid var(--os-color-border);
+    background: var(--os-color-surface);
+}
+
+.os-operations-phone-header > strong {
+    font-size: var(--os-text-base);
+    line-height: 1.25;
+}
+
+.os-operations-phone-menu {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--os-space-2);
+    min-height: 2.75rem;
+    padding-inline: var(--os-space-3);
+    border: 1px solid var(--os-color-border);
+    border-radius: var(--os-radius-sm);
+    background: var(--os-color-surface);
+    color: var(--os-color-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.os-operations-phone-menu:focus-visible {
+    outline: 2px solid var(--os-color-primary);
+    outline-offset: 2px;
+}
+
+.os-shell--operations-phone .os-content {
+    padding-block-start: var(--os-space-4);
+    padding-block-end: max(var(--os-space-4), env(safe-area-inset-bottom));
+    padding-left: max(var(--os-space-4), env(safe-area-inset-left));
+    padding-right: max(var(--os-space-4), env(safe-area-inset-right));
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,10 +9,22 @@
                         AddStepLabel="@(ShowAddReturnToRamp ? UiStrings.ReturnsToRamp.Add : null)" AddStepDisabled="@(!canAddReturnToRamp)"
                         AddStepHint="@(canAddReturnToRamp ? null : AddReturnToRampHint)"
                         AddStep="@(() => OpenReturnToRampAsync(null))">
+    <PhoneHeaderContent>
+        <RadzenButton Text="@UiStrings.Common.Back" Icon="@(UiText.IsArabic ? "arrow_forward" : "arrow_back")"
+                      ButtonStyle="ButtonStyle.Light" Variant="Variant.Text"
+                      class="portal-work-phone-back" Disabled="@saving" Click="@CloseFromPhoneAsync" />
+        <div class="portal-work-phone-heading">
+            <h2>@WorkOrderHeading</h2>
+            @if (flight is { } currentFlight)
+            {
+                <p class="portal-work-note">@currentFlight.DisplayName · @currentFlight.StationIata</p>
+            }
+        </div>
+    </PhoneHeaderContent>
     <HeaderContent>
         @if (flight?.WorkOrderNumber is { } workOrderNumber)
         {
-            <header>
+            <header class="portal-work-reference">
                 <p class="portal-work-note">WO# <strong>@workOrderNumber</strong></p>
                 @if (flight.IsAutoClosed)
                 {
@@ -77,7 +89,8 @@
                         <div class="portal-editor-heading portal-form-heading">
                             <h3 class="os-operation-section-title">
                                 <RadzenIcon Icon="flight_land" aria-hidden="true" />
-                                <span>@(IsNonFlight ? "Actual Arrival Details (optional)" : "Actual Arrival Details")</span>
+                                <span class="portal-work-desktop-details">@(IsNonFlight ? "Actual Arrival Details (optional)" : "Actual Arrival Details")</span>
+                                <span class="portal-work-phone-details">@(IsNonFlight ? "Arrival (optional)" : StepLabels[step])</span>
                             </h3>
                         </div>
                         @if (flight.ArrivalSubmissions.Count > 1)
@@ -168,7 +181,8 @@
                         <div class="portal-editor-heading portal-form-heading">
                             <h3 class="os-operation-section-title">
                                 <RadzenIcon Icon="flight_takeoff" aria-hidden="true" />
-                                <span>@(IsNonFlight ? "Actual Departure Details (optional)" : "Actual Departure Details")</span>
+                                <span class="portal-work-desktop-details">@(IsNonFlight ? "Actual Departure Details (optional)" : "Actual Departure Details")</span>
+                                <span class="portal-work-phone-details">@(IsNonFlight ? "Departure (optional)" : StepLabels[step])</span>
                             </h3>
                         </div>
                         @if (flight.DepartureSubmissions.Count > 1)
@@ -298,10 +312,10 @@
                     <RadzenButton Text="Delete" BusyText="Deleting…" Icon="delete" ButtonStyle="ButtonStyle.Danger"
                                   Variant="Variant.Outlined" Disabled="@saving" IsBusy="@deletingOrder" Click="@DeleteOrderAsync" />
                 }
-                <RadzenButton Text="Close" ButtonStyle="ButtonStyle.Light" Disabled="@saving" Click="@CloseAsync" />
+                <RadzenButton Text="Close" ButtonStyle="ButtonStyle.Light" class="portal-editor-close" Disabled="@saving" Click="@CloseAsync" />
                 @if (IsGuidedEntry && step + 1 < StepLabels.Length)
                 {
-                    <RadzenButton Text="Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Light" Disabled="@saving" Click="@NextStep" />
+                    <RadzenButton Text="Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Light" class="portal-editor-next" Disabled="@saving" Click="@NextStep" />
                 }
                 @if (IsApprovalReview)
                 {
@@ -320,7 +334,7 @@
         else
         {
             <div class="portal-editor-actions">
-                <RadzenButton Text="Close" ButtonStyle="ButtonStyle.Light" Click="@CloseWithoutSaving" />
+                <RadzenButton Text="Close" ButtonStyle="ButtonStyle.Light" class="portal-editor-close" Click="@CloseWithoutSaving" />
             </div>
         }
     </FooterContent>

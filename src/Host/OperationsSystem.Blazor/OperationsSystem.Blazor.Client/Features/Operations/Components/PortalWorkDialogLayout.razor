@@ -1,16 +1,27 @@
-<div class="portal-operations-editor">
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="portal-operations-editor @(PhoneHeaderContent is not null ? "portal-operations-editor--work-order" : null)" @ref="editor">
+    @if (PhoneHeaderContent is not null)
+    {
+        <header class="portal-editor-phone-header">@PhoneHeaderContent</header>
+    }
     @if (ShowSteps)
     {
         @HeaderContent
         <div class="portal-editor-body" @ref="validationContainer">
-            <ol class="portal-stepper" aria-label="Flight operation steps">
+            @if (PhoneHeaderContent is not null)
+            {
+                <p class="portal-editor-phone-progress">@UiStrings.Flights.WorkOrderStep(CurrentStep + 1, StepLabels.Count)</p>
+            }
+            <ol class="portal-stepper @(IsGuidedEntry && !AllowSkippingSteps ? null : "portal-stepper--labeled")" aria-label="Flight operation steps">
                 @for (var i = 0; i < StepLabels.Count; i++)
                 {
                     var index = i;
                     var complete = IsGuidedEntry && !AllowSkippingSteps && index < CurrentStep;
                     <li class="@(index == CurrentStep ? "portal-step portal-step-active" : complete ? "portal-step portal-step-complete" : "portal-step")">
                         <button type="button" aria-current="@(index == CurrentStep ? "step" : null)"
-                                title="@StepLabels[index]" disabled="@(Busy || IsGuidedEntry && !AllowSkippingSteps && index > CurrentStep)"
+                                aria-label="@StepLabels[index]" title="@StepLabels[index]" disabled="@(Busy || IsGuidedEntry && !AllowSkippingSteps && index > CurrentStep)"
                                 @onclick="@(() => StepChanged.InvokeAsync(index))">
                             <span class="portal-step-number">
                                 @if (complete)
@@ -38,6 +49,13 @@
                     </li>
                 }
             </ol>
+            @if (PhoneHeaderContent is not null && AddStepLabel is not null && !AddStepDisabled)
+            {
+                <div class="portal-editor-phone-add">
+                    <RadzenButton Text="@AddStepLabel" Icon="add" ButtonStyle="ButtonStyle.Light"
+                                  Variant="Variant.Outlined" Disabled="@Busy" Click="@(() => AddStep.InvokeAsync())" />
+                </div>
+            }
             <div @key="CurrentStep" class="portal-editor-content" role="region" aria-label="@StepLabels[CurrentStep]" tabindex="0">
                 @StepContent
             </div>
@@ -46,7 +64,7 @@
     }
     else
     {
-        @StatusContent
+        <div class="portal-editor-status">@StatusContent</div>
     }
 
     <footer class="portal-editor-footer">
@@ -67,12 +85,30 @@
     [Parameter] public string? AddStepHint { get; set; }
     [Parameter] public bool AddStepDisabled { get; set; }
     [Parameter] public EventCallback AddStep { get; set; }
+    [Parameter] public RenderFragment? PhoneHeaderContent { get; set; }
     [Parameter] public RenderFragment? HeaderContent { get; set; }
     [Parameter] public RenderFragment? StatusContent { get; set; }
     [Parameter] public RenderFragment? StepContent { get; set; }
     [Parameter] public RenderFragment? FooterContent { get; set; }
 
+    private ElementReference editor;
     private ElementReference validationContainer;
+    private WorkOrderViewportInterop? viewport;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && PhoneHeaderContent is not null)
+        {
+            viewport = new(JS, editor);
+            await viewport.ObserveAsync();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (viewport is not null)
+            await viewport.DisposeAsync();
+    }
 
     internal static DialogOptions CreateOptions() => new()
     {
@@ -83,4 +119,40 @@
         CloseDialogOnEsc = false,
         ShowClose = false
     };
+
+    private sealed class WorkOrderViewportInterop(IJSRuntime js, ElementReference editor) : IAsyncDisposable
+    {
+        private const string ModulePath = "./Features/Operations/Components/PortalWorkDialogLayout.razor.js";
+        private const string ObserveMethod = "observeViewport";
+        private const string UnobserveMethod = "unobserveViewport";
+        private Task<IJSObjectReference>? module;
+        private bool disposed;
+
+        public async Task ObserveAsync()
+        {
+            try
+            {
+                module = js.InvokeAsync<IJSObjectReference>("import", ModulePath).AsTask();
+                var imported = await module;
+                if (!disposed)
+                    await imported.InvokeVoidAsync(ObserveMethod, editor);
+            }
+            catch (JSDisconnectedException) { }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            disposed = true;
+            if (module is null)
+                return;
+
+            try
+            {
+                var imported = await module;
+                await imported.InvokeVoidAsync(UnobserveMethod, editor);
+                await imported.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
 }

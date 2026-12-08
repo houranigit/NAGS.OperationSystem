@@ -34,6 +34,10 @@
                 }
             </Actions>
         </PageHeader>
+        <nav class="ofl-phone-tabs" aria-label="@UiStrings.Nav.Operations">
+            <NavLink href="/operations/flights" Match="NavLinkMatch.All" aria-current="@(WorkOrdersOnly ? null : "page")">@UiStrings.Flights.FlightsPage</NavLink>
+            <NavLink href="/operations/work-orders" Match="NavLinkMatch.All" aria-current="@(WorkOrdersOnly ? "page" : null)">@UiStrings.Flights.WorkOrdersPage</NavLink>
+        </nav>
 
         <DataListCard @ref="list" TItem="FlightListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
                       HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
@@ -42,40 +46,11 @@
                       ColumnLayoutKey="@ColumnLayoutKey" PreviousColumnLayoutKeys="@(WorkOrdersOnly ? PreviousWorkOrderLayoutKeys : [])"
                       CellRender="@RenderFlightCell" RowRender="@RenderFlightRow"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
-                      SearchPlaceholder="@SearchPlaceholder" CountLabel="flights" EmptyText="@EmptyText"
+                      SearchPlaceholder="@SearchPlaceholder" SearchFieldLabel="@(WorkOrdersOnly ? UiStrings.Flights.SearchWorkOrders : UiStrings.Flights.SearchFlights)"
+                      CountLabel="flights" EmptyText="@EmptyText"
                       UseCollapsibleFilters="true" ActiveFilterCount="@ActiveFilterCount" OnClearFilters="@ClearFiltersAsync"
                       ToolbarPanelLabel="@(CanExport ? UiStrings.Flights.Export : null)" ToolbarPanelIcon="download">
-            <Toolbar>
-                <div class="ofl-quick-filter">
-                    @if (WorkOrdersOnly)
-                    {
-                        <RadzenSelectBar TValue="WorkOrderStatus" Value="@workOrderStatus" ValueChanged="@OnWorkOrderStatusChangedAsync"
-                                         AriaLabel="Work order status">
-                            <Items>
-                                <RadzenSelectBarItem Value="@WorkOrderStatus.All" Text="@UiStrings.Flights.TypeAll" />
-                                <RadzenSelectBarItem Value="@WorkOrderStatus.NotApproved" Text="Not Approved" />
-                                <RadzenSelectBarItem Value="@WorkOrderStatus.Approved" Text="Approved" />
-                                <RadzenSelectBarItem Value="@WorkOrderStatus.Unlocked" Text="Unlocked" />
-                                <RadzenSelectBarItem Value="@WorkOrderStatus.Conflict" Text="Conflict" />
-                            </Items>
-                        </RadzenSelectBar>
-                    }
-                    else
-                    {
-                        <RadzenSelectBar TValue="FlightType" Value="@flightType" ValueChanged="@OnFlightTypeChangedAsync"
-                                         AriaLabel="@UiStrings.Flights.FlightType">
-                            <Items>
-                                <RadzenSelectBarItem Value="@FlightType.All" Text="@UiStrings.Flights.TypeAll" />
-                                <RadzenSelectBarItem Value="@FlightType.Scheduled" Text="@UiStrings.Flights.TypeScheduled" />
-                                <RadzenSelectBarItem Value="@FlightType.PerLanding" Text="@UiStrings.Flights.TypePerLanding" />
-                                <RadzenSelectBarItem Value="@FlightType.OnCall" Text="@UiStrings.Flights.TypeOnCall" />
-                                <RadzenSelectBarItem Value="@FlightType.AdHoc" Text="@UiStrings.Flights.TypeAdHoc" />
-                                <RadzenSelectBarItem Value="@FlightType.NonFlights" Text="Non-Flights" />
-                            </Items>
-                        </RadzenSelectBar>
-                    }
-                </div>
-            </Toolbar>
+            <Toolbar>@QuickFilters</Toolbar>
             <ToolbarPanel>
                 <div class="ofl-export-options" aria-busy="@(isExporting ? "true" : "false")">
                     <RadzenButton Text="@UiStrings.Flights.ExcelWorkbook" Icon="table_view" Variant="Variant.Outlined" ButtonStyle="ButtonStyle.Light"
@@ -100,6 +75,7 @@
                 }
             </ToolbarPanel>
             <Filters>
+                <div class="ofl-phone-quick-filter">@QuickFilters</div>
                 <div class="ofl-filters">
                     <DataListFilter TValue="Guid?" Placeholder="All stations" Data="@stationOptions" Value="@stationFilter" ValueChanged="@OnStationFilterChangedAsync" />
                     <DataListFilter TValue="Guid?" Placeholder="All customers" Data="@customerOptions" Value="@customerFilter" ValueChanged="@OnCustomerFilterChangedAsync" AllowFiltering="true" />
@@ -113,6 +89,98 @@
                                       Placeholder="To date" class="ofl-date-filter" />
                 </div>
             </Filters>
+            <AlternateContent>
+                <div class="ofl-phone-results" aria-busy="@(isLoading ? "true" : "false")">
+                    @if (items.Count == 0)
+                    {
+                        @if (isLoading)
+                        {
+                            <LoadingCard />
+                        }
+                        else
+                        {
+                            <EmptyState Title="@EmptyText" />
+                        }
+                    }
+                    else
+                    {
+                        <p class="ofl-phone-result-count" aria-live="polite">@UiStrings.Flights.TotalCount(totalCount) · @UiStrings.Flights.StationLocalTime</p>
+                        <ul class="ofl-phone-flight-list">
+                            @foreach (var flight in items)
+                            {
+                                <li class="ofl-phone-flight" @key="flight.Id">
+                                    <div class="ofl-phone-flight-heading">
+                                        <h2>@(flight.FlightNumber ?? UiStrings.Flights.NonFlight)</h2>
+                                        @if (WorkOrdersOnly && !IsConflict(flight))
+                                        {
+                                            <FlightApprovalBadge Status="@flight.ApprovalStatus" Compact="true" />
+                                        }
+                                        else
+                                        {
+                                            @FlightStatus(flight)
+                                        }
+                                    </div>
+                                    <div class="ofl-phone-flight-meta">
+                                        <strong>@flight.StationIataCode</strong>
+                                        @if (!string.IsNullOrWhiteSpace(flight.CustomerName))
+                                        {
+                                            <span>@flight.CustomerName</span>
+                                        }
+                                        @if (WorkOrdersOnly && !string.IsNullOrWhiteSpace(flight.WorkOrderNumber))
+                                        {
+                                            <span>@flight.WorkOrderNumber</span>
+                                        }
+                                    </div>
+                                    @if (WorkOrdersOnly && ShowsOrderAlert(flight))
+                                    {
+                                        @OrderAlert(flight)
+                                    }
+                                    else if (!flight.IsFlight)
+                                    {
+                                        @NonFlightSummary(flight)
+                                    }
+                                    else
+                                    {
+                                        var zone = StationTimeZone.FromId(flight.StationTimeZoneId);
+                                        <div class="ofl-phone-flight-times">
+                                            @PhoneTime("STA", flight.ScheduledArrivalUtc, zone)
+                                            @PhoneTime("STD", flight.ScheduledDepartureUtc, zone)
+                                        </div>
+                                        @if (WorkOrdersOnly && flight.HasWorkOrderRecords)
+                                        {
+                                            <div class="ofl-phone-flight-times">
+                                                @PhoneTime("ATA", flight.ActualArrivalUtc, zone)
+                                                @PhoneTime("ATD", flight.ActualDepartureUtc, zone)
+                                            </div>
+                                        }
+                                    }
+                                    @if (HasFlightActions(flight))
+                                    {
+                                        <div class="ofl-phone-flight-actions">
+                                            <PortalFlightOperationsMenu Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
+                                                                        PrimaryButtonOnly="true" WorkOrdersOnly="@WorkOrdersOnly"
+                                                                        Changed="@RefreshPhoneResultsAsync" />
+                                            @FlightActions(flight, RefreshPhoneResultsAsync)
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                    @if (PageCount > 1 || currentPage > 1)
+                    {
+                        <nav class="ofl-phone-pager" aria-label="@UiStrings.Flights.Pages">
+                            <RadzenButton Text="@UiStrings.Flights.PreviousPage" ButtonStyle="ButtonStyle.Light"
+                                          Disabled="@(isLoading || currentPage <= 1)"
+                                          Click="@(() => ChangePageAsync(Math.Min(currentPage - 1, PageCount)))" />
+                            <span aria-live="polite">@(isLoading ? UiStrings.Common.Loading : UiStrings.Flights.PageOf(Math.Min(currentPage, PageCount), PageCount))</span>
+                            <RadzenButton Text="@UiStrings.Flights.NextPage" ButtonStyle="ButtonStyle.Light"
+                                          Disabled="@(isLoading || currentPage >= PageCount)"
+                                          Click="@(() => ChangePageAsync(currentPage + 1))" />
+                        </nav>
+                    }
+                </div>
+            </AlternateContent>
             <Columns>
                 <RadzenDataGridColumn TItem="FlightListItem" Property="FlightNumber" UniqueID="flight-number" Title="Flight #"
                                       Reorderable="@(!WorkOrdersOnly)" MinWidth="@(WorkOrdersOnly ? "200px" : "120px")">
@@ -145,10 +213,7 @@
                                 }
                                 else
                                 {
-                                    var timedStatus = FlightStatusTime.At(flight, statusTimeUtc);
-                                    var status = statusOptions.FirstOrDefault(option => option.Value == timedStatus.Status);
-                                    var statusText = timedStatus.Text ?? status?.Label ?? timedStatus.Status ?? "—";
-                                    <span class="ofl-flight-status os-pill--@(status?.Tone ?? "neutral")" title="@statusText">@statusText</span>
+                                    @FlightStatus(flight)
                                 }
                             </div>
                         </div>
@@ -239,39 +304,7 @@
                     </RadzenDataGridColumn>
                 }
             </Columns>
-            <RowActions Context="flight">
-                @{
-                    var canEditSchedule = CanEditSchedule && !flight.IsDiscoveryOnly;
-                    var canDelete = CanDeleteFlight(flight);
-                    var showOperations = flight.HasOperationalRecords || flight.IsAutoClosed ||
-                        (flight.IsDiscoveryOnly ? IsStationFlightOperator : CanOpenFlightOperations);
-                }
-                @if (showOperations || canEditSchedule || canDelete)
-                {
-                    <RowActionMenu Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
-                        <ChildContent>
-                            @if (canEditSchedule)
-                            {
-                                <RowAction Text="Edit schedule" Icon="edit" Permission="@OperationsPermissions.FlightsUpdate"
-                                           OnClick="@(() => OpenEditAsync(flight.Id))" />
-                            }
-                            @if (canDelete)
-                            {
-                                <RowAction Text="@UiStrings.Flights.DeleteFlight" Icon="delete" Danger="true"
-                                           OnClick="@(() => DeleteFlightAsync(flight))" />
-                            }
-                        </ChildContent>
-                        <MenuContent>
-                            @if (showOperations)
-                            {
-                                <PortalFlightOperationsMenu @key="flight.Id" Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
-                                    ShowDivider="@(canEditSchedule || canDelete)"
-                                    WorkOrdersOnly="@WorkOrdersOnly" Changed="@ReloadAsync" />
-                            }
-                        </MenuContent>
-                    </RowActionMenu>
-                }
-            </RowActions>
+            <RowActions Context="flight">@FlightActions(flight, ReloadAsync)</RowActions>
         </DataListCard>
     </div>
 </RequirePermission>
@@ -284,7 +317,7 @@
     private static readonly string[] PreviousWorkOrderLayoutKeys = [$"{WorkOrdersGridKey}-v2", WorkOrdersGridKey];
     private string GridKey => WorkOrdersOnly ? WorkOrdersGridKey : "operations-flights";
     private string ColumnLayoutKey => WorkOrdersOnly ? $"{WorkOrdersGridKey}-v3" : GridKey;
-    private string PageName => WorkOrdersOnly ? "Work Orders" : "Flights";
+    private string PageName => WorkOrdersOnly ? UiStrings.Flights.WorkOrdersPage : UiStrings.Flights.FlightsPage;
     private string SearchPlaceholder => WorkOrdersOnly
         ? "Search WO number, flight number, customer, or ID"
         : "Search flight number, customer, or ID";
@@ -323,6 +356,7 @@
     private DateTime? toFilter;
     private int currentPage = 1;
     private int currentPageSize = GridPreferences.DefaultPageSize;
+    private int PageCount => Math.Max(1, (int)Math.Ceiling((double)totalCount / currentPageSize));
     private bool pageSizeReady;
     private string? currentSort;
     private IReadOnlyList<StationFilterOption> stationOptions = [];
@@ -343,6 +377,108 @@
     private bool CanOpenFlightOperations => Auth.IsSystemAdministrator
         ? Auth.HasPermission(OperationsPermissions.FlightsView)
         : Auth.HasPermission(OperationsPermissions.FlightsApprove) || IsStationFlightOperator;
+
+    private bool ShowOperations(FlightListItem flight) => flight.HasOperationalRecords || flight.IsAutoClosed ||
+        (flight.IsDiscoveryOnly ? IsStationFlightOperator : CanOpenFlightOperations);
+
+    private bool HasFlightActions(FlightListItem flight) =>
+        ShowOperations(flight) || CanEditSchedule && !flight.IsDiscoveryOnly || CanDeleteFlight(flight);
+
+    private RenderFragment FlightStatus(FlightListItem flight)
+    {
+        var timedStatus = FlightStatusTime.At(flight, statusTimeUtc);
+        var status = statusOptions.FirstOrDefault(option => option.Value == timedStatus.Status);
+        var statusText = timedStatus.Text ?? status?.Label ?? timedStatus.Status ?? "—";
+
+        return @<span class="ofl-flight-status os-pill--@(status?.Tone ?? "neutral")" title="@statusText">@statusText</span>;
+    }
+
+    private static RenderFragment PhoneTime(string label, DateTimeOffset? timestamp, StationTimeZone zone) =>
+        @<span>
+            @if (timestamp is { } time)
+            {
+                <span>@label</span>
+                <time datetime="@time.ToString("O")">@zone.Format(time, "dd MMM HH:mm")</time>
+            }
+            else
+            {
+                <span>@label —</span>
+            }
+        </span>;
+
+    private Task ChangePageAsync(int page) => list?.GoToPageAsync(page - 1) ?? Task.CompletedTask;
+
+    private async Task RefreshPhoneResultsAsync()
+    {
+        await FetchAsync();
+        if (!loadError && currentPage > PageCount)
+            await ChangePageAsync(PageCount);
+    }
+
+    private RenderFragment QuickFilters =>
+        @<div class="ofl-quick-filter">
+            @if (WorkOrdersOnly)
+            {
+                <RadzenSelectBar TValue="WorkOrderStatus" Value="@workOrderStatus" ValueChanged="@OnWorkOrderStatusChangedAsync"
+                                 AriaLabel="Work order status">
+                    <Items>
+                        <RadzenSelectBarItem Value="@WorkOrderStatus.All" Text="@UiStrings.Flights.TypeAll" />
+                        <RadzenSelectBarItem Value="@WorkOrderStatus.NotApproved" Text="Not Approved" />
+                        <RadzenSelectBarItem Value="@WorkOrderStatus.Approved" Text="Approved" />
+                        <RadzenSelectBarItem Value="@WorkOrderStatus.Unlocked" Text="Unlocked" />
+                        <RadzenSelectBarItem Value="@WorkOrderStatus.Conflict" Text="Conflict" />
+                    </Items>
+                </RadzenSelectBar>
+            }
+            else
+            {
+                <RadzenSelectBar TValue="FlightType" Value="@flightType" ValueChanged="@OnFlightTypeChangedAsync"
+                                 AriaLabel="@UiStrings.Flights.FlightType">
+                    <Items>
+                        <RadzenSelectBarItem Value="@FlightType.All" Text="@UiStrings.Flights.TypeAll" />
+                        <RadzenSelectBarItem Value="@FlightType.Scheduled" Text="@UiStrings.Flights.TypeScheduled" />
+                        <RadzenSelectBarItem Value="@FlightType.PerLanding" Text="@UiStrings.Flights.TypePerLanding" />
+                        <RadzenSelectBarItem Value="@FlightType.OnCall" Text="@UiStrings.Flights.TypeOnCall" />
+                        <RadzenSelectBarItem Value="@FlightType.AdHoc" Text="@UiStrings.Flights.TypeAdHoc" />
+                        <RadzenSelectBarItem Value="@FlightType.NonFlights" Text="Non-Flights" />
+                    </Items>
+                </RadzenSelectBar>
+            }
+        </div>;
+
+    private RenderFragment FlightActions(FlightListItem flight, Func<Task> changed) =>
+        @<text>
+            @{
+                var canEditSchedule = CanEditSchedule && !flight.IsDiscoveryOnly;
+                var canDelete = CanDeleteFlight(flight);
+                var showOperations = ShowOperations(flight);
+            }
+            @if (showOperations || canEditSchedule || canDelete)
+            {
+                <RowActionMenu Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
+                    <ChildContent>
+                        @if (canEditSchedule)
+                        {
+                            <RowAction Text="Edit schedule" Icon="edit" Permission="@OperationsPermissions.FlightsUpdate"
+                                       OnClick="@(() => OpenEditAsync(flight.Id))" />
+                        }
+                        @if (canDelete)
+                        {
+                            <RowAction Text="@UiStrings.Flights.DeleteFlight" Icon="delete" Danger="true"
+                                       OnClick="@(() => DeleteFlightAsync(flight))" />
+                        }
+                    </ChildContent>
+                    <MenuContent>
+                        @if (showOperations)
+                        {
+                            <PortalFlightOperationsMenu @key="flight.Id" Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
+                                ShowDivider="@(canEditSchedule || canDelete)"
+                                WorkOrdersOnly="@WorkOrdersOnly" Changed="@changed" />
+                        }
+                    </MenuContent>
+                </RowActionMenu>
+            }
+        </text>;
 
     private static (string Abbreviation, string Label, string Tone) FlightTypeBadge(FlightListItem flight)
     {

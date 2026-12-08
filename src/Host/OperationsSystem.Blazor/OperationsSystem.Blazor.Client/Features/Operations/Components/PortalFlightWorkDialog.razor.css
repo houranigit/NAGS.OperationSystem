@@ -3,3 +3,54 @@
     color: var(--os-color-text-muted);
     font-size: var(--os-text-sm);
 }
+
+.portal-work-phone-details {
+    display: none;
+}
+
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .portal-work-phone-heading {
+        width: 100%;
+        padding: var(--os-space-3) var(--os-space-4) 0;
+    }
+
+    .portal-work-phone-heading h2 {
+        margin: 0;
+        font-size: var(--os-text-2xl);
+        font-weight: 800;
+        line-height: 1.2;
+    }
+
+    .portal-work-phone-heading .portal-work-note {
+        margin-block-start: var(--os-space-1);
+        font-size: 1rem;
+    }
+
+    .portal-work-reference {
+        padding-inline: var(--os-space-4);
+    }
+
+    .portal-form-heading .os-operation-section-title {
+        display: block;
+        margin: 0;
+        font-size: var(--os-text-xl);
+        line-height: 1.2;
+    }
+
+    .portal-form-heading .os-operation-section-title::after,
+    .portal-form-heading ::deep .os-operation-section-title .rzi,
+    .portal-work-desktop-details {
+        display: none;
+    }
+
+    .portal-work-phone-details {
+        display: inline;
+    }
+}
+
+@media (max-width: 1000px) and (max-height: 400px) and (orientation: landscape) and (pointer: coarse) {
+    .portal-work-phone-heading {
+        padding-block-start: var(--os-space-1);
+    }
+}

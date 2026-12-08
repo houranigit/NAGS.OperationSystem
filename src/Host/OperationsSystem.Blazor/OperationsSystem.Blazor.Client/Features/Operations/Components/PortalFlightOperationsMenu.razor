@@ -4,55 +4,69 @@
 @inject DialogService Dialogs
 @inject NotificationService Notifications
 
-@if (ShowDivider && (isLoading || loadError || HasOrders || CanEditFlightDetails || CanCreateWorkOrder || CanStartCancellation))
+@if (PrimaryButtonOnly)
 {
-    <div class="os-row-actions-sep" role="separator"></div>
-}
-@if (isLoading)
-{
-    <div class="os-row-actions-note" role="status">Loading flight actions…</div>
-}
-else if (loadError)
-{
-    <button type="button" role="menuitem" class="os-row-actions-item" @onclick="LoadAsync">
-        <RadzenIcon Icon="refresh" /><span>Retry flight actions</span>
-    </button>
-}
-@if (!isLoading && HasOrders)
-{
-    @if (HasWorkOrder)
+    @if (CanOfferPrimary)
     {
-        @OrderMenu(PortalFlightOrderKind.WorkOrder)
-    }
-    @if (HasCancellationOrder)
-    {
-        @OrderMenu(PortalFlightOrderKind.CancellationOrder)
+        <RadzenButton Text="@(HasWorkOrder ? UiStrings.Flights.OpenWorkOrder : UiStrings.Flights.CreateWorkOrder)"
+                      ButtonStyle="@(HasWorkOrder ? ButtonStyle.Light : ButtonStyle.Primary)"
+                      Variant="@(HasWorkOrder ? Variant.Outlined : Variant.Filled)"
+                      class="ofl-phone-primary" Click="@OpenPrimaryAsync" IsBusy="@openingPrimary"
+                      BusyText="@UiStrings.Common.Loading" />
     }
 }
-else if (!isLoading && !loadError)
+else
 {
-    @if (CanEditFlightDetails)
+    @if (ShowDivider && (isLoading || loadError || HasOrders || CanEditFlightDetails || CanCreateWorkOrder || CanStartCancellation))
     {
-        <button type="button" role="menuitem" class="os-row-actions-item" @onclick="EditFlightDetailsAsync">
-            <RadzenIcon Icon="edit" /><span>Edit flight details</span>
+        <div class="os-row-actions-sep" role="separator"></div>
+    }
+    @if (isLoading)
+    {
+        <div class="os-row-actions-note" role="status">Loading flight actions…</div>
+    }
+    else if (loadError)
+    {
+        <button type="button" role="menuitem" class="os-row-actions-item" @onclick="LoadAsync">
+            <RadzenIcon Icon="refresh" /><span>Retry flight actions</span>
         </button>
     }
-    @if (CanCreateWorkOrder)
+    @if (!isLoading && HasOrders)
     {
-        <button type="button" role="menuitem" class="os-row-actions-item" @onclick="CreateWorkOrderAsync">
-            <RadzenIcon Icon="assignment" /><span>Create Work Order</span>
-        </button>
+        @if (HasWorkOrder)
+        {
+            @OrderMenu(PortalFlightOrderKind.WorkOrder)
+        }
+        @if (HasCancellationOrder)
+        {
+            @OrderMenu(PortalFlightOrderKind.CancellationOrder)
+        }
     }
-    @if (CanStartCancellation)
+    else if (!isLoading && !loadError)
     {
-        <button type="button" role="menuitem" class="os-row-actions-item os-row-actions-item--danger"
-                @onclick="StartCancellationAsync">
-            <RadzenIcon Icon="cancel" /><span>Cancel flight</span>
-        </button>
-    }
-    @if (!ShowDivider && !CanEditFlightDetails && !CanCreateWorkOrder && !CanStartCancellation)
-    {
-        <div class="os-row-actions-note">No flight actions available</div>
+        @if (CanEditFlightDetails)
+        {
+            <button type="button" role="menuitem" class="os-row-actions-item" @onclick="EditFlightDetailsAsync">
+                <RadzenIcon Icon="edit" /><span>Edit flight details</span>
+            </button>
+        }
+        @if (CanCreateWorkOrder)
+        {
+            <button type="button" role="menuitem" class="os-row-actions-item" @onclick="CreateWorkOrderAsync">
+                <RadzenIcon Icon="assignment" /><span>Create Work Order</span>
+            </button>
+        }
+        @if (CanStartCancellation)
+        {
+            <button type="button" role="menuitem" class="os-row-actions-item os-row-actions-item--danger"
+                    @onclick="StartCancellationAsync">
+                <RadzenIcon Icon="cancel" /><span>Cancel flight</span>
+            </button>
+        }
+        @if (!ShowDivider && !CanEditFlightDetails && !CanCreateWorkOrder && !CanStartCancellation)
+        {
+            <div class="os-row-actions-note">No flight actions available</div>
+        }
     }
 }
 
@@ -61,12 +75,14 @@ else if (!isLoading && !loadError)
     [Parameter] public bool ShowWorkActions { get; set; }
     [Parameter] public bool ShowDivider { get; set; }
     [Parameter] public bool WorkOrdersOnly { get; set; }
+    [Parameter] public bool PrimaryButtonOnly { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
 
     private PortalFlightOperations? details;
     private bool isLoading;
     private bool loadError;
     private bool printing;
+    private bool openingPrimary;
 
     private bool CanOperateAsAdministrator => Auth.IsSystemAdministrator &&
         Auth.HasPermission(OperationsPermissions.FlightsView) && Auth.HasPermission(OperationsPermissions.FlightsOperate);
@@ -83,6 +99,8 @@ else if (!isLoading && !loadError)
     private bool CanEditFlightDetails => WorkOrdersOnly && !HasOrders && !ViewOnly && details is { CanEditFlightDetails: true };
     private bool CanCreateWorkOrder => (!WorkOrdersOnly || Flight.IsAdHocFlight || !Flight.IsFlight) && !HasOrders && !ViewOnly && details is { } current &&
         (current.CanSaveArrival || current.CanSaveDeparture || current.CanSaveServices || current.CanSaveTasks || current.CanSaveReturnsToRamp || current.CanSaveFlightResources);
+    private bool CanOfferPrimary => ShowWorkActions && (HasWorkOrder ||
+        (!WorkOrdersOnly || Flight.IsAdHocFlight || !Flight.IsFlight) && !HasOrders && !ViewOnly && !Flight.IsApprovalLocked);
     private bool CanStartCancellation => !WorkOrdersOnly && !Flight.IsDiscoveryOnly && !HasOrders && !ViewOnly &&
         details is { IsApprovalLocked: false, CanSaveCancellation: true };
     private bool CanViewCancellation => details is { CancellationSubmissions.Count: > 0 } current &&
@@ -131,7 +149,33 @@ else if (!isLoading && !loadError)
             }
         </RowActionSubmenu>;
 
-    protected override Task OnInitializedAsync() => ShowWorkActions ? LoadAsync() : Task.CompletedTask;
+    protected override Task OnInitializedAsync() => ShowWorkActions && !PrimaryButtonOnly ? LoadAsync() : Task.CompletedTask;
+
+    private async Task OpenPrimaryAsync()
+    {
+        if (!CanOfferPrimary || openingPrimary)
+            return;
+
+        openingPrimary = true;
+        try
+        {
+            await LoadAsync();
+            if (details is { } flight && (HasWorkOrder || CanCreateWorkOrder))
+            {
+                await OpenWorkDialogAsync(flight, PortalFlightWorkDialog.ApprovalAction.None);
+            }
+            else
+            {
+                Notifications.Notify(loadError ? NotificationSeverity.Error : NotificationSeverity.Warning,
+                    loadError ? UiStrings.Flights.WorkOrderLoadFailed : UiStrings.Flights.WorkOrderUnavailable);
+            }
+        }
+        finally
+        {
+            openingPrimary = false;
+            details = null;
+        }
+    }
 
     private async Task LoadAsync()
     {

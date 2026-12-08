@@ -24,7 +24,7 @@
                     @if (ShowSearch)
                     {
                         <div class="os-search">
-                            <RadzenFormField Variant="Variant.Outlined">
+                            <RadzenFormField Variant="Variant.Outlined" Text="@SearchFieldLabel">
                                 <Start>
                                     <RadzenIcon Icon="search" />
                                 </Start>
@@ -133,6 +133,7 @@
     }
     else
     {
+        @AlternateContent
         <div class="os-list-grid">
             <RadzenDataGrid @ref="grid" TItem="TItem" Data="@Data" Count="@Count" IsLoading="@IsLoading"
                             AllowPaging="true" PageSize="@PageSize" PageSizeChanged="@OnPageSizeChangedAsync"
@@ -179,6 +180,9 @@
 
     /// <summary>Column definitions (RadzenDataGridColumn) for the concrete <typeparamref name="TItem"/>.</summary>
     [Parameter] public RenderFragment? Columns { get; set; }
+
+    /// <summary>Optional list view that shares the grid's data, toolbar, and paging.</summary>
+    [Parameter] public RenderFragment? AlternateContent { get; set; }
 
     /// <summary>Optional contextual content shown below a row opened by the page.</summary>
     [Parameter] public RenderFragment<TItem>? RowDetail { get; set; }
@@ -257,6 +261,7 @@
     [Parameter] public string SearchValue { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> SearchValueChanged { get; set; }
     [Parameter] public string? SearchPlaceholder { get; set; }
+    [Parameter] public string? SearchFieldLabel { get; set; }
 
     /// <summary>Raised when the user submits the search (Enter/blur) or clears it.</summary>
     [Parameter] public EventCallback OnSearch { get; set; }
@@ -304,6 +309,8 @@
     public Task CloseRowDetailAsync(TItem item) => grid is not null && grid.IsRowExpanded(item)
         ? grid.CollapseRows([item])
         : Task.CompletedTask;
+
+    public Task GoToPageAsync(int pageIndex) => grid?.GoToPage(pageIndex) ?? Task.CompletedTask;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

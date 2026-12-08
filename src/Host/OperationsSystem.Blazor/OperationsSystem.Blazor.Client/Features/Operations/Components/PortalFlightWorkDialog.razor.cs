@@ -89,6 +89,12 @@ public partial class PortalFlightWorkDialog
     } && !flight.HasWorkOrderRecords;
 
     private bool IsApprovalReview => ReviewAction != ApprovalAction.None;
+    private string WorkOrderHeading => ReviewAction switch
+    {
+        ApprovalAction.Approve => UiStrings.Flights.ApproveWorkOrderTitle,
+        ApprovalAction.Unlock => UiStrings.Flights.UnlockWorkOrderTitle,
+        _ => UiStrings.Flights.WorkOrderTitle
+    };
     private bool WorkReadOnly => ViewOnly || IsApprovalReview;
     private bool CanDeleteOrder => !IsApprovalReview && PortalOrderDeletion.CanDelete(Auth, flight, PortalFlightOrderKind.WorkOrder);
     private bool CanChangeApproval => ReviewAction switch
@@ -797,6 +803,15 @@ public partial class PortalFlightWorkDialog
     }
 
     private void CloseWithoutSaving() => DialogService.Close(false);
+
+    private Task CloseFromPhoneAsync()
+    {
+        if (!loading && flight is not null)
+            return CloseAsync();
+
+        CloseWithoutSaving();
+        return Task.CompletedTask;
+    }
 
     private async Task CloseAsync()
     {
