@@ -177,6 +177,56 @@ namespace Identity.Infrastructure.Persistence.Migrations
                     b.ToTable("user_sessions", "identity");
                 });
 
+            modelBuilder.Entity("Identity.Domain.Users.StationStaffAccessChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Attach")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<byte[]>("ExpectedTargetRolePermissions")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<byte[]>("ExpectedUserRowVersion")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varbinary(8)");
+
+                    b.Property<Guid>("StaffMemberId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<Guid>("TargetRoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedAtUtc");
+
+                    b.ToTable("station_staff_access_changes", "identity");
+                });
+
             modelBuilder.Entity("Identity.Domain.Users.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -187,6 +237,9 @@ namespace Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("DisplayName")
@@ -264,6 +317,14 @@ namespace Identity.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SecurityStamp")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("StationStaffAccessPending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid?>("StationStaffLinkId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -297,7 +358,7 @@ namespace Identity.Infrastructure.Persistence.Migrations
 
                     b.ToTable("users", "identity", t =>
                         {
-                            t.HasCheckConstraint("CK_users_UserType_ExternalReference", "([UserType] IN ('SystemAdministrator', 'ViewerOnly') AND [ExternalReferenceId] IS NULL)\nOR\n([UserType] IN ('StationStaff', 'CustomerContact')\n    AND ([ExternalReferenceId] IS NOT NULL OR [LoginEmailReleased] = 1))");
+                            t.HasCheckConstraint("CK_users_UserType_ExternalReference", "([UserType] IN ('SystemAdministrator', 'ViewerOnly') AND [ExternalReferenceId] IS NULL)\r\nOR\r\n([UserType] IN ('StationStaff', 'CustomerContact')\r\n    AND ([ExternalReferenceId] IS NOT NULL OR [LoginEmailReleased] = 1))");
                         });
                 });
 

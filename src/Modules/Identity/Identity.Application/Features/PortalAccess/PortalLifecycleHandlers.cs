@@ -38,7 +38,7 @@ public sealed class LinkedRecordDeactivatedHandler(
             return;
         }
 
-        if (user.ExternalReferenceId != integrationEvent.ExternalReferenceId)
+        if (user.ExternalReferenceId != integrationEvent.ExternalReferenceId || user.StationStaffLinkId != integrationEvent.LinkId)
         {
             logger.LogWarning(
                 "LinkedRecordDeactivated ignored for user {UserId}: expected external reference {ExpectedExternalReferenceId}, event referenced {EventExternalReferenceId}.",
@@ -78,6 +78,7 @@ public sealed class LinkedRecordDeactivatedHandler(
             ExternalReferenceId = integrationEvent.ExternalReferenceId,
             UserId = user.Id,
             UserType = user.UserType,
+            LinkId = integrationEvent.LinkId,
             ReleaseEmail = integrationEvent.ReleaseEmail
         });
         db.MarkProcessed(integrationEvent.EventId, Consumer, timeProvider);
@@ -116,7 +117,7 @@ public sealed class LinkedEmailChangeRequestedHandler(
             return;
         }
 
-        if (user.ExternalReferenceId != integrationEvent.ExternalReferenceId)
+        if (user.ExternalReferenceId != integrationEvent.ExternalReferenceId || user.StationStaffLinkId != integrationEvent.LinkId)
         {
             logger.LogWarning(
                 "LinkedEmailChangeRequested ignored for user {UserId}: expected external reference {ExpectedExternalReferenceId}, event referenced {EventExternalReferenceId}.",
@@ -154,6 +155,7 @@ public sealed class LinkedEmailChangeRequestedHandler(
                 ExternalReferenceId = integrationEvent.ExternalReferenceId,
                 UserId = user.Id,
                 UserType = user.UserType,
+                LinkId = user.StationStaffLinkId,
                 Email = newEmailValue
             });
             db.MarkProcessed(integrationEvent.EventId, Consumer, timeProvider);
@@ -209,6 +211,7 @@ public sealed class LinkedEmailChangeRequestedHandler(
             ExternalReferenceId = integrationEvent.ExternalReferenceId,
             UserId = user.Id,
             UserType = user.UserType,
+            LinkId = user.StationStaffLinkId,
             Email = email,
             Reason = reason
         });

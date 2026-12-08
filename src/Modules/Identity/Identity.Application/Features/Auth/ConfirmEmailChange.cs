@@ -58,6 +58,7 @@ public sealed class ConfirmEmailChangeCommandHandler(IIdentityDbContext db, ITok
                 ExternalReferenceId = externalReferenceId,
                 UserId = user.Id,
                 UserType = user.UserType,
+                LinkId = user.StationStaffLinkId,
                 Email = emailValue
             });
         }

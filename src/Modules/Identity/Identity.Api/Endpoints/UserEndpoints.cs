@@ -19,6 +19,7 @@ internal static class UserEndpoints
     public static void Map(IEndpointRouteBuilder group)
     {
         var users = group.MapGroup("/users").WithTags("Identity.Users");
+        UserDeletionEndpoints.Map(users);
 
         users.MapGet("/", async (ISender sender, CancellationToken ct,
             int page = 1, int pageSize = 20, string? search = null, UserStatus? status = null, Guid? roleId = null, UserType? userType = null, string? sort = null) =>

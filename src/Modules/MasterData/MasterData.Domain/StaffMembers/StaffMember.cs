@@ -46,6 +46,12 @@ public sealed class StaffMember : AggregateRoot<Guid>, ILegacySystemIdentified, 
     /// <summary>Correlates the latest provisioning request so stale replies cannot overwrite a newer one.</summary>
     public Guid? PortalCorrelationId { get; private set; }
 
+    /// <summary>The reservation for an in-place change between a direct and staff account.</summary>
+    public Guid? PortalConversionId { get; private set; }
+
+    /// <summary>Distinguishes a converted link from earlier links to the same account.</summary>
+    public Guid? PortalLinkId { get; private set; }
+
     /// <summary>Safe, non-sensitive failure detail when <see cref="PortalState"/> is Failed.</summary>
     public string? PortalFailureReason { get; private set; }
 
@@ -152,6 +158,9 @@ public sealed class StaffMember : AggregateRoot<Guid>, ILegacySystemIdentified, 
         if (manpowerTypeId == Guid.Empty)
             return Error.Validation("A manpower type is required.", "MasterData.StaffMember.ManpowerTypeRequired");
 
+        if (PortalConversionId is not null && (StationId != stationId || Email != emailCheck.Value))
+            return PortalConversionPending();
+
         FullName = nameCheck.Value;
         EmployeeId = employeeIdCheck.Value;
         Email = emailCheck.Value;
@@ -175,6 +184,9 @@ public sealed class StaffMember : AggregateRoot<Guid>, ILegacySystemIdentified, 
 
         if (StationId == stationId)
             return Error.Validation("The staff member is already assigned to this station.", "MasterData.StaffMember.StationUnchanged");
+
+        if (PortalConversionId is not null)
+            return PortalConversionPending();
 
         StationId = stationId;
         UpdatedAtUtc = now;
@@ -257,13 +269,60 @@ public sealed class StaffMember : AggregateRoot<Guid>, ILegacySystemIdentified, 
         UpdatedAtUtc = now;
     }
 
+    public Result ReservePortalConversion(Guid operationId, Guid userId, Guid? linkId, bool attach, string loginEmail, DateTimeOffset now)
+    {
+        if (PortalConversionId == operationId)
+            return Result.Success();
+
+        if (PortalConversionId is not null)
+            return PortalConversionPending();
+
+        if (attach)
+        {
+            if (!IsActive || !string.Equals(Email, loginEmail, StringComparison.Ordinal))
+                return Error.Conflict("The staff member is no longer eligible to link.", "Identity.User.StaffMemberUnavailable");
+
+            if (LinkedUserId is not null || PortalState == PortalAccess.PortalAccessState.Provisioning)
+                return Error.Conflict("The staff member already has portal access or a pending invitation.", "Identity.User.StaffMemberAlreadyLinked");
+        }
+        else if (LinkedUserId != userId || PortalLinkId != linkId)
+        {
+            return Error.Conflict("The staff member's linked account has changed.", "Identity.User.StaffLinkChanged");
+        }
+
+        PortalConversionId = operationId;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public void CompletePortalAttachment(Guid operationId, Guid userId, bool invited, bool suspended, DateTimeOffset now)
+    {
+        LinkedUserId = userId;
+        PortalLinkId = operationId;
+        PortalCorrelationId = null;
+        PortalFailureReason = null;
+        PortalState = suspended ? PortalAccess.PortalAccessState.Suspended
+            : invited ? PortalAccess.PortalAccessState.Invited : PortalAccess.PortalAccessState.Active;
+        ClearPortalConversion(now);
+    }
+
+    public void ClearPortalConversion(DateTimeOffset now)
+    {
+        PortalConversionId = null;
+        UpdatedAtUtc = now;
+    }
+
+    private static Error PortalConversionPending() => Error.Conflict(
+        "A portal account type change is already in progress for this staff member.",
+        "Identity.User.StaffConversionPending");
+
     /// <summary>
     /// Links the provisioned portal user when consuming the Identity reply. Ignores stale replies
     /// whose correlation id does not match the latest request.
     /// </summary>
     public void LinkUser(Guid userId, Guid? correlationId, DateTimeOffset now)
     {
-        if (correlationId is { } id && PortalCorrelationId is { } current && id != current)
+        if (!MatchesProvisioningRequest(correlationId))
             return;
 
         LinkedUserId = userId;
@@ -350,7 +409,7 @@ public sealed class StaffMember : AggregateRoot<Guid>, ILegacySystemIdentified, 
     /// <summary>Records a provisioning failure (visible, retryable) for the matching request.</summary>
     public void MarkPortalFailed(Guid? correlationId, string reason, DateTimeOffset now)
     {
-        if (correlationId is { } id && PortalCorrelationId is { } current && id != current)
+        if (!MatchesProvisioningRequest(correlationId))
             return;
 
         PortalState = PortalAccess.PortalAccessState.Failed;
@@ -372,6 +431,7 @@ public sealed class StaffMember : AggregateRoot<Guid>, ILegacySystemIdentified, 
     public void UnlinkUser(DateTimeOffset now)
     {
         LinkedUserId = null;
+        PortalLinkId = null;
         PendingLoginEmail = null;
         LoginEmailChangeFailureReason = null;
         PortalState = PortalAccess.PortalAccessState.None;
@@ -379,6 +439,9 @@ public sealed class StaffMember : AggregateRoot<Guid>, ILegacySystemIdentified, 
         PortalFailureReason = null;
         UpdatedAtUtc = now;
     }
+
+    public bool MatchesProvisioningRequest(Guid? correlationId) =>
+        PortalState == PortalAccess.PortalAccessState.Provisioning && PortalCorrelationId == correlationId;
 
     private static Result<string> ValidateName(string? fullName)
     {

@@ -99,6 +99,10 @@
                     <RowAction Text="@UiStrings.Users.Deactivate" Icon="person_off" Danger="true"
                                Permission="@IdentityPermissions.UsersDeactivate"
                                Visible="@(user.Status != "Deactivated")" OnClick="@(() => DeactivateAsync(user))" />
+                    <RowAction Text="@UiStrings.Users.Delete" Icon="delete" Danger="true"
+                               Permission="@IdentityPermissions.UsersDelete"
+                               Visible="@(Auth.User is { } actor && actor.Id != user.Id)"
+                               OnClick="@(() => OpenDeleteAsync(user))" />
                 </RowActionMenu>
             </RowActions>
         </DataListCard>
@@ -266,6 +270,25 @@
             await ReloadAsync();
             Notifications.Notify(NotificationSeverity.Success, UiStrings.Users.AccessChangedSuccess);
         }
+        else if (result is ChangeUserAccessDialog.Outcome.Reload)
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task OpenDeleteAsync(UserListItem user)
+    {
+        var result = await DialogService.OpenAsync<DeleteUserDialog>(UiStrings.Users.Delete,
+            new Dictionary<string, object?>
+            {
+                [nameof(DeleteUserDialog.UserId)] = user.Id,
+                [nameof(DeleteUserDialog.DisplayName)] = user.DisplayName,
+                [nameof(DeleteUserDialog.RowVersion)] = user.RowVersion
+            },
+            new DialogOptions { ShowClose = false, CloseDialogOnEsc = false, CloseDialogOnOverlayClick = false });
+
+        if (result is DeleteUserDialog.Outcome)
+            await ReloadAsync();
     }
 
     private Task ResendInvitationAsync(UserListItem user) =>

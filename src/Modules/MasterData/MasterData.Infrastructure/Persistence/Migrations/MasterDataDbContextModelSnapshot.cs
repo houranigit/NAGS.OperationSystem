@@ -710,12 +710,18 @@ namespace MasterData.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<Guid?>("PortalConversionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("PortalCorrelationId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("PortalFailureReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("PortalLinkId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("PortalState")
                         .IsRequired()

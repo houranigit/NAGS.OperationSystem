@@ -1,8 +1,13 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Contracts.Authorization;
+using BuildingBlocks.Infrastructure.Messaging;
 using Identity.Domain.Users;
 using Identity.Infrastructure.Persistence;
+using MasterData.Contracts;
+using MasterData.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -44,6 +49,183 @@ public class PortalAccessIntegrationTests(MasterDataApiFactory factory) : IClass
         string? PortalFailureReason,
         bool IsActive);
     private sealed record StationDetail(Guid Id, string RowVersion);
+    private sealed record StationAccessChange(Guid? OperationId, string Status, string? ErrorCode);
+    private sealed record StationAccessOption(Guid StaffMemberId, string RowVersion);
+    private sealed record TokenResponse(string AccessToken);
+
+    [Fact]
+    public async Task Changing_between_station_staff_and_administrator_keeps_the_account_and_limits_station_access()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var (staffId, email) = await CreateStaffAsync(admin);
+        var (otherStaffId, _) = await CreateStaffAsync(admin);
+        var adminRole = await CreateRoleAsync(admin, "SystemAdministrator", "masterdata.staff-members.view");
+        var staffRole = await CreateRoleAsync(admin, "StationStaff", "masterdata.staff-members.view");
+        using var invite = await admin.PostAsJsonAsync($"{IdentityBase}/users/invite", new { email, displayName = "Switchable User", roleId = adminRole });
+        invite.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var userId = (await FindUserByEmailAsync(email))!.Id;
+
+        const string password = "PortalSwitch-test1!";
+        var invitationToken = await factory.GetInvitationTokenAsync(email);
+        using var activation = await admin.PostAsJsonAsync($"{IdentityBase}/auth/activate", new { email, invitationToken, newPassword = password });
+        activation.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        using var target = factory.CreateClient();
+        await SignInAsync(target, email, password);
+        var route = $"{IdentityBase}/users/{userId}/station-access";
+        var option = (await admin.GetFromJsonAsync<StationAccessOption[]>($"{route}/options"))!.ShouldHaveSingleItem();
+        option.StaffMemberId.ShouldBe(staffId);
+
+        var userBefore = (await FindUserByIdAsync(userId))!;
+        var attach = await ChangeStationAccessAsync(admin, route, userBefore, staffRole, option);
+        attach.Status.ShouldBe("Pending");
+        var retry = await ChangeStationAccessAsync(admin, route, userBefore, staffRole, option);
+        retry.OperationId.ShouldBe(attach.OperationId);
+        await factory.DrainOutboxesAsync();
+        (await admin.GetFromJsonAsync<StationAccessChange>(route))!.Status.ShouldBe("Completed");
+
+        var staffUser = (await FindUserByIdAsync(userId))!;
+        staffUser.UserType.ShouldBe(UserType.StationStaff);
+        staffUser.ExternalReferenceId.ShouldBe(staffId);
+        staffUser.Email.Value.ShouldBe(email);
+        var staff = (await admin.GetFromJsonAsync<StaffDetail>($"{Base}/staff-members/{staffId}"))!;
+        staff.LinkedUserId.ShouldBe(userId);
+        staff.PortalState.ShouldBe("Active");
+
+        (await target.GetAsync($"{IdentityBase}/me")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await SignInAsync(target, email, password);
+        (await target.GetAsync($"{Base}/staff-members/{staffId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await target.GetAsync($"{Base}/staff-members/{otherStaffId}")).IsSuccessStatusCode.ShouldBeFalse();
+
+        await ChangeStationAccessAsync(admin, route, (await FindUserByIdAsync(userId))!, adminRole);
+        await factory.DrainOutboxesAsync();
+        (await admin.GetFromJsonAsync<StationAccessChange>(route))!.Status.ShouldBe("Completed");
+        (await target.GetAsync($"{IdentityBase}/me")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var promoted = (await FindUserByIdAsync(userId))!;
+        promoted.UserType.ShouldBe(UserType.SystemAdministrator);
+        promoted.Email.Value.ShouldBe(email);
+        promoted.ExternalReferenceId.ShouldBeNull();
+        staff = (await admin.GetFromJsonAsync<StaffDetail>($"{Base}/staff-members/{staffId}"))!;
+        staff.LinkedUserId.ShouldBeNull();
+        staff.IsActive.ShouldBeTrue();
+
+        var freshOption = (await admin.GetFromJsonAsync<StationAccessOption[]>($"{route}/options"))!.ShouldHaveSingleItem();
+        await ChangeStationAccessAsync(admin, route, promoted, staffRole, freshOption);
+        await factory.DrainOutboxesAsync();
+
+        // A delayed staff lifecycle event for the first link must not suspend the reattached account.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MasterDataDbContext>();
+            db.Enqueue(new LinkedRecordDeactivated { ExternalReferenceId = staffId, UserId = userId, LinkId = attach.OperationId });
+            await db.SaveChangesAsync();
+        }
+        await factory.DrainOutboxesAsync();
+        (await FindUserByIdAsync(userId))!.Status.ShouldBe(UserStatus.Active);
+    }
+
+    [Fact]
+    public async Task Deleting_before_the_first_portal_acknowledgment_allows_the_staff_member_to_be_invited_again()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var roleId = await CreateRoleAsync(admin, "StationStaff", "masterdata.staff-members.view");
+        var (staffId, email) = await CreateStaffAsync(admin);
+        (await GrantStaffAccessAsync(admin, staffId, roleId)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // Process the MasterData request alone, leaving Identity's first provisioning reply in its outbox.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var processor = scope.ServiceProvider.GetServices<IOutboxProcessor>()
+                .OfType<OutboxProcessor<MasterDataDbContext>>().Single();
+            await processor.ProcessAsync();
+        }
+        var invited = (await FindUserByEmailAsync(email))!;
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, $"{IdentityBase}/users/{invited.Id}");
+        delete.Headers.TryAddWithoutValidation("If-Match", Convert.ToBase64String(invited.RowVersion));
+        (await admin.SendAsync(delete)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await factory.DrainOutboxesAsync();
+
+        var staff = (await admin.GetFromJsonAsync<StaffDetail>($"{Base}/staff-members/{staffId}"))!;
+        staff.LinkedUserId.ShouldBeNull();
+        staff.PortalState.ShouldBe("None");
+        (await FindUserByIdAsync(invited.Id))!.DeletedAtUtc.ShouldNotBeNull();
+        (await GrantStaffAccessAsync(admin, staffId, roleId)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await factory.DrainOutboxesAsync();
+        (await FindUserByEmailAsync(email))!.Id.ShouldNotBe(invited.Id);
+    }
+
+    [Theory]
+    [InlineData(null, UserStatus.Invited, "Invited")]
+    [InlineData("lock", UserStatus.Active, "Suspended")]
+    [InlineData("suspend", UserStatus.Suspended, "Suspended")]
+    public async Task Switching_a_linked_account_preserves_its_lifecycle_status(string? action, UserStatus expectedStatus,
+        string expectedPortalState)
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var (staffId, email) = await CreateStaffAsync(admin);
+        var staffRole = await CreateRoleAsync(admin, "StationStaff", "masterdata.staff-members.view");
+        var adminRole = await CreateRoleAsync(admin, "SystemAdministrator", "masterdata.staff-members.view");
+        (await GrantStaffAccessAsync(admin, staffId, staffRole)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var firstInvitation = await factory.GetInvitationTokenAsync(email);
+        firstInvitation.ShouldNotBeNullOrWhiteSpace();
+        var userId = (await FindUserByEmailAsync(email))!.Id;
+
+        if (action is not null)
+        {
+            using var activation = await admin.PostAsJsonAsync($"{IdentityBase}/auth/activate",
+                new { email, invitationToken = firstInvitation, newPassword = "PortalSwitch-test1!" });
+            activation.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            using var lifecycle = await admin.PostAsync($"{IdentityBase}/users/{userId}/{action}", null);
+            lifecycle.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            await factory.DrainOutboxesAsync();
+        }
+
+        var original = (await FindUserByIdAsync(userId))!;
+        var route = $"{IdentityBase}/users/{userId}/station-access";
+        await ChangeStationAccessAsync(admin, route, original, adminRole);
+        await factory.DrainOutboxesAsync();
+        (await admin.GetFromJsonAsync<StationAccessChange>(route))!.Status.ShouldBe("Completed");
+        var promoted = (await FindUserByIdAsync(userId))!;
+        promoted.Status.ShouldBe(expectedStatus);
+        promoted.LockoutEndUtc.ShouldBe(original.LockoutEndUtc);
+        var promotionInvitation = await factory.GetInvitationTokenAsync(email);
+        if (expectedStatus == UserStatus.Invited)
+            promotionInvitation.ShouldNotBe(firstInvitation);
+
+        var option = (await admin.GetFromJsonAsync<StationAccessOption[]>($"{route}/options"))!.ShouldHaveSingleItem();
+        await ChangeStationAccessAsync(admin, route, promoted, staffRole, option);
+        await factory.DrainOutboxesAsync();
+        (await admin.GetFromJsonAsync<StationAccessChange>(route))!.Status.ShouldBe("Completed");
+        var demoted = (await FindUserByIdAsync(userId))!;
+        demoted.Status.ShouldBe(expectedStatus);
+        demoted.LockoutEndUtc.ShouldBe(original.LockoutEndUtc);
+        var staff = (await admin.GetFromJsonAsync<StaffDetail>($"{Base}/staff-members/{staffId}"))!;
+        staff.LinkedUserId.ShouldBe(userId);
+        staff.PortalState.ShouldBe(expectedPortalState);
+        if (expectedStatus == UserStatus.Invited)
+            (await factory.GetInvitationTokenAsync(email)).ShouldNotBe(promotionInvitation);
+    }
+
+    private static async Task<StationAccessChange> ChangeStationAccessAsync(HttpClient admin, string route, User user,
+        Guid roleId, StationAccessOption? staff = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, route)
+        {
+            Content = JsonContent.Create(new { roleId, staffMemberId = staff?.StaffMemberId, staffRowVersion = staff?.RowVersion })
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", Convert.ToBase64String(user.RowVersion));
+        using var response = await admin.SendAsync(request);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        return (await response.Content.ReadFromJsonAsync<StationAccessChange>())!;
+    }
+
+    private static async Task SignInAsync(HttpClient target, string email, string password)
+    {
+        using var response = await target.PostAsJsonAsync($"{IdentityBase}/auth/login", new { email, password });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var login = (await response.Content.ReadFromJsonAsync<TokenResponse>())!;
+        target.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+    }
 
     [Fact]
     public async Task Grant_staff_access_provisions_invited_user_and_links_back()

@@ -591,6 +591,73 @@ public class IdentityApiTests(IdentityApiFactory factory) : IClassFixture<Identi
     }
 
     [Fact]
+    public async Task Delete_removes_user_from_management_revokes_access_and_releases_login_email()
+    {
+        using var admin = await IdentityApiTestData.CreateAuthenticatedAdminClientAsync(factory);
+        var (userId, account) = await InviteActivateAndLoginSystemAdministratorAsync(admin, "User to Delete");
+        using var accountClient = account;
+        var address = $"{Base}/users/{userId}";
+        var firstVersion = await admin.GetFromJsonAsync<UserDetailItem>(address);
+        firstVersion.ShouldNotBeNull();
+
+        var missingPrecondition = await admin.DeleteAsync(address);
+        missingPrecondition.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var updated = await admin.PutAsJsonAsync(address, new { displayName = "Updated User to Delete" });
+        updated.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var stale = await DeleteWithVersionAsync(admin, userId, firstVersion.RowVersion);
+        stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await admin.GetAsync(address)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var currentVersion = await admin.GetFromJsonAsync<UserDetailItem>(address);
+        currentVersion.ShouldNotBeNull();
+        (await DeleteWithVersionAsync(admin, userId, currentVersion.RowVersion)).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        (await DeleteWithVersionAsync(admin, userId, currentVersion.RowVersion)).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        (await accountClient.GetAsync($"{Base}/me")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await accountClient.PostAsync($"{Base}/auth/refresh", content: null)).StatusCode
+            .ShouldBe(HttpStatusCode.Unauthorized);
+        (await admin.GetAsync(address)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var listed = await admin.GetFromJsonAsync<PagedList<UserItem>>(
+            $"{Base}/users?search={Uri.EscapeDataString("Updated User to Delete")}");
+        listed!.Items.ShouldNotContain(user => user.Id == userId);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var deleted = await db.Users.AsNoTracking().SingleAsync(user => user.Id == userId);
+        deleted.DeletedAtUtc.ShouldNotBeNull();
+        deleted.LoginEmailReleased.ShouldBeTrue();
+        deleted.Status.ShouldBe(UserStatus.Deactivated);
+        deleted.DisplayName.ShouldBe("Updated User to Delete");
+        (await db.Sessions.AnyAsync(session => session.UserId == userId && session.RevokedAtUtc == null))
+            .ShouldBeFalse();
+
+        var replacement = await admin.PostAsJsonAsync($"{Base}/users/invite",
+            new { email = deleted.Email.Value, displayName = "Replacement Account" });
+        replacement.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await replacement.Content.ReadFromJsonAsync<InvitedResponse>())!.Id.ShouldNotBe(userId);
+    }
+
+    [Fact]
+    public async Task Delete_rejects_self_deletion()
+    {
+        using var admin = await IdentityApiTestData.CreateAuthenticatedAdminClientAsync(factory);
+        var me = await admin.GetFromJsonAsync<MeResponse>($"{Base}/me");
+        var self = await admin.GetFromJsonAsync<UserDetailItem>($"{Base}/users/{me!.Id}");
+        var response = await DeleteWithVersionAsync(admin, self!.Id, self.RowVersion);
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).ShouldContain("Identity.User.CannotDeleteSelf");
+    }
+
+    private static async Task<HttpResponseMessage> DeleteWithVersionAsync(HttpClient client, Guid id, string version)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Base}/users/{id}");
+        request.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{version}\""));
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
     public async Task Released_login_email_can_activate_and_login_as_new_invited_user()
     {
         var client = await IdentityApiTestData.CreateAuthenticatedAdminClientAsync(factory);
@@ -863,6 +930,7 @@ public class IdentityApiTests(IdentityApiFactory factory) : IClassFixture<Identi
         public DbSet<User> Users => inner.Users;
         public DbSet<Role> Roles => inner.Roles;
         public DbSet<UserSession> Sessions => inner.Sessions;
+        public DbSet<StationStaffAccessChange> StationStaffAccessChanges => inner.StationStaffAccessChanges;
         public DbSet<OutboxMessage> OutboxMessages => inner.OutboxMessages;
         public DbSet<InboxMessage> InboxMessages => inner.InboxMessages;
 

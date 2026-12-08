@@ -11,6 +11,10 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
     private readonly AccessChangeModel model = new();
     private readonly CancellationTokenSource disposeCts = new();
     private IReadOnlyList<RoleOption> roles = [];
+    private IReadOnlyList<StationAccessOption> staffOptions = [];
+    private StationAccessStatus? stationAccessStatus;
+    private bool isCheckingStationAccess;
+    private bool stationStatusLoadFailed;
     private IReadOnlyList<UserTypeOption> targetTypeOptions = [];
     private CancellationTokenSource? roleLoadCts;
     private string targetUserType = string.Empty;
@@ -34,7 +38,22 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
     [Parameter, EditorRequired] public string CurrentUserType { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string RowVersion { get; set; } = string.Empty;
 
+    public enum Outcome { Reload }
+
+    private bool CanChangeAccountType => Auth.IsSystemAdministrator
+        && Auth.HasPermission(IdentityPermissions.UsersChangeAccountType);
+    private bool CanCheckStationAccess => CanChangeAccountType
+        && CurrentUserType is UserTypes.SystemAdministrator or UserTypes.StationStaff;
     private bool CanSelectAccountType => targetTypeOptions.Count > 1;
+    private bool NeedsStaffMember => UserAccessChangePolicy.RequiresStaffMember(CurrentUserType, targetUserType);
+    private bool ShowStationAccessStatus =>
+        isCheckingStationAccess || stationStatusLoadFailed || stationAccessStatus?.Status == "Pending";
+    private string StationAccessProgressMessage => stationStatusLoadFailed
+        ? UiStrings.Users.StationAccessStatusUnavailable
+        : stationAccessStatus?.Status == "Pending" ? UiStrings.Users.StationAccessPending : UiStrings.Common.Loading;
+
+    private StationAccessOption? SelectedStaffMember =>
+        staffOptions.FirstOrDefault(staff => staff.StaffMemberId == model.StaffMemberId);
     private bool IsBusy => isConfirming || isSubmitting;
 
     private RoleOption? SelectedRole =>
@@ -49,12 +68,15 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
             CurrentRoleId,
             targetUserType,
             model.RoleId,
-            Auth.HasPermission(IdentityPermissions.UsersChangeAccountType));
+            CanChangeAccountType,
+            Auth.CanGrantStaffPortalAccess,
+            SelectedStaffMember?.StaffMemberId);
 
     private bool CanSubmit =>
         !IsBusy
         && !isLoadingRoles
         && !isStale
+        && !ShowStationAccessStatus
         && loadErrorMessage is null
         && HasPendingChange;
 
@@ -67,9 +89,9 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         UiText.IsArabic ? "cua-review-arrow cua-review-arrow--rtl" : "cua-review-arrow";
 
     private string AccountTypeRestrictionMessage =>
-        UserAccessChangePolicy.IsDirectType(CurrentUserType)
-            ? UiStrings.Users.ChangeAccountTypePermissionRequired
-            : UiStrings.Users.LinkedAccountTypeImmutable;
+        CurrentUserType == UserTypes.CustomerContact
+            ? UiStrings.Users.LinkedAccountTypeImmutable
+            : UiStrings.Users.ChangeAccountTypePermissionRequired;
 
     protected override async Task OnInitializedAsync()
     {
@@ -77,11 +99,16 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         targetTypeOptions = UserAccessChangePolicy
             .AllowedTargetTypes(
                 CurrentUserType,
-                Auth.HasPermission(IdentityPermissions.UsersChangeAccountType))
+                CanChangeAccountType,
+                Auth.CanGrantStaffPortalAccess)
             .Select(type => new UserTypeOption(type, UserTypeLabel(type)))
             .ToArray();
 
-        await LoadRolesAsync(selectCurrentRole: true);
+        if (CanCheckStationAccess)
+            await CheckStationAccessAsync();
+
+        if (!ShowStationAccessStatus && !isStale && !disposeCts.IsCancellationRequested)
+            await LoadOptionsAsync(selectCurrentRole: true);
     }
 
     private async Task OnTargetTypeChangedAsync(string? userType)
@@ -98,22 +125,22 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         accountTypeWasChanged = true;
         model.RoleId = null;
         errorMessage = null;
-        await LoadRolesAsync(selectCurrentRole: false);
+        await LoadOptionsAsync(selectCurrentRole: false);
     }
 
-    private Task RetryRolesAsync()
+    private Task RetryOptionsAsync()
     {
         if (IsBusy)
             return Task.CompletedTask;
 
         errorMessage = null;
-        return LoadRolesAsync(
+        return LoadOptionsAsync(
             selectCurrentRole:
                 !accountTypeWasChanged
                 && string.Equals(targetUserType, CurrentUserType, StringComparison.Ordinal));
     }
 
-    private async Task LoadRolesAsync(bool selectCurrentRole)
+    private async Task LoadOptionsAsync(bool selectCurrentRole)
     {
         roleLoadCts?.Cancel();
         roleLoadCts?.Dispose();
@@ -125,14 +152,18 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         isLoadingRoles = true;
         loadErrorMessage = null;
         roles = [];
+        staffOptions = [];
         model.RoleId = null;
+        model.StaffMemberId = null;
 
         try
         {
-            var loaded = await Identity.GetRoleOptionsAsync(
-                targetUserType,
-                assignableOnly: true,
-                requestCts.Token);
+            var roleRequest = Identity.GetRoleOptionsAsync(targetUserType, assignableOnly: true, requestCts.Token);
+            var staffRequest = NeedsStaffMember
+                ? Identity.GetStationAccessOptionsAsync(UserId, requestCts.Token)
+                : Task.FromResult<IReadOnlyList<StationAccessOption>>([]);
+            await Task.WhenAll(roleRequest, staffRequest);
+            var loaded = await roleRequest;
 
             if (!UserAccessChangePolicy.ShouldAcceptRoleLoadResult(
                     generation,
@@ -148,6 +179,7 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
                     targetUserType,
                     StringComparison.Ordinal))
                 .ToArray();
+            staffOptions = await staffRequest;
 
             if (selectCurrentRole && roles.Any(role => role.Id == CurrentRoleId))
                 model.RoleId = CurrentRoleId;
@@ -200,11 +232,16 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         if (!HasPendingChange)
             return;
 
-        var confirmation = string.Format(
-            UiStrings.Users.ConfirmAccessChange,
-            DisplayName,
-            TargetUserTypeLabel,
-            selectedRole.Name);
+        var selectedStaff = SelectedStaffMember;
+        var confirmation = ChangeKind switch
+        {
+            UserAccessChangeKind.DemotionToStationStaff => string.Format(
+                UiStrings.Users.ConfirmStaffAccessChange, DisplayName, TargetUserTypeLabel, selectedRole.Name, selectedStaff?.Label),
+            UserAccessChangeKind.ElevationFromStationStaff => string.Format(
+                UiStrings.Users.ConfirmStaffPromotion, DisplayName, TargetUserTypeLabel, selectedRole.Name),
+            _ => string.Format(
+                UiStrings.Users.ConfirmAccessChange, DisplayName, TargetUserTypeLabel, selectedRole.Name)
+        };
 
         isConfirming = true;
         bool confirmed;
@@ -231,12 +268,25 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         isSubmitting = true;
         try
         {
-            await Identity.ChangeUserAccessAsync(
-                UserId,
-                new AssignRoleRequest(selectedRole.Id),
-                RowVersion,
-                disposeCts.Token);
-            DialogService.Close(true);
+            if (ChangeKind is UserAccessChangeKind.DemotionToStationStaff or UserAccessChangeKind.ElevationFromStationStaff)
+            {
+                stationAccessStatus = await Identity.ChangeStationAccessAsync(
+                    UserId,
+                    new StationAccessRequest(selectedRole.Id, selectedStaff?.StaffMemberId, selectedStaff?.RowVersion),
+                    RowVersion,
+                    disposeCts.Token);
+                isSubmitting = false;
+                await CheckStationAccessAsync();
+            }
+            else
+            {
+                await Identity.ChangeUserAccessAsync(
+                    UserId,
+                    new AssignRoleRequest(selectedRole.Id),
+                    RowVersion,
+                    disposeCts.Token);
+                DialogService.Close(true);
+            }
         }
         catch (OperationCanceledException) when (disposeCts.IsCancellationRequested)
         {
@@ -245,7 +295,13 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         catch (ApiException ex)
         {
             var recovery = UserAccessChangePolicy.RecoveryForProblemCode(ex.ProblemCode);
-            if (recovery == UserAccessRecoveryAction.CloseAndReloadUser)
+            if (ex.ProblemCode == "Identity.User.StationAccessPending" && CanCheckStationAccess)
+            {
+                stationAccessStatus = null;
+                isSubmitting = false;
+                await CheckStationAccessAsync();
+            }
+            else if (recovery == UserAccessRecoveryAction.CloseAndReloadUser)
             {
                 isStale = true;
                 errorMessage = UiStrings.Users.AccessChangedConcurrently;
@@ -256,7 +312,7 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
                 if (recovery == UserAccessRecoveryAction.ReloadRoles)
                 {
                     model.RoleId = null;
-                    await LoadRolesAsync(selectCurrentRole: false);
+                    await LoadOptionsAsync(selectCurrentRole: false);
                 }
             }
         }
@@ -267,12 +323,113 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
         }
     }
 
+    private async Task CheckStationAccessAsync()
+    {
+        if (isCheckingStationAccess)
+            return;
+
+        isCheckingStationAccess = true;
+        stationStatusLoadFailed = false;
+        var trackedOperationId = stationAccessStatus?.OperationId;
+        var cancellationToken = disposeCts.Token;
+        try
+        {
+            const int statusAttempts = 16;
+            for (var attempt = 0; attempt < statusAttempts; attempt++)
+            {
+                var status = await Identity.GetStationAccessStatusAsync(UserId, trackedOperationId, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (trackedOperationId is not null && status.OperationId != trackedOperationId)
+                {
+                    isStale = true;
+                    errorMessage = UiStrings.Users.AccessChangedConcurrently;
+                    stationAccessStatus = null;
+                    break;
+                }
+
+                stationAccessStatus = status;
+                if (status.Status == "Completed" && trackedOperationId is not null)
+                {
+                    DialogService.Close(true);
+                    return;
+                }
+
+                if (status.Status == "Failed")
+                {
+                    errorMessage = StationAccessFailure(status.ErrorCode);
+                    isStale = trackedOperationId is not null;
+                    break;
+                }
+
+                if (status.Status != "Pending")
+                    break;
+
+                trackedOperationId = status.OperationId;
+                StateHasChanged();
+                if (attempt < statusAttempts - 1)
+                    await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Closing the dialog stops checking progress.
+        }
+        catch (ApiException ex)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                if (ex.IsNotFound || ex.IsForbidden || ex.IsUnauthorized)
+                {
+                    isStale = true;
+                    stationAccessStatus = null;
+                    errorMessage = ex.IsNotFound
+                        ? UiStrings.Users.AccessChangedConcurrently
+                        : UiStrings.Users.AccessChangeForbidden;
+                }
+                else
+                {
+                    stationStatusLoadFailed = true;
+                }
+            }
+        }
+        finally
+        {
+            if (!cancellationToken.IsCancellationRequested)
+                isCheckingStationAccess = false;
+        }
+    }
+
+    private async Task RetryStationAccessStatusAsync()
+    {
+        await CheckStationAccessAsync();
+        if (!ShowStationAccessStatus && !isStale && !disposeCts.IsCancellationRequested && roles.Count == 0)
+            await LoadOptionsAsync(selectCurrentRole: true);
+    }
+
+    private void Close() => DialogService.Close(isStale ? Outcome.Reload : null);
+
+    internal static string StationAccessFailure(string? errorCode) => errorCode switch
+    {
+        "Identity.User.LastAdmin" => UiStrings.Users.LastAdministratorRequired,
+        "Identity.User.StaffSelectionStale" or
+        "Identity.User.StaffMemberUnavailable" or
+        "Identity.User.StaffMemberAlreadyLinked" or
+        "Identity.User.StaffConversionPending" => UiStrings.Users.StationStaffSelectionStale,
+        "Identity.User.StaffLinkChanged" => UiStrings.Users.AccessChangedConcurrently,
+        "Identity.User.StationStaffUnavailableAfterConversion" => UiStrings.Users.StationAccessSuspended,
+        _ => UiStrings.Users.StationAccessFailed
+    };
+
     internal static string AccessChangeError(ApiException exception) =>
         exception.ProblemCode switch
         {
             "Identity.User.CannotAssignRoleSelf" => UiStrings.Users.CannotChangeOwnAccess,
             "Identity.User.AssignRoleForbidden" => UiStrings.Users.AccessChangeForbidden,
             "Identity.User.ChangeAccountTypeForbidden" => UiStrings.Users.ChangeAccountTypeForbidden,
+            "Identity.User.StationAccessForbidden" => UiStrings.Users.AccessChangeForbidden,
+            "Identity.User.StationAccessPending" => UiStrings.Users.StationAccessPending,
+            "Identity.User.StationStaffSelectionRequired" or
+            "Identity.User.StationStaffAlreadyLinked" => UiStrings.Users.StationStaffSelectionStale,
             "Identity.User.AccountTypeTransitionNotAllowed" => UiStrings.Users.AccountTypeTransitionNotAllowed,
             "Identity.User.IncompatibleRole" => UiStrings.Users.AccountTypeTransitionNotAllowed,
             "Identity.User.LastAdmin" => UiStrings.Users.LastAdministratorRequired,
@@ -317,6 +474,7 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
     private sealed class AccessChangeModel
     {
         public Guid? RoleId { get; set; }
+        public Guid? StaffMemberId { get; set; }
     }
 
     private sealed record UserTypeOption(string Value, string Label);

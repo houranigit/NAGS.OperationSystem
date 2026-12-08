@@ -10,6 +10,7 @@ public static class IdentityPermissions
     public const string UsersUpdate = "identity.users.update";
     public const string UsersInvite = "identity.users.invite";
     public const string UsersDeactivate = "identity.users.deactivate";
+    public const string UsersDelete = "identity.users.delete";
     public const string UsersLock = "identity.users.lock";
     public const string UsersUnlock = "identity.users.unlock";
     public const string UsersAssignRole = "identity.users.assign-role";

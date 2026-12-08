@@ -1,4 +1,5 @@
 using BuildingBlocks.Application.Abstractions;
+using BuildingBlocks.Application.Auditing;
 using BuildingBlocks.Application.Authorization;
 using BuildingBlocks.Contracts.Authorization;
 using Identity.Application.Authorization;
@@ -154,6 +155,27 @@ public sealed class UserLifecycleProtectedAdminTests
     }
 
     [Fact]
+    public async Task Last_protected_administrator_cannot_be_deleted_by_custom_administrator()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedAsync(db, addSecondProtectedHolder: false);
+        var handler = new DeleteUserCommandHandler(
+            db,
+            Context(seed.OtherAdministrator.Id, IdentityPermissions.Users.Delete),
+            Registry(),
+            new SystemAuditContext(),
+            new FixedTimeProvider(Now));
+
+        var result = await handler.Handle(
+            new DeleteUserCommand(seed.ProtectedAdministrator.Id, seed.ProtectedAdministrator.RowVersion),
+            CancellationToken.None);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("Identity.User.LastAdmin");
+        seed.ProtectedAdministrator.DeletedAtUtc.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Lifecycle_action_revalidates_the_actors_live_role_after_authorization()
     {
         await using var db = CreateDb();
@@ -203,6 +225,7 @@ public sealed class UserLifecycleProtectedAdminTests
         {
             IdentityPermissions.Users.Lock,
             IdentityPermissions.Users.Deactivate,
+            IdentityPermissions.Users.Delete,
             IdentityPermissions.Users.Suspend
         };
         var protectedRole = Role.Create(

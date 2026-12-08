@@ -10,19 +10,23 @@ namespace MasterData.Application.Features.PortalAccess;
 /// </summary>
 internal static class PortalLifecycle
 {
-    public static void EnqueueDeactivation(IOutboxDbContext db, Guid externalReferenceId, Guid linkedUserId, bool releaseEmail = false) =>
+    public static void EnqueueDeactivation(IOutboxDbContext db, Guid externalReferenceId, Guid linkedUserId,
+        bool releaseEmail = false, Guid? linkId = null) =>
         db.Enqueue(new LinkedRecordDeactivated
         {
             ExternalReferenceId = externalReferenceId,
             UserId = linkedUserId,
-            ReleaseEmail = releaseEmail
+            ReleaseEmail = releaseEmail,
+            LinkId = linkId
         });
 
-    public static void EnqueueEmailChange(IOutboxDbContext db, Guid externalReferenceId, Guid linkedUserId, string newEmail) =>
+    public static void EnqueueEmailChange(IOutboxDbContext db, Guid externalReferenceId, Guid linkedUserId, string newEmail,
+        Guid? linkId = null) =>
         db.Enqueue(new LinkedEmailChangeRequested
         {
             ExternalReferenceId = externalReferenceId,
             UserId = linkedUserId,
-            NewEmail = newEmail
+            NewEmail = newEmail,
+            LinkId = linkId
         });
 }

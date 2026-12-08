@@ -81,9 +81,12 @@ public sealed class AssignRoleCommandHandler(
             var actorRole = liveActorRole.Value;
 
             var user = await db.Users
-                .FirstOrDefaultAsync(candidate => candidate.Id == request.UserId, cancellationToken);
+                .FirstOrDefaultAsync(candidate => candidate.Id == request.UserId && candidate.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
+
+            if (user.StationStaffAccessPending)
+                return StationStaffAccessRules.AlreadyPending;
 
             var currentRole = await db.Roles
                 .FirstOrDefaultAsync(role => role.Id == user.RoleId, cancellationToken);
@@ -218,6 +221,7 @@ public sealed class AssignRoleCommandHandler(
                     ExternalReferenceId = externalReferenceId,
                     UserId = user.Id,
                     UserType = user.UserType,
+                    LinkId = user.StationStaffLinkId,
                     Email = canceledPendingEmail,
                     Reason =
                         "Login email verification was canceled because the account's access changed. Request the email change again."

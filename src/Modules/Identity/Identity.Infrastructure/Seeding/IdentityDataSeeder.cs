@@ -271,6 +271,17 @@ public sealed class IdentityDataSeeder(
             return;
         }
 
+        // A deleted bootstrap account is an intentional administrative decision. The configured
+        // email is reusable without startup silently provisioning another protected account.
+        var wasDeleted = await db.Users.AnyAsync(
+            u => u.Email.Value == email.Value && u.DeletedAtUtc != null,
+            cancellationToken);
+        if (wasDeleted)
+        {
+            await EnsureRecoverableProtectedAdministratorAsync(email.Value, now, cancellationToken);
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(_options.Admin.Password))
         {
             // Production posture: no default password. Bootstrap the administrator as an invitation;
@@ -488,6 +499,7 @@ public sealed class IdentityDataSeeder(
 
     private static bool ShouldRequeueBootstrapInvitation(User user, DateTimeOffset now) =>
         user.Status == UserStatus.Invited
+        && !user.StationStaffAccessPending
         && (user.InvitationToken is null
             || user.InvitationExpiresAtUtc is null
             || user.InvitationExpiresAtUtc <= now);

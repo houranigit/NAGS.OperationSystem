@@ -254,6 +254,26 @@
   <data name="Users.DeactivatedAccessImmutable" xml:space="preserve"><value>Access cannot be changed for a deactivated account.</value></data>
   <data name="Users.AccessChangedConcurrently" xml:space="preserve"><value>Another administrator changed this user. Close the dialog, reload the user, and review the latest access.</value></data>
   <data name="Users.AccessChangedSuccess" xml:space="preserve"><value>User access changed. Any active sessions were signed out.</value></data>
+  <data name="Users.Delete" xml:space="preserve"><value>Delete user</value></data>
+  <data name="Users.ConfirmDelete" xml:space="preserve"><value>Delete the account for {0}? This signs them out and releases their login email. Their activity history stays available.</value></data>
+  <data name="Users.DeleteSuccess" xml:space="preserve"><value>User deleted.</value></data>
+  <data name="Users.DeleteChangedConcurrently" xml:space="preserve"><value>This account changed before it could be deleted. Review the latest details and try again.</value></data>
+  <data name="Users.CannotDeleteSelf" xml:space="preserve"><value>You cannot delete your own account.</value></data>
+  <data name="Users.StationStaffSelectionStale" xml:space="preserve"><value>The selected staff member is no longer available. Choose again.</value></data>
+  <data name="Users.StaffMember" xml:space="preserve"><value>Staff member</value></data>
+  <data name="Users.SelectStaffMember" xml:space="preserve"><value>Select a staff member</value></data>
+  <data name="Users.NoStaffMemberMatch" xml:space="preserve"><value>No available staff member has this login email at an active station.</value></data>
+  <data name="Users.StaffDemotionWarning" xml:space="preserve"><value>This removes administrative access. The user will have access within the selected staff member’s station, subject to their role.</value></data>
+  <data name="Users.StaffPromotionWarning" xml:space="preserve"><value>This grants administrator access and removes the account link from the staff record.</value></data>
+  <data name="Users.StationAccessSuspended" xml:space="preserve"><value>The account type changed and access was suspended because the staff member or station became unavailable.</value></data>
+  <data name="Users.ConfirmStaffAccessChange" xml:space="preserve"><value>Change {0} to {1} with the {2} role and link the account to {3}? Active sessions will be signed out.</value></data>
+  <data name="Users.ConfirmStaffPromotion" xml:space="preserve"><value>Change {0} to {1} with the {2} role and unlink their staff record? Active sessions will be signed out.</value></data>
+  <data name="Users.LoadingAccessOptions" xml:space="preserve"><value>Loading access options…</value></data>
+  <data name="Users.AccessOptionsLoadFailed" xml:space="preserve"><value>Access options could not be loaded.</value></data>
+  <data name="Users.StationAccessPending" xml:space="preserve"><value>The staff link and account access are being updated. You can close this window and check progress from Change access.</value></data>
+  <data name="Users.StationAccessStatusUnavailable" xml:space="preserve"><value>The latest status could not be loaded. Check the status again before submitting another change.</value></data>
+  <data name="Users.StationAccessFailed" xml:space="preserve"><value>The staff access change could not be completed. Review the account and staff record before trying again.</value></data>
+  <data name="Users.CheckAccessChangeStatus" xml:space="preserve"><value>Check status</value></data>
   <data name="Users.ConfirmDeactivate" xml:space="preserve"><value>Deactivate this user? They will be signed out of all sessions.</value></data>
   <data name="Users.ConfirmLock" xml:space="preserve"><value>Lock this user out of signing in?</value></data>
   <data name="Users.ConfirmSuspend" xml:space="preserve"><value>Suspend this user? They will lose access until restored.</value></data>

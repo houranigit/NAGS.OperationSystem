@@ -274,6 +274,7 @@ The current Operations baseline does not expose the former submission emails, RT
 - Every response carries an `X-Correlation-ID` header (echoed from the request when supplied); logs are enriched with `CorrelationId`.
 - **OpenTelemetry** (packages pinned at **1.15.3**, patched for CVE-2026-40894): ASP.NET Core + HTTP client tracing and metrics are enabled by default. Configure `OpenTelemetry:OtlpEndpoint` or standard `OTEL_EXPORTER_OTLP_ENDPOINT` to export to a collector. Health endpoints are excluded from trace instrumentation.
 - The transactional outbox retries failed integration events; notification transport fan-out records `DeliveredAtUtc` only after every transport attempt succeeds, so transient SignalR/FCM failures retry with the stable notification id. After `OutboxProcessor.MaxAttempts` (10) a message is **dead-lettered** (logged at Critical, left in the outbox with its `Error` for inspection) and no longer retried.
+- Station Staff account-type changes require enabled outbox dispatch. If the Users workspace still shows a pending change after a dispatch failure, locate the failed `StationStaffAccess*` outbox event by operation ID in Identity or MasterData. After correcting the failure, reset only that unprocessed row's `Attempts` and `Error` so dispatch retries the original event. Preserve the event ID and payload for inbox deduplication. Confirm the change reaches Completed or Failed and the staff link reflects that outcome. The same recovery applies to a failed delete-driven `PortalUserDeactivated` unlink.
 
 ## Backup / restore
 

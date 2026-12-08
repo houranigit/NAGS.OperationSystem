@@ -57,7 +57,7 @@ public sealed class GrantStaffPortalAccessCommandHandler(
         if (staff.LinkedUserId is not null)
             return Error.Conflict("This staff member already has a linked portal account.", "MasterData.StaffMember.AlreadyLinked");
 
-        if (staff.PortalState == PortalAccessState.Provisioning)
+        if (staff.PortalState == PortalAccessState.Provisioning || staff.PortalConversionId is not null)
             return Error.Conflict("Portal access is already being provisioned for this staff member.", "MasterData.StaffMember.PortalAccessProvisioning");
 
         // A correlation id identifies this attempt; a stale reply from a superseded request is ignored.

@@ -42,6 +42,7 @@ public static class MasterDataInfrastructureExtensions
         services.AddScoped<ICustomerLogoReader, CustomerLogoReader>();
         services.AddScoped<ILegacySystemIdReader, LegacySystemIdReader>();
         services.AddScoped<IStaffNotificationReader, StaffNotificationReader>();
+        services.AddScoped<IStationStaffAccessReader, StationStaffAccessReader>();
 
         services.TryAddSingleton(TimeProvider.System);
 
@@ -54,6 +55,8 @@ public static class MasterDataInfrastructureExtensions
         services.AddIntegrationEventHandler<PortalUserEmailChangeConfirmed, PortalUserEmailChangeConfirmedHandler>();
         services.AddIntegrationEventHandler<PortalUserEmailChangeFailed, PortalUserEmailChangeFailedHandler>();
         services.AddIntegrationEventHandler<PortalUserDeactivated, PortalUserDeactivatedHandler>();
+        services.AddIntegrationEventHandler<StationStaffAccessReservationRequested, StationStaffAccessReservationRequestedHandler>();
+        services.AddIntegrationEventHandler<StationStaffAccessChangeResolved, StationStaffAccessChangeResolvedHandler>();
 
         services.AddScoped<MasterDataDataSeeder>();
 

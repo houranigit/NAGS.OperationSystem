@@ -24,7 +24,7 @@ public sealed class GetUsersQueryHandler(IIdentityDbContext db, TimeProvider tim
         var paging = PageRequest.From(request.Page, request.PageSize);
         var now = timeProvider.GetUtcNow();
 
-        var query = db.Users.AsNoTracking();
+        var query = db.Users.AsNoTracking().Where(u => u.DeletedAtUtc == null);
 
         if (request.Status is { } status)
             query = query.Where(u => u.Status == status);
@@ -98,7 +98,8 @@ public sealed class GetUserByIdQueryHandler(IIdentityDbContext db, TimeProvider 
 {
     public async Task<Result<UserDto>> Handle(GetUserByIdQuery request, CancellationToken cancellationToken)
     {
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+        var user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
         if (user is null)
             return Error.NotFound("User not found.", "Identity.User.NotFound");
 

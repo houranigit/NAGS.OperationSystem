@@ -21,6 +21,7 @@ public sealed class IdentityPermissionCatalog : IPermissionCatalog
         new(IdentityPermissions.Users.Update, AdminOnly),
         new(IdentityPermissions.Users.Invite, AdminOnly),
         new(IdentityPermissions.Users.Deactivate, AdminOnly),
+        new(IdentityPermissions.Users.Delete, AdminOnly),
         new(IdentityPermissions.Users.Lock, AdminOnly),
         new(IdentityPermissions.Users.Unlock, AdminOnly),
         new(IdentityPermissions.Users.AssignRole, AdminOnly),

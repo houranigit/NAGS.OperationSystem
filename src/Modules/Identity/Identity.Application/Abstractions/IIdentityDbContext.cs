@@ -17,6 +17,7 @@ public interface IIdentityDbContext : IOutboxDbContext
     public DbSet<User> Users { get; }
     public DbSet<Role> Roles { get; }
     public DbSet<UserSession> Sessions { get; }
+    public DbSet<StationStaffAccessChange> StationStaffAccessChanges { get; }
 
     /// <summary>
     /// Serializes access-management workflows so protected-administrator checks and their writes

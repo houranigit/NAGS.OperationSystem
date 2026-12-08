@@ -1,4 +1,5 @@
 using BuildingBlocks.Application.Abstractions;
+using BuildingBlocks.Contracts.Authorization;
 using BuildingBlocks.Domain.Results;
 using Identity.Application.Abstractions;
 using Identity.Domain.Authorization;
@@ -44,7 +45,7 @@ internal static class RoleAssignmentAuthorization
     /// the window where a request passes JWT authorization, waits behind a demotion, and would
     /// otherwise continue executing with stale Administrator authority.
     /// </summary>
-    public static async Task<Result<Role>> GetLiveActorRoleAsync(
+    public static Task<Result<Role>> GetLiveActorRoleAsync(
         IIdentityDbContext db,
         IUserContext userContext,
         IPermissionRegistry permissions,
@@ -53,20 +54,32 @@ internal static class RoleAssignmentAuthorization
         CancellationToken cancellationToken)
     {
         if (userContext.UserId is not { } actorId ||
+            userContext.UserType != UserType.SystemAdministrator ||
             !userContext.HasPermission(requiredPermission))
         {
-            return LiveAccessDenied;
+            return Task.FromResult(Result.Failure<Role>(LiveAccessDenied));
         }
 
+        return GetLiveActorRoleAsync(db, actorId, permissions, requiredPermission, now, cancellationToken);
+    }
+
+    public static async Task<Result<Role>> GetLiveActorRoleAsync(
+        IIdentityDbContext db,
+        Guid actorId,
+        IPermissionRegistry permissions,
+        string requiredPermission,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         var actor = await db.Users.AsNoTracking()
             .FirstOrDefaultAsync(user => user.Id == actorId, cancellationToken);
         if (actor is null ||
             actor.Status != UserStatus.Active ||
             actor.IsLockedOut(now) ||
             actor.LoginEmailReleased ||
+            actor.StationStaffAccessPending ||
             actor.ExternalReferenceId is not null ||
-            actor.UserType != BuildingBlocks.Contracts.Authorization.UserType.SystemAdministrator ||
-            actor.UserType != userContext.UserType)
+            actor.UserType != UserType.SystemAdministrator)
         {
             return LiveAccessDenied;
         }

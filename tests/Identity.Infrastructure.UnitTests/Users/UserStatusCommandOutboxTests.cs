@@ -1,6 +1,8 @@
 using System.Text.Json;
 using BuildingBlocks.Application.Abstractions;
+using BuildingBlocks.Application.Auditing;
 using BuildingBlocks.Application.Authorization;
+using BuildingBlocks.Contracts.Auditing;
 using BuildingBlocks.Contracts.Authorization;
 using Identity.Application.Authorization;
 using Identity.Application.Features.Users;
@@ -55,6 +57,41 @@ public sealed class UserStatusCommandOutboxTests
         integrationEvent.UserId.ShouldBe(user.Id);
         integrationEvent.UserType.ShouldBe(UserType.StationStaff);
         integrationEvent.ReleaseEmail.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Deleting_station_user_enqueues_unlink_once_and_preserves_history()
+    {
+        await using var db = CreateDb();
+        var user = await AddLinkedStationUserAsync(db);
+        var externalReferenceId = user.ExternalReferenceId!.Value;
+        var actor = await AddAdministratorAsync(db, [IdentityPermissions.Users.Delete]);
+        var handler = new DeleteUserCommandHandler(
+            db,
+            new TestUserContext(actor.Id, [IdentityPermissions.Users.Delete]),
+            new PermissionRegistry([new IdentityPermissionCatalog()]),
+            new SystemAuditContext(),
+            TimeProvider.System);
+        var request = new DeleteUserCommand(user.Id, user.RowVersion);
+
+        (await handler.Handle(request, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+        (await handler.Handle(request, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+
+        var message = await db.OutboxMessages.SingleAsync(m => m.Type.Contains(nameof(PortalUserDeactivated)));
+        var integrationEvent = JsonSerializer.Deserialize<PortalUserDeactivated>(message.Content);
+        integrationEvent.ShouldNotBeNull();
+        integrationEvent.ExternalReferenceId.ShouldBe(externalReferenceId);
+        integrationEvent.UserId.ShouldBe(user.Id);
+        integrationEvent.UserType.ShouldBe(UserType.StationStaff);
+        integrationEvent.ReleaseEmail.ShouldBeTrue();
+        var auditMessage = await db.OutboxMessages.SingleAsync(m => m.Type.Contains(nameof(AuditEntryRecorded)));
+        var audit = JsonSerializer.Deserialize<AuditEntryRecorded>(auditMessage.Content);
+        audit.ShouldNotBeNull();
+        audit.Action.ShouldBe(AuditActions.Deleted);
+        audit.EntityId.ShouldBe(user.Id);
+        user.DeletedAtUtc.ShouldNotBeNull();
+        user.ExternalReferenceId.ShouldBeNull();
+        user.DisplayName.ShouldBe("Station Staff");
     }
 
     private static IdentityDbContext CreateDb() =>

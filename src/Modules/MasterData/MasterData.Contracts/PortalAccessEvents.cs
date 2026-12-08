@@ -33,6 +33,7 @@ public sealed record LinkedEmailChangeRequested : IntegrationEvent
     public required Guid ExternalReferenceId { get; init; }
     public required Guid UserId { get; init; }
     public required string NewEmail { get; init; }
+    public Guid? LinkId { get; init; }
 }
 
 /// <summary>Raised when a linked MasterData record is deactivated/removed, so Identity revokes access.</summary>
@@ -40,6 +41,7 @@ public sealed record LinkedRecordDeactivated : IntegrationEvent
 {
     public required Guid ExternalReferenceId { get; init; }
     public required Guid UserId { get; init; }
+    public Guid? LinkId { get; init; }
 
     /// <summary>True when the record is permanently removed and its email should be released for reuse.</summary>
     public bool ReleaseEmail { get; init; }

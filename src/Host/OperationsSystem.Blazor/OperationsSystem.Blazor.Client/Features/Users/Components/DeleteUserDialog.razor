@@ -1,0 +1,66 @@
+@inject IdentityApiClient Identity
+@inject DialogService DialogService
+@inject NotificationService Notifications
+
+<RadzenStack Gap="1rem">
+    <p>@string.Format(UiStrings.Users.ConfirmDelete, DisplayName)</p>
+    @if (errorMessage is { } error)
+    {
+        <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error"
+                                  OnDismiss="@(() => errorMessage = null)">
+            @error
+        </DismissibleDialogMessage>
+    }
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
+                      Click="@(() => DialogService.Close())" Disabled="@isSubmitting" />
+        <RadzenButton Text="@UiStrings.Users.Delete" Icon="delete" ButtonStyle="ButtonStyle.Danger"
+                      IsBusy="@isSubmitting" Click="@DeleteAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter, EditorRequired] public Guid UserId { get; set; }
+    [Parameter, EditorRequired] public string DisplayName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string RowVersion { get; set; } = string.Empty;
+
+    public enum Outcome { Deleted, Reload }
+
+    private bool isSubmitting;
+    private string? errorMessage;
+
+    private async Task DeleteAsync()
+    {
+        if (isSubmitting)
+            return;
+
+        isSubmitting = true;
+        errorMessage = null;
+        try
+        {
+            await Identity.DeleteUserAsync(UserId, RowVersion);
+            Notifications.Notify(NotificationSeverity.Success, UiStrings.Users.DeleteSuccess);
+            DialogService.Close(Outcome.Deleted);
+        }
+        catch (ApiException ex) when (UserAccessChangePolicy.IsStaleProblemCode(ex.ProblemCode))
+        {
+            Notifications.Notify(NotificationSeverity.Error, UiStrings.Users.DeleteChangedConcurrently);
+            DialogService.Close(Outcome.Reload);
+        }
+        catch (ApiException ex)
+        {
+            errorMessage = ex.ProblemCode switch
+            {
+                "Identity.User.CannotDeleteSelf" => UiStrings.Users.CannotDeleteSelf,
+                "Identity.User.LastAdmin" => UiStrings.Users.LastAdministratorRequired,
+                "Identity.User.StationAccessPending" => UiStrings.Users.StationAccessPending,
+                "Identity.User.ManagedRoleForbidden" => UiStrings.Users.ManagedRoleForbidden,
+                _ => ex.ToDisplayMessage(UiStrings.Common.SomethingWentWrong)
+            };
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

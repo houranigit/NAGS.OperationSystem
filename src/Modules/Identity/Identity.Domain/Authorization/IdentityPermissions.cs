@@ -13,6 +13,7 @@ public static class IdentityPermissions
         public const string Update = "identity.users.update";
         public const string Invite = "identity.users.invite";
         public const string Deactivate = "identity.users.deactivate";
+        public const string Delete = "identity.users.delete";
         public const string Lock = "identity.users.lock";
         public const string Unlock = "identity.users.unlock";
         public const string AssignRole = "identity.users.assign-role";
@@ -41,7 +42,7 @@ public static class IdentityPermissions
     public static IReadOnlyList<string> All { get; } =
     [
         Users.View, Users.Update, Users.Invite,
-        Users.Deactivate, Users.Lock, Users.Unlock, Users.AssignRole,
+        Users.Deactivate, Users.Delete, Users.Lock, Users.Unlock, Users.AssignRole,
         Users.ChangeAccountType,
         Users.Suspend, Users.RestoreAccess, Users.ResetMfa,
         Roles.View, Roles.Create, Roles.Update, Roles.Delete, Roles.ManagePermissions,

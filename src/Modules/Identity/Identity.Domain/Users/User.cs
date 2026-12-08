@@ -11,9 +11,9 @@ namespace Identity.Domain.Users;
 /// a password. Has exactly one role for v1.0.0. Supports lockout and a status lifecycle.
 /// Carries its <see cref="UserType"/> (business identity/data scope) and, for linked accounts, the
 /// <see cref="ExternalReferenceId"/> of the originating MasterData record. Direct accounts may
-/// transition between administrator and viewer access; linked account types remain fixed.
+/// transition between administrator and viewer access. Station staff links are managed with MasterData.
 /// </summary>
-public sealed class User : AggregateRoot<Guid>, IAuditable
+public sealed partial class User : AggregateRoot<Guid>, IAuditable
 {
     private readonly List<string> _recoveryCodeHashes = [];
 
@@ -41,6 +41,9 @@ public sealed class User : AggregateRoot<Guid>, IAuditable
     /// retained for audit, but it no longer participates in login-email uniqueness.
     /// </summary>
     public bool LoginEmailReleased { get; private set; }
+
+    /// <summary>When an administrator removed the login account from user management.</summary>
+    public DateTimeOffset? DeletedAtUtc { get; private set; }
 
     /// <summary>A pending, not-yet-verified new login email (linked email-change workflow).</summary>
     public string? PendingEmail { get; private set; }
@@ -223,6 +226,7 @@ public sealed class User : AggregateRoot<Guid>, IAuditable
         Status = UserStatus.Deactivated;
         LoginEmailReleased = true;
         ExternalReferenceId = null;
+        StationStaffLinkId = null;
         PendingEmail = null;
         EmailChangeToken = null;
         EmailChangeExpiresAtUtc = null;
@@ -230,6 +234,23 @@ public sealed class User : AggregateRoot<Guid>, IAuditable
         UpdatedAtUtc = now;
         RaiseDomainEvent(new UserDeactivatedEvent(Id));
         return Result.Success();
+    }
+
+    public void Delete(DateTimeOffset now)
+    {
+        if (DeletedAtUtc is not null)
+            return;
+
+        ReleaseLoginEmail(now);
+        PasswordHash = null;
+        MfaEnabled = false;
+        MfaSecret = null;
+        _recoveryCodeHashes.Clear();
+        InvitationToken = null;
+        InvitationExpiresAtUtc = null;
+        PasswordResetToken = null;
+        PasswordResetExpiresAtUtc = null;
+        DeletedAtUtc = now;
     }
 
     public Result Activate(string invitationTokenHash, string passwordHash, DateTimeOffset now)
@@ -254,7 +275,7 @@ public sealed class User : AggregateRoot<Guid>, IAuditable
     /// <summary>Checks whether an invitation token can currently activate this account.</summary>
     public Result ValidateInvitation(string invitationTokenHash, DateTimeOffset now)
     {
-        if (Status != UserStatus.Invited)
+        if (Status != UserStatus.Invited || StationStaffAccessPending)
             return Error.Conflict("Only an invited account can be activated.", "Identity.User.NotInvited");
 
         if (InvitationToken is null || !string.Equals(InvitationToken, invitationTokenHash, StringComparison.Ordinal))
@@ -268,7 +289,7 @@ public sealed class User : AggregateRoot<Guid>, IAuditable
 
     public Result ResendInvitation(string invitationTokenHash, DateTimeOffset invitationExpiresAtUtc, DateTimeOffset now)
     {
-        if (Status != UserStatus.Invited)
+        if (Status != UserStatus.Invited || StationStaffAccessPending)
             return Error.Conflict("Only an invited account can have its invitation resent.", "Identity.User.NotInvited");
 
         InvitationToken = invitationTokenHash;
@@ -283,7 +304,7 @@ public sealed class User : AggregateRoot<Guid>, IAuditable
     /// </summary>
     public Result RequestPasswordReset(string tokenHash, DateTimeOffset expiresAtUtc, DateTimeOffset now)
     {
-        if (Status != UserStatus.Active)
+        if (Status != UserStatus.Active || StationStaffAccessPending)
             return Error.Conflict("Only an active account can reset its password.", "Identity.User.NotActive");
 
         PasswordResetToken = tokenHash;

@@ -47,6 +47,7 @@ public sealed class TokenSecurityValidator(IIdentityDbContext db, TimeProvider t
             .Where(u =>
                 u.Id == userId
                 && u.Status == UserStatus.Active
+                && !u.StationStaffAccessPending
                 && u.SecurityStamp == stamp
                 && (u.LockoutEndUtc == null || u.LockoutEndUtc <= now));
 

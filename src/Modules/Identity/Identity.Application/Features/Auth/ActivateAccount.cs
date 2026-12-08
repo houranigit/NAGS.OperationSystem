@@ -60,7 +60,8 @@ public sealed class ActivateAccountCommandHandler(
             {
                 ExternalReferenceId = externalReferenceId,
                 UserId = user.Id,
-                UserType = user.UserType
+                UserType = user.UserType,
+                LinkId = user.StationStaffLinkId
             });
         }
 

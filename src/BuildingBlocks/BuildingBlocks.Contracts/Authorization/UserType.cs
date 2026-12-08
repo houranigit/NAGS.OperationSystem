@@ -4,8 +4,8 @@ namespace BuildingBlocks.Contracts.Authorization;
 /// The business identity/data-scope of an account. This is an authorization-framework concept
 /// shared across modules: a permission declares which user types it is compatible with, and
 /// MasterData requests portal access for one of the linked types. The set is deliberately small
-/// and stable; direct accounts may transition between System Administrator and Viewer Only while
-/// linked account types remain immutable. It is not a role (roles are configurable permissions).
+/// and stable. Account-type changes are governed by Identity and coordinate staff links with
+/// MasterData. It is not a role (roles are configurable permissions).
 /// </summary>
 public enum UserType
 {

@@ -419,6 +419,37 @@ public sealed class IdentityDataSeederTests
     }
 
     [Fact]
+    public async Task Seed_preserves_bootstrap_account_deletion_when_a_replacement_admin_exists()
+    {
+        await using var db = CreateDb($"identity-seed-{Guid.NewGuid():N}");
+        var seeder = CreateSeeder(
+            db,
+            new TestPermissionRegistry([IdentityPermissions.Users.View]),
+            new NoopInvitationNotifier(),
+            adminPassword: "Admin#12345");
+        await seeder.SeedAsync();
+
+        var bootstrap = await db.Users.SingleAsync();
+        var now = DateTimeOffset.UtcNow;
+        var replacement = User.CreateActive(
+            Email.Create("replacement-admin@example.com").Value,
+            "Replacement Administrator",
+            bootstrap.RoleId,
+            "hash:replacement",
+            now).Value;
+        db.Users.Add(replacement);
+        bootstrap.Delete(now);
+        await db.SaveChangesAsync();
+
+        await seeder.SeedAsync();
+
+        var formerBootstrap = await db.Users.SingleAsync(user => user.Email.Value == "bootstrap@example.com");
+        formerBootstrap.Id.ShouldBe(bootstrap.Id);
+        formerBootstrap.DeletedAtUtc.ShouldBe(now);
+        (await db.Users.CountAsync()).ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Seed_fails_closed_when_invalid_bootstrap_configuration_creates_no_protected_holder()
     {
         var databaseName = $"identity-seed-{Guid.NewGuid():N}";

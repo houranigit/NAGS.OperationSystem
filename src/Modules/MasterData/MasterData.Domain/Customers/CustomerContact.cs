@@ -133,7 +133,7 @@ public sealed class CustomerContact : Entity<Guid>, IAuditable
     /// <summary>Links the provisioned portal user, ignoring stale replies from a superseded request.</summary>
     public void LinkUser(Guid userId, Guid? correlationId, DateTimeOffset now)
     {
-        if (correlationId is { } id && PortalCorrelationId is { } current && id != current)
+        if (!MatchesProvisioningRequest(correlationId))
             return;
 
         LinkedUserId = userId;
@@ -220,7 +220,7 @@ public sealed class CustomerContact : Entity<Guid>, IAuditable
     /// <summary>Records a provisioning failure (visible, retryable) for the matching request.</summary>
     public void MarkPortalFailed(Guid? correlationId, string reason, DateTimeOffset now)
     {
-        if (correlationId is { } id && PortalCorrelationId is { } current && id != current)
+        if (!MatchesProvisioningRequest(correlationId))
             return;
 
         PortalState = PortalAccess.PortalAccessState.Failed;
@@ -249,6 +249,9 @@ public sealed class CustomerContact : Entity<Guid>, IAuditable
         PortalFailureReason = null;
         UpdatedAtUtc = now;
     }
+
+    public bool MatchesProvisioningRequest(Guid? correlationId) =>
+        PortalState == PortalAccess.PortalAccessState.Provisioning && PortalCorrelationId == correlationId;
 
     private static Result<string> ValidateName(string? name)
     {

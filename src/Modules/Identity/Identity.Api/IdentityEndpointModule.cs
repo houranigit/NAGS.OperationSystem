@@ -15,6 +15,7 @@ public sealed class IdentityEndpointModule : IEndpointModule
         AuthEndpoints.Map(group);
         RoleEndpoints.Map(group);
         UserEndpoints.Map(group);
+        StationStaffAccessEndpoints.Map(group);
         SessionEndpoints.Map(group);
     }
 }

@@ -21,7 +21,8 @@ internal static class EffectiveUserPermissions
         Role? role,
         IPermissionRegistry permissionRegistry)
     {
-        if (!Enum.IsDefined(user.UserType)
+        if (user.StationStaffAccessPending
+            || !Enum.IsDefined(user.UserType)
             || role is null
             || role.Id != user.RoleId
             || !Enum.IsDefined(role.CompatibleUserType)

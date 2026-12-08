@@ -74,6 +74,20 @@ public sealed class IdentityApiClient(BrowserApiClient api)
         CancellationToken ct = default) =>
         api.PutAsync($"/identity/users/{id}/role", request, rowVersion, ct);
 
+    public Task<StationAccessStatus> GetStationAccessStatusAsync(
+        Guid id, Guid? operationId, CancellationToken ct = default)
+    {
+        var query = new QueryBuilder().Add("operationId", operationId?.ToString()).Build();
+        return api.GetAsync<StationAccessStatus>($"/identity/users/{id}/station-access{query}", ct);
+    }
+
+    public Task<IReadOnlyList<StationAccessOption>> GetStationAccessOptionsAsync(Guid id, CancellationToken ct = default) =>
+        api.GetAsync<IReadOnlyList<StationAccessOption>>($"/identity/users/{id}/station-access/options", ct);
+
+    public Task<StationAccessStatus> ChangeStationAccessAsync(
+        Guid id, StationAccessRequest request, string rowVersion, CancellationToken ct = default) =>
+        api.PostAsync<StationAccessRequest, StationAccessStatus>($"/identity/users/{id}/station-access", request, rowVersion, ct);
+
     public Task LockUserAsync(Guid id, CancellationToken ct = default) =>
         api.PostAsync($"/identity/users/{id}/lock", ct);
 
@@ -91,6 +105,9 @@ public sealed class IdentityApiClient(BrowserApiClient api)
 
     public Task DeactivateUserAsync(Guid id, CancellationToken ct = default) =>
         api.PostAsync($"/identity/users/{id}/deactivate", ct);
+
+    public Task DeleteUserAsync(Guid id, string rowVersion, CancellationToken ct = default) =>
+        api.DeleteAsync($"/identity/users/{id}", rowVersion, ct);
 
     public Task ResendInvitationAsync(Guid id, CancellationToken ct = default) =>
         api.PostAsync($"/identity/users/{id}/resend-invitation", ct);

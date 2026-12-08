@@ -60,6 +60,9 @@
                                 <RowAction Text="@UiStrings.Users.Deactivate" Icon="person_off" Danger="true"
                                            Permission="@IdentityPermissions.UsersDeactivate"
                                            Visible="@(u.Status != "Deactivated")" OnClick="@DeactivateAsync" />
+                                <RowAction Text="@UiStrings.Users.Delete" Icon="delete" Danger="true"
+                                           Permission="@IdentityPermissions.UsersDelete"
+                                           Visible="@CanDelete(u)" OnClick="@OpenDeleteAsync" />
                             </RowActionMenu>
                         }
                     </div>
@@ -465,7 +468,10 @@
         || (CanResetMfa(u) && Auth.HasPermission(IdentityPermissions.UsersResetMfa))
         || (!u.IsLockedOut && Auth.HasPermission(IdentityPermissions.UsersLock))
         || (u.Status != "Suspended" && u.Status != "Deactivated" && Auth.HasPermission(IdentityPermissions.UsersSuspend))
-        || (u.Status != "Deactivated" && Auth.HasPermission(IdentityPermissions.UsersDeactivate));
+        || (u.Status != "Deactivated" && Auth.HasPermission(IdentityPermissions.UsersDeactivate))
+        || (Auth.HasPermission(IdentityPermissions.UsersDelete) && CanDelete(u));
+
+    private bool CanDelete(UserDetail target) => Auth.User is { } actor && actor.Id != target.Id;
 
     private static bool CanResetMfa(UserDetail u) => u.MfaEnabled || u.MfaEnrollmentRequired;
 
@@ -634,6 +640,30 @@
             await LoadAsync();
             Notifications.Notify(NotificationSeverity.Success, UiStrings.Users.AccessChangedSuccess);
         }
+        else if (result is ChangeUserAccessDialog.Outcome.Reload)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenDeleteAsync()
+    {
+        if (user is not { } target)
+            return;
+
+        var result = await DialogService.OpenAsync<DeleteUserDialog>(UiStrings.Users.Delete,
+            new Dictionary<string, object?>
+            {
+                [nameof(DeleteUserDialog.UserId)] = target.Id,
+                [nameof(DeleteUserDialog.DisplayName)] = target.DisplayName,
+                [nameof(DeleteUserDialog.RowVersion)] = target.RowVersion
+            },
+            new DialogOptions { ShowClose = false, CloseDialogOnEsc = false, CloseDialogOnOverlayClick = false });
+
+        if (result is DeleteUserDialog.Outcome.Deleted)
+            Navigation.NavigateTo("/users");
+        else if (result is DeleteUserDialog.Outcome.Reload)
+            await LoadAsync();
     }
 
     private async Task OpenAuditDetailAsync(Guid trailId)

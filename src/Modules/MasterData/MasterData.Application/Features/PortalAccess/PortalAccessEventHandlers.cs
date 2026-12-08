@@ -11,13 +11,16 @@ namespace MasterData.Application.Features.PortalAccess;
 /// Stores the linked portal <c>User</c> id on the originating MasterData record once Identity has
 /// provisioned the invited account. Idempotent via the module inbox.
 /// </summary>
-public sealed class PortalUserProvisionedHandler(IMasterDataDbContext db, TimeProvider timeProvider)
+public sealed class PortalUserProvisionedHandler(IMasterDataDbContext db, IUserDeletionReader deletedUsers, TimeProvider timeProvider)
     : IIntegrationEventHandler<PortalUserProvisioned>
 {
     private const string Consumer = "MasterData.PortalUserProvisioned";
 
     public async Task HandleAsync(PortalUserProvisioned integrationEvent, CancellationToken cancellationToken = default)
     {
+        // Order provisioning and permanent unlink against the same MasterData record. Checking the
+        // Identity tombstone handles a deletion that committed before the first link was recorded.
+        await using var transaction = await db.BeginSerializableTransactionAsync(cancellationToken);
         if (await db.HasProcessedAsync(integrationEvent.EventId, Consumer, cancellationToken))
             return;
 
@@ -28,18 +31,31 @@ public sealed class PortalUserProvisionedHandler(IMasterDataDbContext db, TimePr
             case UserType.StationStaff:
                 var staff = await db.StaffMembers
                     .FirstOrDefaultAsync(s => s.Id == integrationEvent.ExternalReferenceId, cancellationToken);
-                staff?.LinkUser(integrationEvent.UserId, integrationEvent.CorrelationId, now);
+                if (staff is not null && staff.MatchesProvisioningRequest(integrationEvent.CorrelationId))
+                {
+                    if (await deletedUsers.IsDeletedAsync(integrationEvent.UserId, cancellationToken))
+                        staff.UnlinkUser(now);
+                    else
+                        staff.LinkUser(integrationEvent.UserId, integrationEvent.CorrelationId, now);
+                }
                 break;
 
             case UserType.CustomerContact:
                 var contact = await db.CustomerContacts
                     .FirstOrDefaultAsync(c => c.Id == integrationEvent.ExternalReferenceId, cancellationToken);
-                contact?.LinkUser(integrationEvent.UserId, integrationEvent.CorrelationId, now);
+                if (contact is not null && contact.MatchesProvisioningRequest(integrationEvent.CorrelationId))
+                {
+                    if (await deletedUsers.IsDeletedAsync(integrationEvent.UserId, cancellationToken))
+                        contact.UnlinkUser(now);
+                    else
+                        contact.LinkUser(integrationEvent.UserId, integrationEvent.CorrelationId, now);
+                }
                 break;
         }
 
         db.MarkProcessed(integrationEvent.EventId, Consumer, timeProvider);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }
 
@@ -97,7 +113,8 @@ public sealed class PortalUserActivatedHandler(IMasterDataDbContext db, TimeProv
         {
             case UserType.StationStaff:
                 var staff = await db.StaffMembers
-                    .FirstOrDefaultAsync(s => s.Id == integrationEvent.ExternalReferenceId, cancellationToken);
+                    .FirstOrDefaultAsync(s => s.Id == integrationEvent.ExternalReferenceId &&
+                        s.PortalLinkId == integrationEvent.LinkId, cancellationToken);
                 if (staff is not null &&
                     await db.Stations.AnyAsync(s => s.Id == staff.StationId && s.IsActive, cancellationToken))
                 {
@@ -138,7 +155,8 @@ public sealed class PortalUserAccessRestoredHandler(IMasterDataDbContext db, Tim
         {
             case UserType.StationStaff:
                 var staff = await db.StaffMembers
-                    .FirstOrDefaultAsync(s => s.Id == integrationEvent.ExternalReferenceId, cancellationToken);
+                    .FirstOrDefaultAsync(s => s.Id == integrationEvent.ExternalReferenceId &&
+                        s.PortalLinkId == integrationEvent.LinkId, cancellationToken);
                 if (staff is not null &&
                     await db.Stations.AnyAsync(s => s.Id == staff.StationId && s.IsActive, cancellationToken))
                 {
@@ -187,7 +205,8 @@ public sealed class PortalUserEmailChangeConfirmedHandler(IMasterDataDbContext d
                 var staff = await db.StaffMembers
                     .FirstOrDefaultAsync(s =>
                         s.Id == integrationEvent.ExternalReferenceId &&
-                        s.LinkedUserId == integrationEvent.UserId, cancellationToken);
+                        s.LinkedUserId == integrationEvent.UserId &&
+                        s.PortalLinkId == integrationEvent.LinkId, cancellationToken);
                 staff?.ConfirmLoginEmailChange(integrationEvent.UserId, integrationEvent.Email, now);
                 break;
 
@@ -224,7 +243,8 @@ public sealed class PortalUserEmailChangeFailedHandler(IMasterDataDbContext db, 
                 var staff = await db.StaffMembers
                     .FirstOrDefaultAsync(s =>
                         s.Id == integrationEvent.ExternalReferenceId &&
-                        s.LinkedUserId == integrationEvent.UserId, cancellationToken);
+                        s.LinkedUserId == integrationEvent.UserId &&
+                        s.PortalLinkId == integrationEvent.LinkId, cancellationToken);
                 staff?.MarkLoginEmailChangeFailed(integrationEvent.UserId, integrationEvent.Email, integrationEvent.Reason, now);
                 break;
 
@@ -253,6 +273,7 @@ public sealed class PortalUserDeactivatedHandler(IMasterDataDbContext db, TimePr
 
     public async Task HandleAsync(PortalUserDeactivated integrationEvent, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await db.BeginSerializableTransactionAsync(cancellationToken);
         if (await db.HasProcessedAsync(integrationEvent.EventId, Consumer, cancellationToken))
             return;
 
@@ -264,7 +285,8 @@ public sealed class PortalUserDeactivatedHandler(IMasterDataDbContext db, TimePr
                 var staff = await db.StaffMembers
                     .FirstOrDefaultAsync(s =>
                         s.Id == integrationEvent.ExternalReferenceId &&
-                        s.LinkedUserId == integrationEvent.UserId, cancellationToken);
+                        s.LinkedUserId == integrationEvent.UserId &&
+                        s.PortalLinkId == integrationEvent.LinkId, cancellationToken);
                 if (staff is not null)
                 {
                     if (integrationEvent.ReleaseEmail)
@@ -291,5 +313,6 @@ public sealed class PortalUserDeactivatedHandler(IMasterDataDbContext db, TimePr
 
         db.MarkProcessed(integrationEvent.EventId, Consumer, timeProvider);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }

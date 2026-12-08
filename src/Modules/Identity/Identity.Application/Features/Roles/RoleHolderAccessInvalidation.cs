@@ -51,13 +51,14 @@ internal static class RoleHolderAccessInvalidation
                     ExternalReferenceId = externalReferenceId,
                     UserId = user.Id,
                     UserType = user.UserType,
+                    LinkId = user.StationStaffLinkId,
                     Email = canceledPendingEmail,
                     Reason =
                         "Login email verification was canceled because the account's access changed. Request the email change again."
                 });
             }
 
-            if (user.Status != UserStatus.Invited)
+            if (user.Status != UserStatus.Invited || user.StationStaffAccessPending)
                 continue;
 
             var invitation = tokenService.CreateSecureToken();

@@ -72,14 +72,19 @@ public sealed class PortalAccessRequestedHandler(
             cancellationToken);
         if (existing is not null)
         {
-            db.Enqueue(new PortalUserProvisioned
+            // A converted account's link is owned by its conversion operation, not by an older
+            // provisioning attempt. Re-announcing it here could overwrite the linked portal state.
+            if (existing.StationStaffLinkId is null)
             {
-                ExternalReferenceId = integrationEvent.ExternalReferenceId,
-                UserId = existing.Id,
-                UserType = existing.UserType,
-                Email = existing.Email.Value,
-                CorrelationId = integrationEvent.CorrelationId
-            });
+                db.Enqueue(new PortalUserProvisioned
+                {
+                    ExternalReferenceId = integrationEvent.ExternalReferenceId,
+                    UserId = existing.Id,
+                    UserType = existing.UserType,
+                    Email = existing.Email.Value,
+                    CorrelationId = integrationEvent.CorrelationId
+                });
+            }
             db.MarkProcessed(integrationEvent.EventId, Consumer, timeProvider);
             await db.SaveChangesAsync(cancellationToken);
             return;

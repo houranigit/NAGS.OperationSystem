@@ -225,7 +225,7 @@ public sealed class UpdateStaffMemberCommandHandler(IMasterDataDbContext db, IMa
         if (staff.LinkedUserId is { } linkedUserId && !string.Equals(previousEmail, staff.Email, StringComparison.Ordinal))
         {
             staff.MarkLoginEmailChangePending(staff.Email, now);
-            PortalAccess.PortalLifecycle.EnqueueEmailChange(db, staff.Id, linkedUserId, staff.Email);
+            PortalAccess.PortalLifecycle.EnqueueEmailChange(db, staff.Id, linkedUserId, staff.Email, staff.PortalLinkId);
         }
 
         var licensesCheck = await StaffMemberGuards.EnsureLicensesExistAsync(db, request.Licenses, cancellationToken);
@@ -413,7 +413,7 @@ public sealed class DeactivateStaffMemberCommandHandler(IMasterDataDbContext db,
         if (staff.IsActive && staff.LinkedUserId is { } linkedUserId)
         {
             staff.SuspendPortal(now);
-            PortalAccess.PortalLifecycle.EnqueueDeactivation(db, staff.Id, linkedUserId);
+            PortalAccess.PortalLifecycle.EnqueueDeactivation(db, staff.Id, linkedUserId, linkId: staff.PortalLinkId);
         }
 
         staff.Deactivate(now);

@@ -362,7 +362,7 @@ public sealed class DeactivateStationCommandHandler(IMasterDataDbContext db, IMa
             foreach (var staff in linkedStaff)
             {
                 staff.SuspendPortal(now);
-                PortalAccess.PortalLifecycle.EnqueueDeactivation(db, staff.Id, staff.LinkedUserId!.Value);
+                PortalAccess.PortalLifecycle.EnqueueDeactivation(db, staff.Id, staff.LinkedUserId!.Value, linkId: staff.PortalLinkId);
             }
         }
 

@@ -6,6 +6,7 @@ using Identity.Application;
 using Identity.Application.Abstractions;
 using Identity.Application.Authorization;
 using Identity.Application.Features.PortalAccess;
+using Identity.Application.Features.Users;
 using Identity.Contracts;
 using Identity.Infrastructure.Notifications;
 using MasterData.Contracts;
@@ -61,6 +62,7 @@ public static class IdentityInfrastructureExtensions
         services.AddScoped<ILinkedEmailVerificationNotifier, EmailLinkedEmailVerificationNotifier>();
         services.AddScoped<IWorkOrderEmailRecipientReader, WorkOrderEmailRecipientReader>();
         services.AddScoped<IUserDisplayNameReader, UserDisplayNameReader>();
+        services.AddScoped<IUserDeletionReader, UserDeletionReader>();
 
         // Contribute Identity's permissions to the composed cross-module registry.
         services.AddSingleton<IPermissionCatalog, IdentityPermissionCatalog>();
@@ -71,6 +73,8 @@ public static class IdentityInfrastructureExtensions
         services.AddIntegrationEventHandler<PortalAccessRequested, PortalAccessRequestedHandler>();
         services.AddIntegrationEventHandler<LinkedRecordDeactivated, LinkedRecordDeactivatedHandler>();
         services.AddIntegrationEventHandler<LinkedEmailChangeRequested, LinkedEmailChangeRequestedHandler>();
+        services.AddIntegrationEventHandler<StationStaffAccessReservationResolved, StationStaffAccessReservationResolvedHandler>();
+        services.AddIntegrationEventHandler<StationStaffAccessChangeApplied, StationStaffAccessChangeAppliedHandler>();
 
         services.AddScoped<IdentityDataSeeder>();
 

@@ -48,6 +48,7 @@ public sealed class LoginMfaCommandHandler(
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == challenge.UserId, cancellationToken);
         if (user is null
             || user.Status != UserStatus.Active
+            || user.StationStaffAccessPending
             || user.SecurityStamp != challenge.SecurityStamp
             || user.IsLockedOut(now)
             || !user.MfaEnabled
@@ -274,7 +275,7 @@ public sealed class ResetUserMfaCommandHandler(
             if (liveActorRole.IsFailure)
                 return liveActorRole.Error;
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
 

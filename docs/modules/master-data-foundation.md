@@ -398,7 +398,7 @@ WorkingSchedule preserves the legacy day-based model:
 
 - Runtime registration is invitation-only; there is no public self-registration.
 - Administrators may directly invite System Administrator and Viewer Only accounts from Identity.
-- A Station Staff or Customer Contact account originates from its MasterData record.
+- A new Station Staff or Customer Contact account originates from its MasterData record. An existing System Administrator may become Station Staff by linking an eligible Staff Member through Change access.
 - While creating a StaffMember or contact, an administrator can choose whether to grant portal access.
 - An administrator may also grant portal access later from an existing StaffMember or contact profile.
 - The administrator selects one role compatible with the requested user type.
@@ -466,8 +466,8 @@ and `ViewerOnly`. Roles remain permission collections:
 - Same-type Role changes are allowed for all four account types.
 - Identity may derive and atomically change a direct User from `SystemAdministrator` to
   `ViewerOnly`, or vice versa, when the selected Role has that direct type.
-- Identity rejects every transition between direct and linked types, and every
-  `StationStaff`/`CustomerContact` cross-transition.
+- A System Administrator may become Station Staff and a Station Staff user may become a System Administrator. The same User ID, login email, and account lifecycle status carry over. Other linked-type transitions are unsupported.
+- Moving to Station Staff requires an eligible Staff Member with the same normalized email, an active Station, and a compatible Role. MasterData reserves and links the Staff Member. Moving to System Administrator clears the portal link while preserving the Staff Member record and its operational history.
 - Portal access cannot be requested until the administrator has created or selected a compatible Role.
 - Identity never silently assigns a fallback Role.
 
@@ -476,9 +476,10 @@ Only the protected System Administrator Role is seeded for the bootstrap adminis
 Changing a User's access is a security-sensitive operation:
 
 - Same-type Role changes require `identity.users.assign-role`.
-- Direct account-type changes additionally require
+- Account-type changes additionally require
   `identity.users.change-account-type`; this avoids silently giving existing custom
   Role managers promotion/demotion authority.
+- Attaching a Staff Member also requires `masterdata.staff-members.grant-access`. Changes involving Station Staff go through the correlated Identity and MasterData outboxes. The Users workspace shows their progress and any business rejection. Station Staff access becomes usable after the new link is confirmed.
 - The caller cannot change their own access and cannot delegate permissions outside both their
   current live Role and token permission ceilings.
 - The last usable holder of the protected System Administrator Role cannot be demoted, moved to a
@@ -490,7 +491,7 @@ Changing a User's access is a security-sensitive operation:
 - Automatic failed-sign-in lockout uses the same boundary. The failure remains an authentication
   failure, but lockout is suppressed at the threshold while that User is the final sign-in-capable
   holder of the protected System Administrator Role.
-- The client supplies the current User rowversion. A stale dialog fails with a concurrency conflict
+- The client supplies the current User rowversion and the selected Staff Member rowversion when attaching a link. A stale dialog fails with a concurrency conflict
   instead of overwriting another administrator's decision.
 - A real change updates Role and UserType together, rotates the security stamp, revokes refresh
   sessions, invalidates pending password-reset and linked-email verification state, and is captured
@@ -615,6 +616,7 @@ Identity validates Roles against the combined permission catalogs registered by 
 - Reusing an email never reactivates or relinks the old User; Identity creates a new invited User with a new ID.
 - Deactivating a Customer, Station, StaffMember, or Contact without permanently removing it does not release the email because the source record and account may later be restored.
 - Identity preserves historical Users while allowing permanently released login emails to be reused by a new MasterData identity.
+- Users with `identity.users.delete` can permanently remove another account from the Users workspace. Identity retains its historical ID and attribution, clears credentials, revokes sessions, releases the login email, and unlinks any staff or customer contact portal access. The associated MasterData records remain available. The last protected administrator is ineligible for deletion, and startup honors an explicit deletion of the configured bootstrap account.
 - Deactivating an individual StaffMember deactivates the linked User and revokes active sessions.
 - Deactivating a Customer blocks access for all linked contacts.
 - Deactivating a Station blocks access for all linked StaffMembers.
@@ -629,9 +631,7 @@ Access checks fail closed: an active Identity account cannot gain scoped access 
 The initial discussion resolved the following:
 
 1. The individual workforce entity is `StaffMember`.
-2. The system has four supported UserTypes with permission-bearing compatible Roles; ViewerOnly is
-   a direct, globally scoped, read-only portal account. A direct account may transition only between
-   SystemAdministrator and ViewerOnly; linked account types remain immutable.
+2. The system has four supported UserTypes with permission-bearing compatible Roles. ViewerOnly is a direct, globally scoped, read-only portal account. SystemAdministrator can transition in either direction with ViewerOnly or StationStaff under the rules above.
 3. An administrator selects a compatible Role when requesting portal access.
 4. Portal access can be requested at initial creation or later.
 5. A linked email change is coordinated with Identity, changes the login email, and requires reverification.

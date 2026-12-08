@@ -37,6 +37,7 @@ internal static class UserLifecycleGuards
             && u.Status == UserStatus.Active
             && u.PasswordHash != null
             && !u.LoginEmailReleased
+            && !u.StationStaffAccessPending
             && (u.LockoutEndUtc == null || u.LockoutEndUtc <= now)
             && db.Roles.Any(r =>
                 r.Id == u.RoleId
@@ -68,6 +69,7 @@ internal static class UserLifecycleGuards
             && u.UserType == UserType.SystemAdministrator
             && u.Status != UserStatus.Deactivated
             && !u.LoginEmailReleased
+            && !u.StationStaffAccessPending
             && db.Roles.Any(r =>
                 r.Id == u.RoleId
                 && r.IsSystem
@@ -91,6 +93,7 @@ internal static class UserLifecycleGuards
         && user.Status == UserStatus.Active
         && user.PasswordHash is not null
         && !user.LoginEmailReleased
+        && !user.StationStaffAccessPending
         && !user.IsLockedOut(now);
 }
 
@@ -126,9 +129,12 @@ public sealed class LockUserCommandHandler(
             if (liveActorRole.IsFailure)
                 return liveActorRole.Error;
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
+
+            if (user.StationStaffAccessPending)
+                return StationStaffAccessRules.AlreadyPending;
 
             var isLastSignInCapable =
                 await UserLifecycleGuards.IsLastSignInCapableAdminAsync(
@@ -165,6 +171,7 @@ public sealed class LockUserCommandHandler(
                     ExternalReferenceId = externalReferenceId,
                     UserId = user.Id,
                     UserType = user.UserType,
+                    LinkId = user.StationStaffLinkId,
                     ReleaseEmail = false
                 });
             }
@@ -209,9 +216,12 @@ public sealed class UnlockUserCommandHandler(
             if (liveActorRole.IsFailure)
                 return liveActorRole.Error;
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
+
+            if (user.StationStaffAccessPending)
+                return StationStaffAccessRules.AlreadyPending;
 
             var result = user.Unlock(now);
             if (result.IsFailure)
@@ -225,6 +235,7 @@ public sealed class UnlockUserCommandHandler(
                     ExternalReferenceId = externalReferenceId,
                     UserId = user.Id,
                     UserType = user.UserType,
+                    LinkId = user.StationStaffLinkId,
                     IsActivated = user.Status == UserStatus.Active
                 });
             }
@@ -272,9 +283,12 @@ public sealed class DeactivateUserCommandHandler(
             if (liveActorRole.IsFailure)
                 return liveActorRole.Error;
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
+
+            if (user.StationStaffAccessPending)
+                return StationStaffAccessRules.AlreadyPending;
 
             var isLastSignInCapable =
                 await UserLifecycleGuards.IsLastSignInCapableAdminAsync(
@@ -307,6 +321,7 @@ public sealed class DeactivateUserCommandHandler(
                     ExternalReferenceId = externalReferenceId,
                     UserId = user.Id,
                     UserType = user.UserType,
+                    LinkId = user.StationStaffLinkId,
                     ReleaseEmail = false
                 });
             }
@@ -354,9 +369,12 @@ public sealed class SuspendUserCommandHandler(
             if (liveActorRole.IsFailure)
                 return liveActorRole.Error;
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
+
+            if (user.StationStaffAccessPending)
+                return StationStaffAccessRules.AlreadyPending;
 
             var isLastSignInCapable =
                 await UserLifecycleGuards.IsLastSignInCapableAdminAsync(
@@ -394,6 +412,7 @@ public sealed class SuspendUserCommandHandler(
                     ExternalReferenceId = externalReferenceId,
                     UserId = user.Id,
                     UserType = user.UserType,
+                    LinkId = user.StationStaffLinkId,
                     ReleaseEmail = false
                 });
             }
@@ -444,9 +463,12 @@ public sealed class RestoreAccessCommandHandler(
             if (liveActorRole.IsFailure)
                 return liveActorRole.Error;
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
+
+            if (user.StationStaffAccessPending)
+                return StationStaffAccessRules.AlreadyPending;
 
             var result = user.RestoreAccess(now);
             if (result.IsFailure)
@@ -470,6 +492,7 @@ public sealed class RestoreAccessCommandHandler(
                     ExternalReferenceId = externalReferenceId,
                     UserId = user.Id,
                     UserType = user.UserType,
+                    LinkId = user.StationStaffLinkId,
                     IsActivated = result.Value == AccessRestoreOutcome.Reactivated
                 });
             }
@@ -540,9 +563,12 @@ public sealed class ResendInvitationCommandHandler(
             if (liveActorRole.IsFailure)
                 return liveActorRole.Error;
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.Id && u.DeletedAtUtc == null, cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");
+
+            if (user.StationStaffAccessPending)
+                return StationStaffAccessRules.AlreadyPending;
 
             var token = tokenService.CreateSecureToken();
             var result = user.ResendInvitation(token.Hash, now.AddHours(_options.InvitationExpiryHours), now);

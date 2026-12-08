@@ -7,7 +7,9 @@ public enum UserAccessChangeKind
     Unsupported,
     RoleOnly,
     ElevationToAdministrator,
-    DemotionToViewer
+    DemotionToViewer,
+    DemotionToStationStaff,
+    ElevationFromStationStaff
 }
 
 public enum UserAccessRecoveryAction
@@ -29,10 +31,20 @@ public static class UserAccessChangePolicy
 
     public static IReadOnlyList<string> AllowedTargetTypes(
         string currentUserType,
-        bool canChangeAccountType)
+        bool canChangeAccountType,
+        bool canLinkStaffMember = false)
     {
-        if (canChangeAccountType && IsDirectType(currentUserType))
-            return UserTypes.Direct;
+        if (canChangeAccountType)
+        {
+            if (canLinkStaffMember && currentUserType == UserTypes.SystemAdministrator)
+                return [UserTypes.SystemAdministrator, UserTypes.ViewerOnly, UserTypes.StationStaff];
+
+            if (currentUserType == UserTypes.StationStaff)
+                return [UserTypes.StationStaff, UserTypes.SystemAdministrator];
+
+            if (IsDirectType(currentUserType))
+                return UserTypes.Direct;
+        }
 
         return string.IsNullOrWhiteSpace(currentUserType) ? [] : [currentUserType];
     }
@@ -40,8 +52,9 @@ public static class UserAccessChangePolicy
     public static bool IsTargetTypeAllowed(
         string currentUserType,
         string targetUserType,
-        bool canChangeAccountType) =>
-        AllowedTargetTypes(currentUserType, canChangeAccountType)
+        bool canChangeAccountType,
+        bool canLinkStaffMember = false) =>
+        AllowedTargetTypes(currentUserType, canChangeAccountType, canLinkStaffMember)
             .Contains(targetUserType, StringComparer.Ordinal);
 
     public static bool CanShowAction(
@@ -65,11 +78,17 @@ public static class UserAccessChangePolicy
         Guid currentRoleId,
         string targetUserType,
         Guid? targetRoleId,
-        bool canChangeAccountType) =>
+        bool canChangeAccountType,
+        bool canLinkStaffMember = false,
+        Guid? staffMemberId = null) =>
         targetRoleId is not null
-        && IsTargetTypeAllowed(currentUserType, targetUserType, canChangeAccountType)
+        && IsTargetTypeAllowed(currentUserType, targetUserType, canChangeAccountType, canLinkStaffMember)
+        && (!RequiresStaffMember(currentUserType, targetUserType) || staffMemberId is not null)
         && Classify(currentUserType, targetUserType) is not UserAccessChangeKind.Unsupported
         && !IsNoOp(currentUserType, currentRoleId, targetUserType, targetRoleId);
+
+    public static bool RequiresStaffMember(string currentUserType, string targetUserType) =>
+        Classify(currentUserType, targetUserType) == UserAccessChangeKind.DemotionToStationStaff;
 
     public static bool ShouldAcceptRoleLoadResult(
         int requestGeneration,
@@ -94,6 +113,8 @@ public static class UserAccessChangePolicy
                 UserAccessRecoveryAction.CloseAndReloadUser,
 
             "Identity.User.RoleNotFound" or
+            "Identity.User.StationStaffSelectionRequired" or
+            "Identity.User.StationStaffAlreadyLinked" or
             "Identity.User.SelectedRoleInvalid" or
             "Identity.Role.UnknownPermission" or
             "Identity.Role.IncompatiblePermission" or
@@ -121,6 +142,12 @@ public static class UserAccessChangePolicy
         {
             return UserAccessChangeKind.DemotionToViewer;
         }
+
+        if (currentUserType == UserTypes.SystemAdministrator && targetUserType == UserTypes.StationStaff)
+            return UserAccessChangeKind.DemotionToStationStaff;
+
+        if (currentUserType == UserTypes.StationStaff && targetUserType == UserTypes.SystemAdministrator)
+            return UserAccessChangeKind.ElevationFromStationStaff;
 
         return UserAccessChangeKind.Unsupported;
     }

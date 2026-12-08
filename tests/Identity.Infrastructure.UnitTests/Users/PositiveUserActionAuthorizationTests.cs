@@ -340,6 +340,7 @@ public sealed class PositiveUserActionAuthorizationTests
         public DbSet<User> Users => inner.Users;
         public DbSet<Role> Roles => inner.Roles;
         public DbSet<UserSession> Sessions => inner.Sessions;
+        public DbSet<StationStaffAccessChange> StationStaffAccessChanges => inner.StationStaffAccessChanges;
         public DbSet<OutboxMessage> OutboxMessages => inner.OutboxMessages;
         public DbSet<InboxMessage> InboxMessages => inner.InboxMessages;
 

@@ -89,6 +89,14 @@ public sealed record UpdateUserRequest(string DisplayName);
 public sealed record UpdateWorkOrderEmailPreferenceRequest(bool Enabled);
 public sealed record AssignRoleRequest(Guid RoleId);
 
+public sealed record StationAccessRequest(Guid RoleId, Guid? StaffMemberId, string? StaffRowVersion);
+public sealed record StationAccessOption(Guid StaffMemberId, string FullName, string StationName, string RowVersion)
+{
+    public string Label => $"{FullName} · {StationName}";
+}
+
+public sealed record StationAccessStatus(Guid? OperationId, string Status, string? ErrorCode);
+
 // --- Sessions --------------------------------------------------------------
 
 public sealed record UserSession(

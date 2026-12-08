@@ -51,7 +51,7 @@ public sealed class LoginCommandHandler(
 
         // Only an active account can sign in. Invited, Suspended, and Deactivated accounts all return
         // the same generic failure so the endpoint does not reveal an account's lifecycle state.
-        if (user is null || user.Status != UserStatus.Active || user.PasswordHash is null)
+        if (user is null || user.Status != UserStatus.Active || user.StationStaffAccessPending || user.PasswordHash is null)
             return InvalidCredentials;
 
         if (user.IsLockedOut(now))

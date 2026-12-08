@@ -254,6 +254,26 @@
   <data name="Users.DeactivatedAccessImmutable" xml:space="preserve"><value>لا يمكن تغيير الوصول لحساب غير نشط.</value></data>
   <data name="Users.AccessChangedConcurrently" xml:space="preserve"><value>قام مسؤول آخر بتغيير هذا المستخدم. أغلق النافذة وأعد تحميل المستخدم ثم راجع أحدث إعدادات الوصول.</value></data>
   <data name="Users.AccessChangedSuccess" xml:space="preserve"><value>تم تغيير وصول المستخدم وإلغاء أي جلسات نشطة.</value></data>
+  <data name="Users.Delete" xml:space="preserve"><value>حذف المستخدم</value></data>
+  <data name="Users.ConfirmDelete" xml:space="preserve"><value>هل تريد حذف حساب {0}؟ سيؤدي ذلك إلى تسجيل خروجه وإتاحة بريد تسجيل دخوله للاستخدام مجددًا. سيظل سجل نشاطه متاحًا.</value></data>
+  <data name="Users.DeleteSuccess" xml:space="preserve"><value>تم حذف المستخدم.</value></data>
+  <data name="Users.DeleteChangedConcurrently" xml:space="preserve"><value>تغيّر هذا الحساب قبل حذفه. راجع أحدث التفاصيل وحاول مرة أخرى.</value></data>
+  <data name="Users.CannotDeleteSelf" xml:space="preserve"><value>لا يمكنك حذف حسابك.</value></data>
+  <data name="Users.StationStaffSelectionStale" xml:space="preserve"><value>لم يعد عضو الفريق المحدد متاحًا. اختر مرة أخرى.</value></data>
+  <data name="Users.StaffMember" xml:space="preserve"><value>عضو فريق المحطة</value></data>
+  <data name="Users.SelectStaffMember" xml:space="preserve"><value>اختر أحد أعضاء فريق المحطة</value></data>
+  <data name="Users.NoStaffMemberMatch" xml:space="preserve"><value>لا يوجد عضو متاح في محطة نشطة يستخدم بريد تسجيل الدخول هذا.</value></data>
+  <data name="Users.StaffDemotionWarning" xml:space="preserve"><value>سيؤدي ذلك إلى إزالة صلاحيات الإدارة. سيقتصر وصول المستخدم على محطة عضو الفريق المحدد وفقًا لدوره.</value></data>
+  <data name="Users.StaffPromotionWarning" xml:space="preserve"><value>سيؤدي ذلك إلى منح صلاحيات الإدارة وإزالة ارتباط الحساب بسجل عضو الفريق.</value></data>
+  <data name="Users.StationAccessSuspended" xml:space="preserve"><value>تغيّر نوع الحساب وتم تعليق الوصول بسبب عدم توفر عضو الفريق أو المحطة.</value></data>
+  <data name="Users.ConfirmStaffAccessChange" xml:space="preserve"><value>هل تريد تغيير نوع حساب {0} إلى {1} بالدور {2} وربط الحساب بـ {3}؟ ستُنهى الجلسات النشطة.</value></data>
+  <data name="Users.ConfirmStaffPromotion" xml:space="preserve"><value>هل تريد تغيير نوع حساب {0} إلى {1} بالدور {2} وإلغاء ارتباط سجل الموظف؟ ستُنهى الجلسات النشطة.</value></data>
+  <data name="Users.LoadingAccessOptions" xml:space="preserve"><value>جارٍ تحميل خيارات الوصول…</value></data>
+  <data name="Users.AccessOptionsLoadFailed" xml:space="preserve"><value>تعذّر تحميل خيارات الوصول.</value></data>
+  <data name="Users.StationAccessPending" xml:space="preserve"><value>يجري تحديث ارتباط عضو الفريق وصلاحيات الحساب. يمكنك إغلاق هذه النافذة والتحقق من التقدم من خلال تغيير الوصول.</value></data>
+  <data name="Users.StationAccessStatusUnavailable" xml:space="preserve"><value>تعذّر تحميل أحدث حالة. تحقق من الحالة مرة أخرى قبل إرسال تغيير آخر.</value></data>
+  <data name="Users.StationAccessFailed" xml:space="preserve"><value>تعذّر إكمال تغيير وصول موظف المحطة. راجع الحساب وسجل الموظف قبل المحاولة مجددًا.</value></data>
+  <data name="Users.CheckAccessChangeStatus" xml:space="preserve"><value>التحقق من الحالة</value></data>
   <data name="Users.ConfirmDeactivate" xml:space="preserve"><value>هل تريد إلغاء تنشيط هذا المستخدم؟ سيتم تسجيل خروجهم من جميع الجلسات.</value></data>
   <data name="Users.ConfirmLock" xml:space="preserve"><value>هل تريد منع هذا المستخدم من تسجيل الدخول؟</value></data>
   <data name="Users.ConfirmSuspend" xml:space="preserve"><value>هل تريد تعليق هذا المستخدم؟ سيفقد الوصول حتى تتم استعادته.</value></data>

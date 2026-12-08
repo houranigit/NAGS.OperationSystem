@@ -27,13 +27,55 @@ public sealed class UserAccessChangePolicyTests
             .ShouldBe([currentType]);
     }
 
-    [Theory]
-    [InlineData(UserTypes.StationStaff)]
-    [InlineData(UserTypes.CustomerContact)]
-    public void Linked_type_remains_immutable_even_with_permission(string currentType)
+    [Fact]
+    public void Staff_link_permission_is_required_only_for_demotion()
     {
-        UserAccessChangePolicy.AllowedTargetTypes(currentType, canChangeAccountType: true)
-            .ShouldBe([currentType]);
+        UserAccessChangePolicy.AllowedTargetTypes(UserTypes.SystemAdministrator, canChangeAccountType: true)
+            .ShouldBe(UserTypes.Direct);
+
+        UserAccessChangePolicy.AllowedTargetTypes(UserTypes.StationStaff, canChangeAccountType: true)
+            .ShouldBe([UserTypes.StationStaff, UserTypes.SystemAdministrator]);
+    }
+
+    [Fact]
+    public void Station_access_permission_exposes_only_supported_types()
+    {
+        UserAccessChangePolicy.AllowedTargetTypes(UserTypes.SystemAdministrator, true, true)
+            .ShouldBe([UserTypes.SystemAdministrator, UserTypes.ViewerOnly, UserTypes.StationStaff]);
+
+        UserAccessChangePolicy.AllowedTargetTypes(UserTypes.StationStaff, true, true)
+            .ShouldBe([UserTypes.StationStaff, UserTypes.SystemAdministrator]);
+
+        UserAccessChangePolicy.AllowedTargetTypes(UserTypes.ViewerOnly, true, true)
+            .ShouldBe(UserTypes.Direct);
+
+        UserAccessChangePolicy.AllowedTargetTypes(UserTypes.CustomerContact, true, true)
+            .ShouldBe([UserTypes.CustomerContact]);
+
+        UserAccessChangePolicy.AllowedTargetTypes(UserTypes.StationStaff, false, true)
+            .ShouldBe([UserTypes.StationStaff]);
+    }
+
+    [Fact]
+    public void Demotion_requires_both_a_role_and_a_staff_member()
+    {
+        var roleId = Guid.NewGuid();
+
+        UserAccessChangePolicy.RequiresConfirmation(
+            UserTypes.SystemAdministrator, Guid.NewGuid(), UserTypes.StationStaff, roleId,
+            canChangeAccountType: true, canLinkStaffMember: true).ShouldBeFalse();
+
+        UserAccessChangePolicy.RequiresConfirmation(
+            UserTypes.SystemAdministrator, Guid.NewGuid(), UserTypes.StationStaff, roleId,
+            canChangeAccountType: true, canLinkStaffMember: true, staffMemberId: Guid.NewGuid()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Promotion_uses_the_existing_staff_link()
+    {
+        UserAccessChangePolicy.RequiresConfirmation(
+            UserTypes.StationStaff, Guid.NewGuid(), UserTypes.SystemAdministrator, Guid.NewGuid(),
+            canChangeAccountType: true).ShouldBeTrue();
     }
 
     [Fact]
@@ -221,6 +263,8 @@ public sealed class UserAccessChangePolicyTests
     }
 
     [Theory]
+    [InlineData(UserTypes.SystemAdministrator, UserTypes.StationStaff, UserAccessChangeKind.DemotionToStationStaff)]
+    [InlineData(UserTypes.StationStaff, UserTypes.SystemAdministrator, UserAccessChangeKind.ElevationFromStationStaff)]
     [InlineData(UserTypes.ViewerOnly, UserTypes.SystemAdministrator, UserAccessChangeKind.ElevationToAdministrator)]
     [InlineData(UserTypes.SystemAdministrator, UserTypes.ViewerOnly, UserAccessChangeKind.DemotionToViewer)]
     [InlineData(UserTypes.ViewerOnly, UserTypes.ViewerOnly, UserAccessChangeKind.RoleOnly)]

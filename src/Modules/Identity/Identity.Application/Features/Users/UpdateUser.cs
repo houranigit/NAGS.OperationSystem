@@ -47,7 +47,7 @@ public sealed class UpdateUserCommandHandler(
                 return liveActorRole.Error;
 
             var user = await db.Users.FirstOrDefaultAsync(
-                candidate => candidate.Id == request.Id,
+                candidate => candidate.Id == request.Id && candidate.DeletedAtUtc == null,
                 cancellationToken);
             if (user is null)
                 return Error.NotFound("User not found.", "Identity.User.NotFound");

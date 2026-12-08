@@ -41,6 +41,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.RoleId).IsRequired();
         builder.Property(u => u.UserType).HasConversion<string>().HasMaxLength(30).IsRequired();
         builder.Property(u => u.ExternalReferenceId);
+        builder.Property(u => u.StationStaffAccessPending).HasDefaultValue(false);
         builder.Property(u => u.LoginEmailReleased).IsRequired();
         builder.Property(u => u.PendingEmail).HasMaxLength(256);
         builder.Property(u => u.EmailChangeToken).HasMaxLength(128);
