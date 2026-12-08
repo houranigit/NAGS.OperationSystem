@@ -1,4 +1,3 @@
-using System.Net;
 using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Email;
 using BuildingBlocks.Domain.Results;
@@ -42,17 +41,19 @@ public sealed class FlightWorkOrderEmailQueue(
 
             var pdf = renderer.Render(source.Value);
             var flightNumber = flight.FlightNumber?.Value;
-            var subjectReference = flightNumber ?? $"Non-flight at {flight.Station.IataCode}";
-            var safeSubjectNumber = new string(subjectReference.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
-            var description = flight.IsFlight ? $"flight {flightNumber}" : flightNumber is null
-                ? $"the non-flight at {flight.Station.IataCode}" : $"non-flight {flightNumber}";
-            var html = $"""
-                <p>Hello {WebUtility.HtmlEncode(recipient.DisplayName)},</p>
-                <p>The attached work order PDF for {WebUtility.HtmlEncode(description)} includes the changes you saved.</p>
-                """;
-            db.EnqueueEmail(protector, new EmailMessage(recipient.Email, recipient.DisplayName,
-                $"Work order updated — {safeSubjectNumber}", html,
-                [new EmailAttachment(pdf.FileName, "application/pdf", pdf.Content)]), kind: "work-order-submission");
+            var (subjectReference, bodyReference) = (flight.IsFlight, flightNumber) switch
+            {
+                (true, _) => ($"Flight {flightNumber}", $"flight {flightNumber}"),
+                (false, null) => ($"Non-flight at {flight.Station.IataCode}", $"the non-flight at {flight.Station.IataCode}"),
+                _ => ($"Non-flight {flightNumber}", $"non-flight {flightNumber}")
+            };
+            var safeSubjectReference = new string(subjectReference.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
+            var email = NagsOperationsEmailTemplate.WorkOrder(
+                recipient.Email, recipient.DisplayName,
+                $"Work order updated - {safeSubjectReference}",
+                $"The attached work order for {bodyReference} reflects the changes you saved.",
+                new EmailAttachment(pdf.FileName, "application/pdf", pdf.Content));
+            db.EnqueueEmail(protector, email, kind: "work-order-submission");
 
             return Result.Success();
         }

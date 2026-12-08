@@ -1,3 +1,5 @@
+using BuildingBlocks.Application.Email;
+
 namespace BuildingBlocks.Infrastructure.Email;
 
 /// <summary>
@@ -15,5 +17,5 @@ public sealed class EmailOptions
     public string? Username { get; set; }
     public string? Password { get; set; }
     public string FromEmail { get; set; } = "no-reply@operationssystem.local";
-    public string FromName { get; set; } = "Operations System";
+    public string FromName { get; set; } = NagsOperationsEmailTemplate.BrandName;
 }

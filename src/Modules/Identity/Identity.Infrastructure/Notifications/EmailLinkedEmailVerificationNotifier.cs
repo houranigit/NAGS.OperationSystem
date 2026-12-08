@@ -1,5 +1,4 @@
 using System.Net;
-using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Email;
 using Identity.Application;
 using Identity.Application.Abstractions;
@@ -19,15 +18,20 @@ public sealed class EmailLinkedEmailVerificationNotifier(
     {
         var link = $"{_options.EmailChangeConfirmUrlBase}?email={WebUtility.UrlEncode(newEmail)}&token={WebUtility.UrlEncode(verificationToken)}";
 
-        var html =
-            $"""
-             <p>Hello {WebUtility.HtmlEncode(displayName)},</p>
-             <p>Please confirm this email address so it can become your Operations System sign-in email. Until you confirm, your current login email stays in effect.</p>
-             <p><a href="{WebUtility.HtmlEncode(link)}">Confirm this email address</a></p>
-             <p>This link expires in {_options.EmailChangeExpiryHours} hours.</p>
-             """;
+        var expiryHours = _options.EmailChangeExpiryHours;
+        var message = NagsOperationsEmailTemplate.AccountAction(
+            newEmail,
+            displayName,
+            subject: "Confirm your NAGS Operations sign-in email",
+            preview: "Verify the new address you’ll use to sign in.",
+            heading: "Confirm your sign-in email",
+            description: "Confirm this address to use it to sign in to NAGS Operations. Your current sign-in email stays active until you confirm.",
+            actionLabel: "Confirm email address",
+            actionUrl: link,
+            expiryNote: $"This link expires {expiryHours} {(expiryHours == 1 ? "hour" : "hours")} after the request.",
+            unexpectedNote: "If you didn’t request this change, you can ignore this email.");
 
-        db.EnqueueEmail(protector, new EmailMessage(newEmail, displayName, "Confirm your Operations System email", html), kind: "email-verification");
+        db.EnqueueEmail(protector, message, kind: "email-verification");
         await db.SaveChangesAsync(cancellationToken);
     }
 }

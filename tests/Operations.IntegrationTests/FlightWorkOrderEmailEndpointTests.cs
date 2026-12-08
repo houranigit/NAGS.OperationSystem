@@ -27,7 +27,7 @@ public sealed partial class FlightVisibilityScopeTests
         var arrivalTime = DateTimeOffset.UtcNow.AddHours(-2);
         var flightId = await SchedulePortalFlightAtAsync(admin, refs, "8796", arrivalTime, [actor.StaffId, peer.StaffId]);
         var detail = await PortalOperationsDetailAsync(actorClient, flightId);
-        var subject = $"Work order updated — {detail.FlightNumber}";
+        var subject = $"Work order updated - Flight {detail.FlightNumber}";
         EmailMessage[] Receipts() => factory.Emails.Messages.Where(message => message.Subject == subject).ToArray();
         var printPath = $"{Base}/flights/{flightId}/operations/print";
         var aircraft = await OperationsBatchAircraftAsync(admin);
@@ -69,8 +69,8 @@ public sealed partial class FlightVisibilityScopeTests
         var receipts = Receipts();
         receipts.Length.ShouldBe(2);
         receipts.ShouldAllBe(receipt => receipt.ToEmail == recipient);
-        AssertWorkOrderReceipt(receipts[0], initialPdf);
-        AssertWorkOrderReceipt(receipts[1], returnedPdf);
+        AssertWorkOrderReceipt(receipts[0], initialPdf, detail.FlightNumber);
+        AssertWorkOrderReceipt(receipts[1], returnedPdf, detail.FlightNumber);
 
         await SetWorkOrderEmailPreferenceAsync(actorClient, enabled: false);
         var correction = returnInput with { Arrival = returnInput.Arrival with { Remarks = "Updated return remarks" } };
@@ -106,7 +106,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var print = await client.GetAsync($"{Base}/flights/mobile/{flightId}/print");
         print.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         await factory.DrainOutboxesAsync();
-        factory.Emails.Messages.ShouldNotContain(message => message.Subject == $"Work order updated — {flight.FlightNumber}");
+        factory.Emails.Messages.ShouldNotContain(message => message.Subject == $"Work order updated - Flight {flight.FlightNumber}");
     }
 
     private static async Task SetWorkOrderEmailPreferenceAsync(HttpClient client, bool enabled)
@@ -122,8 +122,15 @@ public sealed partial class FlightVisibilityScopeTests
         return ReadWorkOrderPages(response.Content.Headers.ContentDisposition!.FileNameStar!, await response.Content.ReadAsByteArrayAsync());
     }
 
-    private static void AssertWorkOrderReceipt(EmailMessage receipt, PrintedWorkOrder expected)
+    private static void AssertWorkOrderReceipt(EmailMessage receipt, PrintedWorkOrder expected, string? flightNumber)
     {
+        var description = $"The attached work order for flight {flightNumber} reflects the changes you saved.";
+        receipt.HtmlBody.ShouldContain(description);
+        var plainText = receipt.PlainTextBody.ShouldNotBeNull();
+        plainText.ShouldContain(description);
+        plainText.ShouldContain(expected.FileName);
+        plainText.ShouldContain("Email me submitted work orders");
+
         var attachment = receipt.Attachments!.ShouldHaveSingleItem();
         attachment.ContentType.ShouldBe("application/pdf");
         attachment.FileName.ShouldBe(expected.FileName);

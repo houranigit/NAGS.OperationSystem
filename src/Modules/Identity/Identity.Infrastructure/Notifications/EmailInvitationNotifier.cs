@@ -28,15 +28,20 @@ public sealed class EmailInvitationNotifier(
     {
         var link = $"{_options.ActivationUrlBase}?email={WebUtility.UrlEncode(email)}&token={WebUtility.UrlEncode(invitationToken)}";
 
-        var html =
-            $"""
-             <p>Hello {WebUtility.HtmlEncode(displayName)},</p>
-             <p>You have been invited to the Operations System portal. Use the link below to set your password and activate your account.</p>
-             <p><a href="{WebUtility.HtmlEncode(link)}">Activate your account</a></p>
-             <p>This invitation expires in {_options.InvitationExpiryHours} hours.</p>
-             """;
+        var expiryHours = _options.InvitationExpiryHours;
+        var message = NagsOperationsEmailTemplate.AccountAction(
+            email,
+            displayName,
+            subject: "Activate your NAGS Operations account",
+            preview: "Set a password to access the portal.",
+            heading: "Activate your account",
+            description: "You’ve been invited to NAGS Operations. Set a password to activate your account and sign in to the portal.",
+            actionLabel: "Activate account",
+            actionUrl: link,
+            expiryNote: $"This invitation expires {expiryHours} {(expiryHours == 1 ? "hour" : "hours")} after it was issued.",
+            unexpectedNote: "If you weren’t expecting this invitation, you can ignore this email.");
 
-        db.EnqueueEmail(protector, new EmailMessage(email, displayName, "Activate your Operations System account", html), kind: "invitation");
+        db.EnqueueEmail(protector, message, kind: "invitation");
         await db.SaveChangesAsync(cancellationToken);
 
         if (!emailSender.IsEnabled && environment.IsDevelopment())

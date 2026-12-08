@@ -59,6 +59,10 @@ public sealed class IdentityDataSeederTests
         email.ShouldNotBeNull();
         email!.ToEmail.ShouldBe("bootstrap@example.com");
         email.Kind.ShouldBe("invitation");
+        email.Subject.ShouldBe("Activate your NAGS Operations account");
+        email.ProtectedPlainTextBody.ShouldNotBeNull();
+        var plainText = new TestEmailContentProtector().Unprotect(email.ProtectedPlainTextBody!);
+        plainText.ShouldContain("https://localhost/activate?email=bootstrap%40example.com&token=raw-bootstrap-token");
     }
 
     [Fact]

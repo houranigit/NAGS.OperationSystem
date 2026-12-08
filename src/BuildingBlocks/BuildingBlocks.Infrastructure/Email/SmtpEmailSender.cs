@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Mail;
+using System.Net.Mime;
+using System.Text;
 using BuildingBlocks.Application.Abstractions;
+using BuildingBlocks.Application.Email;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -13,6 +16,7 @@ namespace BuildingBlocks.Infrastructure.Email;
 /// </summary>
 public sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<SmtpEmailSender> logger) : IEmailSender
 {
+    private const string LogoResourceName = "NagsOperationsLogo.png";
     private readonly EmailOptions _options = options.Value;
 
     public bool IsEnabled => _options.EnableEmailNotifications;
@@ -28,11 +32,10 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Smtp
         using var mail = new MailMessage
         {
             From = new MailAddress(_options.FromEmail, _options.FromName),
-            Subject = message.Subject,
-            Body = message.HtmlBody,
-            IsBodyHtml = true
+            Subject = message.Subject
         };
         mail.To.Add(new MailAddress(message.ToEmail, message.ToName));
+        AddBody(mail, message);
         foreach (var attachment in message.Attachments ?? [])
         {
             // MailMessage owns the attachment streams and disposes them after delivery.
@@ -53,5 +56,31 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Smtp
 
         await client.SendMailAsync(mail, cancellationToken);
         logger.LogInformation("Sent email '{Subject}' to {Email}.", message.Subject, message.ToEmail);
+    }
+
+    private static void AddBody(MailMessage mail, EmailMessage message)
+    {
+        if (message.PlainTextBody is null)
+        {
+            mail.Body = message.HtmlBody;
+            mail.IsBodyHtml = true;
+            return;
+        }
+
+        mail.AlternateViews.Add(
+            AlternateView.CreateAlternateViewFromString(message.PlainTextBody, Encoding.UTF8, MediaTypeNames.Text.Plain));
+
+        var htmlView = AlternateView.CreateAlternateViewFromString(message.HtmlBody, Encoding.UTF8, MediaTypeNames.Text.Html);
+        mail.AlternateViews.Add(htmlView);
+
+        if (message.HtmlBody.Contains($"cid:{NagsOperationsEmailTemplate.LogoContentId}", StringComparison.Ordinal))
+        {
+            var logo = typeof(SmtpEmailSender).Assembly.GetManifestResourceStream(LogoResourceName)
+                ?? throw new InvalidOperationException("The NAGS Operations email logo resource is missing.");
+            htmlView.LinkedResources.Add(new LinkedResource(logo, MediaTypeNames.Image.Png)
+            {
+                ContentId = NagsOperationsEmailTemplate.LogoContentId
+            });
+        }
     }
 }

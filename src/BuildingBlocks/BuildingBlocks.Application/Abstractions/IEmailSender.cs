@@ -1,12 +1,13 @@
 namespace BuildingBlocks.Application.Abstractions;
 
-/// <summary>A single outbound email message with an HTML body and optional file attachments.</summary>
+/// <summary>An outbound email with an HTML body, an optional plain-text alternative, and optional file attachments.</summary>
 public sealed record EmailMessage(
     string ToEmail,
     string ToName,
     string Subject,
     string HtmlBody,
-    IReadOnlyList<EmailAttachment>? Attachments = null);
+    IReadOnlyList<EmailAttachment>? Attachments = null,
+    string? PlainTextBody = null);
 
 public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
 

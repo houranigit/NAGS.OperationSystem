@@ -17,6 +17,10 @@
     <PackageReference Include="Quartz.Extensions.Hosting" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Email/NagsOperationsLogo.png" LogicalName="NagsOperationsLogo.png" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
