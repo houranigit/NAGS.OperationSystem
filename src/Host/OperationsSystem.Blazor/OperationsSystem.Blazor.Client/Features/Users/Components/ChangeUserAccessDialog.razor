@@ -16,7 +16,14 @@
         @if (ShowStationAccessStatus)
         {
             <div class="cua-load-state" role="status">
-                <RadzenIcon Icon="sync" />
+                @if (stationStatusLoadFailed)
+                {
+                    <RadzenIcon Icon="error_outline" aria-hidden="true" />
+                }
+                else
+                {
+                    <span class="cua-status-spinner" aria-hidden="true"></span>
+                }
                 <span>@StationAccessProgressMessage</span>
                 @if (!isCheckingStationAccess)
                 {

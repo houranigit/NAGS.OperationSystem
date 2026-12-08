@@ -109,6 +109,26 @@
     color: var(--os-color-danger);
 }
 
+.cua-status-spinner {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border: 2px solid var(--os-color-primary-soft-border);
+    border-block-start-color: var(--os-color-primary);
+    border-radius: var(--os-radius-pill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .cua-status-spinner {
+        animation: cua-status-spin 800ms linear infinite;
+    }
+}
+
+@keyframes cua-status-spin {
+    to {
+        transform: rotate(1turn);
+    }
+}
+
 .cua-empty > .rz-icon {
     color: var(--os-color-warning);
 }
