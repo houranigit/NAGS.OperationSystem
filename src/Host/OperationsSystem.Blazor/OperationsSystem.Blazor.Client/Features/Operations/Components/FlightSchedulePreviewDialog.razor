@@ -1,0 +1,140 @@
+@using PreviewText = OperationsSystem.Blazor.Client.Localization.UiStrings.FlightSchedulePreview
+
+<div class="schedule-preview" @onkeydown="OnKeyDown" aria-busy="@isImporting.ToString().ToLowerInvariant()">
+    <header class="schedule-preview-header">
+        <div class="schedule-preview-file">
+            <span class="schedule-preview-file-icon"><RadzenIcon Icon="table_view" aria-hidden="true" /></span>
+            <div>
+                <h2><bdi>@FileName</bdi></h2>
+                @if (!hasImportResult)
+                {
+                    <p>@PreviewText.Description</p>
+                }
+            </div>
+        </div>
+        @if (rows.Count > 0)
+        {
+            <div class="schedule-preview-counts" role="status">
+                <span>@PreviewText.TotalRows(rows.Count)</span>
+                @if (importedRows.Count > 0)
+                {
+                    <span class="os-pill os-pill--success">@PreviewText.ImportedRows(importedRows.Count)</span>
+                }
+                @if (ReadyRows > 0)
+                {
+                    <span class="os-pill os-pill--success">@PreviewText.ReadyRows(ReadyRows)</span>
+                }
+                @if (failedRows > 0)
+                {
+                    <span class="os-pill os-pill--danger">@PreviewText.FailedRows(failedRows)</span>
+                }
+            </div>
+        }
+    </header>
+
+    @if (isLoading)
+    {
+        <div role="status"><LoadingCard Message="@PreviewText.Loading" /></div>
+    }
+    else if (loadError is not null)
+    {
+        <div role="alert"><ErrorState Message="@loadError" /></div>
+    }
+    else
+    {
+        @if (failedRows > 0)
+        {
+            <div class="schedule-preview-corrections">
+                <p>@PreviewText.Corrections</p>
+                <RadzenButton Text="@PreviewText.DownloadFailedRows" Icon="download" ButtonStyle="ButtonStyle.Light"
+                              Disabled="@(!CanDownloadFailedRows)" IsBusy="@isDownloading" BusyText="@UiStrings.FlightScheduleImport.Downloading"
+                              Click="@DownloadFailedRowsAsync" />
+            </div>
+        }
+
+        @if (downloadError is not null)
+        {
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@downloadError" OnDismiss="@(() => downloadError = null)">
+                @downloadError
+            </DismissibleDialogMessage>
+        }
+
+        @if (importError is not null)
+        {
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@importError" OnDismiss="@(() => importError = null)">
+                @importError
+            </DismissibleDialogMessage>
+        }
+
+        <div class="schedule-preview-grid" aria-label="@PreviewText.GridLabel" role="region">
+            <RadzenDataGrid TItem="FlightSchedulePreviewRow" Data="@rows" AllowPaging="true" PageSize="15"
+                            PageNumbersCount="3" ShowPagingSummary="true" PagingSummaryFormat="@PreviewText.PageSummary"
+                            PrevPageAriaLabel="@UiStrings.FlightScheduleImport.Previous" NextPageAriaLabel="@UiStrings.FlightScheduleImport.Next"
+                            AllowRowSelectOnRowClick="false" Density="Density.Compact" GridLines="DataGridGridLines.Horizontal">
+                <Columns>
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.Row)"
+                                          Title="@PreviewText.ExcelRow" Width="5.25rem" Frozen="true" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Title="@UiStrings.OperationsDashboard.Status" Width="17rem" WhiteSpace="WhiteSpace.Wrap">
+                        <Template Context="entry">
+                            @if (importedRows.Contains(entry.Row))
+                            {
+                                <span class="os-pill os-pill--success">@PreviewText.Imported</span>
+                            }
+                            else if (!hasImportResult && entry.Issues.Count == 0)
+                            {
+                                <span class="os-pill os-pill--success">@PreviewText.Ready</span>
+                            }
+                            else
+                            {
+                                <span class="os-pill os-pill--danger">@PreviewText.NeedsCorrection</span>
+                                <ul class="schedule-preview-issues">
+                                    @foreach (var issue in entry.Issues)
+                                    {
+                                        <li>
+                                            @if (!string.IsNullOrWhiteSpace(issue.Column))
+                                            {
+                                                <strong>@issue.Column</strong>
+                                            }
+                                            <span>@issue.Message</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.Station)"
+                                          Title="@UiStrings.OperationsDashboard.Station" Width="6rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.Customer)"
+                                          Title="@UiStrings.Flights.Customer" Width="12rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.FlightNumber)"
+                                          Title="@UiStrings.OperationsDashboard.FlightNumber" Width="8rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.OperationType)"
+                                          Title="@UiStrings.OperationsDashboard.OperationType" Width="9rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.AircraftType)"
+                                          Title="@PreviewText.AircraftType" Width="8.5rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.ArrivalDate)"
+                                          Title="@PreviewText.ArrivalDate" Width="7.5rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.ArrivalTime)"
+                                          Title="@PreviewText.ArrivalTime" Width="7.5rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.DepartureDate)"
+                                          Title="@PreviewText.DepartureDate" Width="8.5rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.DepartureTime)"
+                                          Title="@PreviewText.DepartureTime" Width="8.5rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Title="@PreviewText.ScheduledServices" Width="16rem" WhiteSpace="WhiteSpace.Wrap">
+                        <Template Context="entry">@string.Join(PreviewText.ServiceSeparator, entry.Services)</Template>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        </div>
+    }
+
+    <footer class="schedule-preview-actions">
+        <RadzenButton Text="@PreviewText.Back" ButtonStyle="ButtonStyle.Light" Disabled="@isImporting" Click="@Back" />
+        @if (!hasImportResult)
+        {
+            <RadzenButton Text="@(failedRows > 0 ? PreviewText.ImportReadyFlights : UiStrings.FlightScheduleImport.ImportFlights)"
+                          Icon="upload_file" ButtonStyle="ButtonStyle.Primary" Disabled="@(!CanImport)"
+                          IsBusy="@isImporting" BusyText="@UiStrings.FlightScheduleImport.Importing" Click="@ImportReadyAsync" />
+        }
+    </footer>
+</div>

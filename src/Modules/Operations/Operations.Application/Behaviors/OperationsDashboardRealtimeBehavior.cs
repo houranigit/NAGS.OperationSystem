@@ -33,7 +33,8 @@ public sealed class OperationsDashboardRealtimeBehavior<TRequest, TResponse>(
     {
         var response = await next();
         if (!IsOperationsCommand || response.IsFailure ||
-            response is Result<FlightScheduleImportResult> { Value.CreatedCount: 0 })
+            response is Result<FlightScheduleImportResult> { Value.CreatedCount: 0 } or
+                Result<FlightScheduleReadyImportResult> { Value.CreatedCount: 0 })
             return response;
 
         try

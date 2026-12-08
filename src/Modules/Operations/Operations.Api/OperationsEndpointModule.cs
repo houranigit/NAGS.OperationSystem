@@ -13,7 +13,8 @@ public static class OperationsApiExtensions
 {
     public static IServiceCollection AddOperationsApi(this IServiceCollection services) =>
         services.AddSingleton<IFlightWorkOrderPdfRenderer, FlightWorkOrderPdfRenderer>()
-            .AddSingleton<FlightScheduleImportWorkbook>();
+            .AddSingleton<FlightScheduleImportWorkbook>()
+            .AddSingleton<FlightScheduleImportTokens>();
 }
 
 /// <summary>

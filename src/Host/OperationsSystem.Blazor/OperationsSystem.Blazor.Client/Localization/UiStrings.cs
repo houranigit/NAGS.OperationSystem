@@ -137,6 +137,38 @@ public static class UiStrings
         public static string SuccessDetail(string flightCount) => string.Format(UiText.Get("FlightScheduleImport.SuccessDetail", "Scheduled {0}."), flightCount);
     }
 
+    public static class FlightSchedulePreview
+    {
+        public static string View => UiText.Get("FlightSchedulePreview.View", "View");
+        public static string Title => UiText.Get("FlightSchedulePreview.Title", "Flight schedule preview");
+        public static string Description => UiText.Get("FlightSchedulePreview.Description", "Review the workbook before scheduling these flights.");
+        public static string GridLabel => UiText.Get("FlightSchedulePreview.GridLabel", "Flight schedule preview rows");
+        public static string Loading => UiText.Get("FlightSchedulePreview.Loading", "Checking workbook rows…");
+        public static string LoadFailed => UiText.Get("FlightSchedulePreview.LoadFailed", "The workbook preview could not be opened. Check the file and try again.");
+        public static string NoRows => UiText.Get("FlightSchedulePreview.NoRows", "Add at least one flight row to the workbook and upload it again.");
+        public static string ExcelRow => UiText.Get("FlightSchedulePreview.ExcelRow", "Excel row");
+        public static string AircraftType => UiText.Get("FlightSchedulePreview.AircraftType", "Aircraft type");
+        public static string ArrivalDate => UiText.Get("FlightSchedulePreview.ArrivalDate", "Arrival date");
+        public static string ArrivalTime => UiText.Get("FlightSchedulePreview.ArrivalTime", "Arrival time");
+        public static string DepartureDate => UiText.Get("FlightSchedulePreview.DepartureDate", "Departure date");
+        public static string DepartureTime => UiText.Get("FlightSchedulePreview.DepartureTime", "Departure time");
+        public static string ScheduledServices => UiText.Get("FlightSchedulePreview.ScheduledServices", "Scheduled services");
+        public static string ServiceSeparator => UiText.IsArabic ? "، " : ", ";
+        public static string Ready => UiText.Get("FlightSchedulePreview.Ready", "Ready");
+        public static string Imported => UiText.Get("FlightSchedulePreview.Imported", "Imported");
+        public static string ImportReadyFlights => UiText.Get("FlightSchedulePreview.ImportReadyFlights", "Import ready flights");
+        public static string NeedsCorrection => UiText.Get("FlightSchedulePreview.NeedsCorrection", "Needs correction");
+        public static string TotalRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.TotalRows", "Rows reviewed · {0:N0}"), count);
+        public static string ReadyRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.ReadyRows", "{0:N0} ready"), count);
+        public static string ImportedRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.ImportedRows", "{0:N0} imported"), count);
+        public static string FailedRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.FailedRows", "{0:N0} to correct"), count);
+        public static string PageSummary => UiText.Get("FlightSchedulePreview.PageSummary", "Page {0:N0} of {1:N0}");
+        public static string Corrections => UiText.Get("FlightSchedulePreview.Corrections", "Fix the downloaded workbook and upload it on its own to import the remaining flights.");
+        public static string DownloadFailedRows => UiText.Get("FlightSchedulePreview.DownloadFailedRows", "Download failed rows");
+        public static string DownloadFailed => UiText.Get("FlightSchedulePreview.DownloadFailed", "The failed rows could not be downloaded. Try again.");
+        public static string Back => UiText.Get("FlightSchedulePreview.Back", "Back");
+    }
+
     public static class ReturnsToRamp
     {
         public static string Step(int sequence) => string.Format(UiText.Get("ReturnsToRamp.Step", "RTR #{0}"), sequence);

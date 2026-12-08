@@ -859,6 +859,33 @@
   <data name="FlightScheduleImport.Next" xml:space="preserve"><value>Next</value></data>
   <data name="FlightScheduleImport.SuccessTitle" xml:space="preserve"><value>Schedule imported</value></data>
   <data name="FlightScheduleImport.SuccessDetail" xml:space="preserve"><value>Scheduled {0}.</value></data>
+  <data name="FlightSchedulePreview.View" xml:space="preserve"><value>View</value></data>
+  <data name="FlightSchedulePreview.Title" xml:space="preserve"><value>Flight schedule preview</value></data>
+  <data name="FlightSchedulePreview.Description" xml:space="preserve"><value>Review the workbook before scheduling these flights.</value></data>
+  <data name="FlightSchedulePreview.GridLabel" xml:space="preserve"><value>Flight schedule preview rows</value></data>
+  <data name="FlightSchedulePreview.Loading" xml:space="preserve"><value>Checking workbook rows…</value></data>
+  <data name="FlightSchedulePreview.LoadFailed" xml:space="preserve"><value>The workbook preview could not be opened. Check the file and try again.</value></data>
+  <data name="FlightSchedulePreview.NoRows" xml:space="preserve"><value>Add at least one flight row to the workbook and upload it again.</value></data>
+  <data name="FlightSchedulePreview.ExcelRow" xml:space="preserve"><value>Excel row</value></data>
+  <data name="FlightSchedulePreview.AircraftType" xml:space="preserve"><value>Aircraft type</value></data>
+  <data name="FlightSchedulePreview.ArrivalDate" xml:space="preserve"><value>Arrival date</value></data>
+  <data name="FlightSchedulePreview.ArrivalTime" xml:space="preserve"><value>Arrival time</value></data>
+  <data name="FlightSchedulePreview.DepartureDate" xml:space="preserve"><value>Departure date</value></data>
+  <data name="FlightSchedulePreview.DepartureTime" xml:space="preserve"><value>Departure time</value></data>
+  <data name="FlightSchedulePreview.ScheduledServices" xml:space="preserve"><value>Scheduled services</value></data>
+  <data name="FlightSchedulePreview.Ready" xml:space="preserve"><value>Ready</value></data>
+  <data name="FlightSchedulePreview.Imported" xml:space="preserve"><value>Imported</value></data>
+  <data name="FlightSchedulePreview.ImportReadyFlights" xml:space="preserve"><value>Import ready flights</value></data>
+  <data name="FlightSchedulePreview.NeedsCorrection" xml:space="preserve"><value>Needs correction</value></data>
+  <data name="FlightSchedulePreview.TotalRows" xml:space="preserve"><value>Rows reviewed · {0:N0}</value></data>
+  <data name="FlightSchedulePreview.ReadyRows" xml:space="preserve"><value>{0:N0} ready</value></data>
+  <data name="FlightSchedulePreview.ImportedRows" xml:space="preserve"><value>{0:N0} imported</value></data>
+  <data name="FlightSchedulePreview.FailedRows" xml:space="preserve"><value>{0:N0} to correct</value></data>
+  <data name="FlightSchedulePreview.PageSummary" xml:space="preserve"><value>Page {0:N0} of {1:N0}</value></data>
+  <data name="FlightSchedulePreview.Corrections" xml:space="preserve"><value>Fix the downloaded workbook and upload it on its own to import the remaining flights.</value></data>
+  <data name="FlightSchedulePreview.DownloadFailedRows" xml:space="preserve"><value>Download failed rows</value></data>
+  <data name="FlightSchedulePreview.DownloadFailed" xml:space="preserve"><value>The failed rows could not be downloaded. Try again.</value></data>
+  <data name="FlightSchedulePreview.Back" xml:space="preserve"><value>Back</value></data>
   <data name="ReturnsToRamp.Step" xml:space="preserve"><value>RTR #{0}</value></data>
   <data name="ReturnsToRamp.Title" xml:space="preserve"><value>Return to Ramp #{0}</value></data>
   <data name="ReturnsToRamp.Details" xml:space="preserve"><value>RTR Details</value></data>

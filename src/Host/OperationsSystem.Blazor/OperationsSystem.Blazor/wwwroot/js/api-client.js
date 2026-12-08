@@ -49,6 +49,17 @@ window.operationsSystem.timeZone = {
   },
 };
 
+function operationsFileForm(bytes, fileName, contentType, fields) {
+  const data = new FormData();
+  data.append("file", new Blob([bytes], { type: contentType }), fileName);
+  if (fields) {
+    Object.entries(fields).forEach(([key, value]) => {
+      if (value !== null && value !== undefined) data.append(key, value);
+    });
+  }
+  return data;
+}
+
 window.operationsSystem.api = {
   async request(method, path, body, accessToken, language, ifMatch) {
     const execute = async () => {
@@ -105,17 +116,11 @@ window.operationsSystem.api = {
   },
 
   async uploadFile(path, bytes, fileName, contentType, accessToken, language, ifMatch, fields, streamValidationResult) {
-    const data = new FormData();
-    data.append("file", new Blob([bytes], { type: contentType }), fileName);
-    if (fields) {
-      Object.entries(fields).forEach(([key, value]) => {
-        if (value !== null && value !== undefined) data.append(key, value);
-      });
-    }
     const headers = { Accept: "application/json", "Accept-Language": language || "en" };
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     if (ifMatch) headers["If-Match"] = ifMatch;
-    const response = await fetch(`/api/v1${path}`, { method: "POST", headers, body: data, credentials: "include" });
+    const body = operationsFileForm(bytes, fileName, contentType, fields);
+    const response = await fetch(`/api/v1${path}`, { method: "POST", headers, body, credentials: "include" });
     if (streamValidationResult && (response.ok || response.status === 422)) {
       return response.blob();
     }
@@ -125,6 +130,11 @@ window.operationsSystem.api = {
       throw new Error(JSON.stringify({ status: response.status, body: streamValidationResult ? text.slice(0, 8192) : text }));
     }
     return text;
+  },
+
+  async uploadFileForDownload(path, bytes, fileName, contentType, fallbackFileName, accessToken, language, fields) {
+    const body = operationsFileForm(bytes, fileName, contentType, fields);
+    await window.operationsSystem.api.downloadFile(path, fallbackFileName, accessToken, language, body);
   },
 
   async requestFile(path, accessToken, language) {
@@ -168,14 +178,16 @@ window.operationsSystem.api = {
     return URL.createObjectURL(blob.slice(0, blob.size, contentType));
   },
 
-  async downloadFile(path, fallbackFileName, accessToken, language) {
+  async downloadFile(path, fallbackFileName, accessToken, language, uploadBody) {
     const headers = { Accept: "*/*", "Accept-Language": language || "en" };
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
-    const response = await fetch(`/api/v1${path}`, { headers, credentials: "include" });
+    const response = await fetch(`/api/v1${path}`, {
+      method: uploadBody ? "POST" : "GET", body: uploadBody, headers, credentials: "include"
+    });
     if (!response.ok) {
       const text = await response.text();
-      throw new Error(JSON.stringify({ status: response.status, body: text }));
+      throw new Error(JSON.stringify({ status: response.status, body: uploadBody ? text.slice(0, 8192) : text }));
     }
 
     const safeFileName = (value) => {

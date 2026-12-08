@@ -204,6 +204,16 @@ internal sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyLis
 
 internal sealed record FlightScheduleImportIssue(int? Row, string? Column, string Code, string Message);
 
+internal sealed record FlightSchedulePreviewResult(IReadOnlyList<FlightSchedulePreviewRow> Rows, string? ReadyToken);
+
+internal sealed record FlightScheduleReadyImportResult(
+    int CreatedCount, IReadOnlyList<int> ImportedRows, IReadOnlyList<FlightScheduleImportIssue> Issues, string? FailedToken);
+
+internal sealed record FlightSchedulePreviewRow(
+    int Row, string Station, string Customer, string FlightNumber, string OperationType, string AircraftType,
+    string ArrivalDate, string ArrivalTime, string DepartureDate, string DepartureTime, IReadOnlyList<string> Services,
+    IReadOnlyList<FlightScheduleImportIssue> Issues);
+
 public sealed record UpdateScheduledFlightRequestModel(
     Guid CustomerId,
     Guid StationId,

@@ -57,3 +57,15 @@ public sealed record ImportFlightScheduleCommand(
     IReadOnlyList<FlightScheduleImportRow> Rows,
     IReadOnlyList<FlightScheduleImportIssue> Issues,
     IReadOnlyList<string> AdditionalServiceColumns) : ICommand<FlightScheduleImportResult>;
+
+public sealed record PreviewFlightScheduleQuery(ImportFlightScheduleCommand Import) : IQuery<FlightScheduleImportResult>;
+
+public sealed record FlightScheduleReadyImportResult(
+    int CreatedCount,
+    IReadOnlyList<int> ImportedRows,
+    IReadOnlyList<FlightScheduleImportIssue> Issues);
+
+public sealed record ImportReadyFlightScheduleCommand(
+    ImportFlightScheduleCommand Import,
+    IReadOnlySet<int> ReadyRows,
+    Guid AttemptId) : ICommand<FlightScheduleReadyImportResult>;

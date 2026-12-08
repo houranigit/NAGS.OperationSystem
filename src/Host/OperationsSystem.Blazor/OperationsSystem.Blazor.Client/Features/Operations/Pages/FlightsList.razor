@@ -843,10 +843,14 @@
     private async Task OpenImportScheduleAsync()
     {
         var result = await DialogService.OpenAsync<ImportFlightScheduleDialog>(UiStrings.FlightScheduleImport.Title,
-            options: ImportFlightScheduleDialog.CreateOptions());
-        if (result is not int count)
-            return;
+            new() { [nameof(ImportFlightScheduleDialog.FlightsImported)] = EventCallback.Factory.Create<int>(this, OnFlightsImportedAsync) },
+            ImportFlightScheduleDialog.CreateOptions());
+        if (result is int count)
+            await OnFlightsImportedAsync(count);
+    }
 
+    private async Task OnFlightsImportedAsync(int count)
+    {
         Notifications.Notify(NotificationSeverity.Success, UiStrings.FlightScheduleImport.SuccessTitle,
             UiStrings.FlightScheduleImport.SuccessDetail(UiStrings.Flights.TotalCount(count)));
         await ReloadAsync();

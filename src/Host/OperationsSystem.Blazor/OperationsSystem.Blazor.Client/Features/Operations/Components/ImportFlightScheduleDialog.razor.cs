@@ -6,6 +6,7 @@ using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
 using Radzen;
 using ImportText = OperationsSystem.Blazor.Client.Localization.UiStrings.FlightScheduleImport;
+using PreviewText = OperationsSystem.Blazor.Client.Localization.UiStrings.FlightSchedulePreview;
 
 namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
 
@@ -13,6 +14,8 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
 {
     private const int MaximumWorkbookBytes = 5 * 1024 * 1024;
     private const int IssuesPerPage = 10;
+
+    [Parameter] public EventCallback<int> FlightsImported { get; set; }
 
     [Inject] private OperationsApiClient Operations { get; set; } = default!;
     [Inject] private DialogService DialogService { get; set; } = default!;
@@ -22,6 +25,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
     private ElementReference workbookDropZone;
     private WorkbookDropInterop? dropInterop;
     private IBrowserFile? workbook;
+    private byte[]? workbookContent;
     private IReadOnlyList<FlightScheduleImportIssue> issues = [];
     private int firstIssueIndex;
     private int filePickerRevision;
@@ -29,9 +33,10 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
     private string? requestError;
     private bool isDownloading;
     private bool isImporting;
+    private bool isOpeningPreview;
     private bool canDropWorkbook;
 
-    private bool IsBusy => isDownloading || isImporting;
+    private bool IsBusy => isDownloading || isImporting || isOpeningPreview;
     private string FileDescriptionIds => fileError is null ? "schedule-import-file-hint" : "schedule-import-file-hint schedule-import-file-error";
     private IEnumerable<FlightScheduleImportIssue> VisibleIssues => issues.Skip(firstIssueIndex).Take(IssuesPerPage);
 
@@ -62,11 +67,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
         if (IsBusy)
             return;
 
-        issues = [];
-        firstIssueIndex = 0;
-        fileError = null;
-        requestError = null;
-        workbook = null;
+        ResetWorkbookSelection();
 
         if (args.FileCount != 1 || args.File.Size is <= 0 or > MaximumWorkbookBytes ||
             !string.Equals(Path.GetExtension(args.File.Name), ".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -106,6 +107,58 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
         }
     }
 
+    private async Task OpenPreviewAsync()
+    {
+        if (workbook is not { } selectedWorkbook || IsBusy)
+            return;
+
+        isOpeningPreview = true;
+        requestError = null;
+        var cancellationToken = dialogLifetime.Token;
+        var completed = false;
+        try
+        {
+            var content = await ReadWorkbookAsync(selectedWorkbook, cancellationToken);
+            var result = await DialogService.OpenAsync<FlightSchedulePreviewDialog>(
+                PreviewText.Title, new()
+                {
+                    [nameof(FlightSchedulePreviewDialog.WorkbookContent)] = content,
+                    [nameof(FlightSchedulePreviewDialog.FileName)] = selectedWorkbook.Name,
+                    [nameof(FlightSchedulePreviewDialog.FlightsImported)] = EventCallback.Factory.Create<int>(this, OnPreviewImportedAsync)
+                }, FlightSchedulePreviewDialog.CreateOptions());
+            completed = result is true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or JSException or ArgumentOutOfRangeException)
+        {
+            requestError = PreviewText.LoadFailed;
+        }
+        finally
+        {
+            isOpeningPreview = false;
+        }
+
+        if (completed && !cancellationToken.IsCancellationRequested)
+            DialogService.Close();
+    }
+
+    private Task OnPreviewImportedAsync(int count)
+    {
+        ResetWorkbookSelection();
+        filePickerRevision++;
+        return FlightsImported.InvokeAsync(count);
+    }
+
+    private void ResetWorkbookSelection()
+    {
+        issues = [];
+        firstIssueIndex = 0;
+        fileError = null;
+        requestError = null;
+        workbook = null;
+        workbookContent = null;
+    }
+
     private async Task ImportAsync()
     {
         if (workbook is not { } selectedWorkbook || IsBusy || issues.Count > 0)
@@ -116,11 +169,8 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
         var cancellationToken = dialogLifetime.Token;
         try
         {
-            await using var stream = selectedWorkbook.OpenReadStream(MaximumWorkbookBytes, cancellationToken);
-            using var content = new MemoryStream((int)selectedWorkbook.Size);
-            await stream.CopyToAsync(content, cancellationToken);
-
-            var result = await Operations.ImportFlightScheduleAsync(content.ToArray(), selectedWorkbook.Name, cancellationToken);
+            var content = await ReadWorkbookAsync(selectedWorkbook, cancellationToken);
+            var result = await Operations.ImportFlightScheduleAsync(content, selectedWorkbook.Name, cancellationToken);
             if (result is { CreatedCount: > 0, Issues.Count: 0 })
             {
                 DialogService.Close(result.CreatedCount);
@@ -148,6 +198,17 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
         }
     }
 
+    private async Task<byte[]> ReadWorkbookAsync(IBrowserFile selectedWorkbook, CancellationToken cancellationToken)
+    {
+        if (workbookContent is not null)
+            return workbookContent;
+
+        var content = new byte[checked((int)selectedWorkbook.Size)];
+        await using var stream = selectedWorkbook.OpenReadStream(MaximumWorkbookBytes, cancellationToken);
+        await stream.ReadExactlyAsync(content, cancellationToken);
+        return workbookContent = content;
+    }
+
     private static string GetIssueLocation(FlightScheduleImportIssue issue) => issue.Row is > 0 and { } row
         ? string.IsNullOrWhiteSpace(issue.Column) ? ImportText.Row(row) : ImportText.RowColumn(row, issue.Column)
         : string.IsNullOrWhiteSpace(issue.Column) ? ImportText.Workbook : issue.Column;
@@ -163,7 +224,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
 
     private void Cancel()
     {
-        if (!isImporting)
+        if (!isImporting && !isOpeningPreview)
             DialogService.Close();
     }
 

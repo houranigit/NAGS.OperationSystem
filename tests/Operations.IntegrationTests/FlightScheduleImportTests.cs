@@ -139,6 +139,147 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
+    public async Task Flight_schedule_import_previews_without_writing_and_exports_correctable_failed_rows()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var choices = await ReadImportChoicesAsync(admin, refs);
+        using var template = await DownloadImportWorkbookAsync(admin);
+        using var workbook = new XLWorkbook(template);
+        var sheet = workbook.Worksheet(ScheduleSheet);
+        SetImportRow(sheet, 2, choices, "0011");
+        SetImportRow(sheet, 4, choices, "BAD%");
+        sheet.Cell("K1").Value = "Scheduled Services2";
+        sheet.Cell("K4").Value = "Unlisted service";
+        sheet.Cell("K2").Value = choices.Service;
+        var original = SaveWorkbook(workbook);
+
+        using var previewResponse = await UploadImportWorkbookAsync(admin, original, $"{ImportPath}/preview");
+        var preview = await ReadPreviewAsync(previewResponse);
+        preview.Rows.Select(row => row.Row).ShouldBe([2, 4]);
+        var ready = preview.Rows[0];
+        ready.FlightNumber.ShouldBe("0011");
+        ready.Station.ShouldBe(choices.Station);
+        ready.Services.ShouldContain(choices.Service);
+        ready.Issues.ShouldBeEmpty();
+        var failed = preview.Rows[1];
+        failed.FlightNumber.ShouldBe("BAD%");
+        failed.Services.ShouldContain("Unlisted service");
+        failed.Issues.ShouldContain(issue => issue.Column == "Flight Number");
+        failed.Issues.ShouldContain(issue => issue.Column == "Scheduled Services2 (K)");
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldBeEmpty();
+
+        using var export = await UploadImportWorkbookAsync(admin, original, $"{ImportPath}/failed-rows");
+        export.StatusCode.ShouldBe(HttpStatusCode.OK);
+        export.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        export.Content.Headers.ContentType!.MediaType.ShouldBe(WorkbookMediaType);
+        export.Content.Headers.ContentDisposition!.FileNameStar.ShouldBe("flight-schedule-failed-rows.xlsx");
+        using var correction = new MemoryStream(await export.Content.ReadAsByteArrayAsync());
+        using var failedRows = new XLWorkbook(correction);
+        var failedSheet = failedRows.Worksheet(ScheduleSheet);
+        failedSheet.Cell("C2").IsEmpty().ShouldBeTrue();
+        failedSheet.Cell("K2").IsEmpty().ShouldBeTrue();
+        failedSheet.Cell("C4").GetString().ShouldBe("BAD%");
+        failedSheet.Cell("K4").GetString().ShouldBe("Unlisted service");
+        failedSheet.Cell("K1").GetString().ShouldBe("Scheduled Services2");
+        failedSheet.Cell("A4").GetDataValidation().AllowedValues.ShouldBe(XLAllowedValues.List);
+        failedSheet.Cell("J4").GetDataValidation().ShowErrorMessage.ShouldBeTrue();
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldBeEmpty();
+
+        failedSheet.Cell("C4").Value = "0014";
+        failedSheet.Cell("K4").Clear(XLClearOptions.Contents);
+        var corrected = SaveWorkbook(failedRows);
+        using var correctedPreviewResponse = await UploadImportWorkbookAsync(admin, corrected, $"{ImportPath}/preview");
+        var correctedRow = (await ReadPreviewAsync(correctedPreviewResponse)).Rows.ShouldHaveSingleItem();
+        correctedRow.Row.ShouldBe(4);
+        correctedRow.Issues.ShouldBeEmpty();
+        using var noFailures = await UploadImportWorkbookAsync(admin, corrected, $"{ImportPath}/failed-rows");
+        noFailures.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldBeEmpty();
+
+        using var saved = await UploadImportWorkbookAsync(admin, corrected);
+        (await ReadImportResultAsync(saved, HttpStatusCode.OK)).CreatedCount.ShouldBe(1);
+        using var duplicateResponse = await UploadImportWorkbookAsync(admin, corrected, $"{ImportPath}/preview");
+        var duplicate = (await ReadPreviewAsync(duplicateResponse)).Rows.ShouldHaveSingleItem();
+        duplicate.Issues.ShouldContain(issue => issue.Code == "Operations.FlightImport.DuplicateExisting");
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Flight_schedule_import_saves_ready_rows_and_accepts_corrected_failed_rows_separately()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var choices = await ReadImportChoicesAsync(admin, refs);
+        using var template = await DownloadImportWorkbookAsync(admin);
+        using var workbook = new XLWorkbook(template);
+        var sheet = workbook.Worksheet(ScheduleSheet);
+        SetImportRow(sheet, 2, choices, "0011");
+        SetImportRow(sheet, 4, choices, "BAD%");
+        SetImportRow(sheet, 6, choices, "0016");
+        var original = SaveWorkbook(workbook);
+
+        using var previewResponse = await UploadImportWorkbookAsync(admin, original, $"{ImportPath}/preview");
+        var preview = await ReadPreviewAsync(previewResponse);
+        preview.Rows.Where(row => row.Issues.Count == 0).Select(row => row.Row).ShouldBe([2, 6]);
+        preview.ReadyToken.ShouldNotBeNullOrWhiteSpace();
+        var readyForm = new Dictionary<string, string> { ["readyToken"] = preview.ReadyToken! };
+
+        using var modifiedSource = new MemoryStream(original);
+        using var modifiedWorkbook = new XLWorkbook(modifiedSource);
+        modifiedWorkbook.Worksheet(ScheduleSheet).Cell("C2").Value = "1234";
+        var modified = SaveWorkbook(modifiedWorkbook);
+        using var mismatched = await UploadImportWorkbookAsync(admin, modified, $"{ImportPath}/ready", readyForm);
+        mismatched.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldBeEmpty();
+
+        // A flight becomes a duplicate between the read-only preview and the save.
+        using var concurrentFlight = await admin.PostAsJsonAsync($"{Base}/flights", new
+        {
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, FlightNumber = "0016",
+            ScheduledArrivalUtc = new DateTimeOffset(2030, 4, 2, 10, 0, 0, TimeSpan.Zero),
+            ScheduledDepartureUtc = new DateTimeOffset(2030, 4, 2, 12, 0, 0, TimeSpan.Zero),
+            PlannedServiceIds = new[] { refs.ServiceId }
+        });
+        concurrentFlight.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        using var savedReady = await UploadImportWorkbookAsync(admin, original, $"{ImportPath}/ready", readyForm);
+        var ready = await ReadReadyImportAsync(savedReady);
+        ready.CreatedCount.ShouldBe(1);
+        ready.ImportedRows.ShouldBe([2]);
+        ready.Issues.Select(issue => issue.Row).Distinct().ShouldBe([4, 6]);
+        ready.Issues.ShouldContain(issue => issue.Row == 6 && issue.Code == "Operations.FlightImport.DuplicateExisting");
+
+        using var retried = await UploadImportWorkbookAsync(admin, original, $"{ImportPath}/ready", readyForm);
+        var replay = await ReadReadyImportAsync(retried);
+        replay.CreatedCount.ShouldBe(0);
+        replay.ImportedRows.ShouldBe([2]);
+        replay.Issues.Select(issue => issue.Row).Distinct().ShouldBe([4, 6]);
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).Select(flight => flight.FlightNumber).ShouldBe(["0011", "0016"], ignoreOrder: true);
+
+        replay.FailedToken.ShouldNotBeNullOrWhiteSpace();
+        var failedForm = new Dictionary<string, string> { ["failedToken"] = replay.FailedToken! };
+        using var mismatchedDownload = await UploadImportWorkbookAsync(admin, modified, $"{ImportPath}/failed-rows", failedForm);
+        mismatchedDownload.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var failedExport = await UploadImportWorkbookAsync(admin, original, $"{ImportPath}/failed-rows", failedForm);
+        failedExport.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var exportStream = new MemoryStream(await failedExport.Content.ReadAsByteArrayAsync());
+        using var failedWorkbook = new XLWorkbook(exportStream);
+        var failedSheet = failedWorkbook.Worksheet(ScheduleSheet);
+        failedSheet.Cell("C2").IsEmpty().ShouldBeTrue();
+        failedSheet.Cell("C4").GetString().ShouldBe("BAD%");
+        failedSheet.Cell("C6").GetString().ShouldBe("0016");
+
+        failedSheet.Cell("C4").Value = "0014";
+        failedSheet.Cell("C6").Value = "0017";
+        using var correctedImport = await UploadImportWorkbookAsync(admin, SaveWorkbook(failedWorkbook));
+        var corrected = await ReadImportResultAsync(correctedImport, HttpStatusCode.OK);
+        corrected.CreatedCount.ShouldBe(2);
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).Select(flight => flight.FlightNumber)
+            .ShouldBe(["0011", "0014", "0016", "0017"], ignoreOrder: true);
+    }
+
+    [Fact]
     public async Task Flight_schedule_import_enforces_catalog_permissions_station_scope_and_template_issuance()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
@@ -176,6 +317,12 @@ public sealed partial class FlightVisibilityScopeTests
         var bytes = SaveWorkbook(workbook);
         using var deniedUpload = await UploadImportWorkbookAsync(scheduleOnly, bytes);
         deniedUpload.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var anonymousPreview = await UploadImportWorkbookAsync(anonymous, bytes, $"{ImportPath}/preview");
+        anonymousPreview.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using var deniedPreview = await UploadImportWorkbookAsync(scheduleOnly, bytes, $"{ImportPath}/preview");
+        deniedPreview.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var deniedFailedRows = await UploadImportWorkbookAsync(scheduleOnly, bytes, $"{ImportPath}/failed-rows");
+        deniedFailedRows.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using var foreignUpload = await UploadImportWorkbookAsync(scheduler, bytes);
         var result = await ReadImportResultAsync(foreignUpload, HttpStatusCode.UnprocessableEntity);
         result.Issues.ShouldContain(issue => issue.Row == 2 && issue.Column == "Station");
@@ -307,19 +454,37 @@ public sealed partial class FlightVisibilityScopeTests
         return stream.ToArray();
     }
 
-    private static async Task<HttpResponseMessage> UploadImportWorkbookAsync(HttpClient client, byte[] bytes)
+    private static async Task<HttpResponseMessage> UploadImportWorkbookAsync(HttpClient client, byte[] bytes, string path = ImportPath,
+        IReadOnlyDictionary<string, string>? fields = null)
     {
         using var form = new MultipartFormDataContent();
         using var file = new ByteArrayContent(bytes);
         file.Headers.ContentType = new MediaTypeHeaderValue(WorkbookMediaType);
         form.Add(file, "file", "flights.xlsx");
-        return await client.PostAsync(ImportPath, form);
+        if (fields is not null)
+        {
+            foreach (var (name, value) in fields)
+                form.Add(new StringContent(value), name);
+        }
+        return await client.PostAsync(path, form);
     }
 
     private static async Task<ImportResult> ReadImportResultAsync(HttpResponseMessage response, HttpStatusCode expectedStatus)
     {
         response.StatusCode.ShouldBe(expectedStatus, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ImportResult>())!;
+    }
+
+    private static async Task<ImportPreview> ReadPreviewAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ImportPreview>())!;
+    }
+
+    private static async Task<ReadyImport> ReadReadyImportAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ReadyImport>())!;
     }
 
     private static async Task<List<FlightListItemDto>> ImportedFlightsAsync(HttpClient client, Guid customerId)
@@ -332,4 +497,8 @@ public sealed partial class FlightVisibilityScopeTests
     private sealed record ImportChoices(string Station, string Customer, string Service, string OperationType, string? AircraftType = null);
     private sealed record ImportResult(int CreatedCount, IReadOnlyList<ImportIssue> Issues);
     private sealed record ImportIssue(int Row, string? Column, string Code, string Message);
+    private sealed record ImportPreview(IReadOnlyList<ImportPreviewRow> Rows, string? ReadyToken);
+    private sealed record ImportPreviewRow(int Row, string? Station, string? FlightNumber, IReadOnlyList<string> Services,
+        IReadOnlyList<ImportIssue> Issues);
+    private sealed record ReadyImport(int CreatedCount, IReadOnlyList<int> ImportedRows, IReadOnlyList<ImportIssue> Issues, string? FailedToken);
 }

@@ -5,14 +5,35 @@ using static Operations.Application.Features.Flights.FlightScheduleImportColumns
 
 namespace Operations.Api.Imports;
 
+internal sealed record FlightScheduleImportReadResult(
+    ImportFlightScheduleCommand Command,
+    IReadOnlyList<FlightScheduleImportPreviewRow> PreviewRows);
+
+internal sealed record FlightScheduleImportPreviewRow(
+    int Row,
+    string Station,
+    string Customer,
+    string FlightNumber,
+    string OperationType,
+    string AircraftType,
+    string ArrivalDate,
+    string ArrivalTime,
+    string DepartureDate,
+    string DepartureTime,
+    IReadOnlyList<string> Services)
+{
+    public IReadOnlyList<FlightScheduleImportIssue> Issues { get; init; } = [];
+}
+
 internal static class FlightScheduleImportRows
 {
     private const string ErrorPrefix = "Operations.FlightScheduleImport.";
+    private const int MaxDisplayCellLength = 256;
     private static readonly CultureInfo WorkbookCulture = CultureInfo.InvariantCulture;
 
-    public static ImportFlightScheduleCommand Read(IXLWorksheet schedule,
+    public static FlightScheduleImportReadResult Read(IXLWorksheet schedule,
         IReadOnlyList<string> additionalServiceColumns,
-        IReadOnlyList<IReadOnlyList<FlightScheduleImportOption>> issuedLookups, CancellationToken cancellationToken)
+        IReadOnlyList<IReadOnlyList<FlightScheduleImportOption>> issuedLookups, bool includePreview, CancellationToken cancellationToken)
     {
         var stations = ByLabel(issuedLookups[0]);
         var customers = ByLabel(issuedLookups[1]);
@@ -21,6 +42,7 @@ internal static class FlightScheduleImportRows
         var aircraftTypes = ByLabel(issuedLookups[4]);
         var rows = new List<FlightScheduleImportRow>();
         var issues = new List<FlightScheduleImportIssue>();
+        var previewRows = new List<FlightScheduleImportPreviewRow>();
 
         foreach (var row in schedule.RowsUsed(XLCellsUsedOptions.Contents))
         {
@@ -32,6 +54,8 @@ internal static class FlightScheduleImportRows
             var hasValue = false;
             var values = new XLCellValue[Headers.Count - 1];
             var selectedServices = new List<FlightScheduleImportService>();
+            var previewValues = includePreview ? new string?[values.Length] : null;
+            var previewServices = includePreview ? new List<string>() : null;
             foreach (var cell in row.CellsUsed(XLCellsUsedOptions.Contents))
             {
                 var index = cell.Address.ColumnNumber - 1;
@@ -41,6 +65,8 @@ internal static class FlightScheduleImportRows
                     hasValue = true;
                     issues.Add(new(rowNumber, column, ErrorPrefix + "FormulaNotAllowed",
                         "Enter a value or paste values only. Formulas are not allowed."));
+                    if (includePreview)
+                        AddPreviewValue(index, "=" + cell.FormulaA1);
                     continue;
                 }
 
@@ -49,6 +75,9 @@ internal static class FlightScheduleImportRows
                     continue;
 
                 hasValue = true;
+                if (includePreview)
+                    AddPreviewValue(index, FormatPreviewValue(value, column));
+
                 if (index < values.Length)
                     values[index] = value;
                 else if (ResolveOption(value, services, rowNumber, column, issues) is { } serviceId)
@@ -70,9 +99,25 @@ internal static class FlightScheduleImportRows
                 selectedServices,
                 ResolveOption(values[3], operationTypes, rowNumber, OperationType, issues),
                 ResolveOption(values[4], aircraftTypes, rowNumber, AircraftType, issues)));
+
+            if (previewValues is not null && previewServices is not null)
+            {
+                previewRows.Add(new(rowNumber, previewValues[0] ?? "", previewValues[1] ?? "", previewValues[2] ?? "",
+                    previewValues[3] ?? "", previewValues[4] ?? "", previewValues[5] ?? "", previewValues[6] ?? "",
+                    previewValues[7] ?? "", previewValues[8] ?? "", previewServices));
+            }
+
+            void AddPreviewValue(int index, string text)
+            {
+                var display = LimitPreviewText(text);
+                if (index < previewValues!.Length)
+                    previewValues[index] = display;
+                else
+                    previewServices!.Add(display);
+            }
         }
 
-        return new ImportFlightScheduleCommand(rows, issues, additionalServiceColumns);
+        return new(new ImportFlightScheduleCommand(rows, issues, additionalServiceColumns), previewRows);
     }
 
     private static Dictionary<string, Guid> ByLabel(IReadOnlyList<FlightScheduleImportOption> options) =>
@@ -112,11 +157,8 @@ internal static class FlightScheduleImportRows
         {
             return date;
         }
-        if ((value.IsDateTime || value.IsNumber) && value.GetUnifiedNumber() >= 1 &&
-            value.TryConvert(out DateTime excelDate) && excelDate.TimeOfDay == TimeSpan.Zero)
-        {
-            return DateOnly.FromDateTime(excelDate);
-        }
+        if (ReadNativeDate(value) is { } nativeDate)
+            return nativeDate;
 
         issues.Add(new(row, column, ErrorPrefix + "DateInvalid", "Enter an Excel date or use YYYY-MM-DD."));
         return null;
@@ -131,6 +173,21 @@ internal static class FlightScheduleImportRows
         {
             return time;
         }
+        if (ReadNativeTime(value) is { } nativeTime)
+            return nativeTime;
+
+        issues.Add(new(row, column, ErrorPrefix + "TimeInvalid", "Enter a 24-hour time in HH:mm format."));
+        return null;
+    }
+
+    private static DateOnly? ReadNativeDate(XLCellValue value) =>
+        (value.IsDateTime || value.IsNumber) && value.GetUnifiedNumber() >= 1 &&
+        value.TryConvert(out DateTime excelDate) && excelDate.TimeOfDay == TimeSpan.Zero
+            ? DateOnly.FromDateTime(excelDate)
+            : null;
+
+    private static TimeOnly? ReadNativeTime(XLCellValue value)
+    {
         if (value.IsUnifiedNumber && value.GetUnifiedNumber() is >= 0 and < 1)
         {
             const int minutesPerDay = 24 * 60;
@@ -141,7 +198,24 @@ internal static class FlightScheduleImportRows
                 return new TimeOnly(roundedMinutes / 60, roundedMinutes % 60);
         }
 
-        issues.Add(new(row, column, ErrorPrefix + "TimeInvalid", "Enter a 24-hour time in HH:mm format."));
         return null;
+    }
+
+    private static string FormatPreviewValue(XLCellValue value, string column) => column switch
+    {
+        ArrivalDate or DepartureDate when ReadNativeDate(value) is { } date => date.ToString("yyyy-MM-dd", WorkbookCulture),
+        ArrivalTime or DepartureTime when ReadNativeTime(value) is { } time => time.ToString("HH:mm", WorkbookCulture),
+        _ => value.ToString(WorkbookCulture)
+    };
+
+    private static string LimitPreviewText(string text)
+    {
+        if (text.Length <= MaxDisplayCellLength)
+            return text;
+
+        var length = MaxDisplayCellLength - 1;
+        if (char.IsHighSurrogate(text[length - 1]))
+            length--;
+        return text[..length] + "…";
     }
 }

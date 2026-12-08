@@ -6,6 +6,7 @@ namespace OperationsSystem.Blazor.Client.Api;
 public sealed class OperationsApiClient(BrowserApiClient api)
 {
     private const string FlightScheduleImportPath = "/operations/flights/import";
+    private const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     public Task<OperationsDashboard> GetOperationsDashboardAsync(
         DateTimeOffset? fromUtc,
@@ -212,7 +213,21 @@ public sealed class OperationsApiClient(BrowserApiClient api)
 
     internal Task<FlightScheduleImportResult> ImportFlightScheduleAsync(byte[] content, string fileName, CancellationToken ct) =>
         api.UploadFileWithValidationAsync<FlightScheduleImportResult>(FlightScheduleImportPath, content, fileName,
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", maximumResponseBytes: 16 * 1024 * 1024, ct);
+            ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct);
+
+    internal Task<FlightSchedulePreviewResult> PreviewFlightScheduleAsync(byte[] content, string fileName, CancellationToken ct) =>
+        api.UploadFileWithValidationAsync<FlightSchedulePreviewResult>($"{FlightScheduleImportPath}/preview", content, fileName,
+            ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct);
+
+    internal Task<FlightScheduleReadyImportResult> ImportReadyFlightScheduleRowsAsync(byte[] content, string fileName,
+        string readyToken, CancellationToken ct) =>
+        api.UploadFileWithValidationAsync<FlightScheduleReadyImportResult>($"{FlightScheduleImportPath}/ready", content, fileName,
+            ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct, new Dictionary<string, string> { ["readyToken"] = readyToken });
+
+    internal Task DownloadFailedFlightScheduleRowsAsync(byte[] content, string fileName, string? failedToken, CancellationToken ct) =>
+        api.UploadFileForDownloadAsync($"{FlightScheduleImportPath}/failed-rows", content, fileName, ExcelContentType,
+            "flight-schedule-failed-rows.xlsx", ct,
+            failedToken is null ? null : new Dictionary<string, string> { ["failedToken"] = failedToken });
 
     public Task UpdateFlightAsync(Guid id, UpdateScheduledFlightRequestModel request, string rowVersion, CancellationToken ct = default) =>
         api.PutAsync($"/operations/flights/{id}", request, rowVersion, ct);

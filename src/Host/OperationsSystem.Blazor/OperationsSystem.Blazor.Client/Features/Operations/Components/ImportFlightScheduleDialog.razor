@@ -85,7 +85,10 @@
 
     <div class="schedule-import-actions">
         <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
-                      Disabled="@isImporting" Click="@Cancel" />
+                      Disabled="@(isImporting || isOpeningPreview)" Click="@Cancel" />
+        <RadzenButton Text="@UiStrings.FlightSchedulePreview.View" Icon="table_view" ButtonStyle="ButtonStyle.Light"
+                      Disabled="@(workbook is null || IsBusy)" IsBusy="@isOpeningPreview" BusyText="@UiStrings.Common.Loading"
+                      Click="@OpenPreviewAsync" />
         <RadzenButton Text="@ImportText.ImportFlights" Icon="upload_file" ButtonStyle="ButtonStyle.Primary"
                       Disabled="@(workbook is null || IsBusy || issues.Count > 0)" IsBusy="@isImporting"
                       BusyText="@ImportText.Importing" Click="@ImportAsync" />

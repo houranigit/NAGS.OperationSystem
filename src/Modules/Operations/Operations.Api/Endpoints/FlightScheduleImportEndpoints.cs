@@ -1,5 +1,6 @@
 using BuildingBlocks.Api.Authorization;
 using BuildingBlocks.Api.Results;
+using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Domain.Results;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
@@ -21,7 +22,17 @@ internal static class FlightScheduleImportEndpoints
     {
         var import = flights.MapGroup("/import").RequirePermission(OperationsPermissions.Flights.Schedule);
         import.MapGet("/template", DownloadTemplateAsync);
-        import.MapPost("", ImportAsync)
+        MapUpload(import, "", UploadAction.Import);
+        MapUpload(import, "/preview", UploadAction.Preview);
+        MapUpload(import, "/ready", UploadAction.Ready);
+        MapUpload(import, "/failed-rows", UploadAction.FailedRows);
+    }
+
+    private static void MapUpload(RouteGroupBuilder import, string path, UploadAction action)
+    {
+        import.MapPost(path, (HttpRequest request, ISender sender, IUserContext user,
+                FlightScheduleImportWorkbook workbook, FlightScheduleImportTokens tokens, CancellationToken cancellationToken) =>
+            ProcessWorkbookAsync(request, sender, user, workbook, tokens, action, cancellationToken))
             .DisableAntiforgery()
             .WithMetadata(
                 new RequestSizeLimitAttribute(MaxRequestBytes),
@@ -40,9 +51,10 @@ internal static class FlightScheduleImportEndpoints
             "flight-schedule-template.xlsx");
     }
 
-    private static async Task<IResult> ImportAsync(HttpRequest request, ISender sender,
-        FlightScheduleImportWorkbook workbook, CancellationToken cancellationToken)
+    private static async Task<IResult> ProcessWorkbookAsync(HttpRequest request, ISender sender, IUserContext user,
+        FlightScheduleImportWorkbook workbook, FlightScheduleImportTokens tokens, UploadAction action, CancellationToken cancellationToken)
     {
+        request.HttpContext.Response.Headers.CacheControl = "private, no-store";
         var access = await sender.Send(new CheckFlightScheduleImportAccessQuery(), cancellationToken);
         if (access.IsFailure)
             return ApiResults.Problem(access.Error);
@@ -84,7 +96,7 @@ internal static class FlightScheduleImportEndpoints
         await file.CopyToAsync(stream, cancellationToken);
         stream.Position = 0;
 
-        var read = workbook.Read(stream, cancellationToken);
+        var read = workbook.Read(stream, includePreview: action == UploadAction.Preview, cancellationToken);
         if (read.IsFailure)
         {
             return read.Error == FlightScheduleImportWorkbook.ExpandedWorkbookTooLarge
@@ -92,14 +104,92 @@ internal static class FlightScheduleImportEndpoints
                 : ApiResults.Problem(read.Error);
         }
 
-        var result = await sender.Send(read.Value, cancellationToken);
+        var userId = user.UserId.GetValueOrDefault();
+        var useFailedToken = action == UploadAction.FailedRows && form.ContainsKey("failedToken");
+        if (userId == Guid.Empty && (action is UploadAction.Preview or UploadAction.Ready || useFailedToken))
+        {
+            return ApiResults.Problem(Error.Forbidden("The request requires an authenticated user.",
+                "Operations.FlightScheduleImport.UserRequired"));
+        }
+
+        if (action == UploadAction.Ready)
+        {
+            if (ReadToken(form, "readyToken") is not { } readyToken ||
+                tokens.ReadReady(readyToken, userId, stream) is not { AttemptId: { } attemptId } readySelection)
+            {
+                return ApiResults.Problem(Error.Validation("Preview this workbook again before importing ready rows.",
+                    "Operations.FlightScheduleImport.InvalidReadyToken"));
+            }
+
+            var readyResult = await sender.Send(new ImportReadyFlightScheduleCommand(
+                read.Value.Command, readySelection.Rows.ToHashSet(), attemptId), cancellationToken);
+            if (readyResult.IsFailure)
+                return ApiResults.Problem(readyResult.Error);
+
+            var importedRows = readyResult.Value.ImportedRows.ToHashSet();
+            var failedRows = read.Value.Command.Rows.Where(row => !importedRows.Contains(row.RowNumber))
+                .Select(row => row.RowNumber).ToArray();
+            var failedToken = failedRows.Length > 0 ? tokens.IssueFailed(userId, stream, failedRows) : null;
+            return Results.Ok(new
+            {
+                readyResult.Value.CreatedCount,
+                readyResult.Value.ImportedRows,
+                readyResult.Value.Issues,
+                FailedToken = failedToken
+            });
+        }
+
+        if (useFailedToken)
+        {
+            if (ReadToken(form, "failedToken") is not { } failedToken ||
+                tokens.ReadFailed(failedToken, userId, stream) is not { } failedSelection)
+            {
+                return ApiResults.Problem(Error.Validation("The failed rows selection does not match this workbook or account.",
+                    "Operations.FlightScheduleImport.InvalidFailedToken"));
+            }
+
+            return DownloadFailedRows(workbook, stream, failedSelection.Rows.ToHashSet(), cancellationToken);
+        }
+
+        var result = action == UploadAction.Import
+            ? await sender.Send(read.Value.Command, cancellationToken)
+            : await sender.Send(new PreviewFlightScheduleQuery(read.Value.Command), cancellationToken);
         if (result.IsFailure)
             return ApiResults.Problem(result.Error);
+
+        if (action == UploadAction.Preview)
+        {
+            var issues = result.Value.Issues.ToLookup(issue => issue.Row);
+            var rows = read.Value.PreviewRows.Select(row => row with { Issues = issues[row.Row].ToArray() }).ToArray();
+            var readyRows = rows.Where(row => row.Issues.Count == 0).Select(row => row.Row).ToArray();
+            var readyToken = readyRows.Length > 0 ? tokens.IssueReady(userId, stream, readyRows) : null;
+            return Results.Ok(new { Rows = rows, ReadyToken = readyToken });
+        }
+
+        if (action == UploadAction.FailedRows)
+        {
+            if (result.Value.Issues.Count == 0)
+            {
+                return ApiResults.Problem(Error.Validation("This workbook has no failed rows to download.",
+                    "Operations.FlightScheduleImport.NoFailedRows"));
+            }
+
+            var failedRows = result.Value.Issues.Select(issue => issue.Row).ToHashSet();
+            return DownloadFailedRows(workbook, stream, failedRows, cancellationToken);
+        }
 
         return result.Value.Issues.Count == 0
             ? Results.Ok(result.Value)
             : Results.UnprocessableEntity(result.Value);
     }
+
+    private static string? ReadToken(IFormCollection form, string field) =>
+        form.TryGetValue(field, out var values) && values.Count == 1 && !string.IsNullOrWhiteSpace(values[0]) ? values[0] : null;
+
+    private static IResult DownloadFailedRows(FlightScheduleImportWorkbook workbook, Stream stream,
+        IReadOnlySet<int> failedRows, CancellationToken cancellationToken) =>
+        Results.File(workbook.WriteFailedRows(stream, failedRows, cancellationToken),
+            FlightScheduleImportWorkbook.ContentType, "flight-schedule-failed-rows.xlsx");
 
     private static IResult MissingWorkbook() => ApiResults.Problem(Error.Validation(
         "Upload one system-issued .xlsx workbook in the file field.", "Operations.FlightScheduleImport.MissingWorkbook"));
@@ -108,4 +198,12 @@ internal static class FlightScheduleImportEndpoints
         detail: error.Description,
         statusCode: StatusCodes.Status413PayloadTooLarge,
         extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+
+    private enum UploadAction
+    {
+        Import,
+        Preview,
+        Ready,
+        FailedRows
+    }
 }

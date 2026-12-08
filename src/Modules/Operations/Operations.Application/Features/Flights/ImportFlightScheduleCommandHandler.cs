@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Application.Mobile;
@@ -18,10 +20,28 @@ public sealed class ImportFlightScheduleCommandHandler(
     IFlightSchedulingCatalogReader masterData,
     IFlightScheduleImportStore store,
     TimeProvider clock,
-    IMobileSyncBroadcaster mobileSync) : ICommandHandler<ImportFlightScheduleCommand, FlightScheduleImportResult>
+    IMobileSyncBroadcaster mobileSync) : ICommandHandler<ImportFlightScheduleCommand, FlightScheduleImportResult>,
+    IQueryHandler<PreviewFlightScheduleQuery, FlightScheduleImportResult>,
+    ICommandHandler<ImportReadyFlightScheduleCommand, FlightScheduleReadyImportResult>
 {
     public async Task<Result<FlightScheduleImportResult>> Handle(
         ImportFlightScheduleCommand request,
+        CancellationToken cancellationToken) =>
+        ToImportResult(await ProcessAsync(request, save: true, readyImport: null, cancellationToken));
+
+    public async Task<Result<FlightScheduleImportResult>> Handle(
+        PreviewFlightScheduleQuery request,
+        CancellationToken cancellationToken) =>
+        ToImportResult(await ProcessAsync(request.Import, save: false, readyImport: null, cancellationToken));
+
+    public Task<Result<FlightScheduleReadyImportResult>> Handle(
+        ImportReadyFlightScheduleCommand request,
+        CancellationToken cancellationToken) => ProcessAsync(request.Import, save: true, request, cancellationToken);
+
+    private async Task<Result<FlightScheduleReadyImportResult>> ProcessAsync(
+        ImportFlightScheduleCommand request,
+        bool save,
+        ImportReadyFlightScheduleCommand? readyImport,
         CancellationToken cancellationToken)
     {
         var catalog = await FlightScheduleImportCatalogHandler.ReadCatalogAsync(user, scope, masterData, cancellationToken);
@@ -30,6 +50,12 @@ public sealed class ImportFlightScheduleCommandHandler(
 
         if (request.Rows.Count == 0 && request.Issues.Count == 0)
             return Error.Validation("The workbook does not contain any flights to import.", "Operations.FlightImport.Empty");
+        if (readyImport is { AttemptId: var attemptId } && attemptId == Guid.Empty)
+            return Error.Validation("Review the workbook again before importing.", "Operations.FlightImport.InvalidAttempt");
+
+        var attemptFlightIds = readyImport is null ? null : request.Rows
+            .Where(row => readyImport.ReadyRows.Contains(row.RowNumber))
+            .ToDictionary(row => row.RowNumber, row => AttemptFlightId(readyImport.AttemptId, row.RowNumber));
 
         var references = new ReferenceOptions(catalog.Value);
         var issues = request.Issues.ToList();
@@ -37,17 +63,18 @@ public sealed class ImportFlightScheduleCommandHandler(
         var serviceColumns = request.AdditionalServiceColumns.ToHashSet(StringComparer.Ordinal);
         serviceColumns.Add(Columns.ScheduledServices);
         var keysByRow = new List<(int Row, FlightScheduleImportKey Key)>(request.Rows.Count);
-        var flights = new List<Flight>(request.Rows.Count);
+        var candidates = new List<FlightScheduleImportCandidate>();
         var now = clock.GetUtcNow();
         foreach (var row in request.Rows)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var flightId = attemptFlightIds is not null && attemptFlightIds.TryGetValue(row.RowNumber, out var id) ? id : (Guid?)null;
             var (key, flight) = BuildRow(row, references, parserIssueColumns[row.RowNumber], serviceColumns,
-                issues, user.UserId ?? Guid.Empty, now);
+                issues, user.UserId ?? Guid.Empty, now, flightId);
             if (key is not null)
                 keysByRow.Add((row.RowNumber, key));
-            if (flight is not null)
-                flights.Add(flight);
+            if (save && key is not null && flight is not null && (attemptFlightIds is null || flightId.HasValue))
+                candidates.Add(new(row.RowNumber, key, flight));
         }
 
         var groups = keysByRow.ToLookup(item => item.Key, item => item.Row);
@@ -58,36 +85,72 @@ public sealed class ImportFlightScheduleCommandHandler(
                     "Another row in this workbook has the same station, customer, flight number, arrival and departure."));
         }
 
-        if (groups.Count > 0)
+        var createdCount = 0;
+        var importedRows = new HashSet<int>();
+        if (groups.Count > 0 || attemptFlightIds is { Count: > 0 })
         {
-            var matches = await store.CheckAndSaveAsync(groups.Select(group => group.Key).ToArray(),
-                issues.Count == 0 ? flights : [], cancellationToken);
-            if (matches.IsFailure)
-                return matches.Error;
-
-            foreach (var key in matches.Value)
+            if (readyImport is not null)
             {
-                foreach (var row in groups[key])
+                var rowsWithIssues = issues.Select(issue => issue.Row).ToHashSet();
+                candidates.RemoveAll(candidate => rowsWithIssues.Contains(candidate.Row));
+            }
+            else if (issues.Count > 0)
+                candidates.Clear();
+
+            var saved = await store.CheckAndSaveAsync(groups.Select(group => group.Key).ToArray(), candidates,
+                attemptFlightIds, cancellationToken);
+            if (saved.IsFailure)
+                return saved.Error;
+
+            createdCount = saved.Value.SavedRows.Count;
+            importedRows.UnionWith(saved.Value.SavedRows);
+            importedRows.UnionWith(saved.Value.PreviouslyImportedRows);
+            foreach (var key in saved.Value.Matches)
+            {
+                foreach (var row in groups[key].Where(row => !importedRows.Contains(row)))
                     issues.Add(new(row, Columns.FlightNumber, "Operations.FlightImport.DuplicateExisting",
                         "A flight already exists with this station, customer, flight number, arrival and departure."));
             }
         }
 
-        if (issues.Count > 0)
+        if (readyImport is not null)
         {
-            var columnOrder = Columns.Headers.Concat(request.AdditionalServiceColumns)
-                .Distinct(StringComparer.Ordinal)
-                .Select((column, index) => (column, index))
-                .ToDictionary(item => item.column, item => item.index, StringComparer.Ordinal);
-            return new FlightScheduleImportResult(0,
-                issues.OrderBy(issue => issue.Row)
-                    .ThenBy(issue => columnOrder.GetValueOrDefault(issue.Column, int.MaxValue))
-                    .ToArray());
+            issues.RemoveAll(issue => importedRows.Contains(issue.Row));
+            var rowsWithIssues = issues.Select(issue => issue.Row).ToHashSet();
+            foreach (var row in request.Rows)
+            {
+                if (!importedRows.Contains(row.RowNumber) && !rowsWithIssues.Contains(row.RowNumber))
+                    issues.Add(new(row.RowNumber, string.Empty, "Operations.FlightImport.ReviewRequired",
+                        "Review this row again before importing."));
+            }
         }
 
-        mobileSync.Enqueue(new MobileSyncChange(MobileSyncTables.Flights, MobileSyncOps.Refresh, null,
-            MobileSyncAudience.AllStations, now));
-        return new FlightScheduleImportResult(flights.Count, []);
+        if (createdCount > 0)
+            mobileSync.Enqueue(new MobileSyncChange(MobileSyncTables.Flights, MobileSyncOps.Refresh, null,
+                MobileSyncAudience.AllStations, now));
+
+        var columnOrder = Columns.Headers.Concat(request.AdditionalServiceColumns)
+            .Distinct(StringComparer.Ordinal)
+            .Select((column, index) => (column, index))
+            .ToDictionary(item => item.column, item => item.index, StringComparer.Ordinal);
+        return new FlightScheduleReadyImportResult(createdCount, importedRows.Order().ToArray(),
+            issues.OrderBy(issue => issue.Row)
+                .ThenBy(issue => columnOrder.GetValueOrDefault(issue.Column, int.MaxValue))
+                .ToArray());
+    }
+
+    private static Result<FlightScheduleImportResult> ToImportResult(Result<FlightScheduleReadyImportResult> outcome) =>
+        outcome.IsFailure ? outcome.Error : new FlightScheduleImportResult(outcome.Value.CreatedCount, outcome.Value.Issues);
+
+    private static Guid AttemptFlightId(Guid attemptId, int row)
+    {
+        Span<byte> input = stackalloc byte[20];
+        attemptId.TryWriteBytes(input);
+        BinaryPrimitives.WriteInt32LittleEndian(input[16..], row);
+
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(input, hash);
+        return new Guid(hash[..16]);
     }
 
     private static (FlightScheduleImportKey? Key, Flight? Flight) BuildRow(
@@ -97,7 +160,8 @@ public sealed class ImportFlightScheduleCommandHandler(
         IReadOnlySet<string> serviceColumns,
         List<FlightScheduleImportIssue> issues,
         Guid userId,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Guid? flightId)
     {
         var invalidColumns = parserIssueColumns.ToHashSet(StringComparer.Ordinal);
         var station = RequiredOption(row.StationId, references.Stations, Columns.Station);
@@ -173,7 +237,7 @@ public sealed class ImportFlightScheduleCommandHandler(
 
         var flight = Flight.ScheduleNew(new CustomerSnapshot(customer.Id, customer.IataCode, customer.Name),
             new StationSnapshot(station.Id, station.IataCode, station.Name), new OperationTypeSnapshot(operationType.Id, operationType.Name),
-            number, schedule, aircraftType, services, assignedEmployees: [], createdByUserId: userId, now: now);
+            number, schedule, aircraftType, services, assignedEmployees: [], createdByUserId: userId, now: now, id: flightId);
         if (flight.IsSuccess)
             return (key, flight.Value);
 

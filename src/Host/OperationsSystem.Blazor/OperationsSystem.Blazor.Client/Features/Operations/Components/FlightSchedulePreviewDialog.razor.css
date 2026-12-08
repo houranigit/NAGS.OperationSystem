@@ -1,0 +1,111 @@
+.schedule-preview {
+    display: grid;
+    gap: var(--os-space-4);
+    min-inline-size: 0;
+}
+
+.schedule-preview-header,
+.schedule-preview-corrections,
+.schedule-preview-actions,
+.schedule-preview-counts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--os-space-3);
+}
+
+.schedule-preview-header,
+.schedule-preview-corrections {
+    justify-content: space-between;
+}
+
+.schedule-preview-file {
+    display: flex;
+    flex: 1 1 20rem;
+    align-items: flex-start;
+    gap: var(--os-space-3);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.schedule-preview-file-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: var(--os-radius-sm);
+    background: var(--os-color-primary-soft);
+    color: var(--os-color-primary-strong);
+}
+
+.schedule-preview-file h2 {
+    margin: 0 0 var(--os-space-1);
+    font-size: var(--os-text-base);
+    font-weight: 650;
+}
+
+.schedule-preview-file p,
+.schedule-preview-corrections p {
+    margin: 0;
+    color: var(--os-color-text-muted);
+    font-size: var(--os-text-sm);
+}
+
+.schedule-preview-counts {
+    gap: var(--os-space-2);
+    color: var(--os-color-text-muted);
+    font-size: var(--os-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.schedule-preview-corrections {
+    padding: var(--os-space-3);
+    border: 1px solid var(--os-color-border);
+    border-radius: var(--os-radius-md);
+    background: var(--os-color-surface-muted);
+}
+
+.schedule-preview-corrections p {
+    flex: 1 1 22rem;
+}
+
+.schedule-preview-grid {
+    min-inline-size: 0;
+}
+
+.schedule-preview-grid ::deep .rz-data-grid-data {
+    max-block-size: min(32rem, 50dvh);
+}
+
+.schedule-preview-grid ::deep .rz-grid-table td {
+    vertical-align: top;
+}
+
+.schedule-preview-grid ::deep .rz-cell-data.rz-text-wrap {
+    overflow-wrap: anywhere;
+}
+
+.schedule-preview-issues {
+    margin: var(--os-space-2) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--os-text-xs);
+    color: var(--os-color-text-muted);
+}
+
+.schedule-preview-issues li + li {
+    margin-block-start: var(--os-space-2);
+}
+
+.schedule-preview-issues strong {
+    display: block;
+    color: var(--os-color-text);
+    font-weight: 650;
+}
+
+.schedule-preview-actions {
+    justify-content: flex-end;
+    padding-block-start: var(--os-space-3);
+    border-block-start: 1px solid var(--os-color-border);
+}

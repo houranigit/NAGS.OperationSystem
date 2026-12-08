@@ -96,7 +96,7 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         return stream.ToArray();
     }
 
-    public Result<ImportFlightScheduleCommand> Read(Stream stream, CancellationToken cancellationToken)
+    public Result<FlightScheduleImportReadResult> Read(Stream stream, bool includePreview, CancellationToken cancellationToken)
     {
         try
         {
@@ -155,8 +155,8 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
                     ErrorPrefix + "RowLimitExceeded");
             }
 
-            var parsed = FlightScheduleImportRows.Read(schedule, additionalServiceColumns, issuedLookups, cancellationToken);
-            if (parsed.Rows.Count == 0)
+            var parsed = FlightScheduleImportRows.Read(schedule, additionalServiceColumns, issuedLookups, includePreview, cancellationToken);
+            if (parsed.Command.Rows.Count == 0)
             {
                 return Error.Validation("The workbook has no flight rows. Enter at least one flight and upload it again.",
                     ErrorPrefix + "EmptyWorkbook");
@@ -171,6 +171,23 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
             // Workbook format and issuer failures are actionable without exposing spreadsheet contents.
             return InvalidTemplate;
         }
+    }
+
+    public byte[] WriteFailedRows(Stream source, IReadOnlySet<int> failedRowNumbers, CancellationToken cancellationToken)
+    {
+        source.Position = 0;
+        using var workbook = new XLWorkbook(source);
+        var schedule = workbook.Worksheet(ScheduleSheetName);
+        foreach (var row in schedule.RowsUsed(XLCellsUsedOptions.Contents))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (row.RowNumber() >= FirstDataRow && !failedRowNumbers.Contains(row.RowNumber()))
+                row.Clear(XLClearOptions.Contents);
+        }
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream, new SaveOptions { EvaluateFormulasBeforeSaving = false });
+        return stream.ToArray();
     }
 
     private static bool ArchiveFits(Stream stream, CancellationToken cancellationToken)
