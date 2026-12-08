@@ -177,7 +177,7 @@ public sealed class SaveFlightDepartureCommandHandler(
         if (foreign && previousDetails != submitted.Value.Details)
             db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
             {
-                FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = submitted.Value.Id,
+                FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = submitted.Value.Id,
                 SubmissionKind = global::Operations.Contracts.FlightSubmissionKind.Departure,
                 SubmittedByStaffMemberId = submitted.Value.SubmittedByEmployee?.StaffMemberId,
                 SubmittedByUserId = submitted.Value.CreatedByUserId,

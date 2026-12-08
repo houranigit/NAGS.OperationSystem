@@ -104,7 +104,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         reminders.ShouldAllBe(item => schedules.Any(schedule => schedule.Id == item.EventId));
         var reader = new FlightReminderEligibilityReader(verification);
         (await reader.IsEligibleAsync(flight.Id, flight.AssignedEmployees.Single().Employee.StaffMemberId,
-            flight.Schedule.Sta, time.GetUtcNow())).ShouldBeFalse();
+            flight.Schedule.Sta!.Value, time.GetUtcNow())).ShouldBeFalse();
     }
 
     [Fact]
@@ -116,9 +116,9 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         await db.Database.MigrateAsync();
         var flight = CreateFlight();
         var staffId = flight.AssignedEmployees.Single().Employee.StaffMemberId;
-        db.FlightReminderSchedules.Add(FlightReminderSchedule.Create(flight.Id, staffId, flight.Schedule.Sta, 720, Now, TimeSpan.Zero));
+        db.FlightReminderSchedules.Add(FlightReminderSchedule.Create(flight.Id, staffId, flight.Schedule.Sta!.Value, 720, Now, TimeSpan.Zero));
         await db.SaveChangesAsync();
-        db.FlightReminderSchedules.Add(FlightReminderSchedule.Create(flight.Id, staffId, flight.Schedule.Sta, 720, Now, TimeSpan.Zero));
+        db.FlightReminderSchedules.Add(FlightReminderSchedule.Create(flight.Id, staffId, flight.Schedule.Sta!.Value, 720, Now, TimeSpan.Zero));
 
         await Should.ThrowAsync<DbUpdateException>(() => db.SaveChangesAsync());
         db.ChangeTracker.Clear();

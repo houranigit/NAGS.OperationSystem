@@ -25,10 +25,10 @@ class FlightActualDetailsTest {
         stationTimeZoneId = "Asia/Riyadh")
     private val localArrival = SaveFlightArrivalRequest("2026-11-10T10:30:00Z", "new-type", "NEW")
     private val localDeparture = SaveFlightDepartureRequest("2026-11-10T11:30:00Z")
-    private val pendingArrival = FlightArrivalPendingEntity("owner", flight.id, flight.flightNumber, "arrival-change",
+    private val pendingArrival = FlightArrivalPendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), "arrival-change",
         Json.encodeToString(localArrival), flight.rowVersion, "2026-11-10T11:30:00Z",
         attemptInputJson = Json.encodeToString(localArrival.copy(aircraftTailNumber = "OLDER ATTEMPT")))
-    private val pendingDeparture = FlightDeparturePendingEntity("owner", flight.id, flight.flightNumber, staffId,
+    private val pendingDeparture = FlightDeparturePendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), staffId,
         "departure-change", Json.encodeToString(localDeparture), flight.rowVersion, "[]", "2026-11-10T11:30:00Z",
         attemptInputJson = Json.encodeToString(localDeparture.copy(atd = "2026-11-10T11:15:00Z")))
     private val aircraft = listOf(AircraftTypeCatalogItem("new-type", "Boeing", "B737"))

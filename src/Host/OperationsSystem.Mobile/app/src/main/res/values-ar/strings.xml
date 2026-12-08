@@ -53,6 +53,10 @@
     <string name="flights_tab_my">المجدولة</string>
     <string name="flights_tab_per_landing">لكل هبوط</string>
     <string name="flights_tab_adhoc">AdHoc</string>
+    <string name="flights_tab_non_flights">غير جوية</string>
+    <string name="flight_non_flight">عملية غير مرتبطة برحلة</string>
+    <string name="flights_non_flights_empty">لا توجد عمليات غير مرتبطة برحلة</string>
+    <string name="flight_is_flight">رحلة جوية</string>
     <string name="flights_per_landing_empty">لا توجد رحلات لكل هبوط</string>
     <string name="flights_adhoc_empty">لا توجد رحلات AdHoc</string>
     <string name="flights_skeleton_loading">جارٍ تحميل الرحلات</string>
@@ -70,6 +74,14 @@
     <string name="flights_empty_hint">اسحب لتحديث الرحلات.</string>
     <string name="flights_search_hint">جرّب رقم رحلة أو عميلًا أو معرّفًا آخر.</string>
     <string name="flights_retry">إعادة المحاولة</string>
+    <plurals name="non_flights_showing_count">
+        <item quantity="zero">عرض %1$d من أصل %2$d عملية غير جوية</item>
+        <item quantity="one">عرض %1$d من أصل عملية غير جوية واحدة</item>
+        <item quantity="two">عرض %1$d من أصل عمليتين غير جويتين</item>
+        <item quantity="few">عرض %1$d من أصل %2$d عمليات غير جوية</item>
+        <item quantity="many">عرض %1$d من أصل %2$d عملية غير جوية</item>
+        <item quantity="other">عرض %1$d من أصل %2$d عملية غير جوية</item>
+    </plurals>
     <plurals name="flights_showing_count">
         <item quantity="zero">عرض %1$d من أصل %2$d رحلة</item>
         <item quantity="one">عرض %1$d من أصل رحلة واحدة</item>

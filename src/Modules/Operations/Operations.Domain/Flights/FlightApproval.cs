@@ -48,9 +48,9 @@ public sealed partial class Flight
     /// <summary>Requires the planned services and confirmation that all operational collections are empty.</summary>
     public Result AutoClose(DateTimeOffset now, int approvalSequence)
     {
-        if (ApprovalStatus != FlightApprovalStatus.NotApproved || !IsPerLanding ||
-            OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType ||
-            now - Schedule.Std < AutoCloseDelay || HasOperationalRecords())
+        if (!IsFlight || ApprovalStatus != FlightApprovalStatus.NotApproved || !IsPerLanding ||
+            OperationType?.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType ||
+            Schedule.Std is not { } departure || now - departure < AutoCloseDelay || HasOperationalRecords())
             return Error.Conflict("The flight is no longer eligible for automatic closure.", "Operations.FlightApproval.AutoCloseNotEligible");
 
         var approval = RecordApproval(null, "System", now, approvalSequence);
@@ -112,22 +112,34 @@ public sealed partial class Flight
         if (_cancellationSubmissions.Count > 0)
         {
             return _arrivalSubmissions.Count > 0 || _departureSubmissions.Count > 0 ||
-                _services.Count > 0 || _tasks.Count > 0 || _returnToRamps.Count > 0
+                _services.Count > 0 || _tasks.Count > 0 || _returnToRamps.Count > 0 ||
+                Tools.Count > 0 || Materials.Count > 0 || GeneralSupports.Count > 0
                     ? Error.Conflict("This flight has both work and cancellation reports.", "Operations.FlightApproval.ConflictingReports")
                     : Result.Success();
         }
 
-        if (_arrivalSubmissions.Count != 1 || _departureSubmissions.Count != 1)
+        if (!IsFlight && !HasOperationalRecords())
+            return Error.Validation("Save the work order before approving it.", "Operations.FlightApproval.WorkOrderRequired");
+
+        if (IsFlight && (_arrivalSubmissions.Count != 1 || _departureSubmissions.Count != 1))
             return Error.Validation("A completed flight needs one arrival and one departure report.", "Operations.FlightApproval.ActualTimesRequired");
 
-        var arrival = _arrivalSubmissions[0].Details.Ata;
-        var departure = _departureSubmissions[0].Details.Atd;
+        if (_arrivalSubmissions.Count > 1 || _departureSubmissions.Count > 1)
+            return Error.Conflict("Resolve competing arrival or departure reports before approving.", "Operations.FlightApproval.ConflictingReports");
+
+        var arrival = _arrivalSubmissions.SingleOrDefault()?.Details.Ata;
+        var departure = _departureSubmissions.SingleOrDefault()?.Details.Atd;
         if (arrival >= departure)
             return Error.Validation("Actual arrival must be before actual departure.", "Operations.FlightApproval.ActualTimesInvalid");
 
         var normalWork = ValidateApprovalWork(null, arrival, departure, "Flight");
         if (normalWork.IsFailure)
             return normalWork;
+
+        if (!IsFlight && Tools.Select(item => item.Usage).Concat(Materials.Select(item => item.Usage))
+            .Concat(GeneralSupports.Select(item => item.Usage)).Any(usage => usage.Quantity is null && usage.ToUtc is null))
+            return Error.Validation("Complete the duration resources before approving the work order.",
+                "Operations.FlightApproval.ResourceWindowInvalid");
 
         foreach (var occurrence in _returnToRamps)
         {
@@ -143,7 +155,7 @@ public sealed partial class Flight
         return Result.Success();
     }
 
-    private Result ValidateApprovalWork(Guid? occurrenceId, DateTimeOffset arrival, DateTimeOffset departure, string label)
+    private Result ValidateApprovalWork(Guid? occurrenceId, DateTimeOffset? arrival, DateTimeOffset? departure, string label)
     {
         foreach (var service in _services.Where(item => item.ReturnToRampId == occurrenceId))
         {
@@ -174,7 +186,7 @@ public sealed partial class Flight
     }
 
     private static Result ValidateApprovalActivity(TimeWindow window, IEnumerable<TimeWindow> performers,
-        DateTimeOffset arrival, DateTimeOffset departure, string label)
+        DateTimeOffset? arrival, DateTimeOffset? departure, string label)
     {
         if (window.ToUtc is not { } end || window.FromUtc >= end || window.FromUtc < arrival || end > departure)
             return Error.Validation($"{label} must start before it ends and stay within arrival and departure.",

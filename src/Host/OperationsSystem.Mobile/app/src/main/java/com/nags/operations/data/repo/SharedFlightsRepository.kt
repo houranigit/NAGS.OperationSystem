@@ -389,10 +389,10 @@ private fun Exception.isShareTransient() = this is IOException || this is Serial
     this is io.ktor.client.plugins.HttpRequestTimeoutException || this is ApiException && (statusCode in 500..599 || statusCode in setOf(408, 429))
 private fun FlightListItem.shareMatches(term: String): Boolean {
     val compact = term.replace("-", "").replace(" ", "")
-    return flightNumber.lowercase(Locale.ROOT).replace("-", "").replace(" ", "").contains(compact) || customerName.lowercase(Locale.ROOT).contains(term)
+    return flightNumber.orEmpty().lowercase(Locale.ROOT).replace("-", "").replace(" ", "").contains(compact) || customerName.lowercase(Locale.ROOT).contains(term)
 }
 private fun FlightDetail.shareCard() = FlightListItem(id, flightNumber, customerIataCode, customerName, stationIata,
     operationTypeName, scheduledArrivalUtc, scheduledDepartureUtc, isPerLanding, aircraftTypeModel, customerId,
     stationId = stationId, isMyFlight = assignedEmployees.any { it.staffMemberId.equals(currentStaffMemberId, true) },
-    stationTimeZoneId = stationTimeZoneId, isAdHocFlight = isAdHocFlight, createdByUserId = createdByUserId,
+    stationTimeZoneId = stationTimeZoneId, isAdHocFlight = isAdHocFlight, isFlight = isFlight, scheduledLocalDate = scheduledLocalDate, createdByUserId = createdByUserId,
     createdByDisplayName = createdByDisplayName).withReturnToRampReports(this)

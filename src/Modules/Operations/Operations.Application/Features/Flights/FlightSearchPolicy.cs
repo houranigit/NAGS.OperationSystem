@@ -11,7 +11,7 @@ internal static class FlightSearchPolicy
 {
     internal static IQueryable<Flight> ApplyRegularVisibility(IQueryable<Flight> flights, Guid stationId, DateTimeOffset asOfUtc) =>
         MobileFlightQuery.ApplyStationVisibility(flights, stationId, asOfUtc).Where(flight =>
-            flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+            flight.IsFlight && flight.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
             !flight.PlannedServices.Any(item => item.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService));
 
     internal static IQueryable<Flight> ApplyPortalScope(IQueryable<Flight> flights, OperationsScopeContext portal, DateTimeOffset asOfUtc)
@@ -25,8 +25,7 @@ internal static class FlightSearchPolicy
         return flights.Where(flight => existingIds.Contains(flight.Id) || searchIds.Contains(flight.Id));
     }
 
-    internal static bool IsUnassignedRegular(Flight flight, Guid staffId) => !flight.IsPerLanding &&
-        flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+    internal static bool IsUnassignedRegular(Flight flight, Guid staffId) => flight.IsFlight && !flight.IsPerLanding && !flight.IsAdHoc &&
         !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == staffId);
 
     internal static bool CanAddWork(Flight flight, Guid staffId) => !IsUnassignedRegular(flight, staffId) || !flight.HasOperationalRecords();

@@ -32,11 +32,11 @@ public sealed class FlightReminderEligibilityReaderTests
         await db.SaveChangesAsync();
         var reader = new FlightReminderEligibilityReader(db);
 
-        (await IsEligibleAsync(reader, eligible, Now, eligible.Schedule.Sta)).ShouldBeTrue();
-        (await IsEligibleAsync(reader, canceled, Now, canceled.Schedule.Sta)).ShouldBeFalse();
-        (await IsEligibleAsync(reader, unassigned, Now, unassigned.Schedule.Sta)).ShouldBeFalse();
+        (await IsEligibleAsync(reader, eligible, Now, eligible.Schedule.Sta!.Value)).ShouldBeTrue();
+        (await IsEligibleAsync(reader, canceled, Now, canceled.Schedule.Sta!.Value)).ShouldBeFalse();
+        (await IsEligibleAsync(reader, unassigned, Now, unassigned.Schedule.Sta!.Value)).ShouldBeFalse();
         (await IsEligibleAsync(reader, rescheduled, Now, Now.AddHours(2))).ShouldBeFalse();
-        (await IsEligibleAsync(reader, eligible, eligible.Schedule.Sta, eligible.Schedule.Sta)).ShouldBeFalse();
+        (await IsEligibleAsync(reader, eligible, eligible.Schedule.Sta!.Value, eligible.Schedule.Sta!.Value)).ShouldBeFalse();
     }
 
     private static Task<bool> IsEligibleAsync(

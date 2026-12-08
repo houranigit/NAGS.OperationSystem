@@ -80,7 +80,7 @@ public sealed class GetOperationsDashboardQueryHandler(IOperationsDbContext db, 
         var summaries = await DashboardFlightQuery.Match(flights, now)
             .Select(item => new
             {
-                ArrivalUtc = item.Flight.Schedule.Sta,
+                ArrivalUtc = item.Flight.Schedule.Sta!.Value,
                 item.Status,
                 item.IsAdHocFlight,
                 item.IsPerLanding,
@@ -103,8 +103,8 @@ public sealed class GetOperationsDashboardQueryHandler(IOperationsDbContext db, 
             .Select(group => new DashboardGroupRow(group.Key, group.Max(flight => flight.Customer.Name)!,
                 group.Max(flight => flight.Customer.IataCode), group.LongCount()))
             .ToListAsync(ct);
-        var operationTypeGroups = await flights.GroupBy(flight => flight.OperationType.OperationTypeId)
-            .Select(group => new DashboardGroupRow(group.Key, group.Max(flight => flight.OperationType.Name)!, null, group.LongCount()))
+        var operationTypeGroups = await flights.GroupBy(flight => flight.OperationType!.OperationTypeId)
+            .Select(group => new DashboardGroupRow(group.Key, group.Max(flight => flight.OperationType!.Name)!, null, group.LongCount()))
             .ToListAsync(ct);
 
         // Keep one use per flight and service, including work recorded on a return to ramp.
@@ -188,15 +188,15 @@ public sealed class GetDashboardFlightsQueryHandler(IOperationsDbContext db, IOp
             .Select(item => new
             {
                 item.Flight.Id,
-                FlightNumber = item.Flight.FlightNumber.Value,
+                FlightNumber = item.Flight.FlightNumber!.Value,
                 CustomerIataCode = item.Flight.Customer.IataCode,
                 CustomerName = item.Flight.Customer.Name,
                 item.Flight.Station.StationId,
                 StationIata = item.Flight.Station.IataCode,
                 StationName = item.Flight.Station.Name,
-                OperationTypeName = item.Flight.OperationType.Name,
-                item.Flight.Schedule.Sta,
-                item.Flight.Schedule.Std,
+                OperationTypeName = item.Flight.OperationType!.Name,
+                Sta = item.Flight.Schedule.Sta!.Value,
+                Std = item.Flight.Schedule.Std!.Value,
                 item.Status,
                 item.Flight.ApprovalNumber,
                 item.Flight.ApprovalStatus
@@ -238,7 +238,7 @@ public sealed class GetDashboardFlightsExportQueryHandler(
 internal static class DashboardFlightQuery
 {
     internal static IQueryable<Flight> ApplyScope(IOperationsDbContext db, OperationsScopeContext scope) =>
-        FlightListQuery.ApplyPortalVisibility(db.Flights.AsNoTracking(), scope);
+        FlightListQuery.ApplyPortalVisibility(db.Flights.AsNoTracking().Where(flight => flight.IsFlight), scope);
 
     internal static IQueryable<FlightListQuery.ReportMatch> Match(IQueryable<Flight> flights, DateTimeOffset now) =>
         FlightListQuery.MatchReportFilters(flights, FlightListType.All, null, now, null, null);

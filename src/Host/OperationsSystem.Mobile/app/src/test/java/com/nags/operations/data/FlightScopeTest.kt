@@ -62,6 +62,23 @@ class FlightScopeTest {
         assertTrue(mixed.matches(null))
     }
 
+    @Test
+    fun nonFlightWithoutScheduleBelongsOnlyToNonFlightsEvenWithPerLandingWork() {
+        val result = Json.decodeFromString<FlightListItem>(
+            """{"id":"one","customerName":"Customer","stationIataCode":"JED","stationTimeZoneId":"Asia/Riyadh",
+                "isFlight":false,"isPerLanding":true,"isMyFlight":true,"isAdHocFlight":true,"scheduledLocalDate":"2026-11-05"}""",
+        )
+
+        assertTrue(result.isInFlightWindow(now))
+        assertTrue(result.matches(FlightCategory.NonFlights))
+        assertTrue(result.matches(null))
+        assertFalse(result.matches(FlightCategory.MyFlights))
+        assertFalse(result.matches(FlightCategory.PerLanding))
+        assertFalse(result.matches(FlightCategory.AdHoc))
+        assertEquals("2026-11-05", result.scheduledLocalDate)
+        assertFalse(result.copy(isFlight = true).isInFlightWindow(now))
+    }
+
     private fun row(sta: String, std: String) = FlightListItem("one", "123", customerName = "Customer",
         stationIataCode = "JED", operationTypeName = "Transit", scheduledArrivalUtc = sta,
         scheduledDepartureUtc = std, isPerLanding = false, stationTimeZoneId = "Asia/Riyadh")

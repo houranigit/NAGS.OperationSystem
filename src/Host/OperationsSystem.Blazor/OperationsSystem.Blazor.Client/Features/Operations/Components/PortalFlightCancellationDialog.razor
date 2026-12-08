@@ -226,7 +226,7 @@
         isDeletingOrder = true;
         try
         {
-            if (!await PortalOrderDeletion.ConfirmAsync(Dialogs, PortalFlightOrderKind.CancellationOrder, details.FlightNumber))
+            if (!await PortalOrderDeletion.ConfirmAsync(Dialogs, PortalFlightOrderKind.CancellationOrder, details.DisplayName))
                 return;
 
             errorMessage = null;

@@ -30,7 +30,7 @@ public sealed class GetFlightCalendarQueryHandler(
 
         var flights = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), scopeResult.Value,
                 new FlightListFilter(null, request.StationId, request.CustomerId, null, request.FromUtc, null))
-            .Where(flight => flight.Schedule.Sta < request.ToUtc)
+            .Where(flight => flight.IsFlight && flight.Schedule.Sta < request.ToUtc)
             .OrderBy(flight => flight.Schedule.Sta)
             .ThenBy(flight => flight.Id);
 
@@ -38,7 +38,7 @@ public sealed class GetFlightCalendarQueryHandler(
             .Select(item => new
             {
                 item.Flight.Id,
-                FlightNumber = item.Flight.FlightNumber.Value,
+                FlightNumber = item.Flight.FlightNumber!.Value,
                 CustomerName = item.Flight.Customer.Name,
                 StationIata = item.Flight.Station.IataCode,
                 StationName = item.Flight.Station.Name,
@@ -47,8 +47,8 @@ public sealed class GetFlightCalendarQueryHandler(
                 item.IsAdHocFlight,
                 item.IsPerLanding,
                 item.IsOnCall,
-                ScheduledArrivalUtc = item.Flight.Schedule.Sta,
-                ScheduledDepartureUtc = item.Flight.Schedule.Std,
+                ScheduledArrivalUtc = item.Flight.Schedule.Sta!.Value,
+                ScheduledDepartureUtc = item.Flight.Schedule.Std!.Value,
                 item.Flight.ApprovalStatus,
                 item.ActualArrivalUtc,
                 item.ActualDepartureUtc

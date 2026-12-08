@@ -21,7 +21,8 @@ public enum FlightListType
     Scheduled,
     PerLanding,
     AdHoc,
-    OnCall
+    OnCall,
+    NonFlights
 }
 
 public enum WorkOrderStatusFilter
@@ -63,10 +64,13 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
         var portalScope = scopeResult.Value;
         var discoveryStaffId = portalScope is { CanViewStationWide: false, HasGlobalReadAccess: false, StationId: not null }
             ? portalScope.StaffMemberId : null;
+        var dateFilters = await FlightListQuery.LocalDateBoundsAsync(masterData, portalScope.StationId ?? request.StationId,
+            request.FromUtc, request.ToUtc, cancellationToken);
         var flights = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), portalScope,
             new FlightListFilter(request.Search, request.StationId, request.CustomerId,
                 request.OperationTypeId, request.FromUtc, request.ToUtc,
-                SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true), now);
+                SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true,
+                FromLocalDate: dateFilters.From, ToLocalDate: dateFilters.To), now);
         var matches = FlightListQuery.MatchPortalRegister(flights, request.Sort, request.FlightType, request.Statuses, now,
             request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
 
@@ -85,18 +89,23 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
                 flight.Id,
                 flight.CreatedByUserId,
                 flight.HasBeenEditedByAnotherUser,
-                FlightNumber = flight.FlightNumber.Value,
+                FlightNumber = flight.FlightNumber!.Value,
                 CustomerIataCode = flight.Customer.IataCode,
                 CustomerName = flight.Customer.Name,
                 flight.Customer.CustomerId,
                 StationIataCode = flight.Station.IataCode,
                 flight.Station.StationId,
-                OperationTypeName = flight.OperationType.Name,
+                OperationTypeName = flight.OperationType!.Name,
                 ScheduledArrivalUtc = flight.Schedule.Sta,
                 ScheduledDepartureUtc = flight.Schedule.Std,
+                flight.IsFlight,
+                ToolCount = flight.Tools.Count,
+                MaterialCount = flight.Materials.Count,
+                GeneralSupportCount = flight.GeneralSupports.Count,
+                ScheduledLocalDate = flight.Schedule.LocalDate,
                 match.IsAdHocFlight,
                 match.IsPerLanding,
-                IsDiscoveryOnly = discoveryStaffId != null && !match.IsAdHocFlight && !match.IsPerLanding &&
+                IsDiscoveryOnly = flight.IsFlight && discoveryStaffId != null && !match.IsAdHocFlight && !match.IsPerLanding &&
                     !flight.AssignedEmployees.Any(assignment => assignment.Employee.StaffMemberId == discoveryStaffId),
                 match.IsOnCall,
                 match.ActualArrivalUtc,
@@ -162,7 +171,9 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             CanDelete: !item.IsDiscoveryOnly && user is not null && FlightDeletionAccess.CanDelete(portalScope, user, item.CreatedByUserId,
                 item.HasBeenEditedByAnotherUser, item.HasOperationalRecords),
             AssignedEmployeeNames: assignedEmployeeNames?[item.Id].ToArray(),
-            IsDiscoveryOnly: item.IsDiscoveryOnly)).ToList();
+            IsDiscoveryOnly: item.IsDiscoveryOnly, IsFlight: item.IsFlight,
+            ToolCount: item.ToolCount, MaterialCount: item.MaterialCount, GeneralSupportCount: item.GeneralSupportCount,
+            ScheduledLocalDate: item.ScheduledLocalDate)).ToList();
         return paging.ToResult(versionedItems, total);
     }
 }
@@ -176,6 +187,9 @@ public sealed class GetFlightByIdQueryHandler(IOperationsDbContext db, IOperatio
     {
         var flight = await db.Flights.AsNoTracking().AsSplitQuery()
             .Include(f => f.PlannedServices)
+            .Include(f => f.Tools)
+            .Include(f => f.Materials)
+            .Include(f => f.GeneralSupports)
             .Include(f => f.AssignedEmployees)
             .Include(f => f.ArrivalSubmissions)
             .Include(f => f.DepartureSubmissions)
@@ -218,7 +232,8 @@ internal static class FlightDetails
         var canSaveWork = canCorrect && flight.CancellationSubmissions.Count == 0;
         var canSaveActuals = canCorrect && !flight.CancellationSubmissions.Any(item => item.IsOwnedBy(null, currentUserId));
         var canSaveCancellation = canCorrect && flight.ServiceRecords.Count == 0 && flight.TaskRecords.Count == 0 &&
-            flight.ReturnToRamps.Count == 0 && (flight.CancellationSubmissions.Count > 0 || !flight.HasSubmittedActuals(null, currentUserId));
+            flight.ReturnToRamps.Count == 0 && !flight.HasFlightResources && !flight.NonFlightWorkOrderSubmittedAtUtc.HasValue &&
+            (flight.CancellationSubmissions.Count > 0 || !flight.HasSubmittedActuals(null, currentUserId));
         return Map(flight, stationTimeZoneId,
             canSaveArrival: canSaveActuals,
             canSaveDeparture: canSaveActuals,
@@ -240,7 +255,7 @@ internal static class FlightDetails
             flight.DepartureSubmissions.Any(item => item.SubmittedByEmployee?.StaffMemberId == staffId);
         var canSaveWork = canOperate && flight.CancellationSubmissions.Count == 0;
         var canSaveCancellation = canOperate && !ownWork && flight.ServiceRecords.Count == 0 && flight.TaskRecords.Count == 0 &&
-            (!portalOnly || flight.ReturnToRamps.Count == 0);
+            !flight.HasFlightResources && !flight.NonFlightWorkOrderSubmittedAtUtc.HasValue && (!portalOnly || flight.ReturnToRamps.Count == 0);
         return Map(flight, stationTimeZoneId, staffId, canOperate && !ownCancellation, canOperate && !ownCancellation,
             canSaveCancellation, canSaveWork && allowedServiceIds.Count > 0, actor.UserId, allowedServiceIds,
             canSaveWork, flight.CanCorrectOperationalWork(staffId), names,
@@ -250,9 +265,9 @@ internal static class FlightDetails
 
     public static FlightDetailDto Map(Flight flight, string stationTimeZoneId, Guid? currentStaffMemberId = null, bool canSaveArrival = false, bool canSaveDeparture = false, bool canSaveCancellation = false, bool canSaveServices = false, Guid? currentUserId = null, IReadOnlyList<Guid>? allowedServiceIds = null, bool canSaveTasks = false, bool assignedWorkCorrection = false, IReadOnlyDictionary<Guid, string>? userDisplayNames = null, bool canEditFlightDetails = false, bool creatorOnlyWorkDelete = false, bool unrestrictedServices = false, bool legacyStaffAttribution = false, bool canReview = false)
     {
-        var canSaveReturnsToRamp = canSaveTasks && flight.CancellationSubmissions.Count == 0 && flight.DepartureSubmissions.Count > 0;
+        var canSaveReturnsToRamp = flight.IsFlight && canSaveTasks && flight.CancellationSubmissions.Count == 0 && flight.DepartureSubmissions.Count > 0;
         var canShare = canSaveTasks && flight.CancellationSubmissions.Count == 0 && currentStaffMemberId is { } sharingStaffId &&
-            flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType && !flight.IsPerLanding &&
+            flight.IsFlight && !flight.IsAdHoc && !flight.IsPerLanding &&
             flight.AssignedEmployees.Any(employee => employee.Employee.StaffMemberId == sharingStaffId);
         if (flight.IsApprovalLocked)
         {
@@ -277,10 +292,10 @@ internal static class FlightDetails
                 item.CreatedByUserId == currentUserId && allowedServiceIds?.Contains(item.Service.ServiceId) == true));
             taskWrites &= canAdd || flight.Tasks.Any(item => item.Window.ToUtc is null || item.CreatedByUserId == currentUserId);
         }
-        return new(flight.Id, flight.FlightNumber.Value,
+        return new(flight.Id, flight.FlightNumber?.Value,
             flight.Customer.CustomerId, flight.Customer.IataCode, flight.Customer.Name,
             flight.Station.StationId, flight.Station.IataCode, flight.Station.Name,
-            flight.OperationType.OperationTypeId, flight.OperationType.Name,
+            flight.OperationType?.OperationTypeId, flight.OperationType?.Name,
             flight.AircraftType?.AircraftTypeId, flight.AircraftType?.Model,
             flight.Schedule.Sta, flight.Schedule.Std, flight.IsPerLanding,
             flight.PlannedServices.Select(service => new PlannedServiceDto(service.Service.ServiceId,
@@ -304,7 +319,7 @@ internal static class FlightDetails
                 closeOnly: search && t.CreatedByUserId != currentUserId, creatorOnlyDelete: creatorOnlyWorkDelete)).ToList(), taskWrites,
             flight.CreatedByUserId, userDisplayNames?.GetValueOrDefault(flight.CreatedByUserId),
             canEditFlightDetails && currentUserId is { } userId && flight.CanEditAdHocDetails(userId),
-            flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType, search, canSaveServices && canAdd, canSaveTasks && canAdd,
+            flight.IsAdHoc, search, canSaveServices && canAdd, canSaveTasks && canAdd,
             flight.ReturnToRamps.OrderBy(r => r.Sequence).Select(r => FlightReturnToRampDto.Map(flight, r, currentUserId,
                 canSaveReturnsToRamp && flight.EnsureApprovalAllowsReturnToRamp(r.Id).IsSuccess,
                 allowedServiceIds, userDisplayNames, creatorOnlyWorkDelete, unrestrictedServices)).ToList(),
@@ -312,7 +327,11 @@ internal static class FlightDetails
             flight.ApprovalStatus, flight.ApprovedByDisplayName, flight.ApprovedAtUtc, flight.ApprovedReturnToRampSequence,
             canReview && flight.ApprovalStatus != FlightApprovalStatus.Approved,
             canReview && flight.ApprovalStatus == FlightApprovalStatus.Approved,
-            flight.ApprovalNumber, IsAutoClosed: flight.IsAutoClosed);
+            flight.ApprovalNumber, IsAutoClosed: flight.IsAutoClosed, IsFlight: flight.IsFlight,
+            Tools: FlightResources.MapTools(flight), Materials: FlightResources.MapMaterials(flight),
+            GeneralSupports: FlightResources.MapGeneralSupports(flight),
+            CanSaveFlightResources: !flight.IsFlight && canSaveTasks && flight.CancellationSubmissions.Count == 0,
+            NonFlightWorkOrderSubmittedAtUtc: flight.NonFlightWorkOrderSubmittedAtUtc, ScheduledLocalDate: flight.Schedule.LocalDate);
     }
 }
 
@@ -323,7 +342,9 @@ internal sealed record FlightListFilter(
     Guid? OperationTypeId,
     DateTimeOffset? FromUtc,
     DateTimeOffset? ToUtc,
-    bool SearchWorkOrderNumber = false);
+    bool SearchWorkOrderNumber = false,
+    DateOnly? FromLocalDate = null,
+    DateOnly? ToLocalDate = null);
 
 internal static class FlightListQuery
 {
@@ -373,8 +394,10 @@ internal static class FlightListQuery
             let hasDeparture = flight.DepartureSubmissions.Any()
             let hasCancellation = flight.CancellationSubmissions.Any()
             let hasWorkOrder = hasArrival || hasDeparture ||
-                flight.ServiceRecords.Any() || flight.TaskRecords.Any() || flight.ReturnToRamps.Any()
-            let isAdHoc = flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType
+                flight.ServiceRecords.Any() || flight.TaskRecords.Any() || flight.ReturnToRamps.Any() ||
+                flight.NonFlightWorkOrderSubmittedAtUtc != null || flight.Tools.Any() || flight.Materials.Any() || flight.GeneralSupports.Any()
+            let isAdHoc = flight.AdHocCreationFingerprint != null ||
+                flight.IsFlight && flight.OperationType!.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType
             let isPerLanding = flight.PlannedServices.Any(service => service.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService)
             select new ReportMatch
             {
@@ -392,24 +415,25 @@ internal static class FlightListQuery
                 HasOperationalRecords = hasWorkOrder || hasCancellation,
                 IsAdHocFlight = isAdHoc,
                 IsPerLanding = isPerLanding,
-                IsOnCall = !isAdHoc && isPerLanding && flight.ServiceRecords.Any(),
+                IsOnCall = flight.IsFlight && !isAdHoc && isPerLanding && flight.ServiceRecords.Any(),
                 Status = flight.IsAutoClosed ? FlightReportStatus.AutoClosed
                     : hasCancellation && (hasArrival || hasDeparture || flight.ReturnToRamps.Any()) ? FlightReportStatus.Conflict
                     : hasCancellation ? FlightReportStatus.Canceled
                     : flight.ReturnToRamps.Any(ramp => ramp.DepartureDetails == null) ? FlightReportStatus.ReturnedToRamp
                     : hasDeparture ? FlightReportStatus.Departed
                     : hasArrival ? FlightReportStatus.OnGround
-                    : flight.Schedule.Sta <= now ? FlightReportStatus.ArrivalNotRecorded
-                    : flight.Schedule.Sta <= dueSoonBy ? FlightReportStatus.DueSoon
+                    : flight.IsFlight && flight.Schedule.Sta <= now ? FlightReportStatus.ArrivalNotRecorded
+                    : flight.IsFlight && flight.Schedule.Sta <= dueSoonBy ? FlightReportStatus.DueSoon
                     : FlightReportStatus.Scheduled
             };
 
         query = type switch
         {
-            FlightListType.Scheduled => query.Where(item => !item.IsAdHocFlight && !item.IsPerLanding),
-            FlightListType.PerLanding => query.Where(item => !item.IsAdHocFlight && item.IsPerLanding && !item.IsOnCall),
+            FlightListType.Scheduled => query.Where(item => item.Flight.IsFlight && !item.IsAdHocFlight && !item.IsPerLanding),
+            FlightListType.PerLanding => query.Where(item => item.Flight.IsFlight && !item.IsAdHocFlight && item.IsPerLanding && !item.IsOnCall),
             FlightListType.OnCall => query.Where(item => item.IsOnCall),
-            FlightListType.AdHoc => query.Where(item => item.IsAdHocFlight),
+            FlightListType.AdHoc => query.Where(item => item.Flight.IsFlight && item.IsAdHocFlight),
+            FlightListType.NonFlights => query.Where(item => !item.Flight.IsFlight),
             _ => query
         };
         if (statuses is { Count: > 0 })
@@ -433,6 +457,21 @@ internal static class FlightListQuery
         return query;
     }
 
+    internal static async Task<(DateOnly? From, DateOnly? To)> LocalDateBoundsAsync(IMasterDataReader masterData,
+        Guid? stationId, DateTimeOffset? from, DateTimeOffset? to, CancellationToken cancellationToken)
+    {
+        if (from is null && to is null) return (null, null);
+        var zone = TimeZoneInfo.Utc;
+        if (stationId is { } id && await masterData.GetStationAsync(id, cancellationToken) is { } station &&
+            TimeZoneInfo.TryFindSystemTimeZoneById(station.TimeZoneId, out var stationZone))
+            zone = stationZone;
+        return (LocalDate(from), LocalDate(to));
+
+        DateOnly? LocalDate(DateTimeOffset? time) => time is { } boundary
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(boundary, zone).DateTime)
+            : null;
+    }
+
     public static IQueryable<Flight> ApplyScopeAndFilters(
         IQueryable<Flight> query,
         OperationsScopeContext scope,
@@ -451,11 +490,19 @@ internal static class FlightListQuery
         if (filter.CustomerId is { } customer)
             query = query.Where(f => f.Customer.CustomerId == customer);
         if (filter.OperationTypeId is { } operationType)
-            query = query.Where(f => f.OperationType.OperationTypeId == operationType);
+            query = query.Where(f => f.OperationType!.OperationTypeId == operationType);
         if (filter.FromUtc is { } from)
-            query = query.Where(f => f.Schedule.Sta >= from);
+        {
+            var day = filter.FromLocalDate ?? DateOnly.FromDateTime(from.DateTime);
+            query = query.Where(f => (f.Schedule.Sta ?? (!f.IsFlight ? f.Schedule.Std : null)) >= from ||
+                !f.IsFlight && f.Schedule.LocalDate >= day);
+        }
         if (filter.ToUtc is { } to)
-            query = query.Where(f => f.Schedule.Sta <= to);
+        {
+            var day = filter.ToLocalDate ?? DateOnly.FromDateTime(to.DateTime);
+            query = query.Where(f => (f.Schedule.Sta ?? (!f.IsFlight ? f.Schedule.Std : null)) <= to ||
+                !f.IsFlight && f.Schedule.LocalDate <= day);
+        }
         return ApplySearch(query, filter.Search, filter.SearchWorkOrderNumber);
     }
 
@@ -471,7 +518,7 @@ internal static class FlightListQuery
 
         var staffId = scope.StaffMemberId;
         return query.Where(f =>
-            f.AdHocCreationFingerprint != null ||
+            !f.IsFlight || f.AdHocCreationFingerprint != null ||
             f.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) ||
             f.AssignedEmployees.Any(e => e.Employee.StaffMemberId == staffId));
     }
@@ -487,11 +534,11 @@ internal static class FlightListQuery
             query = query.Where(f =>
                 (hasFlightIdTerm && f.Id == flightId) ||
                 (searchWorkOrderNumber && f.ApprovalNumber != null && f.ApprovalNumber.ToLower().Contains(term)) ||
-                f.FlightNumber.Value.ToLower().Contains(term) ||
+                (f.FlightNumber != null && f.FlightNumber.Value.ToLower().Contains(term)) ||
                 f.Customer.Name.ToLower().Contains(term) ||
-                (f.Customer.IataCode != null &&
-                 ((f.Customer.IataCode.ToLower() + "-" + f.FlightNumber.Value.ToLower()).Contains(term) ||
-                  (f.Customer.IataCode.ToLower() + f.FlightNumber.Value.ToLower()).Contains(compactFlightTerm))));
+                (f.FlightNumber != null && f.Customer.IataCode != null &&
+                 ((f.Customer.IataCode.ToLower() + "-" + f.FlightNumber!.Value.ToLower()).Contains(term) ||
+                  (f.Customer.IataCode.ToLower() + f.FlightNumber!.Value.ToLower()).Contains(compactFlightTerm))));
         }
 
         return query;
@@ -505,8 +552,8 @@ internal static class FlightListQuery
         return spec.Field switch
         {
             "flightnumber" => spec.Descending
-                ? query.OrderByDescending(f => f.FlightNumber.Value).ThenByDescending(f => f.Id)
-                : query.OrderBy(f => f.FlightNumber.Value).ThenBy(f => f.Id),
+                ? query.OrderByDescending(f => f.FlightNumber!.Value).ThenByDescending(f => f.Id)
+                : query.OrderBy(f => f.FlightNumber!.Value).ThenBy(f => f.Id),
             "customername" => spec.Descending
                 ? query.OrderByDescending(f => f.Customer.Name).ThenByDescending(f => f.Id)
                 : query.OrderBy(f => f.Customer.Name).ThenBy(f => f.Id),
@@ -514,8 +561,8 @@ internal static class FlightListQuery
                 ? query.OrderByDescending(f => f.Station.IataCode).ThenByDescending(f => f.Id)
                 : query.OrderBy(f => f.Station.IataCode).ThenBy(f => f.Id),
             "operationtypename" => spec.Descending
-                ? query.OrderByDescending(f => f.OperationType.Name).ThenByDescending(f => f.Id)
-                : query.OrderBy(f => f.OperationType.Name).ThenBy(f => f.Id),
+                ? query.OrderByDescending(f => f.OperationType!.Name).ThenByDescending(f => f.Id)
+                : query.OrderBy(f => f.OperationType!.Name).ThenBy(f => f.Id),
             "scheduledarrivalutc" => spec.Descending
                 ? query.OrderByDescending(f => f.Schedule.Sta).ThenByDescending(f => f.Id)
                 : query.OrderBy(f => f.Schedule.Sta).ThenBy(f => f.Id),

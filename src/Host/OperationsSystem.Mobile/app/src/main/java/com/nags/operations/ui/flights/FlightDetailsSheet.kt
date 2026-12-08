@@ -119,7 +119,7 @@ import com.nags.operations.ui.components.InitialsAvatarStack
 import com.nags.operations.ui.theme.AccentBlue
 import com.nags.operations.ui.theme.AccentRed
 import com.nags.operations.ui.theme.isDark
-import com.nags.operations.ui.util.formatFlightDateRangeForDisplay
+import com.nags.operations.ui.util.formatFlightScheduleForDisplay
 import com.nags.operations.ui.util.stationTimeZone
 import com.nags.operations.ui.util.formatIsoTimeForDisplay
 import kotlinx.coroutines.flow.Flow
@@ -481,8 +481,9 @@ private fun FlightIdentity(flight: FlightDetail, reportStatus: FlightCardReportS
     val headingStyle = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 26.sp,
         fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
     val badgeStyle = flightReportBadgeTextStyle(compact = true)
-    val typeDiameter = flightTypeBadgeDiameter()
-    val flightNumber = flight.flightNumber.ifBlank { flight.customerIataCode?.takeIf { it.isNotBlank() } ?: "—" }
+    val typeDiameter = if (flight.isFlight) flightTypeBadgeDiameter() else 0.dp
+    val flightNumber = flight.flightNumber.orEmpty().ifBlank { flight.customerIataCode?.takeIf { it.isNotBlank() }
+        ?: if (!flight.isFlight) stringResource(R.string.flight_non_flight) else "—" }
     val badgeLabel = flightReportLabel(reportStatus)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -504,7 +505,7 @@ private fun FlightIdentity(flight: FlightDetail, reportStatus: FlightCardReportS
                         Column(Modifier.weight(1f).height(identityHeight), verticalArrangement = Arrangement.spacedBy(2.dp),
                             horizontalAlignment = Alignment.Start) {
                             FlightNumberWithTypeBadge(flightNumber, flight.isPerLanding, flight.isAdHocFlight,
-                                headingStyle, Modifier.fillMaxWidth(), showApprovalLock = flight.isApprovalLocked)
+                                headingStyle, Modifier.fillMaxWidth(), showApprovalLock = flight.isApprovalLocked, isFlight = flight.isFlight)
                             FlightReportBadge(reportStatus, compact = true)
                         }
                         if (!stacked) actions()
@@ -515,8 +516,8 @@ private fun FlightIdentity(flight: FlightDetail, reportStatus: FlightCardReportS
             Text(flight.customerName, Modifier.fillMaxWidth().padding(top = 4.dp),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.padding(top = 2.dp)) {
-                FlightAircraftOperationRow(flight.aircraftTypeModel, flight.operationTypeName,
+            if (flight.isFlight || flight.aircraftTypeModel != null || flight.operationTypeName != null) Box(Modifier.padding(top = 2.dp)) {
+                FlightAircraftOperationRow(flight.aircraftTypeModel, flight.operationTypeName.orEmpty(),
                     listItem?.latestReturnToRampSequence, listItem?.hasOpenReturnToRamp == true)
             }
         }
@@ -543,7 +544,7 @@ private fun FlightScheduleAircraft(flight: FlightDetail, labelStyle: TextStyle, 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.flights_schedule), style = labelStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        Text(flight.aircraftTypeModel?.takeIf { it.isNotBlank() } ?: stringResource(R.string.flights_card_aircraft_unavailable),
+        if (flight.isFlight || flight.aircraftTypeModel != null) Text(flight.aircraftTypeModel?.takeIf { it.isNotBlank() } ?: stringResource(R.string.flights_card_aircraft_unavailable),
             style = valueStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.LocationOn, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
@@ -558,10 +559,11 @@ internal fun FlightScheduleTimeGroup(flight: FlightDetail, labelStyle: TextStyle
     captionStyle: TextStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
 ) {
     Column(modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlightScheduleTimes(flight, labelStyle, valueStyle)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+        val hasScheduleTimes = flight.isFlight || flight.scheduledArrivalUtc != null || flight.scheduledDepartureUtc != null
+        if (hasScheduleTimes) FlightScheduleTimes(flight, labelStyle, valueStyle)
+        if (hasScheduleTimes || flight.scheduledLocalDate != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.CalendarMonth, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-            Text(formatFlightDateRangeForDisplay(flight.scheduledArrivalUtc, flight.scheduledDepartureUtc, stationTimeZone(flight.stationTimeZoneId)),
+            Text(formatFlightScheduleForDisplay(flight.scheduledArrivalUtc, flight.scheduledDepartureUtc, flight.scheduledLocalDate, stationTimeZone(flight.stationTimeZoneId)),
                 style = captionStyle, textAlign = TextAlign.End,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

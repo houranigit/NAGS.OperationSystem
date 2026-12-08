@@ -89,6 +89,7 @@ class FlightsRepositoryCacheTest {
                     FlightCategory.MyFlights -> it.isMyFlight
                     FlightCategory.PerLanding -> it.isPerLanding && !it.isMyAdHocFlight
                     FlightCategory.AdHoc -> it.isMyAdHocFlight
+                    FlightCategory.NonFlights -> !it.isFlight
                 } })
                 if (includeScope) scoped(filtered) else filtered
             }
@@ -766,7 +767,7 @@ class FlightsRepositoryCacheTest {
             val row = serverItems.first { it.id == id }
             detail(id).copy(scheduledArrivalUtc = row.scheduledArrivalUtc, scheduledDepartureUtc = row.scheduledDepartureUtc,
                 departureSubmissions = listOf(com.nags.operations.data.FlightDepartureSubmission(id, employee,
-                    row.scheduledDepartureUtc, employee, isAccepted = true, createdAtUtc = clock)))
+                    requireNotNull(row.scheduledDepartureUtc), employee, isAccepted = true, createdAtUtc = clock)))
         }
         val repository = repository()
         repository.refreshCache()

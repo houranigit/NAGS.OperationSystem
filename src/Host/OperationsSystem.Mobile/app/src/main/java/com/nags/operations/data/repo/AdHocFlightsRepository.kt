@@ -98,7 +98,8 @@ class AdHocFlightsRepository(
             currentStaffMemberId = context.currentStaffMemberId, canSaveArrival = context.canSaveArrival,
             canSaveDeparture = context.canSaveDeparture, canSaveServices = context.canSaveServices,
             canSaveTasks = context.canSaveTasks, allowedServiceIds = context.allowedServiceIds,
-            isAdHocFlight = true, createdByUserId = user, createdByDisplayName = displayName, canEditFlightDetails = true)
+            isAdHocFlight = true, isFlight = input.isFlight, canSaveFlightResources = context.canSaveFlightResources,
+            createdByUserId = user, createdByDisplayName = displayName, canEditFlightDetails = true)
     }
 
     suspend fun row(id: String): AdHocFlightPendingEntity? = currentOwner()?.let { owner -> dao.rows(owner).firstOrNull { it.flightId == id } }
@@ -130,14 +131,16 @@ class AdHocFlightsRepository(
             arrivalSubmissions = emptyList(), departureSubmissions = emptyList(), services = emptyList(), tasks = emptyList(),
             cancellationSubmissions = emptyList(), hasCancellationSubmission = false, canSaveArrival = false,
             canSaveDeparture = false, canSaveServices = false, canSaveTasks = false, canSaveCancellation = false,
-            allowedServiceIds = emptyList(), canEditFlightDetails = false)
+            allowedServiceIds = emptyList(), canEditFlightDetails = false,
+            tools = emptyList(), materials = emptyList(), generalSupports = emptyList(), canSaveFlightResources = false)
     }
     private fun localDetail(row: AdHocFlightPendingEntity): FlightDetail? = runCatching {
         val identity = json.decodeFromString<FlightDetail>(row.localDetailJson)
         val detail = row.materializedDetailJson?.let { json.decodeFromString<FlightDetail>(it) } ?: identity
         val input = json.decodeFromString<AdHocFlightInput>(row.inputJson)
         detail.copy(customerId = input.customerId, customerName = identity.customerName, customerIataCode = identity.customerIataCode,
-            flightNumber = input.flightNumber, scheduledArrivalUtc = input.scheduledArrivalUtc, scheduledDepartureUtc = input.scheduledDepartureUtc, fromCache = true)
+            flightNumber = input.flightNumber, scheduledArrivalUtc = input.scheduledArrivalUtc, scheduledDepartureUtc = input.scheduledDepartureUtc,
+            isFlight = input.isFlight, fromCache = true)
     }.getOrNull()
 
     /** The coordinator owns the outer transaction and defers media cleanup until every write commits. */
@@ -148,18 +151,18 @@ class AdHocFlightsRepository(
         val previous = row(flight.id)
         val original = previous?.let { json.decodeFromString<AdHocFlightInput>(it.inputJson) }
         val identityChanged = input != original && (previous != null || flight.rowVersion == LOCAL_ADHOC_VERSION ||
-            input != AdHocFlightInput(flight.customerId, flight.flightNumber, flight.scheduledArrivalUtc, flight.scheduledDepartureUtc).normalized())
+            input != flight.adHocPlanningInput())
         if (identityChanged) check(flight.canEditFlightDetails && !hasWork(flight.id)) { "Flight details lock after Arrival or work is saved." }
         val needsPlanning = identityChanged || previous?.status != "acknowledged" && previous != null
         if (!needsPlanning) { commit({}, saveSections, {}); return@withLock }
         val context = checkNotNull(cachedContext()) { "Connect to verify your current station." }
         check(context.stationId == flight.stationId) { "Your station changed. Retained input is kept for Review." }
-        check(isWithinFlightPlanningWindow(input.scheduledArrivalUtc, input.scheduledDepartureUtc, Instant.parse(now()))) {
+        check(isWithinFlightPlanningWindow(input.scheduledArrivalUtc, input.scheduledDepartureUtc, Instant.parse(now()), input.isFlight)) {
             "AdHoc scheduled arrival must be within the next 12 hours or overdue."
         }
         if (previous == null && flight.rowVersion == LOCAL_ADHOC_VERSION) check(context.canCreate) { "AdHoc creation is not permitted." }
         val detail = flight.copy(customerId = input.customerId, flightNumber = input.flightNumber,
-            scheduledArrivalUtc = input.scheduledArrivalUtc, scheduledDepartureUtc = input.scheduledDepartureUtc)
+            scheduledArrivalUtc = input.scheduledArrivalUtc, scheduledDepartureUtc = input.scheduledDepartureUtc, isFlight = input.isFlight)
         val next = previous?.copy(inputJson = json.encodeToString(input), localDetailJson = json.encodeToString(detail),
             savedAtUtc = now(), status = "pending", error = null, viewRevoked = false,
             attemptOperation = previous.attemptOperation.takeUnless { previous.attemptRejected },
@@ -214,8 +217,7 @@ class AdHocFlightsRepository(
                 if (owner != currentOwner()) return@withLock false
                 check(result.id == row.flightId && result.stationId == row.stationId && result.isAdHocFlight) { "AdHoc acknowledgment did not match this flight." }
                 val initialCreation = row.attemptOperation == "create"
-                val samePlanning = AdHocFlightInput(result.customerId, result.flightNumber, result.scheduledArrivalUtc,
-                    result.scheduledDepartureUtc).normalized() == input.normalized()
+                val samePlanning = result.adHocPlanningInput() == input.normalized()
                 val emptyWork = result.canEditFlightDetails && result.arrivalSubmissions.isEmpty() && result.departureSubmissions.isEmpty() &&
                     result.services.isEmpty() && result.tasks.isEmpty() && result.cancellationSubmissions.isEmpty() && !result.hasCancellationSubmission
                 val changedCreation = initialCreation && (!samePlanning || !emptyWork)
@@ -224,8 +226,7 @@ class AdHocFlightsRepository(
                     val complete = latest.inputJson == row.attemptInputJson
                     val adoptCurrentPlanning = complete && initialCreation && !samePlanning
                     dao.put(latest.copy(materializedDetailJson = json.encodeToString(result), status = if (complete) "acknowledged" else "pending",
-                        inputJson = if (adoptCurrentPlanning) json.encodeToString(AdHocFlightInput(result.customerId, result.flightNumber,
-                            result.scheduledArrivalUtc, result.scheduledDepartureUtc).normalized()) else latest.inputJson,
+                        inputJson = if (adoptCurrentPlanning) json.encodeToString(result.adHocPlanningInput()) else latest.inputJson,
                         localDetailJson = if (adoptCurrentPlanning) json.encodeToString(result) else latest.localDetailJson,
                         acknowledgedCreationInputJson = if (initialCreation) row.attemptInputJson else latest.acknowledgedCreationInputJson,
                         error = null, attemptOperation = null, attemptInputJson = null, attemptRowVersion = null, attemptRejected = false))

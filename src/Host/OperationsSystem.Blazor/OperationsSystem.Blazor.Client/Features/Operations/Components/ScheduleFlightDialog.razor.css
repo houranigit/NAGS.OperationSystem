@@ -614,3 +614,9 @@ button.opf-chip:not(:disabled):hover {
         justify-content: stretch;
     }
 }
+
+.opf-flight-type-field {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--os-space-2);
+}

@@ -55,6 +55,24 @@ class AdHocFlightsRepositoryTest {
         assertEquals("acknowledged", restarted.row(f.id)!!.status)
     }
 
+    @Test fun nonFlightCanBeSavedWithOnlyCustomerAtTheEmployeesStation() = runBlocking {
+        val f = Fixture()
+        val repository = f.repository()
+        repository.refreshContext()
+        f.online = false
+        val input = AdHocFlightInput(f.input.customerId, isFlight = false)
+
+        repository.save(repository.newFlight(f.id, input), input) {}
+        val restored = checkNotNull(f.repository().localFlight(f.id))
+
+        assertEquals(f.station, restored.stationId)
+        assertFalse(restored.isFlight)
+        assertNull(restored.flightNumber)
+        assertNull(restored.scheduledArrivalUtc)
+        assertNull(restored.scheduledDepartureUtc)
+        assertNotNull(input.copy(isFlight = true).validationMessage())
+    }
+
     @Test fun lostCreationResponseRetriesTheExactOriginalFingerprintBeforeAnyNewPlanningDetails() = runBlocking {
         val f = Fixture()
         val repo = f.repository()

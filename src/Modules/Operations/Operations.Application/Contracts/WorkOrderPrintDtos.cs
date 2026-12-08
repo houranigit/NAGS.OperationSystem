@@ -23,8 +23,8 @@ public sealed record WorkOrderDetailDto(
     string StationName,
     string OperationTypeName,
     string ActualFlightNumber,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     string? AircraftTypeModel,
     string? AircraftTailNumber,
     DateTimeOffset? ActualArrivalUtc,
@@ -37,7 +37,13 @@ public sealed record WorkOrderDetailDto(
     DateTimeOffset? SubmittedAtUtc,
     IReadOnlyList<WorkOrderReturnToRampDto> ReturnToRamps,
     IReadOnlyList<WorkOrderPrintSubmissionDto> Submissions,
-    string? WorkPackageNumber);
+    string? WorkPackageNumber)
+{
+    public bool IsFlight { get; init; } = true;
+    public IReadOnlyList<WorkOrderPrintResourceDto> Tools { get; init; } = [];
+    public IReadOnlyList<WorkOrderPrintResourceDto> Materials { get; init; } = [];
+    public IReadOnlyList<WorkOrderPrintResourceDto> GeneralSupports { get; init; } = [];
+}
 
 public sealed record WorkOrderPrintSubmissionDto(
     string Type, DateTimeOffset ActualAtUtc, string? Staff, string? RecordedBy,

@@ -84,7 +84,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             valid with { CustomerId = Guid.Empty }, valid with { FlightNumber = " " }, valid with { FlightNumber = "1234567890123" },
             valid with { ScheduledArrivalUtc = default }, valid with { ScheduledDepartureUtc = default },
-            valid with { ScheduledDepartureUtc = valid.ScheduledArrivalUtc.AddSeconds(-1) }
+            valid with { ScheduledDepartureUtc = valid.ScheduledArrivalUtc!.Value.AddSeconds(-1) }
         })
         {
             var id = Guid.NewGuid();
@@ -124,7 +124,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             portalSchedule.customerId, portalSchedule.stationId, portalSchedule.operationTypeId, flightNumber = "1235",
             scheduledArrivalTimeUtc = new TimeOnly(10, 0), scheduledDepartureTimeUtc = new TimeOnly(12, 0),
-            selectedDates = new[] { DateOnly.FromDateTime(valid.ScheduledArrivalUtc.UtcDateTime) },
+            selectedDates = new[] { DateOnly.FromDateTime(valid.ScheduledArrivalUtc!.Value.UtcDateTime) },
             portalSchedule.plannedServiceIds, portalSchedule.assignedStaffMemberIds
         };
         using var regularBulkWithoutServices = await admin.PostAsJsonAsync($"{Base}/flights/bulk", bulkSchedule with { operationTypeId = refs.OperationTypeId });
@@ -156,7 +156,7 @@ public sealed partial class FlightVisibilityScopeTests
         var id = Guid.NewGuid(); var initial = AdHocDetails(refs.CustomerId);
         using var create = await CreateMobileAdHocAsync(client, id, initial); create.StatusCode.ShouldBe(HttpStatusCode.OK);
         var original = (await create.Content.ReadFromJsonAsync<FlightDetailDto>())!;
-        var changed = initial with { FlightNumber = " chartr-1 ", ScheduledDepartureUtc = initial.ScheduledDepartureUtc.AddMinutes(30) };
+        var changed = initial with { FlightNumber = " chartr-1 ", ScheduledDepartureUtc = initial.ScheduledDepartureUtc!.Value.AddMinutes(30) };
         using (var missing = await UpdateMobileAdHocAsync(client, id, changed, null)) missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using var update = await UpdateMobileAdHocAsync(client, id, changed, original.RowVersion); update.StatusCode.ShouldBe(HttpStatusCode.OK);
         var updated = (await update.Content.ReadFromJsonAsync<FlightDetailDto>())!;

@@ -15,6 +15,13 @@ data class SaveFlightTaskPerformerRequest(val id: String, val staffMemberId: Str
 data class SaveFlightTaskResourceRequest(val id: String, val resourceId: String, val quantity: String? = null,
     val startUtc: String? = null, val endUtc: String? = null, val notes: String? = null)
 
+internal fun SaveFlightTaskResourceRequest.normalizedResource() = copy(
+    quantity = quantity?.let(::canonicalTaskQuantity),
+    startUtc = startUtc?.let(::canonicalTaskTime),
+    endUtc = endUtc?.let(::canonicalTaskTime),
+    notes = notes?.trim()?.takeIf(String::isNotEmpty),
+)
+
 data class FlightTaskResourceCatalogs(val tools: Map<String, Int> = emptyMap(), val materials: Map<String, Int> = emptyMap(),
     val generalSupports: Map<String, Int> = emptyMap())
 
@@ -40,9 +47,8 @@ data class SaveFlightTaskRequest(
 ) {
     fun normalized(): SaveFlightTaskRequest {
         fun optional(value: String?) = value?.trim()?.takeIf(String::isNotEmpty)
-        fun resources(items: List<SaveFlightTaskResourceRequest>) = items.map { it.copy(
-            quantity = it.quantity?.let(::canonicalTaskQuantity), startUtc = it.startUtc?.let(::canonicalTaskTime),
-            endUtc = it.endUtc?.let(::canonicalTaskTime), notes = optional(it.notes)) }.sortedBy { it.id }
+        fun resources(items: List<SaveFlightTaskResourceRequest>) =
+            items.map { it.normalizedResource() }.sortedBy { it.id }
         return copy(startUtc = canonicalTaskTime(startUtc), endUtc = endUtc?.let(::canonicalTaskTime),
             customerReferenceNumber = optional(customerReferenceNumber)?.uppercase(Locale.ROOT), notes = optional(notes),
             performers = performers.map { it.copy(startUtc = canonicalTaskTime(it.startUtc), endUtc = it.endUtc?.let(::canonicalTaskTime),
@@ -81,44 +87,52 @@ data class SaveFlightTaskRequest(
             if (person.endUtc != null && (to == null || from != null && to < from || end != null && to > end || outOfActuals(to))) add(key + "endUtc")
             if (completionRequired && person.endUtc == null) add(key + "endUtc")
         }
-        fun resources(kind: String, values: List<SaveFlightTaskResourceRequest>, types: Map<String, Int>?, saved: List<FlightTaskResourceRecord>, unknown: String) {
-            if (values.map { it.id.lowercase() }.distinct().size != values.size ||
-                values.map { it.resourceId.lowercase() }.distinct().size != values.size) add(kind)
-            values.forEach { item ->
-                val key = "$kind.${item.id}."
-                if (!validArrivalId(item.id)) add(key + "id")
-                if (!validArrivalId(item.resourceId)) add(key + "resourceId")
-                if ((item.notes?.trim()?.length ?: 0) > 2000 || item.resourceId.equals(unknown, true) && item.notes.isNullOrBlank()) add(key + "notes")
-                val retained = saved.firstOrNull { it.id == item.id && it.resourceId.equals(item.resourceId, true) }
-                val type = retained?.calculationType ?: types?.entries?.firstOrNull { it.key.equals(item.resourceId, true) }?.value
-                    ?: if (types == null) (if (item.quantity != null) 0 else 1) else null
-                when (type) {
-                    0 -> {
-                        val quantity = item.quantity?.takeIf { it.length <= 128 }?.let { runCatching { BigDecimal(it) }.getOrNull() }
-                        if (quantity == null || quantity <= BigDecimal.ZERO || quantity > MAX_TASK_QUANTITY || quantity.stripTrailingZeros().scale() > 2)
-                            add(key + "quantity")
-                        if (item.startUtc != null) add(key + "startUtc")
-                        if (item.endUtc != null) add(key + "endUtc")
-                    }
-                    1 -> {
-                        if (item.quantity != null) add(key + "quantity")
-                        if (completionRequired && item.endUtc == null) {
-                            add("endUtc")
-                            add(key + "endUtc")
-                        }
-                        val from = item.startUtc?.let(::taskInstant); val to = item.endUtc?.let(::taskInstant)
-                        if (from == null || start != null && from < start) add(key + "startUtc")
-                        if (item.endUtc != null && (to == null || from != null && to < from || end != null && to > end)) add(key + "endUtc")
-                    }
-                    else -> add(key + "resourceId")
-                }
-            }
-        }
-        resources("tools", tools, resourceCatalogs?.tools, baseline?.tools.orEmpty(), "60000000-0000-0000-0000-000000000001")
-        resources("materials", materials, resourceCatalogs?.materials, baseline?.materials.orEmpty(), "70000000-0000-0000-0000-000000000001")
-        resources("generalSupports", generalSupports, resourceCatalogs?.generalSupports, baseline?.generalSupports.orEmpty(), "80000000-0000-0000-0000-000000000001")
+        validateResourceCollection("tools", tools, resourceCatalogs?.tools, baseline?.tools.orEmpty(),
+            "60000000-0000-0000-0000-000000000001", start, end, completionRequired)
+        validateResourceCollection("materials", materials, resourceCatalogs?.materials, baseline?.materials.orEmpty(),
+            "70000000-0000-0000-0000-000000000001", start, end, completionRequired)
+        validateResourceCollection("generalSupports", generalSupports, resourceCatalogs?.generalSupports, baseline?.generalSupports.orEmpty(),
+            "80000000-0000-0000-0000-000000000001", start, end, completionRequired)
         if (attachments != null && (attachments.size > 10 || attachments.map { it.id.lowercase() }.distinct().size != attachments.size ||
             attachments.any { !validArrivalId(it.id) || it.kind !in 0..2 || it.fileName.isBlank() || it.contentType.isBlank() || it.contentType.length > 100 })) add("attachments")
+    }
+}
+
+internal fun MutableSet<String>.validateResourceCollection(
+    kind: String, values: List<SaveFlightTaskResourceRequest>, types: Map<String, Int>?,
+    saved: List<FlightTaskResourceRecord>, unknown: String, start: java.time.Instant? = null,
+    end: java.time.Instant? = null, completionRequired: Boolean = false,
+) {
+    if (values.map { it.id.lowercase() }.distinct().size != values.size ||
+        values.map { it.resourceId.lowercase() }.distinct().size != values.size) add(kind)
+    values.forEach { item ->
+        val key = "$kind.${item.id}."
+        if (!validArrivalId(item.id)) add(key + "id")
+        if (!validArrivalId(item.resourceId)) add(key + "resourceId")
+        if ((item.notes?.trim()?.length ?: 0) > 2000 || item.resourceId.equals(unknown, true) && item.notes.isNullOrBlank()) add(key + "notes")
+        val retained = saved.firstOrNull { it.id == item.id && it.resourceId.equals(item.resourceId, true) }
+        val type = retained?.calculationType ?: types?.entries?.firstOrNull { it.key.equals(item.resourceId, true) }?.value
+            ?: if (types == null) (if (item.quantity != null) 0 else 1) else null
+        when (type) {
+            0 -> {
+                val quantity = item.quantity?.takeIf { it.length <= 128 }?.let { runCatching { BigDecimal(it) }.getOrNull() }
+                if (quantity == null || quantity <= BigDecimal.ZERO || quantity > MAX_TASK_QUANTITY || quantity.stripTrailingZeros().scale() > 2)
+                    add(key + "quantity")
+                if (item.startUtc != null) add(key + "startUtc")
+                if (item.endUtc != null) add(key + "endUtc")
+            }
+            1 -> {
+                if (item.quantity != null) add(key + "quantity")
+                if (completionRequired && item.endUtc == null) {
+                    add("endUtc")
+                    add(key + "endUtc")
+                }
+                val from = item.startUtc?.let(::taskInstant); val to = item.endUtc?.let(::taskInstant)
+                if (from == null || start != null && from < start) add(key + "startUtc")
+                if (item.endUtc != null && (to == null || from != null && to < from || end != null && to > end)) add(key + "endUtc")
+            }
+            else -> add(key + "resourceId")
+        }
     }
 }
 

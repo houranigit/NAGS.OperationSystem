@@ -867,22 +867,22 @@ private fun Exception.isDiscoveryTransient() = this is IOException || this is Ht
 private fun instant(raw: String?) = raw?.let { runCatching { parseFlightInstant(it) }.getOrNull() } ?: Instant.MIN
 private fun FlightDetail.discoveryCard(interaction: String) = FlightListItem(id, flightNumber, customerIataCode, customerName,
     stationIata, operationTypeName, scheduledArrivalUtc, scheduledDepartureUtc, isPerLanding, aircraftTypeModel, customerId,
-    stationId = stationId, stationTimeZoneId = stationTimeZoneId, isAdHocFlight = isAdHocFlight,
+    stationId = stationId, stationTimeZoneId = stationTimeZoneId, isAdHocFlight = isAdHocFlight, isFlight = isFlight, scheduledLocalDate = scheduledLocalDate,
     createdByUserId = createdByUserId, createdByDisplayName = createdByDisplayName,
     hasArrivalSubmission = arrivalSubmissions.isNotEmpty(), hasDepartureSubmission = departureSubmissions.isNotEmpty(),
     hasCancellationSubmission = hasCancellationSubmission || cancellationSubmissions.isNotEmpty(), lastInteractionAtUtc = interaction).withReturnToRampReports(this)
 private fun FlightListItem.withAcknowledged(detail: FlightDetail) = copy(flightNumber = detail.flightNumber,
     customerId = detail.customerId, customerName = detail.customerName, customerIataCode = detail.customerIataCode,
     scheduledArrivalUtc = detail.scheduledArrivalUtc, scheduledDepartureUtc = detail.scheduledDepartureUtc,
-    stationTimeZoneId = detail.stationTimeZoneId, hasArrivalSubmission = detail.arrivalSubmissions.isNotEmpty(),
+    stationTimeZoneId = detail.stationTimeZoneId, isFlight = detail.isFlight, scheduledLocalDate = detail.scheduledLocalDate, hasArrivalSubmission = detail.arrivalSubmissions.isNotEmpty(),
     hasDepartureSubmission = detail.departureSubmissions.isNotEmpty(),
     hasCancellationSubmission = detail.hasCancellationSubmission || detail.cancellationSubmissions.isNotEmpty(),
     latestCancellationAtUtc = detail.cancellationSubmissions.maxByOrNull { instant(it.canceledAtUtc) }?.canceledAtUtc).withReturnToRampReports(detail)
-private fun FlightListItem.matchesRegularSearch(term: String) = !isPerLanding && !isAdHocFlight && !isMyAdHocFlight &&
-    flightNumber.trim().uppercase(Locale.ROOT).contains(term)
+private fun FlightListItem.matchesRegularSearch(term: String) = isFlight && !isPerLanding && !isAdHocFlight && !isMyAdHocFlight &&
+    flightNumber.orEmpty().trim().uppercase(Locale.ROOT).contains(term)
 private fun FlightListItem.discoveryMatches(term: String): Boolean {
     val lower = term.lowercase(Locale.ROOT); val compact = lower.replace("-", "").replace(" ", "")
-    return flightNumber.lowercase(Locale.ROOT).contains(lower) || customerName.lowercase(Locale.ROOT).contains(lower) ||
-        ((customerIataCode.orEmpty() + flightNumber).lowercase(Locale.ROOT).replace("-", "").replace(" ", "").contains(compact)) ||
+    return flightNumber.orEmpty().lowercase(Locale.ROOT).contains(lower) || customerName.lowercase(Locale.ROOT).contains(lower) ||
+        ((customerIataCode.orEmpty() + flightNumber.orEmpty()).lowercase(Locale.ROOT).replace("-", "").replace(" ", "").contains(compact)) ||
         id.lowercase(Locale.ROOT).replace("-", "") == compact
 }

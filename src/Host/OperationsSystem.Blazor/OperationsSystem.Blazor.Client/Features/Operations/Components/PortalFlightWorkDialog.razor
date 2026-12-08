@@ -5,7 +5,7 @@
 }
 
 <PortalWorkDialogLayout StepLabels="@StepLabels" CurrentStep="@step" ShowSteps="@(!loading && flight is not null)"
-                        IsGuidedEntry="@IsGuidedEntry" Busy="@saving" StepChanged="@ChangeStep" ValidationAttempt="@validationFocusAttempt"
+                        IsGuidedEntry="@IsGuidedEntry" AllowSkippingSteps="@IsNonFlight" Busy="@saving" StepChanged="@ChangeStep" ValidationAttempt="@validationFocusAttempt"
                         AddStepLabel="@(ShowAddReturnToRamp ? UiStrings.ReturnsToRamp.Add : null)" AddStepDisabled="@(!canAddReturnToRamp)"
                         AddStepHint="@(canAddReturnToRamp ? null : AddReturnToRampHint)"
                         AddStep="@(() => OpenReturnToRampAsync(null))">
@@ -77,7 +77,7 @@
                         <div class="portal-editor-heading portal-form-heading">
                             <h3 class="os-operation-section-title">
                                 <RadzenIcon Icon="flight_land" aria-hidden="true" />
-                                <span>Actual Arrival Details</span>
+                                <span>@(IsNonFlight ? "Actual Arrival Details (optional)" : "Actual Arrival Details")</span>
                             </h3>
                         </div>
                         @if (flight.ArrivalSubmissions.Count > 1)
@@ -168,7 +168,7 @@
                         <div class="portal-editor-heading portal-form-heading">
                             <h3 class="os-operation-section-title">
                                 <RadzenIcon Icon="flight_takeoff" aria-hidden="true" />
-                                <span>Actual Departure Details</span>
+                                <span>@(IsNonFlight ? "Actual Departure Details (optional)" : "Actual Departure Details")</span>
                             </h3>
                         </div>
                         @if (flight.DepartureSubmissions.Count > 1)
@@ -204,7 +204,9 @@
                             </div>
                             @if (CanEditDeparture && !departureAvailable)
                             {
-                                <p class="portal-work-note">Complete arrival details and close active services and tasks before editing departure.</p>
+                                <p class="portal-work-note">@(IsNonFlight
+                                    ? "Close active services and tasks before editing departure."
+                                    : "Complete arrival details and close active services and tasks before editing departure.")</p>
                             }
                             @if (departureSource is { } submittedDeparture)
                             {
@@ -230,6 +232,23 @@
                         {
                             <p class="portal-work-note">No departure reported.</p>
                         }
+                    </section>
+                    break;
+                case ResourcesStep when IsNonFlight:
+                    <section class="portal-editor-section">
+                        <h3 class="os-operation-section-title">
+                            <RadzenIcon Icon="inventory_2" aria-hidden="true" />
+                            <span>Work order resources</span>
+                        </h3>
+                        <PortalWorkResourceEditor Title="Tools" ItemName="tool" Rows="@tools" Options="@lookups.Tools"
+                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
+                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
+                        <PortalWorkResourceEditor Title="Materials" ItemName="material" Rows="@materials" Options="@lookups.Materials"
+                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
+                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
+                        <PortalWorkResourceEditor Title="General support" ItemName="general support" Rows="@generalSupports" Options="@lookups.Supports"
+                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
+                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
                     </section>
                     break;
                 default:

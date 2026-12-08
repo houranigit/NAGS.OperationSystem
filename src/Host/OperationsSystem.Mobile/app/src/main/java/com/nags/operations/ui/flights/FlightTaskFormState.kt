@@ -62,13 +62,13 @@ internal fun taskResourceCatalogs(catalogs: FlightOperationsCatalogs) = FlightTa
     catalogs.generalSupports.mapNotNull { item -> item.taskCalculationType()?.let { item.id to it } }.toMap(),
 )
 
+// Keep incompatible old periods visible to validation until an explicit quantity edit.
+internal fun FlightResourceDraft.resourceInput(zone: ZoneId) =
+    SaveFlightTaskResourceRequest(id, resourceId, quantity.takeIf(String::isNotBlank),
+        period.start.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, period.originalStartUtc, zone) },
+        period.end.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, period.originalEndUtc, zone) }, remarks).normalizedResource()
+
 internal fun FlightTaskDraft.taskInput(zone: ZoneId, storedAttachmentIds: Set<String> = emptySet()): SaveFlightTaskRequest {
-    fun resources(items: List<FlightResourceDraft>) = items.map { item ->
-        // Keep incompatible old periods visible to validation until an explicit quantity edit.
-        SaveFlightTaskResourceRequest(item.id, item.resourceId, item.quantity.takeIf(String::isNotBlank),
-            item.period.start.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, item.period.originalStartUtc, zone) },
-            item.period.end.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, item.period.originalEndUtc, zone) }, item.remarks)
-    }
     return SaveFlightTaskRequest(when (taskType) { "Major" -> 0; "Minor" -> 1; else -> -1 },
         arrivalInputTime(period.start, period.originalStartUtc, zone),
         period.end.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, period.originalEndUtc, zone) },
@@ -76,7 +76,7 @@ internal fun FlightTaskDraft.taskInput(zone: ZoneId, storedAttachmentIds: Set<St
         employees.map { employee -> SaveFlightTaskPerformerRequest(employee.id, employee.employeeId,
             arrivalInputTime(employee.period.start, employee.period.originalStartUtc, zone),
             employee.period.end.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, employee.period.originalEndUtc, zone) }, employee.remarks) },
-        resources(tools), resources(materials), resources(generalSupports),
+        tools.map { it.resourceInput(zone) }, materials.map { it.resourceInput(zone) }, generalSupports.map { it.resourceInput(zone) },
         attachments.map { it.serviceAttachmentInput(it.uploadedAtUtc != null || it.id in storedAttachmentIds) }).normalized()
 }
 

@@ -50,7 +50,7 @@ public sealed class FlightReminderBackgroundServiceTests
         reminders.ShouldAllBe(reminder => reminder.FlightId == flight.Id);
         reminders.ShouldAllBe(reminder =>
             reminder.StaffMemberId == flight.AssignedEmployees.Single().Employee.StaffMemberId);
-        reminders.ShouldAllBe(reminder => reminder.ScheduledArrivalUtc == flight.Schedule.Sta);
+        reminders.ShouldAllBe(reminder => reminder.ScheduledArrivalUtc == flight.Schedule.Sta!.Value);
         messages.ShouldAllBe(message => reminders.Any(reminder => reminder.EventId == message.Id));
     }
 
@@ -200,7 +200,7 @@ public sealed class FlightReminderBackgroundServiceTests
             db.FlightReminderSchedules.Add(FlightReminderSchedule.Create(
                 flight.Id,
                 flight.AssignedEmployees.Single().Employee.StaffMemberId,
-                flight.Schedule.Sta,
+                flight.Schedule.Sta!.Value,
                 FlightReminderLeadTimes.ThirtyMinutes,
                 Now,
                 TimeSpan.FromMinutes(60)));

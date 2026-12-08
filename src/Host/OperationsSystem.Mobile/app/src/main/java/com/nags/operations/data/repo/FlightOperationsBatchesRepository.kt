@@ -12,6 +12,8 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.SerializationException
@@ -58,6 +60,7 @@ class FlightOperationsBatchesRepository(
     private val mayPublishFlight: suspend (String) -> Boolean = { true },
 ) {
     private class Saving(val repository: FlightOperationsBatchesRepository) : AbstractCoroutineContextElement(Key) {
+        var resources: Pair<String, FlightResourceBatchChange>? = null
         companion object Key : CoroutineContext.Key<Saving>
     }
     private class Reviewing(val flight: FlightDetail, val target: FlightOperationReviewTarget) : AbstractCoroutineContextElement(Key) {
@@ -65,6 +68,21 @@ class FlightOperationsBatchesRepository(
     }
     private val dao get() = store.batches
     private fun decode(value: String) = json.decodeFromString<FlightOperationsBatchInput>(value)
+
+    fun pendingResources(owner: String): Flow<List<PendingFlightResources>> = dao.observe(owner).map { rows ->
+        rows.mapNotNull { row -> decode(row.inputJson).resources?.let { change ->
+            PendingFlightResources(row.flightId, row.ownerSubject, row.changeId, change, row.status, row.error, row.attemptInputJson == null || row.attemptRejected)
+        } }
+    }
+
+    suspend fun stageResources(flight: FlightDetail, desired: FlightResourceCollections, reviewed: FlightResourceCollections) {
+        check(!flight.isFlight && !flight.isApprovalLocked && flight.canSaveFlightResources) {
+            "You do not have permission to save this work order."
+        }
+        val saving = checkNotNull(currentCoroutineContext()[Saving]) { "Save resources with the rest of the work order." }
+        check(saving.repository === this && saving.resources == null)
+        saving.resources = flight.id to FlightResourceBatchChange(flight.rowVersion, desired, reviewed)
+    }
 
     private suspend fun snapshot(owner: String) = FlightOperationsBatchInput(
         services = store.services.rows(owner), tasks = store.tasks.rows(owner),
@@ -94,6 +112,7 @@ class FlightOperationsBatchesRepository(
     private suspend fun saveWithinContext(saveSections: suspend () -> Unit, afterStaging: suspend () -> Unit = {}) {
         val owner = checkNotNull(currentOwner()) { "Sign in to save this flight." }
         val reviewing = currentCoroutineContext()[Reviewing]
+        val saving = checkNotNull(currentCoroutineContext()[Saving])
         deferCleanup(true)
         var primaryFailure: Throwable? = null
         try {
@@ -103,7 +122,9 @@ class FlightOperationsBatchesRepository(
                 check(owner == currentOwner()) { "Your session changed. Reopen the flight." }
                 if (reviewing == null) updateOrdinaryReviewSources(owner, before)
                 val after = snapshots(owner)
-                val changed = (before.keys + after.keys).filter { before[it] != after[it] }
+                val resourceEdit = saving.resources
+                val changed = (before.keys + after.keys + listOfNotNull(resourceEdit?.first))
+                    .filter { before[it] != after[it] || resourceEdit?.first == it }
                 check(changed.size <= 1) { "Save one flight at a time." }
                 for (id in changed) {
                     val old = before[id] ?: FlightOperationsBatchInput()
@@ -125,6 +146,9 @@ class FlightOperationsBatchesRepository(
                         merge(retained.tasks, old.tasks, next.tasks) { it.taskRecordId } +
                             old.tasks.filter { removed -> next.tasks.none { it.taskRecordId == removed.taskRecordId } &&
                                 frozen?.contains("task", removed.taskRecordId) == true }.map { it.copy(operation = "delete", inputJson = null, attachmentFilesJson = "{}") },
+                        resourceEdit?.second?.let { edit ->
+                            edit.copy(desired = edit.desired.retaining(retained.resources?.desired))
+                        } ?: retained.resources,
                     )
                     check(!desired.isEmpty() || !preserveAttempt) { "Retry synchronization before removing a Save whose outcome is unknown." }
                     if (desired.isEmpty()) { dao.delete(owner, id); continue }
@@ -407,7 +431,8 @@ class FlightOperationsBatchesRepository(
     private suspend fun request(input: FlightOperationsBatchInput): SaveFlightOperationsBatchRequest {
         val value = SaveFlightOperationsBatchRequest(input.arrival?.let(hydrateArrival), input.departure?.let { hydrateDeparture(it) },
             input.services.map { FlightServiceBatchChange(it.serviceRecordId, hydrateService(it)) },
-            input.tasks.map { FlightTaskBatchChange(it.taskRecordId, hydrateTask(it)) })
+            input.tasks.map { FlightTaskBatchChange(it.taskRecordId, hydrateTask(it)) },
+            input.resources?.desired?.tools, input.resources?.desired?.materials, input.resources?.desired?.generalSupports)
         val content = value.serviceChanges.flatMap { it.input?.attachments.orEmpty() }.mapNotNull { it.content } +
             value.taskChanges.flatMap { it.input?.attachments.orEmpty() }.mapNotNull { it.content } + listOfNotNull(value.departure?.signatureContent)
         val bytes = content.sumOf { Base64.getDecoder().decode(it).size.toLong() }
@@ -426,7 +451,8 @@ class FlightOperationsBatchesRepository(
             val advanced = input.copy(arrival = input.arrival?.let { row -> if (row.rowVersion == before) row.copy(rowVersion = after) else row },
                 departure = input.departure?.let { row -> if (row.rowVersion == before) row.copy(rowVersion = after) else row },
                 services = input.services.map { row -> if (row.rowVersion == before) row.copy(rowVersion = after) else row },
-                tasks = input.tasks.map { row -> if (row.rowVersion == before) row.copy(rowVersion = after) else row })
+                tasks = input.tasks.map { row -> if (row.rowVersion == before) row.copy(rowVersion = after) else row },
+                resources = input.resources?.let { if (it.rowVersion == before) it.copy(rowVersion = after) else it })
             dao.put(it.copy(rowVersion = after, inputJson = json.encodeToString(advanced), needsComparison = true))
         }
     }
@@ -483,7 +509,8 @@ class FlightOperationsBatchesRepository(
 
     private fun atVersion(input: FlightOperationsBatchInput, version: String) = input.copy(
         arrival = input.arrival?.copy(rowVersion = version), departure = input.departure?.copy(rowVersion = version),
-        services = input.services.map { it.copy(rowVersion = version) }, tasks = input.tasks.map { it.copy(rowVersion = version) })
+        services = input.services.map { it.copy(rowVersion = version) }, tasks = input.tasks.map { it.copy(rowVersion = version) },
+        resources = input.resources?.copy(rowVersion = version))
 
     suspend fun legacyArrivalAccepted(id: String, saved: FlightArrivalSaved) = updateDesired(id) { input ->
         input.copy(arrival = input.arrival?.copy(reviewedArrivalJson = json.encodeToString(saved.submission), attemptInputJson = null))
@@ -555,6 +582,14 @@ class FlightOperationsBatchesRepository(
     }
 
     private fun verifyReviewed(input: FlightOperationsBatchInput, live: FlightDetail) {
+        input.resources?.let { change ->
+            val actual = live.resourceCollections()
+            check((change.desired.tools == null || change.reviewed.tools == actual.tools) &&
+                (change.desired.materials == null || change.reviewed.materials == actual.materials) &&
+                (change.desired.generalSupports == null || change.reviewed.generalSupports == actual.generalSupports)) {
+                "Work order resources changed. Reload and review the flight before saving again."
+            }
+        }
         input.arrival?.let { row ->
             val request = hydrateArrival(row)
             val current = if (request.targetSubmissionId != null) live.arrivalSubmissions.firstOrNull { it.id == request.targetSubmissionId }
@@ -635,7 +670,7 @@ class FlightOperationsBatchesRepository(
                             attemptInputJson = null, attemptRowVersion = null, status = if (held) "conflict" else "pending",
                             error = if (held) "Review or discard every remaining local section before synchronizing this Save." else null,
                             needsComparison = advanced.arrival?.needsArrivalComparison == true || advanced.departure?.needsDepartureComparison == true ||
-                                advanced.services.any { it.needsServiceComparison } || advanced.tasks.any { it.needsTaskComparison }, attemptRejected = false))
+                                advanced.services.any { it.needsServiceComparison } || advanced.tasks.any { it.needsTaskComparison } || advanced.resources != null, attemptRejected = false))
                     }
                 }
                 cleanupSafely()
@@ -669,7 +704,8 @@ class FlightOperationsBatchesRepository(
         fun services(input: FlightOperationsBatchInput) = input.services.sortedBy { it.serviceRecordId }.map { listOf(it.serviceRecordId, it.operation, it.inputJson, files(it.attachmentFilesJson)) }
         fun tasks(input: FlightOperationsBatchInput) = input.tasks.sortedBy { it.taskRecordId }.map { listOf(it.taskRecordId, it.operation, it.inputJson, files(it.attachmentFilesJson)) }
         return left.arrival?.inputJson == right.arrival?.inputJson && left.departure?.inputJson == right.departure?.inputJson &&
-            left.departure?.signatureFile == right.departure?.signatureFile && services(left) == services(right) && tasks(left) == tasks(right)
+            left.departure?.signatureFile == right.departure?.signatureFile && services(left) == services(right) && tasks(left) == tasks(right) &&
+            left.resources?.desired == right.resources?.desired
     }
 
     private suspend fun putProjections(input: FlightOperationsBatchInput) {
@@ -701,6 +737,15 @@ class FlightOperationsBatchesRepository(
     private fun advance(input: FlightOperationsBatchInput, attempt: FlightOperationsBatchInput, result: FlightDetail): FlightOperationsBatchInput {
         fun files(raw: String) = json.decodeFromString<Map<String, String>>(raw)
         return input.copy(
+            resources = input.resources?.takeUnless { it.desired == attempt.resources?.desired }?.let { change ->
+                val actual = result.resourceCollections()
+                val sent = attempt.resources?.desired
+                change.copy(rowVersion = result.rowVersion, reviewed = FlightResourceCollections(
+                    if (sent?.tools != null) actual.tools else change.reviewed.tools,
+                    if (sent?.materials != null) actual.materials else change.reviewed.materials,
+                    if (sent?.generalSupports != null) actual.generalSupports else change.reviewed.generalSupports,
+                ))
+            },
             arrival = input.arrival?.let { row -> if (attempt.arrival == null) row.copy(rowVersion = result.rowVersion, needsArrivalComparison = true)
             else row.copy(rowVersion = result.rowVersion, reviewedArrivalJson = json.encodeToString(result.arrivalSubmissions.firstOrNull {
                 val target = hydrateArrival(checkNotNull(input.arrival)).targetSubmissionId

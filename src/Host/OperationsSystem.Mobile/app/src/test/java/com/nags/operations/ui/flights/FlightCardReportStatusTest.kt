@@ -43,7 +43,7 @@ class FlightCardReportStatusTest {
     }
 
     @Test fun possiblySubmittedCancellationRemainsVisibleUntilTheExactRevertIsAcknowledged() {
-        val local = FlightCancellationPendingEntity("owner", flight.id, flight.flightNumber, "staff", "change", "save", "{}", null,
+        val local = FlightCancellationPendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), "staff", "change", "save", "{}", null,
             "version", "2026-11-10T10:00:00Z")
         assertTrue(local.keepsCancellationOnCard())
         assertTrue(local.copy(status = "conflict").keepsCancellationOnCard())
@@ -104,9 +104,9 @@ class FlightCardReportStatusTest {
     }
 
     @Test fun durablePendingAndReviewNoticesKeepTheirExistingPrecedence() {
-        val arrival = FlightArrivalPendingEntity("owner", flight.id, flight.flightNumber, "change", "{}", "version", now.toString())
-        val departure = FlightDeparturePendingEntity("owner", flight.id, flight.flightNumber, "staff", "change", "{}", "version", "{}", now.toString())
-        val cancellation = FlightCancellationPendingEntity("owner", flight.id, flight.flightNumber, "staff", "change", "save", "{}", null, "version", now.toString())
+        val arrival = FlightArrivalPendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), "change", "{}", "version", now.toString())
+        val departure = FlightDeparturePendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), "staff", "change", "{}", "version", "{}", now.toString())
+        val cancellation = FlightCancellationPendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), "staff", "change", "save", "{}", null, "version", now.toString())
         assertEquals(FlightProgressStatus.ArrivalPendingSync, flight.cardPendingProgress(arrival))
         assertEquals(FlightProgressStatus.ArrivalNeedsReview, flight.cardPendingProgress(arrival.copy(status = "conflict")))
         assertEquals(FlightProgressStatus.DeparturePendingSync, flight.cardPendingProgress(arrival, departure))

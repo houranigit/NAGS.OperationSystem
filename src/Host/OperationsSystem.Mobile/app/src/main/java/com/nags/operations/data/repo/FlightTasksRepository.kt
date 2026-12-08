@@ -118,13 +118,13 @@ class FlightTasksRepository(
                         continue
                     }
                     val attachmentSource = existing ?: FlightTaskPendingEntity(owner, flight.id, change.taskRecordId,
-                        flight.flightNumber, "draft", "save", null, version, null, now().toString())
+                        flight.flightNumber.orEmpty(), "draft", "save", null, version, null, now().toString())
                     val files = value?.let { importAttachments(it, attachmentSource, reviewed) } ?: emptyMap()
                     val stripped = value?.withoutBytes()
                     val row = if (preserve) checkNotNull(existing).copy(operation = if (value == null) "delete" else "save",
                         inputJson = stripped?.let { json.encodeToString(it) }, attachmentFilesJson = json.encodeToString(files),
                         savedAtUtc = now().toString(), error = null)
-                    else FlightTaskPendingEntity(owner, flight.id, change.taskRecordId, flight.flightNumber, UUID.randomUUID().toString(),
+                    else FlightTaskPendingEntity(owner, flight.id, change.taskRecordId, flight.flightNumber.orEmpty(), UUID.randomUUID().toString(),
                         if (value == null) "delete" else "save", stripped?.let { json.encodeToString(it) }, version,
                         reviewed?.let { json.encodeToString(it) }, now().toString(), needsTaskComparison = version != flight.rowVersion,
                         attachmentFilesJson = json.encodeToString(files), reviewSourceInputJson = existing?.reviewSourceInputJson)

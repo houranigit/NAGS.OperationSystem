@@ -51,7 +51,7 @@ class FlightSheetWorkTest {
 
     @Test fun pendingTasksResolveChapterAndRemainDistinctFromServiceWithSameRecordId() {
         val request = SaveFlightTaskRequest(1, "2026-11-12T09:10:00Z", ataChapterId = "chapter")
-        val task = FlightTaskPendingEntity("owner", flight.id, "shared", flight.flightNumber, "change", "save",
+        val task = FlightTaskPendingEntity("owner", flight.id, "shared", requireNotNull(flight.flightNumber), "change", "save",
             Json.encodeToString(request), "version", null, "2026-11-12T09:11:00Z")
         val items = flightSheetWorkItems(flight.copy(services = listOf(service("shared", "2026-11-12T09:20:00Z"))),
             emptyList(), listOf(task), catalogs)
@@ -66,6 +66,6 @@ class FlightSheetWorkTest {
         createdByUserId = "user", createdAtUtc = start)
 
     private fun pendingService(id: String, operation: String, request: SaveFlightServiceRequest?) = FlightServicePendingEntity(
-        "owner", flight.id, id, flight.flightNumber, "change-$id", operation, request?.let { Json.encodeToString(it) },
+        "owner", flight.id, id, requireNotNull(flight.flightNumber), "change-$id", operation, request?.let { Json.encodeToString(it) },
         "version", null, "2026-11-12T10:00:00Z")
 }

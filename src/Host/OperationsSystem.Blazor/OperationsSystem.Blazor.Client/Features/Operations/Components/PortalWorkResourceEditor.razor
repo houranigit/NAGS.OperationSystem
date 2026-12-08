@@ -1,0 +1,160 @@
+<section class="portal-task-resources" aria-label="@Title">
+    <PortalOperationFormField Label="@Title">
+        <RadzenDropDown TValue="IEnumerable<Guid>" Data="@ResourceOptions()"
+                        TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
+                        DisabledProperty="@nameof(PortalCatalogChoice.IsDisabled)"
+                        Value="@(Rows.Select(row => row.ResourceId).ToArray())"
+                        ValueChanged="@SelectResourcesAsync"
+                        Multiple="true" Chips="@CanDelete" MaxSelectedLabels="2" SelectedItemsText="selected"
+                        AllowClear="@CanDelete" AllowSelectAll="@CanDelete"
+                        AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                        Placeholder="@($"Select {Title.ToLowerInvariant()}")" Disabled="@(!CanEdit || Options.Count == 0 && Rows.Count == 0)"
+                        aria-label="@Title" />
+    </PortalOperationFormField>
+    @if (Rows.Count > 0)
+    {
+        <div class="portal-work-entries">
+            @foreach (var resource in Rows)
+            {
+                var deleteLabel = $"Delete {ItemName} {resource.Name}";
+                <div class="portal-work-entry portal-work-entry-layout" @key="resource.Id">
+                    <div class="portal-work-entry-label">
+                        <strong>@resource.Name</strong>
+                        <PortalFieldError Validation="@Validation" Field="@Field(resource.Id, "resource")" />
+                    </div>
+                    <div class="portal-work-entry-details portal-work-entry-row">
+                        @if (resource.CalculationType is ResourceCalculationType.Quantity)
+                        {
+                            <PortalOperationFormField Label="Quantity" Required="true" Class="portal-work-quantity"
+                                                      Validation="@Validation" Field="@Field(resource.Id, "quantity")">
+                                <RadzenNumeric TValue="decimal?" @bind-Value="resource.Quantity" @bind-Value:after="NotifyChangedAsync"
+                                               Immediate="true" Disabled="@(!CanEdit)" InputAttributes="@(Validation?.InputAttributes(Field(resource.Id, "quantity")))" />
+                            </PortalOperationFormField>
+                        }
+                        @if (resource.CalculationType is ResourceCalculationType.Duration)
+                        {
+                            @PeriodFields(resource.Id, resource.Start, resource.End, CanEdit, CanSetEnd)
+                        }
+                        @if (CanEdit && CanRemoveEntry(resource.IsSaved))
+                        {
+                            <div class="portal-work-entry-actions">
+                                <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small"
+                                              title="@deleteLabel" aria-label="@deleteLabel"
+                                              Click="@(() => RemoveResourceAsync(resource))" />
+                            </div>
+                        }
+                        <PortalOperationFormField Label="Resource notes" Class="portal-work-full"
+                                                  Validation="@Validation" Field="@Field(resource.Id, "notes")">
+                            <RadzenTextArea @bind-Value="resource.Notes" @bind-Value:after="NotifyChangedAsync" Immediate="true" Rows="2" Disabled="@(!CanEdit)"
+                                            aria-invalid="@Invalid(resource.Id, "notes")" aria-describedby="@Description(resource.Id, "notes")" />
+                        </PortalOperationFormField>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string ItemName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public List<PortalResourceDraft> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<PortalCatalogChoice> Options { get; set; } = [];
+    [Parameter, EditorRequired] public StationTimeZone Zone { get; set; } = default!;
+    [Parameter] public PortalFlightValidation? Validation { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public bool CanSetEnd { get; set; }
+    [Parameter] public bool CanDelete { get; set; } = true;
+    [Parameter] public DateTime? InitialStart { get; set; }
+    [Parameter] public DateTime? InitialEnd { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private static string Field(Guid id, string name) => PortalFlightValidation.Field(id, name);
+    private string? Invalid(Guid id, string name) => Validation?.InvalidAttribute(Field(id, name));
+    private string? Description(Guid id, string name) => Validation?.DescriptionId(Field(id, name));
+    private bool CanRemoveEntry(bool saved) => CanDelete || !saved;
+    private Task NotifyChangedAsync() => Changed.InvokeAsync();
+
+    private async Task RemoveResourceAsync(PortalResourceDraft resource)
+    {
+        if (CanEdit && CanRemoveEntry(resource.IsSaved) && Rows.Remove(resource))
+            await NotifyChangedAsync();
+    }
+
+    private IEnumerable<PortalCatalogChoice> ResourceOptions()
+    {
+        var saved = Rows
+            .Where(row => Options.All(option => option.Id != row.ResourceId))
+            .Select(row => new PortalCatalogChoice(row.ResourceId, row.Name, row.CalculationType))
+            .ToArray();
+        var choices = saved.Length == 0 ? Options : Options.Concat(saved);
+        if (CanDelete)
+            return choices;
+
+        var locked = SavedResourceIds().ToHashSet();
+        return choices.Select(option => option with { IsDisabled = locked.Contains(option.Id) });
+    }
+
+    private IEnumerable<Guid> SavedResourceIds() =>
+        Rows.Where(resource => resource.IsSaved).Select(resource => resource.ResourceId);
+
+    private async Task SelectResourcesAsync(IEnumerable<Guid>? ids)
+    {
+        if (!CanEdit)
+            return;
+
+        var selected = (ids ?? []).ToHashSet();
+        if (!CanDelete)
+            selected.UnionWith(SavedResourceIds());
+        Rows.RemoveAll(resource => !selected.Contains(resource.ResourceId));
+        var retained = Rows.Select(resource => resource.ResourceId).ToHashSet();
+
+        foreach (var option in Options)
+        {
+            if (!selected.Contains(option.Id) || option.CalculationType is not { } type || !retained.Add(option.Id))
+                continue;
+
+            var resource = new PortalResourceDraft(Guid.NewGuid(), option.Id, option.Label, type, Zone);
+            if (type == ResourceCalculationType.Quantity)
+                resource.Quantity = 1;
+            else
+            {
+                resource.Start.Local = InitialStart;
+                resource.End.Local = InitialEnd;
+            }
+
+            Rows.Add(resource);
+        }
+
+        await NotifyChangedAsync();
+    }
+
+    private RenderFragment PeriodFields(Guid id, PortalOperationTime start, PortalOperationTime end, bool canEdit, bool canSetEnd) => @<text>
+        @{
+            var started = start.Local.HasValue;
+            var (status, tone) = !started
+                ? ("Not started", "neutral")
+                : end.Local.HasValue && start.Local <= end.Local
+                    ? ("Done", "success")
+                    : ("Active", "info");
+        }
+        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" Required="true" Disabled="@(!canEdit)"
+                                  Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@Changed">
+            <LabelContent>
+                @if (!started)
+                {
+                    <StatusBadge Label="@status" Tone="@tone" />
+                }
+            </LabelContent>
+        </PortalOperationDateField>
+        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
+                                  Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@Changed">
+            <LabelContent>
+                @if (started)
+                {
+                    <StatusBadge Label="@status" Tone="@tone" />
+                }
+            </LabelContent>
+        </PortalOperationDateField>
+    </text>;
+}

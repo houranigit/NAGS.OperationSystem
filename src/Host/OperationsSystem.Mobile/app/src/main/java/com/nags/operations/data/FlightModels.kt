@@ -27,13 +27,13 @@ data class FlightPage(
 @Serializable
 data class FlightListItem(
     val id: String,
-    val flightNumber: String,
+    val flightNumber: String? = null,
     val customerIataCode: String? = null,
     val customerName: String,
     val stationIataCode: String,
-    val operationTypeName: String,
-    val scheduledArrivalUtc: String,
-    val scheduledDepartureUtc: String,
+    val operationTypeName: String? = null,
+    val scheduledArrivalUtc: String? = null,
+    val scheduledDepartureUtc: String? = null,
     val isPerLanding: Boolean,
     val aircraftTypeModel: String? = null,
     val customerId: String? = null,
@@ -64,6 +64,8 @@ data class FlightListItem(
     val approvedByDisplayName: String? = null,
     val approvedAtUtc: String? = null,
     val approvedReturnToRampSequence: Int = 0,
+    val isFlight: Boolean = true,
+    val scheduledLocalDate: String? = null,
 ) {
     init { ZoneId.of(stationTimeZoneId) }
 
@@ -87,19 +89,19 @@ data class AssignedEmployee(
 @Serializable
 data class FlightDetail(
     val id: String,
-    val flightNumber: String,
+    val flightNumber: String? = null,
     val customerId: String,
     val customerIataCode: String? = null,
     val customerName: String,
     val stationId: String,
     val stationIata: String,
     val stationName: String,
-    val operationTypeId: String,
-    val operationTypeName: String,
+    val operationTypeId: String? = null,
+    val operationTypeName: String? = null,
     val aircraftTypeId: String? = null,
     val aircraftTypeModel: String? = null,
-    val scheduledArrivalUtc: String,
-    val scheduledDepartureUtc: String,
+    val scheduledArrivalUtc: String? = null,
+    val scheduledDepartureUtc: String? = null,
     val isPerLanding: Boolean,
     val plannedServices: List<PlannedService> = emptyList(),
     val assignedEmployees: List<AssignedEmployee> = emptyList(),
@@ -136,7 +138,14 @@ data class FlightDetail(
     val approvedByDisplayName: String? = null,
     val approvedAtUtc: String? = null,
     val approvedReturnToRampSequence: Int = 0,
+    val isFlight: Boolean = true,
+    val scheduledLocalDate: String? = null,
     val isAutoClosed: Boolean = false,
+    val tools: List<FlightTaskResourceRecord> = emptyList(),
+    val materials: List<FlightTaskResourceRecord> = emptyList(),
+    val generalSupports: List<FlightTaskResourceRecord> = emptyList(),
+    val canSaveFlightResources: Boolean = false,
+    val nonFlightWorkOrderSubmittedAtUtc: String? = null,
 ) {
     init { ZoneId.of(stationTimeZoneId) }
 

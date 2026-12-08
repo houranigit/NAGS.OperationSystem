@@ -85,6 +85,10 @@
     <string name="flights_tab_my">Scheduled</string>
     <string name="flights_tab_per_landing">Per Landing</string>
     <string name="flights_tab_adhoc">AdHoc</string>
+    <string name="flights_tab_non_flights">Non-Flights</string>
+    <string name="flight_non_flight">Non-Flight</string>
+    <string name="flights_non_flights_empty">No non-flights</string>
+    <string name="flight_is_flight">Is Flight</string>
     <string name="flights_per_landing_empty">No Per Landing flights</string>
     <string name="flights_adhoc_empty">No AdHoc flights</string>
     <string name="flights_skeleton_loading">Loading flights</string>
@@ -102,6 +106,10 @@
     <string name="flights_empty_hint">Pull to refresh.</string>
     <string name="flights_search_hint">Try another flight number, customer or ID.</string>
     <string name="flights_retry">Try again</string>
+    <plurals name="non_flights_showing_count">
+        <item quantity="one">Showing %1$d of %2$d non-flight</item>
+        <item quantity="other">Showing %1$d of %2$d non-flights</item>
+    </plurals>
     <plurals name="flights_showing_count">
         <item quantity="one">Showing %1$d of %2$d flight</item>
         <item quantity="other">Showing %1$d of %2$d flights</item>

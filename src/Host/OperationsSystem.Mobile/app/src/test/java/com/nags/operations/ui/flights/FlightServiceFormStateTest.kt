@@ -80,7 +80,7 @@ class FlightServiceFormStateTest {
             "application/pdf", 594, uploadedAtUtc = "2026-11-11T11:01:00Z")
         val published = record.copy(attachments = listOf(pdf))
         fun pending(attachments: List<FlightServiceAttachmentInput>?) = FlightServicePendingEntity("owner", flight.id, recordId,
-            flight.flightNumber, "change", "save", Json.encodeToString(published.input().copy(attachments = attachments)),
+            requireNotNull(flight.flightNumber), "change", "save", Json.encodeToString(published.input().copy(attachments = attachments)),
             flight.rowVersion, Json.encodeToString(published), "now")
         val retained = initialServiceEditorDraft(flight.copy(services = listOf(published)), catalog, listOf(pending(null)), null, zone)
         assertEquals(pdf.id, retained.services.first { it.id == recordId }.attachments.single().id)
@@ -140,7 +140,7 @@ class FlightServiceFormStateTest {
 
     @Test fun savedAndPendingServicesKeepTheirOriginalPerformersAndDoNotCreateAnotherPlannedOccurrence() {
         val input = record.input().copy(notes = "Pending correction")
-        val pending = FlightServicePendingEntity("owner", flight.id, recordId, flight.flightNumber, "change", "save",
+        val pending = FlightServicePendingEntity("owner", flight.id, recordId, requireNotNull(flight.flightNumber), "change", "save",
             Json.encodeToString(input), flight.rowVersion, Json.encodeToString(record), "now")
         val state = initialServiceEditorDraft(flight.copy(services = listOf(record)), catalog, listOf(pending), null, zone)
         assertEquals(1, state.services.count { it.serviceId == serviceId })
@@ -323,7 +323,7 @@ class FlightServiceFormStateTest {
         val open = record.copy(canEdit = true)
         val closed = open.input().copy(endUtc = "2026-11-11T14:00:00Z",
             performers = open.input().performers.map { it.copy(endUtc = "2026-11-11T13:00:00Z") })
-        fun queued(input: SaveFlightServiceRequest?) = FlightServicePendingEntity("owner", flight.id, recordId, flight.flightNumber,
+        fun queued(input: SaveFlightServiceRequest?) = FlightServicePendingEntity("owner", flight.id, recordId, requireNotNull(flight.flightNumber),
             "change", if (input == null) "delete" else "save", input?.let { Json.encodeToString(it) }, flight.rowVersion,
             Json.encodeToString(open), "now")
         assertTrue(departureServiceCompletionValidation(emptyList(), listOf(open), listOf(queued(closed)), emptyList(), zone).isEmpty())
@@ -364,7 +364,7 @@ class FlightServiceFormStateTest {
         val second = closed.input().copy(serviceId = secondServiceId)
         val secondRecordId = "77777777-7777-7777-7777-777777777777"
         val reviewed = flight.copy(services = listOf(closed))
-        val queuedSecond = FlightServicePendingEntity("owner", flight.id, secondRecordId, flight.flightNumber,
+        val queuedSecond = FlightServicePendingEntity("owner", flight.id, secondRecordId, requireNotNull(flight.flightNumber),
             "change", "save", Json.encodeToString(second), flight.rowVersion, null, "now")
         val queuedDelete = queuedSecond.copy(serviceRecordId = recordId, operation = "delete", inputJson = null)
 

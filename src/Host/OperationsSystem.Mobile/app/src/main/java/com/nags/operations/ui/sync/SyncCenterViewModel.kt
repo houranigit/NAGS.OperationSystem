@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nags.operations.data.CatalogSyncStatus
 import com.nags.operations.data.FlightSyncStatus
+import com.nags.operations.data.PendingFlightResources
 import com.nags.operations.data.SharedCatalog
 import com.nags.operations.data.network.NetworkMonitor
 import com.nags.operations.data.realtime.RealtimeChannelState
@@ -44,6 +45,9 @@ class SyncCenterViewModel internal constructor(
     offlineSearchStatuses: Flow<FlightSyncStatus> = flowOf(FlightSyncStatus()),
     private val returnsToRamp: com.nags.operations.data.repo.FlightReturnsToRampRepository? = null,
     flightPreparing: Flow<Boolean> = flowOf(false),
+    pendingFlightResources: Flow<List<PendingFlightResources>> = flowOf(emptyList()),
+    private val retryFlightResources: suspend (String) -> Unit = {},
+    private val discardFlightResources: suspend (String) -> Unit = {},
 ) : ViewModel() {
     constructor(
         catalogs: SharedCatalogsRepository,
@@ -61,6 +65,9 @@ class SyncCenterViewModel internal constructor(
         adHocRepository: com.nags.operations.data.repo.AdHocFlightsRepository? = null,
         offlineSearchStatuses: Flow<FlightSyncStatus> = flowOf(FlightSyncStatus()),
         returnToRampRepository: com.nags.operations.data.repo.FlightReturnsToRampRepository? = null,
+        pendingFlightResources: Flow<List<PendingFlightResources>> = flowOf(emptyList()),
+        retryFlightResources: suspend (String) -> Unit = {},
+        discardFlightResources: suspend (String) -> Unit = {},
     ) : this(
         statuses = catalogs.observeStatus(),
         isSyncing = syncing,
@@ -76,6 +83,8 @@ class SyncCenterViewModel internal constructor(
         tasks = taskRepository, adHoc = adHocRepository, offlineSearchStatuses = offlineSearchStatuses,
         returnsToRamp = returnToRampRepository,
         flightPreparing = flights.isSyncing,
+        pendingFlightResources = pendingFlightResources,
+        retryFlightResources = retryFlightResources, discardFlightResources = discardFlightResources,
     )
 
     private val scope = coroutineScope ?: viewModelScope
@@ -105,6 +114,16 @@ class SyncCenterViewModel internal constructor(
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (failure: Exception) { adHocActionError.value = failure.userMessage() }
     } }
+
+    val pendingResources = pendingFlightResources.stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+    val resourceActionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    fun retryResources(id: String) = resourceAction { retryFlightResources(id) }
+    fun discardResources(id: String) = resourceAction { discardFlightResources(id) }
+    private fun resourceAction(action: suspend () -> Unit) = scope.launch {
+        try { action(); resourceActionError.value = null }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (failure: Exception) { resourceActionError.value = failure.userMessage() }
+    }
 
     val pendingArrivals = (arrivals?.changes ?: flowOf(emptyList()))
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())

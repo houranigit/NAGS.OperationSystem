@@ -50,6 +50,7 @@ internal fun flightReportBadgeTextStyle(compact: Boolean = false): TextStyle =
 internal fun flightReportLabel(status: FlightCardReportStatus): String =
     stringResource(when (status) {
         FlightCardReportStatus.Scheduled -> R.string.flights_scheduled
+        FlightCardReportStatus.NonFlight -> R.string.flight_non_flight
         FlightCardReportStatus.Canceled -> R.string.flight_card_canceled
         FlightCardReportStatus.DueSoon -> R.string.flight_card_due_soon
         FlightCardReportStatus.ArrivalNotRecorded -> R.string.flight_card_arrival_not_recorded
@@ -65,7 +66,7 @@ internal data class FlightStatusColors(val background: Color, val foreground: Co
 internal fun flightStatusColors(status: FlightCardReportStatus): FlightStatusColors {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return when (status) {
-        FlightCardReportStatus.Scheduled -> if (dark)
+        FlightCardReportStatus.Scheduled, FlightCardReportStatus.NonFlight -> if (dark)
             FlightStatusColors(Color(0xFF343434), Color(0xFFD6D6D6), Color(0xFFA3A3A3), Color(0xFF505050))
         else FlightStatusColors(Color(0xFFF2F2F2), Color(0xFF545454), Color(0xFF757575), Color(0xFFD9D9D9))
         FlightCardReportStatus.DueSoon -> if (dark)

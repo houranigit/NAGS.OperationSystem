@@ -28,6 +28,11 @@
                 <span>@stationDisplay</span>
             </div>
         }
+        <div class="ad-hoc-flight-type">
+            <RadzenSwitch @bind-Value="isFlight" @bind-Value:after="ChangeFlightType" Name="isFlight"
+                          Disabled="@(FieldsDisabled || IsEditing)" />
+            <RadzenLabel Text="Is Flight" Component="isFlight" class="os-operation-label" />
+        </div>
         <div class="ad-hoc-flight-fields">
             <PortalOperationFormField Label="Customer" Required="true" Icon="business" Validation="@validation" Field="@CustomerField">
                 <RadzenDropDown TValue="Guid?" Data="@customers" TextProperty="@nameof(CustomerOption.Name)"
@@ -38,19 +43,19 @@
                                 aria-label="Customer" aria-required="true" aria-invalid="@validation.InvalidAttribute(CustomerField)"
                                 aria-describedby="@validation.DescriptionId(CustomerField)" />
             </PortalOperationFormField>
-            <PortalOperationFormField Label="Flight number" Required="true" Validation="@validation" Field="@NumberField">
+            <PortalOperationFormField Label="Flight number" Required="@isFlight" Validation="@validation" Field="@NumberField">
                 <RadzenTextBox @bind-Value="flightNumber" @bind-Value:after="@(() => validation.ClearField(NumberField))"
                                Immediate="true" MaxLength="12" Disabled="@FieldsDisabled"
-                               Placeholder="e.g. AB123" aria-required="true" aria-invalid="@validation.InvalidAttribute(NumberField)"
+                               Placeholder="e.g. AB123" aria-required="@(isFlight ? "true" : null)" aria-invalid="@validation.InvalidAttribute(NumberField)"
                                aria-describedby="@validation.DescriptionId(NumberField)" />
             </PortalOperationFormField>
             @if (arrivalTime is not null && departureTime is not null)
             {
                 <PortalOperationDateField Label="Scheduled arrival" Time="@arrivalTime" Icon="flight_land"
-                                          Required="true" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
+                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
                                           Validation="@validation" ValidationField="@ArrivalField" />
                 <PortalOperationDateField Label="Scheduled departure" Time="@departureTime" Icon="flight_takeoff"
-                                          Required="true" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
+                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
                                           Validation="@validation" ValidationField="@DepartureField" />
             }
         </div>
@@ -72,7 +77,7 @@
         }
         else if (HasForm)
         {
-            <RadzenButton Text="@SubmitLabel" BusyText="@(IsEditing ? "Saving changes…" : "Creating flight…")"
+            <RadzenButton Text="@SubmitLabel" BusyText="@(IsEditing ? "Saving changes…" : isFlight ? "Creating flight…" : "Creating non-flight…")"
                           Icon="@(IsEditing ? "check" : "add")" ButtonType="ButtonType.Submit" ButtonStyle="ButtonStyle.Primary"
                           Disabled="@saving" IsBusy="@saving" />
         }

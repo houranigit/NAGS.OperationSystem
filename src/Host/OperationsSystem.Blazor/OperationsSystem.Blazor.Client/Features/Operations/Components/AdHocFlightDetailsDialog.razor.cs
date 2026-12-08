@@ -37,6 +37,7 @@ public partial class AdHocFlightDetailsDialog
     private bool loading;
     private bool canRetryLoad;
     private bool saving;
+    private bool isFlight = true;
 
     private bool IsEditing => EditingFlight is not null;
     private bool CanChooseStation => !IsEditing && AdministratorEntry;
@@ -47,7 +48,7 @@ public partial class AdHocFlightDetailsDialog
         (true, true) => "Retry save",
         (true, false) => "Save changes",
         (false, true) => "Retry creation",
-        _ => "Create flight"
+        _ => isFlight ? "Create flight" : "Create non-flight"
     };
 
     internal static DialogOptions CreateOptions() => new()
@@ -86,6 +87,7 @@ public partial class AdHocFlightDetailsDialog
                     : $"{flight.StationIata} · {flight.StationName}";
                 customerId = flight.CustomerId;
                 flightNumber = flight.FlightNumber;
+                isFlight = flight.IsFlight;
             }
             else if (CanChooseStation)
             {
@@ -150,6 +152,12 @@ public partial class AdHocFlightDetailsDialog
         }
     }
 
+    private void ChangeFlightType()
+    {
+        validation.ClearField(NumberField);
+        ClearScheduledTimeErrors();
+    }
+
     private void ClearScheduledTimeErrors()
     {
         validation.ClearField(ArrivalField);
@@ -186,7 +194,7 @@ public partial class AdHocFlightDetailsDialog
             var created = CanChooseStation
                 ? await Operations.CreateAdministratorAdHocFlightAsync(creationId, stationId!.Value, pendingRequest, lifetime.Token)
                 : await Operations.CreateAdHocFlightAsync(creationId, pendingRequest, lifetime.Token);
-            DialogService.Close(created);
+            DialogService.Close(created with { IsFlight = pendingRequest.IsFlight });
         }
         catch (ApiException ex) when (ex.StatusCode < 500)
         {
@@ -215,17 +223,17 @@ public partial class AdHocFlightDetailsDialog
             validation.Add(StationField, "Select a station.");
         if (customerId is null)
             validation.Add(CustomerField, "Select a customer.");
-        if (string.IsNullOrEmpty(number))
+        if (isFlight && string.IsNullOrEmpty(number))
             validation.Add(NumberField, "Enter a flight number.");
-        else if (number.Length > 12)
+        else if (number?.Length > 12)
             validation.Add(NumberField, "Flight number must be at most 12 characters.");
 
-        var arrival = arrivalTime?.Read("Scheduled arrival", validation, ArrivalField, required: true);
-        var departure = departureTime?.Read("Scheduled departure", validation, DepartureField, required: true);
+        var arrival = arrivalTime?.Read("Scheduled arrival", validation, ArrivalField, required: isFlight);
+        var departure = departureTime?.Read("Scheduled departure", validation, DepartureField, required: isFlight);
         if (departure < arrival)
             validation.Add(DepartureField, "Scheduled departure must be at or after scheduled arrival.");
 
-        return validation.Count == 0 ? new AdHocFlightDetails(customerId!.Value, number!, arrival!.Value, departure!.Value) : null;
+        return validation.Count == 0 ? new AdHocFlightDetails(customerId!.Value, PortalWorkDraft.Trim(number), arrival, departure, isFlight) : null;
     }
 
     public async ValueTask DisposeAsync()

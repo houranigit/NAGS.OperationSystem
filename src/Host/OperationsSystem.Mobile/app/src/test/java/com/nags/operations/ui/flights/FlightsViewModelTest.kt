@@ -869,6 +869,7 @@ class FlightsViewModelTest {
                 FlightCategory.MyFlights -> if (number == 1) page("mine").copy(hasNextPage = true) else oldPage.await()
                 FlightCategory.PerLanding -> page("landing").copy(items = listOf(row("landing").copy(isMyFlight = false, isPerLanding = true)))
                 FlightCategory.AdHoc -> page("adhoc").copy(items = listOf(row("adhoc").copy(isMyFlight = false, isMyAdHocFlight = true)))
+                FlightCategory.NonFlights -> page("non-flight").copy(items = listOf(row("non-flight").copy(isFlight = false)))
             }
         })
         vm.refresh()
@@ -879,8 +880,11 @@ class FlightsViewModelTest {
         vm.setCategory(FlightCategory.AdHoc)
         assertEquals(listOf("adhoc"), vm.state.value.items.map { it.id })
         assertEquals(FlightCategory.AdHoc, vm.state.value.category)
+        vm.setCategory(FlightCategory.NonFlights)
+        assertEquals(listOf("non-flight"), vm.state.value.items.map { it.id })
+        assertEquals(FlightCategory.NonFlights, vm.state.value.category)
         assertEquals(listOf(FlightCategory.MyFlights to 1, FlightCategory.MyFlights to 2,
-            FlightCategory.PerLanding to 1, FlightCategory.AdHoc to 1), requests)
+            FlightCategory.PerLanding to 1, FlightCategory.AdHoc to 1, FlightCategory.NonFlights to 1), requests)
     }
 
     @Test

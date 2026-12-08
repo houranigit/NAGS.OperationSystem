@@ -104,8 +104,8 @@ public sealed class FlightAutoCloseBackgroundService(
     }
 
     private static IQueryable<Flight> EligibleFlights(OperationsDbContext db, DateTimeOffset cutoff) =>
-        db.Flights.Where(flight => flight.ApprovalStatus == FlightApprovalStatus.NotApproved &&
-            flight.Schedule.Std <= cutoff && flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+        db.Flights.Where(flight => flight.IsFlight && flight.ApprovalStatus == FlightApprovalStatus.NotApproved &&
+            flight.Schedule.Std <= cutoff && flight.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
             flight.PlannedServices.Any(service => service.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) &&
             !flight.ArrivalSubmissions.Any() && !flight.DepartureSubmissions.Any() && !flight.CancellationSubmissions.Any() &&
             !flight.ServiceRecords.Any() && !flight.TaskRecords.Any() && !flight.ReturnToRamps.Any());

@@ -124,7 +124,7 @@ class FlightDeparturesRepository(
                 val file = createdFile ?: reusedFile
                 val row = if (preserveAttempt) checkNotNull(existing).copy(
                     inputJson = json.encodeToString(desired), signatureFile = file, savedAtUtc = now().toString(), error = null)
-                else FlightDeparturePendingEntity(owner, flight.id, flight.flightNumber, checkNotNull(flight.currentStaffMemberId),
+                else FlightDeparturePendingEntity(owner, flight.id, flight.flightNumber.orEmpty(), checkNotNull(flight.currentStaffMemberId),
                     UUID.randomUUID().toString(), json.encodeToString(desired), version, reviewed, now().toString(), file,
                     needsDepartureComparison = version != flight.rowVersion, reviewSourceInputJson = existing?.reviewSourceInputJson)
                 dao.put(row)

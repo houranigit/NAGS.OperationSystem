@@ -8,9 +8,9 @@ internal enum PortalFlightOrderKind { WorkOrder, CancellationOrder }
 public enum PortalCancellationType { Unplanned, Planned }
 
 public sealed record PortalFlightOperations(
-    Guid Id, string FlightNumber, Guid CustomerId, string? CustomerIataCode, string CustomerName,
-    Guid StationId, string StationIata, string OperationTypeName, Guid? AircraftTypeId, string? AircraftTypeModel,
-    DateTimeOffset ScheduledArrivalUtc, DateTimeOffset ScheduledDepartureUtc, string RowVersion,
+    Guid Id, string? FlightNumber, Guid CustomerId, string? CustomerIataCode, string CustomerName,
+    Guid StationId, string StationIata, string? OperationTypeName, Guid? AircraftTypeId, string? AircraftTypeModel,
+    DateTimeOffset? ScheduledArrivalUtc, DateTimeOffset? ScheduledDepartureUtc, string RowVersion,
     string StationTimeZoneId, Guid? CurrentStaffMemberId, bool IsAdHocFlight, bool IsUnassignedSearchFlight,
     IReadOnlyList<PlannedServiceModel> PlannedServices,
     IReadOnlyList<PortalFlightArrival> ArrivalSubmissions, bool CanSaveArrival,
@@ -21,11 +21,18 @@ public sealed record PortalFlightOperations(
     IReadOnlyList<PortalFlightReturnToRamp> ReturnToRamps, bool CanSaveReturnsToRamp, int LastReturnToRampSequence,
     string ApprovalStatus = FlightApprovalStatuses.NotApproved, string? ApprovedByDisplayName = null,
     DateTimeOffset? ApprovedAtUtc = null, int ApprovedReturnToRampSequence = 0, bool CanApprove = false, bool CanUnlock = false,
-    string? WorkOrderNumber = null, bool IsAutoClosed = false, bool CanEditFlightDetails = false, string? StationName = null)
+    string? WorkOrderNumber = null, bool IsAutoClosed = false, bool CanEditFlightDetails = false, string? StationName = null,
+    bool IsFlight = true, bool CanSaveFlightResources = false,
+    IReadOnlyList<PortalFlightResource>? Tools = null, IReadOnlyList<PortalFlightResource>? Materials = null,
+    IReadOnlyList<PortalFlightResource>? GeneralSupports = null, DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc = null)
 {
     internal bool IsApprovalLocked => FlightApprovalStatuses.IsLocked(ApprovalStatus);
 
-    internal bool HasWorkOrderRecords => ArrivalSubmissions.Count > 0 || DepartureSubmissions.Count > 0 ||
+    internal string DisplayName => FlightNumber ?? "Non-flight";
+
+    internal bool HasFlightResources => Tools?.Count > 0 || Materials?.Count > 0 || GeneralSupports?.Count > 0;
+
+    internal bool HasWorkOrderRecords => NonFlightWorkOrderSubmittedAtUtc.HasValue || HasFlightResources || ArrivalSubmissions.Count > 0 || DepartureSubmissions.Count > 0 ||
         Services.Count > 0 || Tasks.Count > 0 || ReturnToRamps.Count > 0;
 
     internal bool HasOperationalRecords => HasWorkOrderRecords || CancellationSubmissions.Count > 0;
@@ -88,7 +95,9 @@ public sealed record PortalFlightReturnToRamp(Guid Id, int Sequence, DateTimeOff
 
 public sealed record PortalWorkBatchRequest(
     PortalFlightArrivalRequest? Arrival, PortalFlightDepartureRequest? Departure,
-    IReadOnlyList<PortalServiceChange> ServiceChanges, IReadOnlyList<PortalTaskChange> TaskChanges);
+    IReadOnlyList<PortalServiceChange> ServiceChanges, IReadOnlyList<PortalTaskChange> TaskChanges,
+    IReadOnlyList<PortalFlightResourceRequest>? Tools = null, IReadOnlyList<PortalFlightResourceRequest>? Materials = null,
+    IReadOnlyList<PortalFlightResourceRequest>? GeneralSupports = null);
 
 public sealed record PortalFlightArrivalRequest(DateTimeOffset Ata, Guid AircraftTypeId, string AircraftTailNumber,
     string? CustomerWorkReferenceNumber, string? Remarks, bool AcknowledgeConflictingSubmission, Guid? TargetSubmissionId,

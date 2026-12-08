@@ -291,3 +291,19 @@
     font-size: var(--os-text-xs);
     font-variant-numeric: tabular-nums;
 }
+
+::deep .rz-grid-table tbody > tr.ofl-non-flight-row > td {
+    background: color-mix(in srgb, var(--os-color-text-muted) 11%, var(--os-color-surface));
+}
+
+::deep .ofl-non-flight-cell .rz-cell-data {
+    white-space: normal;
+}
+
+.ofl-non-flight-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--os-space-1) var(--os-space-3);
+    padding-inline-end: var(--os-space-4);
+}

@@ -42,7 +42,7 @@ public sealed class GetMobileAdHocFlightContextQueryHandler(IMobileFlightScope s
         if (allowed.IsFailure) return allowed.Error;
         return new MobileAdHocFlightContextDto(station.Id, station.IataCode, station.Name, station.TimeZoneId,
             actor.Value.StaffMemberId, true, true, true, allowed.Value.Count > 0, true, allowed.Value,
-            actor.Value.AsOfUtc, actor.Value.WindowStartUtc, actor.Value.WindowEndUtc, station.City);
+            actor.Value.AsOfUtc, actor.Value.WindowStartUtc, actor.Value.WindowEndUtc, station.City, CanSaveFlightResources: true);
     }
 }
 
@@ -76,11 +76,11 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         if (input.StationId == Guid.Empty)
             return Error.Validation("Select a station.", "Operations.AdHoc.StationRequired");
 
-        var parsed = MobileAdHocFlights.Parse(input.CustomerId, input.FlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc);
+        var parsed = MobileAdHocFlights.Parse(input.CustomerId, input.FlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, input.IsFlight);
         if (parsed.IsFailure) return parsed.Error;
         var windowEndUtc = clock.GetUtcNow().AddHours(MobileFlightScopeContext.UnrecordedFlightLookaheadHours);
         var flight = await CreateAsync(request.FlightId, parsed.Value, input.StationId, userId, windowEndUtc, ct);
-        return flight.IsFailure ? flight.Error : new CreatedAdHocFlightDto(flight.Value.Id, flight.Value.FlightNumber.Value);
+        return flight.IsFailure ? flight.Error : new CreatedAdHocFlightDto(flight.Value.Id, flight.Value.FlightNumber?.Value, flight.Value.IsFlight);
     }
 
     private async Task<Result<Flight>> CreateAsync(Guid flightId, MobileAdHocFlights.ParsedDetails input,
@@ -91,13 +91,13 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         if (existing is not null) return Replay(existing);
         if (await db.IsFlightIdReservedAsync(flightId, ct))
             return await ReplayOrNotFoundAsync();
-        var window = MobileAdHocFlights.InWindow(input.Schedule, windowEndUtc);
+        var window = MobileAdHocFlights.InWindow(input.Schedule, windowEndUtc, input.IsFlight);
         if (window.IsFailure) return window.Error;
         var references = await MobileAdHocFlights.ReferencesAsync(resolver, input.CustomerId, stationId, ct);
         if (references.IsFailure) return references.Error;
         var refs = references.Value;
         var created = Flight.CreateAdHoc(refs.Customer, refs.Station, refs.OperationType, input.Number,
-            input.Schedule, userId, clock.GetUtcNow(), flightId, fingerprint);
+            input.Schedule, userId, clock.GetUtcNow(), flightId, fingerprint, input.IsFlight);
         if (created.IsFailure) return created.Error;
         db.Flights.Add(created.Value);
         await FlightActivityRecorder.TouchAsync(db, userId, flightId, clock.GetUtcNow(), ct);
@@ -129,9 +129,9 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         Result<Flight> Replay(Flight flight)
         {
             if (flight.CreatedByUserId != userId || flight.Station.StationId != stationId ||
-                flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType || flight.AdHocCreationFingerprint != fingerprint)
+                !flight.IsAdHoc || flight.AdHocCreationFingerprint != fingerprint)
                 return Error.Conflict("This flight creation ID is already in use.", "Operations.AdHoc.IdConflict");
-            var visible = MobileAdHocFlights.InWindow(flight.Schedule, windowEndUtc);
+            var visible = MobileAdHocFlights.InWindow(flight.Schedule, windowEndUtc, flight.IsFlight);
             // The immutable receipt acknowledges creation even after current planning or work changes.
             return visible.IsFailure ? visible.Error : flight;
         }
@@ -170,11 +170,13 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
         if (portalOnly)
             candidates = candidates.Where(item => item.AdHocCreationFingerprint != null);
         var flight = await MobileAdHocFlights.Load(candidates).SingleOrDefaultAsync(item =>
-            item.Id == flightId && item.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType, ct);
+            item.Id == flightId && item.OperationType!.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType, ct);
         if (flight is null) return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
         if (flight.CreatedByUserId != access.UserId)
             return Error.Forbidden("Only its creator can change AdHoc flight details.", "Operations.AdHoc.DetailsReadOnly");
         var details = parsed.Value;
+        if (flight.IsFlight != details.IsFlight)
+            return Error.Validation("The flight type is set when the record is created.", "Operations.Flight.TypeReadOnly");
         if (flight.Customer.CustomerId == details.CustomerId && flight.FlightNumber == details.Number && flight.Schedule == details.Schedule)
             return (flight, access);
         if (flight.HasOperationalRecords())
@@ -184,7 +186,7 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
         if (approvalLock.IsFailure) return approvalLock.Error;
         var windowEndUtc = access.StaffActor?.WindowEndUtc ??
             clock.GetUtcNow().AddHours(MobileFlightScopeContext.UnrecordedFlightLookaheadHours);
-        var window = MobileAdHocFlights.InWindow(details.Schedule, windowEndUtc);
+        var window = MobileAdHocFlights.InWindow(details.Schedule, windowEndUtc, details.IsFlight);
         if (window.IsFailure) return window.Error;
         var references = await MobileAdHocFlights.ReferencesAsync(resolver, details.CustomerId, flight.Station.StationId, ct);
         if (references.IsFailure) return references.Error;
@@ -201,28 +203,43 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
 
 internal static class MobileAdHocFlights
 {
-    internal sealed record ParsedDetails(Guid CustomerId, FlightNumber Number, ScheduledTime Schedule);
+    internal sealed record ParsedDetails(Guid CustomerId, FlightNumber? Number, ScheduledTime Schedule, bool IsFlight);
     internal sealed record References(CustomerSnapshot Customer, StationSnapshot Station, OperationTypeSnapshot OperationType);
 
     internal static Result<ParsedDetails> Parse(SaveMobileAdHocFlightDetailsRequest? input) =>
-        input is null ? Invalid() : Parse(input.CustomerId, input.FlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc);
+        input is null ? Invalid() : Parse(input.CustomerId, input.FlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, input.IsFlight);
 
-    internal static Result<ParsedDetails> Parse(Guid customerId, string flightNumber, DateTimeOffset arrivalUtc, DateTimeOffset departureUtc)
+    internal static Result<ParsedDetails> Parse(Guid customerId, string? flightNumber, DateTimeOffset? arrivalUtc,
+        DateTimeOffset? departureUtc, bool isFlight)
     {
-        if (customerId == Guid.Empty || arrivalUtc == default || departureUtc == default) return Invalid();
-        var number = FlightNumber.CreateAdHoc(flightNumber);
-        if (number.IsFailure) return number.Error;
-        var schedule = ScheduledTime.Create(arrivalUtc, departureUtc);
-        return schedule.IsFailure ? schedule.Error : new ParsedDetails(customerId, number.Value, schedule.Value);
+        if (customerId == Guid.Empty)
+            return isFlight ? Invalid() : Error.Validation("Select a customer.", "Operations.AdHoc.CustomerRequired");
+        if (isFlight && (arrivalUtc is null || arrivalUtc == DateTimeOffset.MinValue ||
+            departureUtc is null || departureUtc == DateTimeOffset.MinValue))
+            return Invalid();
+
+        FlightNumber? parsed = null;
+        if (isFlight || !string.IsNullOrWhiteSpace(flightNumber))
+        {
+            var number = FlightNumber.CreateAdHoc(flightNumber);
+            if (number.IsFailure) return number.Error;
+            parsed = number.Value;
+        }
+        var schedule = ScheduledTime.Create(arrivalUtc, departureUtc, isFlight);
+        return schedule.IsFailure ? schedule.Error : new ParsedDetails(customerId, parsed, schedule.Value, isFlight);
     }
 
-    internal static Result InWindow(ScheduledTime schedule, DateTimeOffset windowEndUtc) =>
-        schedule.Sta <= windowEndUtc ? Result.Success() :
+    internal static Result InWindow(ScheduledTime schedule, DateTimeOffset windowEndUtc, bool isFlight) =>
+        !isFlight || schedule.Sta <= windowEndUtc ? Result.Success() :
             Error.Validation("Scheduled arrival must be within the next 12 hours or overdue.", "Operations.Mobile.ScheduleOutsideWindow");
 
-    internal static string Fingerprint(Guid stationId, ParsedDetails input) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new object[]
-            { stationId, input.CustomerId, input.Number.Value, input.Schedule.Sta, input.Schedule.Std }))));
+    internal static string Fingerprint(Guid stationId, ParsedDetails input)
+    {
+        // Keep the byte-for-byte fingerprint that existing AdHoc requests already use.
+        object?[] fields = [stationId, input.CustomerId, input.Number?.Value, input.Schedule.Sta, input.Schedule.Std];
+        if (!input.IsFlight) fields = [.. fields, false];
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(fields))));
+    }
 
     internal static async Task<Result<References>> ReferencesAsync(MasterDataResolver resolver, Guid customerId, Guid stationId, CancellationToken ct)
     {
@@ -240,6 +257,7 @@ internal static class MobileAdHocFlights
         .Include(item => item.PlannedServices).Include(item => item.AssignedEmployees)
         .Include(item => item.ArrivalSubmissions).Include(item => item.DepartureSubmissions).Include(item => item.CancellationSubmissions)
         .Include(item => item.ReturnToRamps)
+        .Include(item => item.Tools).Include(item => item.Materials).Include(item => item.GeneralSupports)
         .Include(item => item.ServiceRecords).ThenInclude(item => item.Performers)
         .Include(item => item.ServiceRecords).ThenInclude(item => item.Attachments)
         .Include(item => item.TaskRecords).ThenInclude(item => item.Performers)
@@ -261,7 +279,8 @@ internal static class MobileAdHocFlights
         var ownWork = flight.ArrivalSubmissions.Any(item => item.SubmittedByEmployee?.StaffMemberId == actor.StaffMemberId) ||
             flight.DepartureSubmissions.Any(item => item.SubmittedByEmployee?.StaffMemberId == actor.StaffMemberId);
         return FlightDetails.Map(flight, station.TimeZoneId, actor.StaffMemberId, !ownCancellation, !ownCancellation,
-            !ownCancellation && !ownWork && flight.ServiceRecords.Count == 0 && flight.TaskRecords.Count == 0,
+            !ownCancellation && !ownWork && flight.ServiceRecords.Count == 0 && flight.TaskRecords.Count == 0 &&
+            !flight.HasFlightResources && !flight.NonFlightWorkOrderSubmittedAtUtc.HasValue,
             flight.CancellationSubmissions.Count == 0 && ids.Count > 0, actor.UserId, ids, flight.CancellationSubmissions.Count == 0,
             flight.CanCorrectOperationalWork(actor.StaffMemberId), names, canEditFlightDetails: true, legacyStaffAttribution: true);
     }

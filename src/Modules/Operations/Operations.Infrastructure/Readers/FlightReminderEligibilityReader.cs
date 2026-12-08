@@ -21,7 +21,7 @@ public sealed class FlightReminderEligibilityReader(OperationsDbContext db) : IF
         evaluatedAtUtc = evaluatedAtUtc.ToUniversalTime();
 
         return db.Flights.AsNoTracking().AnyAsync(flight =>
-                flight.Id == flightId &&
+                flight.Id == flightId && flight.IsFlight &&
                 !flight.CancellationSubmissions.Any() &&
                 flight.Schedule.Sta == scheduledArrivalUtc &&
                 flight.Schedule.Sta > evaluatedAtUtc &&

@@ -308,7 +308,7 @@ internal fun FlightRecordingFormScaffold(
                             FlightFormHeaderButton(navigationIcon, navigationDescription ?: stringResource(R.string.flights_cancel),
                                 onClick = { focus.clearFocus(); keyboard?.hide(); onRequestClose() })
                             val headerProgress = if (headerTitle != null) 1f else titleProgress
-                            val headerText = headerTitle ?: flight.flightNumber
+                            val headerText = headerTitle ?: flight.flightNumber ?: stringResource(R.string.flight_non_flight)
                             Text(headerText, Modifier.weight(1f).graphicsLayer { alpha = headerProgress }
                                 .clearAndSetSemantics { if (headerProgress >= 0.5f) text = AnnotatedString(headerText) },
                                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp), fontWeight = FontWeight.SemiBold,
@@ -375,7 +375,7 @@ private fun FlightRecordingIdentity(flight: FlightDetail, loadCustomerLogo: (Str
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(stringResource(R.string.flight_form_flt), style = labelStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(flight.flightNumber, Modifier.onGloballyPositioned {
+                                Text(flight.flightNumber ?: stringResource(R.string.flight_non_flight), Modifier.onGloballyPositioned {
                                     onTitlePositioned(it.positionInWindow().y, it.size.height)
                                 }.semantics { heading() }, style = valueStyle,
                                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
@@ -411,7 +411,7 @@ private fun FlightRecordingIdentity(flight: FlightDetail, loadCustomerLogo: (Str
                 }
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                FlightOperationStatusRow(flight.operationTypeName, progressStatus)
+                FlightOperationStatusRow(flight.operationTypeName.orEmpty(), progressStatus)
                 details()
             }
         }

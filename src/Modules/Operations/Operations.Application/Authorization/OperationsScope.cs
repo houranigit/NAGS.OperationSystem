@@ -11,7 +11,7 @@ namespace Operations.Application.Authorization;
 /// The data boundary the current caller may read within. A <see cref="UserType.SystemAdministrator"/>
 /// and <see cref="UserType.ViewerOnly"/> can read globally; only the administrator can also write
 /// globally. A <see cref="UserType.StationStaff"/> can access same-station Per-Landing flights,
-/// scratch Ad Hoc flights, and flights assigned to them. The <c>operations.flights.view-station</c>
+/// scratch Ad Hoc flights, non-flights, and flights assigned to them. The <c>operations.flights.view-station</c>
 /// permission (<see cref="CanViewStationWide"/>) grants access to every flight at their station.
 /// CustomerContacts have no Operations access in this release.
 /// </summary>
@@ -52,7 +52,7 @@ public sealed record OperationsScopeContext(
         if (CanViewStationWide)
             return true;
 
-        if (flight.IsPerLanding || flight.AdHocCreationFingerprint is not null)
+        if (!flight.IsFlight || flight.IsPerLanding || flight.AdHocCreationFingerprint is not null)
             return true;
 
         return StaffMemberId is { } staffId &&

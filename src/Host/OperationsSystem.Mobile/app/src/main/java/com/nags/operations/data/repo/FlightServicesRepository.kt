@@ -132,14 +132,14 @@ class FlightServicesRepository(
                     }
                     val draftFiles = oldDraftFiles.filterKeys { it.startsWith("${change.serviceRecordId}/") }.mapKeys { it.key.substringAfter('/') }
                     val attachmentSource = existing?.copy(attachmentFilesJson = json.encodeToString(draftFiles + files(existing.attachmentFilesJson)))
-                        ?: FlightServicePendingEntity(owner, flight.id, change.serviceRecordId, flight.flightNumber, "draft", "save", null, version,
+                        ?: FlightServicePendingEntity(owner, flight.id, change.serviceRecordId, flight.flightNumber.orEmpty(), "draft", "save", null, version,
                             null, now().toString(), attachmentFilesJson = json.encodeToString(draftFiles))
                     val files = value?.let { importAttachments(it, attachmentSource, reviewed) } ?: emptyMap()
                     val stripped = value?.withoutBytes()
                     val row = if (preserve) checkNotNull(existing).copy(operation = if (value == null) "delete" else "save",
                         inputJson = stripped?.let { json.encodeToString(it) }, attachmentFilesJson = json.encodeToString(files),
                         savedAtUtc = now().toString(), error = null)
-                    else FlightServicePendingEntity(owner, flight.id, change.serviceRecordId, flight.flightNumber, UUID.randomUUID().toString(),
+                    else FlightServicePendingEntity(owner, flight.id, change.serviceRecordId, flight.flightNumber.orEmpty(), UUID.randomUUID().toString(),
                         if (value == null) "delete" else "save", stripped?.let { json.encodeToString(it) }, version,
                         reviewed?.let { json.encodeToString(it) }, now().toString(), needsServiceComparison = version != flight.rowVersion,
                         attachmentFilesJson = json.encodeToString(files), reviewSourceInputJson = existing?.reviewSourceInputJson)
@@ -157,7 +157,7 @@ class FlightServicesRepository(
                         val old = oldFiles.filterKeys { it.startsWith("$recordId/") }.mapKeys { it.key.substringAfter('/') }
                         val sourceRow = existingRows[recordId]
                         val prior = sourceRow?.copy(attachmentFilesJson = json.encodeToString(files(sourceRow.attachmentFilesJson) + old))
-                            ?: FlightServicePendingEntity(owner, flight.id, recordId, flight.flightNumber, "draft", "save", null, version, null, now().toString(), attachmentFilesJson = json.encodeToString(old))
+                            ?: FlightServicePendingEntity(owner, flight.id, recordId, flight.flightNumber.orEmpty(), "draft", "save", null, version, null, now().toString(), attachmentFilesJson = json.encodeToString(old))
                         val retained = flight.services.firstOrNull { it.id == recordId }
                         importAttachments(input, prior, retained).forEach { (id, file) -> draftFiles["$recordId/$id"] = file }
                     }

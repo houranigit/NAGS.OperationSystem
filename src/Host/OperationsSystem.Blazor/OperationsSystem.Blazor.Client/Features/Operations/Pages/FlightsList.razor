@@ -36,7 +36,7 @@
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       PageSizeText="@UiStrings.Flights.TotalCount(totalCount)"
                       ColumnLayoutKey="@ColumnLayoutKey" PreviousColumnLayoutKeys="@(WorkOrdersOnly ? PreviousWorkOrderLayoutKeys : [])"
-                      CellRender="@(WorkOrdersOnly ? RenderWorkOrderCell : null)"
+                      CellRender="@RenderFlightCell" RowRender="@RenderFlightRow"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
                       SearchPlaceholder="@SearchPlaceholder" CountLabel="flights" EmptyText="@EmptyText"
                       UseCollapsibleFilters="true" ActiveFilterCount="@ActiveFilterCount" OnClearFilters="@ClearFiltersAsync"
@@ -66,6 +66,7 @@
                                 <RadzenSelectBarItem Value="@FlightType.PerLanding" Text="@UiStrings.Flights.TypePerLanding" />
                                 <RadzenSelectBarItem Value="@FlightType.OnCall" Text="@UiStrings.Flights.TypeOnCall" />
                                 <RadzenSelectBarItem Value="@FlightType.AdHoc" Text="@UiStrings.Flights.TypeAdHoc" />
+                                <RadzenSelectBarItem Value="@FlightType.NonFlights" Text="Non-Flights" />
                             </Items>
                         </RadzenSelectBar>
                     }
@@ -116,12 +117,15 @@
                             var type = FlightTypeBadge(flight);
                         }
                         <div class="os-role-cell">
-                            <span class="os-role-cell-icon"><RadzenIcon Icon="flight" /></span>
+                            <span class="os-role-cell-icon"><RadzenIcon Icon="@(flight.IsFlight ? "flight" : "assignment")" /></span>
                             <div class="os-role-cell-text">
                                 <div class="os-role-cell-title">
-                                    <strong>@flight.FlightNumber</strong>
+                                    <strong>@(flight.FlightNumber ?? "Non-flight")</strong>
                                     <span class="ofl-flight-type-badges">
-                                        <span class="ofl-flight-type-badge os-pill--@type.Tone" title="@type.Label" role="img" aria-label="@type.Label">@type.Abbreviation</span>
+                                        @if (flight.IsFlight || flight.FlightNumber is not null)
+                                        {
+                                            <span class="ofl-flight-type-badge os-pill--@type.Tone" title="@type.Label" role="img" aria-label="@type.Label">@type.Abbreviation</span>
+                                        }
                                         @if (flight.IsOnCall)
                                         {
                                             <span class="ofl-flight-type-badge ofl-on-call-badge os-pill--success" title="@UiStrings.Flights.TypeOnCall"
@@ -158,7 +162,11 @@
                 <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@ScheduledTimesColumnId" Title="S. Times"
                                       Sortable="false" Reorderable="false" Width="180px">
                     <Template Context="flight">
-                        @if (WorkOrdersOnly && ShowsOrderAlert(flight))
+                        @if (!flight.IsFlight)
+                        {
+                            @NonFlightSummary(flight)
+                        }
+                        else if (WorkOrdersOnly && ShowsOrderAlert(flight))
                         {
                             @OrderAlert(flight)
                         }
@@ -283,7 +291,7 @@
     private static readonly int[] PageSizes = [10, 25, 50, 100];
     private readonly FlightStatusOption[] statusOptions = FlightStatusOption.CreateOptions();
 
-    private enum FlightType { All, Scheduled, PerLanding, OnCall, AdHoc }
+    private enum FlightType { All, Scheduled, PerLanding, OnCall, AdHoc, NonFlights }
     private enum WorkOrderStatus { All, NotApproved, Approved, Unlocked, Conflict }
 
     private DataListCard<FlightListItem>? list;
@@ -334,6 +342,9 @@
 
     private static (string Abbreviation, string Label, string Tone) FlightTypeBadge(FlightListItem flight)
     {
+        if (!flight.IsFlight)
+            return ("NF", "Non-flight", "neutral");
+
         if (flight.IsAdHocFlight)
             return ("AD", UiStrings.Flights.TypeAdHoc, "danger");
 
@@ -348,9 +359,27 @@
     private static bool ShowsOrderAlert(FlightListItem flight) =>
         IsConflict(flight) || (flight.HasCancellationSubmission && !flight.HasWorkOrderRecords);
 
-    private static void RenderWorkOrderCell(DataGridCellRenderEventArgs<FlightListItem> args)
+    private static void RenderFlightRow(RowRenderEventArgs<FlightListItem> args)
     {
-        if (args.Data is not { } flight || !ShowsOrderAlert(flight) || args.Column is not { } column)
+        if (args.Data is not { IsFlight: false })
+            return;
+
+        args.Attributes.TryGetValue("class", out var existing);
+        args.Attributes["class"] = $"ofl-non-flight-row {existing}".TrimEnd();
+    }
+
+    private void RenderFlightCell(DataGridCellRenderEventArgs<FlightListItem> args)
+    {
+        if (args.Data is not { } flight || args.Column is not { } column)
+            return;
+
+        if (!flight.IsFlight)
+        {
+            RenderNonFlightCell(args, column);
+            return;
+        }
+
+        if (!WorkOrdersOnly || !ShowsOrderAlert(flight))
             return;
 
         if (column.UniqueID == ScheduledTimesColumnId)
@@ -364,6 +393,56 @@
             args.Attributes["style"] = "display:none";
         }
     }
+
+    private void RenderNonFlightCell(DataGridCellRenderEventArgs<FlightListItem> args, RadzenDataGridColumn<FlightListItem> column)
+    {
+        var visible = column.Grid.ColumnsCollection.Where(item => item.GetVisible())
+            .OrderBy(item => item.GetOrderIndex()).ToList();
+        var start = visible.FindIndex(item => item.UniqueID == ScheduledTimesColumnId);
+        if (start < 0)
+            return;
+
+        var mergedColumns = visible.Skip(start + 1).TakeWhile(item => WorkOrdersOnly
+            ? item.UniqueID is ActualTimesColumnId or RecordedWorkColumnId
+            : item.UniqueID == "assigned-employees").ToArray();
+        if (column.UniqueID == ScheduledTimesColumnId)
+        {
+            args.Attributes["colspan"] = mergedColumns.Length + 1;
+            args.Attributes["class"] = "ofl-non-flight-cell";
+        }
+        else if (mergedColumns.Contains(column))
+        {
+            args.Attributes["style"] = "display:none";
+        }
+    }
+
+    private RenderFragment NonFlightSummary(FlightListItem flight) =>
+        @<div class="ofl-non-flight-summary">
+            <strong>Non-flight work</strong>
+            <span>@flight.ToolCount @(flight.ToolCount == 1 ? "tool" : "tools") ·
+                  @flight.MaterialCount @(flight.MaterialCount == 1 ? "material" : "materials") ·
+                  @flight.GeneralSupportCount general support @(flight.GeneralSupportCount == 1 ? "item" : "items")</span>
+            @if (flight.ScheduledArrivalUtc.HasValue || flight.ScheduledDepartureUtc.HasValue)
+            {
+                var zone = StationTimeZone.FromId(flight.StationTimeZoneId);
+                @if (flight.ScheduledArrivalUtc.HasValue)
+                {
+                    @OrderTime("STA", flight.ScheduledArrivalUtc, zone)
+                }
+                @if (flight.ScheduledDepartureUtc.HasValue)
+                {
+                    @OrderTime("STD", flight.ScheduledDepartureUtc, zone)
+                }
+            }
+            else if (flight.ScheduledLocalDate is { } scheduledDate)
+            {
+                <time datetime="@scheduledDate.ToString("yyyy-MM-dd")">@scheduledDate.ToString("dd MMM yyyy")</time>
+            }
+            @if (!WorkOrdersOnly && flight.AssignedEmployeeNames?.Count > 0)
+            {
+                <FlightAssignedEmployees @key="flight.Id" Names="@flight.AssignedEmployeeNames" />
+            }
+        </div>;
 
     private static string CancellationLabel(string? type) => type switch
     {
@@ -717,9 +796,10 @@
         if (result is not CreatedAdHocFlight flight)
             return;
 
-        Notifications.Notify(NotificationSeverity.Success, "Ad hoc flight created", flight.FlightNumber);
+        Notifications.Notify(NotificationSeverity.Success,
+            flight.IsFlight ? "Ad hoc flight created" : "Non-flight created", flight.FlightNumber ?? string.Empty);
         await ReloadAsync();
-        var changed = await DialogService.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.FlightNumber}",
+        var changed = await DialogService.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.FlightNumber ?? "Non-flight"}",
             new()
             {
                 [nameof(PortalFlightWorkDialog.FlightId)] = flight.Id,
@@ -775,9 +855,13 @@
         try
         {
             var detail = await Operations.GetFlightAsync(flight.Id);
-            var arrival = StationTimeZone.FromId(detail.StationTimeZoneId).Format(detail.ScheduledArrivalUtc, "dd MMM yyyy HH:mm");
+            var arrival = detail.ScheduledArrivalUtc is { } scheduledArrival
+                ? StationTimeZone.FromId(detail.StationTimeZoneId).Format(scheduledArrival, "dd MMM yyyy HH:mm")
+                : null;
             if (await DialogService.Confirm(
-                    UiStrings.Flights.ConfirmDeleteFlight(detail.FlightNumber, detail.StationIata, arrival),
+                    detail.IsFlight
+                        ? UiStrings.Flights.ConfirmDeleteFlight(detail.FlightNumber!, detail.StationIata, arrival!)
+                        : $"Delete the non-flight for {detail.CustomerName} at {detail.StationIata}?",
                     UiStrings.Flights.DeleteFlight,
                     new ConfirmOptions { OkButtonText = UiStrings.Flights.DeleteFlight, CancelButtonText = UiStrings.Common.Cancel }) != true)
                 return;
@@ -806,7 +890,10 @@
 
     private static string DurationDisplay(FlightListItem flight)
     {
-        var duration = flight.ScheduledDepartureUtc - flight.ScheduledArrivalUtc;
+        if (flight.ScheduledArrivalUtc is not { } arrival || flight.ScheduledDepartureUtc is not { } departure)
+            return "—";
+
+        var duration = departure - arrival;
         if (duration < TimeSpan.Zero)
             return "-";
 

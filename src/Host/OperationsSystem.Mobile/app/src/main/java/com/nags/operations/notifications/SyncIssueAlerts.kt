@@ -50,6 +50,9 @@ private fun observeAccountSyncIssues(graph: AppGraph): Flow<List<SyncIssueRecord
     graph.flightReturnsToRamp.changes.map { rows -> rows.map {
         SyncIssueRecord(it.ownerSubject, "rtr:${it.flightId}:${it.occurrenceId}:${it.changeId}", it.status, it.error != null)
     } },
+    graph.pendingFlightResources.map { rows -> rows.map {
+        SyncIssueRecord(it.owner, "resources:${it.flightId}:${it.changeId}", it.status, it.error != null)
+    } },
     graph.adHocFlights.pending.map { rows -> rows.map {
         SyncIssueRecord(it.ownerSubject, "adhoc:${it.flightId}:${it.savedAtUtc}", it.status, it.error != null)
     } },

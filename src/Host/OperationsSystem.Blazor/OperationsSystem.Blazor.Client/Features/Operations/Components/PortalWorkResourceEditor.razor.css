@@ -1,0 +1,109 @@
+.portal-task-resources,
+.portal-work-entries {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--os-space-3);
+    min-width: 0;
+}
+
+.portal-work-entry-row ::deep .portal-work-full {
+    grid-column: 1 / -1;
+}
+
+.portal-work-entries {
+    padding-inline-start: var(--os-space-3);
+    border-inline-start: 1px solid var(--os-color-border);
+}
+
+.portal-work-entry + .portal-work-entry {
+    padding-block-start: var(--os-space-3);
+    border-block-start: 1px solid var(--os-color-border);
+}
+
+.portal-work-entry-layout {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--os-space-3);
+}
+
+.portal-work-entry-details {
+    display: grid;
+    grid-column: span 2;
+    min-inline-size: 0;
+    gap: var(--os-space-2);
+}
+
+.portal-work-entry-row {
+    --portal-operation-date-heading-size: 1.625rem;
+    --portal-period-action-size: 2.25rem;
+
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--os-space-2) var(--os-space-3);
+}
+
+.portal-work-entry-row:has(> .portal-work-entry-actions) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+.portal-work-entry-row ::deep .portal-operation-date-heading,
+.portal-work-entry-row ::deep .portal-work-quantity > .os-operation-label {
+    min-block-size: var(--portal-operation-date-heading-size);
+    align-content: center;
+}
+
+.portal-work-entry-row ::deep .portal-work-quantity {
+    grid-column: span 2;
+}
+
+.portal-work-entry-actions {
+    grid-column: -2;
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--os-space-1);
+    margin-block-start: calc(var(--portal-operation-date-heading-size) + var(--os-space-1));
+}
+
+.portal-work-entry-actions ::deep .rz-button {
+    inline-size: var(--portal-period-action-size);
+    block-size: var(--portal-period-action-size);
+    padding: 0;
+}
+
+.portal-work-entry-label {
+    display: grid;
+    min-inline-size: 0;
+    gap: var(--os-space-1);
+    overflow-wrap: anywhere;
+}
+
+
+@container portal-work (max-width: 42rem) {
+    .portal-work-entry-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .portal-work-entry-details {
+        grid-column: auto;
+    }
+}
+
+@container portal-work (max-width: 24rem) {
+    .portal-work-entry-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .portal-work-entry-row:has(> .portal-work-entry-actions) {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .portal-work-entry-row:has(> .portal-work-entry-actions) ::deep > .portal-operation-date:first-child {
+        grid-column: 1 / -1;
+    }
+
+    .portal-work-entry-row ::deep .portal-work-quantity {
+        grid-column: auto;
+    }
+}

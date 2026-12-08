@@ -287,6 +287,10 @@ public sealed class PortalResourceDraft(Guid id, Guid resourceId, string name, R
             IsSaved = true, Quantity = source.Quantity, Notes = source.Notes
         };
 
+    public bool HasChanges(PortalFlightResource? saved) =>
+        saved is null || Quantity != saved.Quantity || Start.HasChanged || End.HasChanged ||
+        PortalWorkDraft.Trim(Notes) != saved.Notes;
+
     public PortalFlightResourceRequest ToRequest(string label, PortalFlightValidation errors, bool closing)
     {
         if (PortalWorkDraft.Trim(Notes)?.Length > 2000)
@@ -339,6 +343,7 @@ public sealed record PortalWorkLookups(
     {
         var allowTasks = occurrenceOnly ? flight.CanSaveReturnsToRamp : flight.CanSaveTasks;
         var allowServices = occurrenceOnly ? flight.CanSaveReturnsToRamp : flight.CanSaveServices;
+        var allowResources = allowTasks || !occurrenceOnly && flight.CanSaveFlightResources;
         var unavailable = false;
 
         var aircraft = Read(!occurrenceOnly && flight.CanSaveArrival, async () =>
@@ -355,11 +360,11 @@ public sealed record PortalWorkLookups(
                 }));
         var chapters = Read(allowTasks, async () =>
             (await api.GetAtaChapterOptionsAsync(ct)).Select(item => new PortalCatalogChoice(item.Id, $"{item.Code} · {item.Title}")));
-        var tools = Read(allowTasks, async () =>
+        var tools = Read(allowResources, async () =>
             (await api.GetToolOptionsAsync(ct)).Select(item => new PortalCatalogChoice(item.Id, item.Name, item.CalculationType)));
-        var materials = Read(allowTasks, async () =>
+        var materials = Read(allowResources, async () =>
             (await api.GetMaterialOptionsAsync(ct)).Select(item => new PortalCatalogChoice(item.Id, item.Name, item.CalculationType)));
-        var supports = Read(allowTasks, async () =>
+        var supports = Read(allowResources, async () =>
             (await api.GetGeneralSupportOptionsAsync(ct)).Select(item => new PortalCatalogChoice(item.Id, item.Name, item.CalculationType)));
 
         await Task.WhenAll(aircraft, services, staff, chapters, tools, materials, supports);

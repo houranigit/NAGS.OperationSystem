@@ -103,7 +103,7 @@ public sealed class FlightReminderBackgroundService(
         var candidates = await (
                 from flight in db.Flights.AsNoTracking()
                 from assignment in flight.AssignedEmployees
-                where !flight.CancellationSubmissions.Any()
+                where flight.IsFlight && !flight.CancellationSubmissions.Any()
                 where flight.Schedule.Sta > now && flight.Schedule.Sta <= horizon
                 where db.FlightReminderSchedules.Count(reminder =>
                     reminder.FlightId == flight.Id &&
@@ -113,7 +113,7 @@ public sealed class FlightReminderBackgroundService(
                 select new EnrollmentCandidate(
                     flight.Id,
                     assignment.Employee.StaffMemberId,
-                    flight.Schedule.Sta))
+                    flight.Schedule.Sta!.Value))
             .Take(batchSize)
             .ToListAsync(cancellationToken);
 
@@ -202,7 +202,7 @@ public sealed class FlightReminderBackgroundService(
         var flights = await db.Flights.AsNoTracking()
             .Include(flight => flight.AssignedEmployees)
             .Include(flight => flight.CancellationSubmissions)
-            .Where(flight => flightIds.Contains(flight.Id))
+            .Where(flight => flight.IsFlight && flightIds.Contains(flight.Id))
             .ToDictionaryAsync(flight => flight.Id, cancellationToken);
 
         foreach (var reminder in reminders)
@@ -232,7 +232,7 @@ public sealed class FlightReminderBackgroundService(
                 continue;
             }
 
-            var currentLeadTime = FlightReminderLeadTimes.CurrentFor(flight.Schedule.Sta, now);
+            var currentLeadTime = FlightReminderLeadTimes.CurrentFor(reminder.ScheduledArrivalUtc, now);
             if (currentLeadTime is null)
             {
                 reminder.MarkSkipped(now, "Flight is outside the reminder window.");
@@ -252,9 +252,9 @@ public sealed class FlightReminderBackgroundService(
             {
                 EventId = reminder.Id,
                 FlightId = flight.Id,
-                FlightNumber = flight.FlightNumber.Value,
+                FlightNumber = flight.FlightNumber!.Value,
                 StaffMemberId = reminder.StaffMemberId,
-                ScheduledArrivalUtc = flight.Schedule.Sta,
+                ScheduledArrivalUtc = reminder.ScheduledArrivalUtc,
                 LeadTimeMinutes = reminder.LeadTimeMinutes,
                 OccurredOnUtc = now
             });

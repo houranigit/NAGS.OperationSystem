@@ -221,7 +221,7 @@ internal fun validateDepartureServices(flight: FlightDetail, pending: List<Fligh
     val effective = effectiveServiceInputs(flight.services, pending.filter { it.status == "pending" }, changes)
     val recordedIds = effective.values.filterNotNull().filter { it.startUtc.isNotBlank() }
         .map { it.serviceId.lowercase() }.toSet()
-    val missing = flight.plannedServices.filter { !it.isAircraftPerLanding && it.serviceId.lowercase() !in recordedIds }
+    val missing = flight.plannedServices.filter { flight.isFlight && !it.isAircraftPerLanding && it.serviceId.lowercase() !in recordedIds }
         .map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
     return DepartureServiceValidation(missing, serviceCompletionErrors(effective))
 }

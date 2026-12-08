@@ -40,7 +40,7 @@ public sealed partial class FlightVisibilityScopeTests
         otherHistory.Items.ShouldHaveSingleItem().Id.ShouldBe(otherId);
         var first = await OperationsBatchDetailAsync(client, firstId);
         using (var update = await UpdateMobileAdHocAsync(client, firstId,
-            firstInput with { ScheduledDepartureUtc = firstInput.ScheduledDepartureUtc.AddMinutes(1) }, first.RowVersion))
+            firstInput with { ScheduledDepartureUtc = firstInput.ScheduledDepartureUtc!.Value.AddMinutes(1) }, first.RowVersion))
             update.StatusCode.ShouldBe(HttpStatusCode.OK);
         var afterChange = (await secondDevice.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/history?search=900"))!;
         afterChange.Items[0].Id.ShouldBe(firstId); var recordedAt = afterChange.Items[0].LastInteractionAtUtc;

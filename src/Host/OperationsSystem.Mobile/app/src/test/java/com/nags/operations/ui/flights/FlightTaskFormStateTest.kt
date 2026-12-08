@@ -37,7 +37,7 @@ class FlightTaskFormStateTest {
         catalogs, emptyList(), null, zone).single()
 
     private fun pending(input: SaveFlightTaskRequest?, operation: String = "save") = FlightTaskPendingEntity("owner", flight.id,
-        recordId, flight.flightNumber, "change", operation, input?.let { Json.encodeToString(it) }, flight.rowVersion,
+        recordId, requireNotNull(flight.flightNumber), "change", operation, input?.let { Json.encodeToString(it) }, flight.rowVersion,
         Json.encodeToString(record), start)
 
     @Test fun repeatedEmployeeOverlapErrorsIdentifyBothRowsAndClearAfterASeparateShift() {

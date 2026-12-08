@@ -50,7 +50,7 @@ internal fun FlightWorkOrderExportDialog(flight: FlightDetail, online: Boolean, 
         if (pageCount > 0 || pdf == null && !online) return@LaunchedEffect
         loadFailed = false
         try {
-            val file = pdf ?: exports.download(flight.id, flight.flightNumber)
+            val file = pdf ?: exports.download(flight.id, flight.flightNumber.orEmpty())
             val count = FlightWorkOrderPdfRenderer(exports, file).pageCount()
             pdf = file
             pageCount = count
@@ -113,7 +113,7 @@ internal fun FlightWorkOrderExportDialog(flight: FlightDetail, online: Boolean, 
     val renderer = remember(exports, file) { FlightWorkOrderPdfRenderer(exports, file) }
     val busy = saving || sharing || choosingLocation
     FlightWorkOrderPreview(
-        flightNumber = flight.flightNumber,
+        flightNumber = flight.flightNumber.orEmpty(),
         renderer = renderer,
         pageCount = pageCount,
         busy = busy,

@@ -106,11 +106,18 @@ public sealed class FlightWorkOrderPrintSource(IMasterDataReader masterData, IFi
         };
 
         var workOrder = new WorkOrderDetailDto(flight.Id, status, firstRecordedWork.By, flight.Customer.IataCode,
-            flight.Customer.Name, flight.Station.IataCode, flight.Station.Name, flight.OperationType.Name, flight.FlightNumber.Value,
+            flight.Customer.Name, flight.Station.IataCode, flight.Station.Name, flight.OperationType?.Name ?? string.Empty,
+            flight.FlightNumber?.Value ?? string.Empty,
             flight.Schedule.Sta, flight.Schedule.Std, arrival?.AircraftType.Model, arrival?.AircraftTailNumber,
             arrival?.Ata, departure?.Atd, departure?.CustomerSignature?.SignedAtUtc, flight.ApprovalNumber,
-            flight.ApprovedAtUtc, Services(flight, null), Tasks(flight, null), firstRecordedWork.At, ramps, reports,
-            arrival?.CustomerWorkReferenceNumber);
+            flight.ApprovedAtUtc, Services(flight, null), Tasks(flight, null), firstRecordedWork.At ?? flight.NonFlightWorkOrderSubmittedAtUtc,
+            ramps, reports, arrival?.CustomerWorkReferenceNumber)
+        {
+            IsFlight = flight.IsFlight,
+            Tools = Resources(flight.Tools.Select(item => (item.Tool.Name, item.Usage, item.Notes))),
+            Materials = Resources(flight.Materials.Select(item => (item.Material.Name, item.Usage, item.Notes))),
+            GeneralSupports = Resources(flight.GeneralSupports.Select(item => (item.GeneralSupport.Name, item.Usage, item.Notes)))
+        };
         var plannedFlight = new WorkOrderPrintFlightDto(flight.IsPerLanding, flight.AircraftType?.Manufacturer, flight.AircraftType?.Model,
             flight.PlannedServices.OrderBy(item => item.Service.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(item => item.Service.ServiceId)

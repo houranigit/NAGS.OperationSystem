@@ -25,8 +25,11 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
 
     public CustomerSnapshot Customer { get; private set; } = null!;
     public StationSnapshot Station { get; private set; } = null!;
-    public OperationTypeSnapshot OperationType { get; private set; } = null!;
-    public FlightNumber FlightNumber { get; private set; } = null!;
+    public OperationTypeSnapshot? OperationType { get; private set; }
+    public FlightNumber? FlightNumber { get; private set; }
+    public bool IsFlight { get; private set; } = true;
+    public bool IsAdHoc => AdHocCreationFingerprint is not null || IsFlight && OperationType?.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType;
+    public DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc { get; private set; }
     public ScheduledTime Schedule { get; private set; } = null!;
     public AircraftTypeSnapshot? AircraftType { get; private set; }
     public Guid CreatedByUserId { get; private set; }
@@ -53,32 +56,38 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     public static Result<Flight> ScheduleNew(
         CustomerSnapshot customer,
         StationSnapshot station,
-        OperationTypeSnapshot operationType,
-        FlightNumber flightNumber,
+        OperationTypeSnapshot? operationType,
+        FlightNumber? flightNumber,
         ScheduledTime schedule,
         AircraftTypeSnapshot? aircraftType,
         IReadOnlyList<ServiceSnapshot> plannedServices,
         IReadOnlyList<StaffMemberSnapshot> assignedEmployees,
         Guid createdByUserId,
         DateTimeOffset now,
-        Guid? id = null)
+        Guid? id = null, bool isFlight = true)
     {
-        var numberCheck = ValidateCustomerFlightNumber(customer, flightNumber);
-        if (numberCheck.IsFailure)
-            return numberCheck.Error;
+        if (isFlight && (operationType is null || flightNumber is null || schedule.Sta is null || schedule.Std is null))
+            return Error.Validation("Operation type, flight number, scheduled arrival and departure are required.", "Operations.Flight.ScheduleRequired");
+        if (flightNumber is not null)
+        {
+            var numberCheck = ValidateCustomerFlightNumber(customer, flightNumber);
+            if (numberCheck.IsFailure)
+                return numberCheck.Error;
+        }
 
-        var isAdHoc = operationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType;
-        var servicesCheck = PerLandingPolicy.ValidatePlannedServices(plannedServices, allowEmpty: isAdHoc);
+        var isAdHoc = isFlight && operationType?.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType;
+        var servicesCheck = PerLandingPolicy.ValidatePlannedServices(plannedServices, allowEmpty: isAdHoc || !isFlight);
         if (servicesCheck.IsFailure)
             return servicesCheck.Error;
         if (isAdHoc && assignedEmployees.Count > 0)
             return AdHocAssignmentError();
-        if (plannedServices.Any(service => PerLandingPolicy.IsAircraftPerLanding(service.ServiceId)) && assignedEmployees.Count > 0)
+        if (isFlight && plannedServices.Any(service => PerLandingPolicy.IsAircraftPerLanding(service.ServiceId)) && assignedEmployees.Count > 0)
             return PerLandingAssignmentError();
 
         var flight = new Flight
         {
             Id = id ?? Guid.NewGuid(),
+            IsFlight = isFlight,
             Customer = customer,
             Station = station,
             OperationType = operationType,
@@ -95,31 +104,36 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
 
     /// <summary>Creates a station-owned scratch flight without planned services or assignees.</summary>
     public static Result<Flight> CreateAdHoc(CustomerSnapshot customer, StationSnapshot station,
-        OperationTypeSnapshot operationType, FlightNumber flightNumber, ScheduledTime schedule,
-        Guid createdByUserId, DateTimeOffset now, Guid id, string creationFingerprint)
+        OperationTypeSnapshot operationType, FlightNumber? flightNumber, ScheduledTime schedule,
+        Guid createdByUserId, DateTimeOffset now, Guid id, string creationFingerprint, bool isFlight = true)
     {
         if (id == Guid.Empty || createdByUserId == Guid.Empty || string.IsNullOrWhiteSpace(creationFingerprint) || creationFingerprint.Length != 64)
             return Error.Validation("An identified AdHoc creation is required.", "Operations.AdHoc.RequestInvalid");
         if (operationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType)
             return Error.Validation("The AdHoc operation type is required.", "Operations.AdHoc.OperationTypeRequired");
-        var number = FlightNumber.CreateAdHoc(flightNumber.Value);
-        if (number.IsFailure) return number.Error;
-        if (schedule.Sta == default || schedule.Std == default)
+        if (isFlight && (flightNumber is null || schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
+            schedule.Std is null || schedule.Std == DateTimeOffset.MinValue))
             return Error.Validation("Scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
+        if (flightNumber is not null)
+        {
+            var canonical = FlightNumber.CreateAdHoc(flightNumber.Value);
+            if (canonical.IsFailure) return canonical.Error;
+            flightNumber = canonical.Value;
+        }
         return new Flight
         {
-            Id = id, Customer = customer, Station = station, OperationType = operationType,
-            FlightNumber = number.Value, Schedule = schedule, CreatedByUserId = createdByUserId,
+            Id = id, IsFlight = isFlight, Customer = customer, Station = station, OperationType = operationType,
+            FlightNumber = flightNumber, Schedule = schedule, CreatedByUserId = createdByUserId,
             CreatedAtUtc = now.ToUniversalTime(), AdHocCreationFingerprint = creationFingerprint
         };
     }
 
     /// <summary>The application resolves a station-scoped staff actor before allowing these normal-work corrections.</summary>
     public bool CanCorrectOperationalWork(Guid? staffMemberId) => staffMemberId is { } id && id != Guid.Empty &&
-        (IsPerLanding || OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType ||
+        (!IsFlight || IsPerLanding || IsAdHoc ||
          _assignedEmployees.Any(employee => employee.Employee.StaffMemberId == id));
 
-    public bool CanEditAdHocDetails(Guid userId) => !IsApprovalLocked && OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType &&
+    public bool CanEditAdHocDetails(Guid userId) => !IsApprovalLocked && IsAdHoc &&
         CreatedByUserId == userId && !HasOperationalRecords();
 
     public bool HasOperationalRecords() => _cancellationSubmissions.Count > 0 || HasWorkOrderRecords();
@@ -131,7 +145,16 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     }
 
     private bool HasWorkOrderRecords() => _arrivalSubmissions.Count > 0 || _departureSubmissions.Count > 0 ||
-        _services.Count > 0 || _tasks.Count > 0 || _returnToRamps.Count > 0;
+        _services.Count > 0 || _tasks.Count > 0 || _returnToRamps.Count > 0 || HasFlightResources ||
+        NonFlightWorkOrderSubmittedAtUtc.HasValue;
+
+    public bool SubmitNonFlightWorkOrder(DateTimeOffset now)
+    {
+        if (IsFlight || NonFlightWorkOrderSubmittedAtUtc.HasValue) return false;
+        NonFlightWorkOrderSubmittedAtUtc = now.ToUniversalTime();
+        UpdatedAtUtc = NonFlightWorkOrderSubmittedAtUtc;
+        return true;
+    }
 
     /// <summary>Removes the complete work order. Load all operational collections before deleting.</summary>
     public Result<bool> DeleteWorkOrder(DateTimeOffset now)
@@ -145,6 +168,10 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         _services.Clear();
         _tasks.Clear();
         _returnToRamps.Clear();
+        _tools.Clear();
+        _materials.Clear();
+        _generalSupports.Clear();
+        NonFlightWorkOrderSubmittedAtUtc = null;
         // Keep the RTR sequence counter to avoid reissuing a removed occurrence's number.
         UpdatedAtUtc = now.ToUniversalTime();
         return true;
@@ -163,21 +190,26 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     }
 
     /// <summary>Collections must be loaded so another employee's work locks the same planning details.</summary>
-    public Result UpdateAdHocDetails(CustomerSnapshot customer, FlightNumber number, ScheduledTime schedule,
+    public Result UpdateAdHocDetails(CustomerSnapshot customer, FlightNumber? number, ScheduledTime schedule,
         Guid userId, DateTimeOffset now)
     {
         var approval = EnsureApprovalAllowsEdit();
         if (approval.IsFailure) return approval;
-        if (OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType || CreatedByUserId != userId)
+        if (!IsAdHoc || CreatedByUserId != userId)
             return Error.Forbidden("Only its creator can change AdHoc flight details.", "Operations.AdHoc.DetailsReadOnly");
         if (Customer == customer && FlightNumber == number && Schedule == schedule) return Result.Success();
         if (HasOperationalRecords())
             return Error.Conflict("Flight details are locked after operational work is saved.", "Operations.AdHoc.DetailsLocked");
-        var canonical = FlightNumber.CreateAdHoc(number.Value);
-        if (canonical.IsFailure) return canonical.Error;
-        if (schedule.Sta == default || schedule.Std == default)
-            return Error.Validation("Scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
-        Customer = customer; FlightNumber = canonical.Value; Schedule = schedule; UpdatedAtUtc = now.ToUniversalTime();
+        if (IsFlight && (number is null || schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
+            schedule.Std is null || schedule.Std == DateTimeOffset.MinValue))
+            return Error.Validation("Flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
+        if (number is not null)
+        {
+            var canonical = FlightNumber.CreateAdHoc(number.Value);
+            if (canonical.IsFailure) return canonical.Error;
+            number = canonical.Value;
+        }
+        Customer = customer; FlightNumber = number; Schedule = schedule; UpdatedAtUtc = now.ToUniversalTime();
         return Result.Success();
     }
 
@@ -186,7 +218,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     {
         var approval = EnsureApprovalAllowsEdit();
         if (approval.IsFailure) return approval;
-        if (OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType) return AdHocDetailsBoundary();
+        if (IsAdHoc) return AdHocDetailsBoundary();
         return HasOperationalRecords()
             ? Error.Conflict("The schedule is read-only after operational work is recorded.", "Operations.Flight.ScheduleReadOnly")
             : Result.Success();
@@ -212,17 +244,26 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         AircraftTypeSnapshot? aircraftType,
         IReadOnlyList<ServiceSnapshot> plannedServices,
         IReadOnlyList<StaffMemberSnapshot>? assignedEmployees,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        OperationTypeSnapshot? nonFlightOperationType = null,
+        FlightNumber? nonFlightNumber = null)
     {
         var scheduleEdit = EnsureScheduleAllowsEdit();
         if (scheduleEdit.IsFailure) return scheduleEdit;
-        var check = PerLandingPolicy.ValidatePlannedServices(plannedServices);
+        if (IsFlight && (schedule.Sta is null || schedule.Std is null))
+            return Error.Validation("Scheduled arrival and departure are required.", "Operations.ScheduledTime.Required");
+        var check = PerLandingPolicy.ValidatePlannedServices(plannedServices, allowEmpty: !IsFlight);
         if (check.IsFailure)
             return check.Error;
         var employeeCount = assignedEmployees?.Count ?? _assignedEmployees.Count;
-        if (plannedServices.Any(service => PerLandingPolicy.IsAircraftPerLanding(service.ServiceId)) && employeeCount > 0)
+        if (IsFlight && plannedServices.Any(service => PerLandingPolicy.IsAircraftPerLanding(service.ServiceId)) && employeeCount > 0)
             return PerLandingAssignmentError();
 
+        if (!IsFlight)
+        {
+            OperationType = nonFlightOperationType;
+            FlightNumber = nonFlightNumber;
+        }
         Schedule = schedule;
         AircraftType = aircraftType;
         SetPlannedServices(plannedServices);
@@ -236,8 +277,8 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     {
         var approval = EnsureApprovalAllowsEdit();
         if (approval.IsFailure) return approval;
-        if (OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType && employees.Count > 0) return AdHocAssignmentError();
-        if (IsPerLanding && employees.Count > 0)
+        if (IsFlight && IsAdHoc && employees.Count > 0) return AdHocAssignmentError();
+        if (IsFlight && IsPerLanding && employees.Count > 0)
             return PerLandingAssignmentError();
         SetAssignedEmployees(employees);
         UpdatedAtUtc = now;
@@ -248,8 +289,8 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     {
         var approval = EnsureApprovalAllowsEdit();
         if (approval.IsFailure) return approval;
-        if (OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType && employees.Count > 0) return AdHocAssignmentError();
-        if (IsPerLanding)
+        if (IsFlight && IsAdHoc && employees.Count > 0) return AdHocAssignmentError();
+        if (IsFlight && IsPerLanding)
             return PerLandingAssignmentError();
 
         foreach (var employee in employees)
@@ -297,7 +338,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         var ownerStaffId = submission is null ? staffId : submission.SubmittedByEmployee?.StaffMemberId;
         var ownerUserId = submission?.CreatedByUserId ?? submittedByUserId;
         if (HasSubmittedActuals(ownerStaffId, ownerUserId) ||
-            _services.Count > 0 || _tasks.Count > 0 || _returnToRamps.Count > 0)
+            _services.Count > 0 || _tasks.Count > 0 || _returnToRamps.Count > 0 || HasFlightResources || NonFlightWorkOrderSubmittedAtUtc.HasValue)
             return Error.Conflict("A submitter with operational submissions cannot submit cancellation. Existing performed work also prevents cancellation.", "Operations.CancellationSubmission.OperationsAlreadyRecorded");
 
         if (submission is not null)

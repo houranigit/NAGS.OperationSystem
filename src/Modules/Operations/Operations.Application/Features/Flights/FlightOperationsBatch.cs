@@ -65,9 +65,15 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         var assigned = administrator || flight.CanCorrectOperationalWork(staffId);
         var canAddWork = administrator || actor is not null && FlightSearchPolicy.CanAddWork(flight, actor.StaffMemberId);
         var isUnassigned = actor is not null && FlightSearchPolicy.IsUnassignedRegular(flight, actor.StaffMemberId);
+        var hasResourceInput = input.Tools is not null || input.Materials is not null || input.GeneralSupports is not null;
+        if (flight.IsFlight && hasResourceInput)
+            return Invalid("Flight-level resources are available for non-flights.");
+        var submitNonFlight = !flight.IsFlight && flight.NonFlightWorkOrderSubmittedAtUtc is null;
+        if ((submitNonFlight || hasResourceInput) && !canAddWork)
+            return Error.Forbidden("You cannot submit this non-flight work order.", "Operations.FlightBatch.WorkOrderReadOnly");
         if (!administrator && (input.Arrival?.ReceivedByStaffMemberId is not null || input.Departure?.HandledByStaffMemberId is not null))
             return Invalid("Only a system administrator can select receiving or handling staff for these actuals.");
-        if ((services.Count > 0 || tasks.Count > 0) && flight.CancellationSubmissions.Count > 0)
+        if ((services.Count > 0 || tasks.Count > 0 || submitNonFlight || hasResourceInput) && flight.CancellationSubmissions.Count > 0)
             return FlightServiceWrites.Cancellation();
         if ((input.Arrival is not null || input.Departure is not null) &&
             flight.CancellationSubmissions.Any(item => item.IsOwnedBy(staffId, actorUserId)))
@@ -200,8 +206,11 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         FlightDetailDto Response() => actor is null
             ? FlightDetails.MapAdministrator(flight, station.TimeZoneId, names, canCorrect: true, currentUserId: actorUserId)
             : FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedIds, names, request.PortalOnly, canReview: request.PortalOnly && access.CanReview(user, flight));
+        var resources = await FlightResourceInputs.PrepareAsync(masterData, flight, input.Tools, input.Materials, input.GeneralSupports, ct);
+        if (resources.IsFailure) return resources.Error;
         // Recover only a complete prior success. Never acknowledge individual members of a stale batch.
-        if (arrivalMatches && departureMatches && preparedServices.All(item => item.Matches) && preparedTasks.All(item => item.Matches))
+        if (!submitNonFlight && resources.Value.Matches && arrivalMatches && departureMatches &&
+            preparedServices.All(item => item.Matches) && preparedTasks.All(item => item.Matches))
             return Response();
         if (!flight.RowVersion.SequenceEqual(request.RowVersion)) return ConcurrencyErrors.Stale;
         var approvalLock = flight.EnsureApprovalAllowsEdit();
@@ -320,6 +329,10 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         }
 
         var now = clock.GetUtcNow();
+        var savedResources = resources.Value.Apply(flight, now);
+        if (savedResources.IsFailure) return savedResources.Error;
+        if (submitNonFlight)
+            flight.SubmitNonFlightWorkOrder(now);
         var arrivalTimeChanged = arrivalDetails is not null && arrivalTarget?.Details.Ata != arrivalDetails.Ata;
         var departureTimeChanged = departureDetails is not null && departureTarget?.Details.Atd != departureDetails.Atd;
         var previousSignatureKey = departureTarget?.Details.CustomerSignature?.StorageKey;
@@ -476,7 +489,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
                 if (creator == actorUserId) return;
                 db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
                 {
-                    FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = id,
+                    FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = id,
                     SubmissionKind = kind, Action = deleted ? global::Operations.Contracts.FlightSubmissionAction.Deleted : global::Operations.Contracts.FlightSubmissionAction.Updated,
                     SubmittedByStaffMemberId = submittedStaffId, SubmittedByUserId = creator,
                     UpdatedByStaffMemberId = staffId, UpdatedByUserId = actorUserId,

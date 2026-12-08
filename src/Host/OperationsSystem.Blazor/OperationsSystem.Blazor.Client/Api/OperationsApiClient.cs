@@ -136,7 +136,7 @@ public sealed class OperationsApiClient(BrowserApiClient api)
     internal Task<CreatedAdHocFlight> CreateAdministratorAdHocFlightAsync(Guid id, Guid stationId, AdHocFlightDetails request,
         CancellationToken ct) =>
         api.PutAsync<object, CreatedAdHocFlight>($"/operations/flights/adhoc/{id}",
-            new { stationId, request.CustomerId, request.FlightNumber, request.ScheduledArrivalUtc, request.ScheduledDepartureUtc },
+            new { stationId, request.CustomerId, request.FlightNumber, request.ScheduledArrivalUtc, request.ScheduledDepartureUtc, request.IsFlight },
             ifMatch: null, ct);
 
     internal Task UpdateAdHocFlightDetailsAsync(Guid id, AdHocFlightDetails request, string rowVersion, CancellationToken ct) =>

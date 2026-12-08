@@ -177,7 +177,7 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
             if (existing is not null && existing.CreatedByUserId != actor.UserId)
                 db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
                 {
-                    FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = record.Id,
+                    FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = record.Id,
                     SubmissionKind = global::Operations.Contracts.FlightSubmissionKind.Service,
                     // Work creation records the original account, not a submitting staff snapshot.
                     SubmittedByStaffMemberId = null, SubmittedByUserId = record.CreatedByUserId,
@@ -311,7 +311,7 @@ public sealed class DeleteFlightServiceCommandHandler(IOperationsDbContext db, I
                 var names = await FlightWorkAttribution.NamesAsync(userNames, [resolved.Value.UserId], cancellationToken);
                 db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
                 {
-                    FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = record.Id,
+                    FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = record.Id,
                     SubmissionKind = global::Operations.Contracts.FlightSubmissionKind.Service,
                     Action = global::Operations.Contracts.FlightSubmissionAction.Deleted,
                     SubmittedByStaffMemberId = null, SubmittedByUserId = record.CreatedByUserId,
@@ -349,6 +349,7 @@ internal static class FlightServiceWrites
             .Include(f => f.PlannedServices).Include(f => f.AssignedEmployees)
             .Include(f => f.ArrivalSubmissions).Include(f => f.DepartureSubmissions).Include(f => f.CancellationSubmissions)
             .Include(f => f.ReturnToRamps)
+            .Include(f => f.Tools).Include(f => f.Materials).Include(f => f.GeneralSupports)
             .Include(f => f.ServiceRecords).ThenInclude(s => s.Performers)
             .Include(f => f.ServiceRecords).ThenInclude(s => s.Attachments)
             .Include(f => f.TaskRecords).ThenInclude(t => t.Tools)

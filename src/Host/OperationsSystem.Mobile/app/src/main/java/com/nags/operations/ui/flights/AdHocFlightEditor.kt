@@ -5,18 +5,23 @@ import com.nags.operations.ui.theme.LoadingIndicatorGray
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -33,7 +38,7 @@ import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.OffsetDateTime
+import com.nags.operations.ui.util.operationLocalTime
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -51,6 +56,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val arrivals by (viewModel.arrivals?.changes ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
     val departures by (viewModel.departures?.changes ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
     val services by (viewModel.services?.changes ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
+    val pendingResources by viewModel.pendingFlightResources.collectAsStateWithLifecycle(initialValue = null)
     val tasks by (viewModel.tasks?.changes ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
     val observedReturns by (viewModel.returnsToRamp?.changes ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
     val returns = pendingReturnsToRamp ?: observedReturns
@@ -59,9 +65,15 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val context by repository.context.collectAsStateWithLifecycle(initialValue = null)
     val zone = remember(initialFlight.stationTimeZoneId) { ZoneId.of(initialFlight.stationTimeZoneId) }
     var customerId by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.customerId) }
-    var flightNumber by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.flightNumber) }
-    var sta by rememberSaveable(initialFlight.id) { mutableStateOf(OffsetDateTime.parse(initialFlight.scheduledArrivalUtc).atZoneSameInstant(zone).toLocalDateTime().toString()) }
-    var std by rememberSaveable(initialFlight.id) { mutableStateOf(OffsetDateTime.parse(initialFlight.scheduledDepartureUtc).atZoneSameInstant(zone).toLocalDateTime().toString()) }
+    val newFlight = initialFlight.rowVersion == LOCAL_ADHOC_VERSION
+    val initialSta = operationLocalTime(initialFlight.scheduledArrivalUtc, zone)
+    val initialStd = operationLocalTime(initialFlight.scheduledDepartureUtc, zone)
+    var isFlight by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.isFlight) }
+    var flightNumber by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.flightNumber.orEmpty()) }
+    var sta by rememberSaveable(initialFlight.id) { mutableStateOf(initialSta) }
+    var std by rememberSaveable(initialFlight.id) { mutableStateOf(initialStd) }
+    var staEdited by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
+    var stdEdited by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
     var attempted by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
     var picker by rememberSaveable(initialFlight.id) { mutableStateOf<String?>(null) }
     var initialized by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
@@ -69,9 +81,11 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         if (!initialized) {
             repository.row(initialFlight.id)?.let { row ->
                 val input = com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<AdHocFlightInput>(row.inputJson)
-                customerId = input.customerId; flightNumber = input.flightNumber
-                sta = OffsetDateTime.parse(input.scheduledArrivalUtc).atZoneSameInstant(zone).toLocalDateTime().toString()
-                std = OffsetDateTime.parse(input.scheduledDepartureUtc).atZoneSameInstant(zone).toLocalDateTime().toString()
+                customerId = input.customerId
+                flightNumber = input.flightNumber.orEmpty()
+                isFlight = input.isFlight
+                sta = operationLocalTime(input.scheduledArrivalUtc, zone)
+                std = operationLocalTime(input.scheduledDepartureUtc, zone)
             }
             initialized = true
         }
@@ -85,12 +99,18 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     }
     val pending = planning.firstOrNull { it.flightId == initialFlight.id }
     val customer = customers.firstOrNull { it.id == customerId }
-    val input = AdHocFlightInput(customerId, flightNumber,
-        arrivalInputTime(sta, initialFlight.scheduledArrivalUtc, zone), arrivalInputTime(std, initialFlight.scheduledDepartureUtc, zone)).normalized()
-    val baseline = AdHocFlightInput(initialFlight.customerId, initialFlight.flightNumber,
-        initialFlight.scheduledArrivalUtc, initialFlight.scheduledDepartureUtc).normalized()
-    val requestedInWindow = isWithinFlightPlanningWindow(input.scheduledArrivalUtc, input.scheduledDepartureUtc, java.time.Instant.now())
-    val hasOperationalIntent = arrivals.any { it.flightId == initialFlight.id } || services.any { it.flightId == initialFlight.id } ||
+    fun planningTime(local: String, original: String?): String? =
+        local.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, original, zone) }
+    val input = AdHocFlightInput(customerId, flightNumber, planningTime(sta, initialFlight.scheduledArrivalUtc),
+        planningTime(std, initialFlight.scheduledDepartureUtc), isFlight).normalized()
+    val baseline = initialFlight.adHocPlanningInput()
+    val requestedInWindow = isWithinFlightPlanningWindow(input.scheduledArrivalUtc, input.scheduledDepartureUtc,
+        java.time.Instant.now(), isFlight)
+    val validSta = input.scheduledArrivalUtc?.isNotBlank() ?: !isFlight
+    val validStd = (input.scheduledDepartureUtc?.isNotBlank() ?: !isFlight) &&
+        (input.scheduledArrivalUtc.isNullOrBlank() || input.scheduledDepartureUtc.isNullOrBlank() ||
+            parseFlightInstant(input.scheduledDepartureUtc) >= parseFlightInstant(input.scheduledArrivalUtc))
+    val hasOperationalIntent = pendingResources?.any { it.flightId == initialFlight.id } == true || arrivals.any { it.flightId == initialFlight.id } || services.any { it.flightId == initialFlight.id } ||
         tasks.any { it.flightId == initialFlight.id } || departures.any { it.flightId == initialFlight.id }
     val scopeValid = context?.stationId == initialFlight.stationId && initialFlight.isInFlightWindow(java.time.Instant.now()) &&
         (initialFlight.rowVersion != LOCAL_ADHOC_VERSION || context?.canCreate == true)
@@ -98,12 +118,14 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val editorFlight = context?.takeIf { initialFlight.rowVersion == LOCAL_ADHOC_VERSION && it.stationId == initialFlight.stationId }
         ?.let { station -> initialFlight.copy(currentStaffMemberId = station.currentStaffMemberId,
             canSaveArrival = station.canSaveArrival, canSaveDeparture = station.canSaveDeparture,
-            canSaveServices = station.canSaveServices, canSaveTasks = station.canSaveTasks, allowedServiceIds = station.allowedServiceIds) }
+            canSaveServices = station.canSaveServices, canSaveTasks = station.canSaveTasks, allowedServiceIds = station.allowedServiceIds,
+            canSaveFlightResources = station.canSaveFlightResources) }
         ?: initialFlight
     val flight = editorFlight.copy(customerId = customerId, customerName = customer?.name ?: initialFlight.customerName,
-        customerIataCode = customer?.iataCode ?: initialFlight.customerIataCode, flightNumber = flightNumber,
-        scheduledArrivalUtc = input.scheduledArrivalUtc.ifBlank { initialFlight.scheduledArrivalUtc },
-        scheduledDepartureUtc = input.scheduledDepartureUtc.ifBlank { initialFlight.scheduledDepartureUtc },
+        customerIataCode = customer?.iataCode ?: initialFlight.customerIataCode, flightNumber = input.flightNumber,
+        scheduledArrivalUtc = input.scheduledArrivalUtc?.takeIf(String::isNotBlank),
+        scheduledDepartureUtc = input.scheduledDepartureUtc?.takeIf(String::isNotBlank),
+        isFlight = isFlight, canSaveFlightResources = editorFlight.canSaveFlightResources && scopeValid,
         canSaveArrival = editorFlight.canSaveArrival && scopeValid, canSaveDeparture = editorFlight.canSaveDeparture && scopeValid,
         canSaveServices = editorFlight.canSaveServices && scopeValid, canSaveTasks = editorFlight.canSaveTasks && scopeValid,
         canEditFlightDetails = editable)
@@ -117,6 +139,8 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         onSaveArrival = { detail, value -> checkNotNull(viewModel.arrivals).save(detail, value) },
         onReviewArrival = { viewModel.reviewFlightInput(flight.id) }, onSaveDeparture = viewModel::saveDeparture,
         onSaveServices = viewModel::saveServices, onSaveTasks = viewModel::saveTasks,
+        pendingResources = pendingResources?.firstOrNull { it.flightId == flight.id },
+        resourcesLoaded = pendingResources != null, onSaveResources = viewModel.stageFlightResources,
         pendingReturnsToRamp = returns.filter { it.flightId == flight.id },
         onSaveReturnToRamp = viewModel::saveReturnToRamp,
         onSaveReviewedReturnToRamp = { latest, occurrence, change, value, preview ->
@@ -147,24 +171,39 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
                 Text(stringResource(R.string.adhoc_flight_details), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
                 FlightFormFieldGroup {
+                    if (newFlight && pending == null) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(value = isFlight, enabled = editable, role = Role.Switch, onValueChange = { value ->
+                                isFlight = value
+                                if (!staEdited) sta = if (value) initialSta else ""
+                                if (!stdEdited) std = if (value) initialStd else ""
+                            }).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.flight_is_flight), Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Switch(checked = isFlight, onCheckedChange = null, enabled = editable)
+                        }
+                        FlightFormDivider()
+                    }
                     FlightFormChoiceRow(stringResource(R.string.adhoc_customer), (customer?.name ?: initialFlight.customerName).ifBlank { stringResource(R.string.flight_form_required_field) }, stringResource(R.string.adhoc_choose_customer),
                         isPlaceholder = customerId.isBlank(), enabled = editable,
                         errorMessage = if (attempted && !validArrivalId(customerId)) stringResource(R.string.adhoc_customer_required) else null,
                         onClick = { picker = "customer" })
                     FlightFormDivider()
-                    FlightFormTextRow(stringResource(R.string.home_search_flight_number), flightNumber, { flightNumber = it.uppercase(Locale.ROOT) }, stringResource(R.string.flight_form_required_field),
-                        enabled = editable, errorMessage = if (attempted && flightNumber.isBlank()) stringResource(R.string.adhoc_flight_number_required)
+                    FlightFormTextRow(stringResource(R.string.home_search_flight_number), flightNumber, { flightNumber = it.uppercase(Locale.ROOT) },
+                        if (isFlight) stringResource(R.string.flight_form_required_field) else "",
+                        enabled = editable, errorMessage = if (attempted && isFlight && flightNumber.isBlank()) stringResource(R.string.adhoc_flight_number_required)
                             else if (attempted && flightNumber.trim().length > 12) stringResource(R.string.adhoc_flight_number_length) else null)
                     FlightFormDivider()
                     FlightFormDateTimeField(sta, "STA", stringResource(R.string.adhoc_choose_sta), enabled = editable,
-                        errorMessage = if (attempted && input.scheduledArrivalUtc.isBlank()) stringResource(R.string.adhoc_sta_invalid)
+                        errorMessage = if (attempted && !validSta) stringResource(R.string.adhoc_sta_invalid)
                             else if (attempted && input.validationMessage() == null && !requestedInWindow) stringResource(R.string.adhoc_window_hint) else null,
+                        onClear = if (isFlight) null else { { sta = ""; staEdited = true } },
                         onClick = { picker = "sta" })
                     FlightFormDivider()
                     FlightFormDateTimeField(std, "STD", stringResource(R.string.adhoc_choose_std), enabled = editable,
-                        errorMessage = if (attempted && (input.scheduledDepartureUtc.isBlank() || input.scheduledArrivalUtc.isNotBlank() &&
-                            runCatching { parseFlightInstant(input.scheduledDepartureUtc) < parseFlightInstant(input.scheduledArrivalUtc) }.getOrDefault(true)))
-                            stringResource(R.string.adhoc_std_invalid) else null, onClick = { picker = "std" })
+                        errorMessage = if (attempted && !validStd) stringResource(R.string.adhoc_std_invalid) else null,
+                        onClear = if (isFlight) null else { { std = ""; stdEdited = true } },
+                        onClick = { picker = "std" })
                 }
             }
         } },
@@ -179,8 +218,13 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         onSelect = { customerId = it }, onDismiss = { picker = null })
     if (picker == "sta" || picker == "std") {
         val arrival = picker == "sta"
-        FlightFormDateTimeSheet(LocalDateTime.parse(if (arrival) sta else std), LocalDate.now(zone).year,
-            onValueChange = { if (arrival) sta = it.toString() else std = it.toString() }, onDismiss = { picker = null })
+        val value = if (arrival) sta else std
+        val initial = value.takeIf(String::isNotBlank)?.let(LocalDateTime::parse) ?: LocalDateTime.now(zone).withSecond(0).withNano(0)
+        FlightFormDateTimeSheet(initial, LocalDate.now(zone).year,
+            onValueChange = {
+                if (arrival) { sta = it.toString(); staEdited = true }
+                else { std = it.toString(); stdEdited = true }
+            }, onDismiss = { picker = null })
     }
 }
 

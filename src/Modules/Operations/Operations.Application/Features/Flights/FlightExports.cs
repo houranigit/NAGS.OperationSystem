@@ -36,9 +36,12 @@ public sealed class GetFlightsExportQueryHandler(
             return resolved.Error;
 
         var now = clock.GetUtcNow();
+        var dateFilters = await FlightListQuery.LocalDateBoundsAsync(masterData, resolved.Value.StationId ?? request.StationId,
+            request.FromUtc, request.ToUtc, ct);
         var visible = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), resolved.Value,
             new FlightListFilter(request.Search, request.StationId, request.CustomerId, request.OperationTypeId,
-                request.FromUtc, request.ToUtc, SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true), now);
+                request.FromUtc, request.ToUtc, SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true,
+                FromLocalDate: dateFilters.From, ToLocalDate: dateFilters.To), now);
         var matches = FlightListQuery.MatchPortalRegister(visible, request.Sort, request.FlightType, request.Statuses,
             now, request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
         return await new FlightExportRows(masterData).LoadAsync(visible, matches, request.IncludeManpower, ct);
@@ -64,6 +67,9 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
             .Include(flight => flight.DepartureSubmissions)
             .Include(flight => flight.CancellationSubmissions)
             .Include(flight => flight.ReturnToRamps)
+            .Include(flight => flight.Tools)
+            .Include(flight => flight.Materials)
+            .Include(flight => flight.GeneralSupports)
             .Include(flight => flight.ServiceRecords).ThenInclude(service => service.Performers)
             .Include(flight => flight.TaskRecords).ThenInclude(task => task.Performers)
             .Include(flight => flight.TaskRecords).ThenInclude(task => task.Tools)
@@ -86,14 +92,14 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
 
     private static FlightExportRowDto MapRow(Flight flight, string stationZone, FlightReportStatus status, bool isPerLanding,
         IReadOnlyDictionary<Guid, string>? manpower) =>
-        new(flight.Id, flight.FlightNumber.Value, flight.Customer.IataCode, flight.Customer.Name, flight.Station.IataCode,
-            flight.Station.Name, flight.OperationType.Name, flight.Schedule.Sta, flight.Schedule.Std, stationZone,
+        new(flight.Id, flight.FlightNumber?.Value ?? string.Empty, flight.Customer.IataCode, flight.Customer.Name, flight.Station.IataCode,
+            flight.Station.Name, flight.OperationType?.Name ?? string.Empty, flight.Schedule.Sta, flight.Schedule.Std, stationZone,
             status.ToString(), isPerLanding, Names(flight.PlannedServices.Select(service => service.Service.Name)),
             Names(flight.AssignedEmployees.Select(assignment => assignment.Employee.FullName)), MapWork(flight, manpower))
         {
             CustomerId = flight.Customer.CustomerId,
             StationId = flight.Station.StationId,
-            OperationTypeId = flight.OperationType.OperationTypeId,
+            OperationTypeId = flight.OperationType?.OperationTypeId,
             PlannedServiceIds = flight.PlannedServices.Select(service => service.Service.ServiceId).Distinct().ToArray(),
             AssignedStaffMemberIds = flight.AssignedEmployees.Select(assignment => assignment.Employee.StaffMemberId).Distinct().ToArray()
         };
@@ -125,18 +131,25 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
                 task.GeneralSupports.Select(item => Resource(item.GeneralSupport.GeneralSupportId, item.GeneralSupport.Name, item.Usage)).ToArray(),
                 task.ReturnToRampId is { } ramp ? ramps.GetValueOrDefault(ramp) : null)).ToArray();
 
-        return new(flight.ApprovalNumber, flight.FlightNumber.Value, arrival?.Ata, departure?.Atd,
+        var tools = flight.Tools.Select(item => Resource(item.Tool.ToolId, item.Tool.Name, item.Usage)).ToArray();
+        var materials = flight.Materials.Select(item => Resource(item.Material.MaterialId, item.Material.Name, item.Usage)).ToArray();
+        var generalSupports = flight.GeneralSupports.Select(item => Resource(item.GeneralSupport.GeneralSupportId, item.GeneralSupport.Name, item.Usage)).ToArray();
+
+        return new(flight.ApprovalNumber, flight.FlightNumber?.Value ?? string.Empty, arrival?.Ata, departure?.Atd,
             arrival?.AircraftType.Manufacturer, arrival?.AircraftType.Model, arrival?.AircraftTailNumber,
             Names(services.Select(service => service.ServiceName)),
-            Names(tasks.SelectMany(task => task.Tools.Select(item => item.Name))),
-            Names(tasks.SelectMany(task => task.Materials.Select(item => item.Name))),
-            Names(tasks.SelectMany(task => task.GeneralSupports.Select(item => item.Name))),
+            Names(tools.Concat(tasks.SelectMany(task => task.Tools)).Select(item => item.Name)),
+            Names(materials.Concat(tasks.SelectMany(task => task.Materials)).Select(item => item.Name)),
+            Names(generalSupports.Concat(tasks.SelectMany(task => task.GeneralSupports)).Select(item => item.Name)),
             Details(arrival?.Remarks, departure?.Remarks, cancellation?.Remarks))
         {
             AircraftTypeId = arrival?.AircraftType.AircraftTypeId,
             WorkOrderStatus = flight.ApprovalStatus.ToString(),
             ServiceDetails = services,
             TaskDetails = tasks,
+            Tools = tools,
+            Materials = materials,
+            GeneralSupports = generalSupports,
             TaskNames = Names(tasks.Select(task => string.IsNullOrWhiteSpace(task.Description)
                 ? task.TaskType : $"{task.TaskType} - {task.Description}")),
             ManpowerDetails = manpower is null ? [] : Performers(flight).OrderBy(person => person.Window.FromUtc)

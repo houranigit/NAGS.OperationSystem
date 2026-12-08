@@ -26,6 +26,9 @@
     <string name="sync_hub_discard_adhoc">Discard saved AdHoc input?</string>
     <string name="sync_hub_discard_planning_message">Discard only this device’s saved Flight details changes? Existing flight work stays saved.</string>
     <string name="sync_hub_discard_new_flight_message">Discard this device’s new flight and its dependent saved input and local media? This does not delete online submissions.</string>
+    <string name="sync_hub_non_flight_work_orders">Non-flight work orders</string>
+    <string name="sync_hub_discard_work_order">Discard saved work order changes?</string>
+    <string name="sync_hub_discard_work_order_message">Discard the changes saved on this device for this work order. Online records stay saved.</string>
     <string name="sync_hub_adhoc">AdHoc flights</string>
     <string name="sync_hub_offline_data">Offline data</string>
     <string name="sync_hub_syncing">Syncing your data…</string>

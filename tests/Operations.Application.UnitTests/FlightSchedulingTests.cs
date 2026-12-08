@@ -268,7 +268,7 @@ public sealed class FlightSchedulingTests
         var flights = await db.Flights.Include(f => f.PlannedServices).OrderBy(f => f.Schedule.Sta).ToListAsync();
         flights[0].Schedule.Sta.ShouldBe(new DateTimeOffset(2026, 7, 3, 20, 30, 0, TimeSpan.Zero));
         flights[0].Schedule.Std.ShouldBe(new DateTimeOffset(2026, 7, 3, 22, 30, 0, TimeSpan.Zero));
-        flights[1].Schedule.Sta.ShouldBe(flights[0].Schedule.Sta.AddDays(1));
+        flights[1].Schedule.Sta.ShouldBe(flights[0].Schedule.Sta!.Value.AddDays(1));
         flights.ShouldAllBe(flight => flight.FlightNumber.Value == expectedNumber);
         flights.All(flight => flight.PlannedServices.Count == 1).ShouldBeTrue();
         flights[0].PlannedServices[0].Id.ShouldNotBe(flights[1].PlannedServices[0].Id);
@@ -469,7 +469,7 @@ public sealed class FlightSchedulingTests
 
         var scope = new StaticScope(new OperationsScopeContext(UserType.StationStaff, stationId, staffId));
         var result = await new GetFlightsQueryHandler(db, scope, NoopCustomerLogoReader.Instance,
-                new SchedulingMasterDataReader(), new SchedulingClock(assigned.Schedule.Sta))
+                new SchedulingMasterDataReader(), new SchedulingClock(assigned.Schedule.Sta!.Value))
             .Handle(new GetFlightsQuery(), CancellationToken.None);
 
         result.Value.Items.Select(flight => flight.Id).ShouldBe([assigned.Id, perLanding.Id, discovery.Id], ignoreOrder: true);
@@ -500,7 +500,7 @@ public sealed class FlightSchedulingTests
         var flight = NewFlight(reader.StationId, [staff]);
         db.Flights.Add(flight);
         await db.SaveChangesAsync();
-        var arrival = flight.Schedule.Sta.AddHours(2);
+        var arrival = flight.Schedule.Sta!.Value.AddHours(2);
 
         var result = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new UpdateScheduledFlightCommand(flight.Id, flight.Customer.CustomerId, reader.StationId,
@@ -542,7 +542,7 @@ public sealed class FlightSchedulingTests
         var resolver = new MasterDataResolver(reader);
         var update = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), resolver, new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new(flight.Id, flight.Customer.CustomerId, reader.StationId, flight.OperationType.OperationTypeId,
-                flight.Schedule.Sta.AddHours(2), flight.Schedule.Std.AddHours(2), null, [reader.ServiceId], flight.RowVersion, []), CancellationToken.None);
+                flight.Schedule.Sta!.Value.AddHours(2), flight.Schedule.Std!.Value.AddHours(2), null, [reader.ServiceId], flight.RowVersion, []), CancellationToken.None);
         update.Error.Code.ShouldBe(expectedError);
         var rename = await new ChangeFlightNumberCommandHandler(db, AdminScope(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new(flight.Id, "5678", flight.RowVersion), CancellationToken.None);
@@ -579,7 +579,7 @@ public sealed class FlightSchedulingTests
         db.Flights.Add(flight);
         await db.SaveChangesAsync();
         var assignmentId = flight.AssignedEmployees[0].Id;
-        var arrival = flight.Schedule.Sta.AddHours(2);
+        var arrival = flight.Schedule.Sta!.Value.AddHours(2);
 
         var result = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(false), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new UpdateScheduledFlightCommand(flight.Id, flight.Customer.CustomerId, reader.StationId,
@@ -602,7 +602,7 @@ public sealed class FlightSchedulingTests
         var flight = NewFlight(reader.StationId, [staff]);
         db.Flights.Add(flight);
         await db.SaveChangesAsync();
-        var arrival = flight.Schedule.Sta;
+        var arrival = flight.Schedule.Sta!.Value;
         var serviceId = flight.PlannedServices[0].Service.ServiceId;
 
         var result = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(false), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)

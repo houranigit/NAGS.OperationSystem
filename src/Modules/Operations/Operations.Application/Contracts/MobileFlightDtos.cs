@@ -5,13 +5,13 @@ namespace Operations.Application.Contracts;
 
 public sealed record MobileFlightListItemDto(
     Guid Id,
-    string FlightNumber,
+    string? FlightNumber,
     string? CustomerIataCode,
     string CustomerName,
     string StationIataCode,
-    string OperationTypeName,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    string? OperationTypeName,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     bool IsPerLanding,
     string? AircraftTypeModel,
     Guid CustomerId,
@@ -40,7 +40,9 @@ public sealed record MobileFlightListItemDto(
     FlightApprovalStatus ApprovalStatus = FlightApprovalStatus.NotApproved,
     string? ApprovedByDisplayName = null,
     DateTimeOffset? ApprovedAtUtc = null,
-    int ApprovedReturnToRampSequence = 0);
+    int ApprovedReturnToRampSequence = 0,
+    bool IsFlight = true,
+    DateOnly? ScheduledLocalDate = null);
 
 public sealed record MobileFlightDetailsBatchRequest(IReadOnlyList<Guid>? FlightIds);
 

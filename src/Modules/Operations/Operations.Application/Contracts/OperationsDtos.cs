@@ -19,13 +19,13 @@ public enum FlightReportStatus
 
 public sealed record FlightListItemDto(
     Guid Id,
-    string FlightNumber,
+    string? FlightNumber,
     string? CustomerIataCode,
     string CustomerName,
     string StationIataCode,
-    string OperationTypeName,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    string? OperationTypeName,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     bool IsPerLanding,
     string StationTimeZoneId,
     string? AircraftTypeModel = null,
@@ -59,7 +59,12 @@ public sealed record FlightListItemDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? AssignedEmployeeNames = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool IsDiscoveryOnly = false);
+    bool IsDiscoveryOnly = false,
+    bool IsFlight = true,
+    int ToolCount = 0,
+    int MaterialCount = 0,
+    int GeneralSupportCount = 0,
+    DateOnly? ScheduledLocalDate = null);
 
 public sealed record CalendarFlightDto(
     Guid Id,
@@ -94,19 +99,19 @@ public sealed record AssignedEmployeeDto(Guid StaffMemberId, string FullName, st
 
 public sealed record FlightDetailDto(
     Guid Id,
-    string FlightNumber,
+    string? FlightNumber,
     Guid CustomerId,
     string? CustomerIataCode,
     string CustomerName,
     Guid StationId,
     string StationIata,
     string StationName,
-    Guid OperationTypeId,
-    string OperationTypeName,
+    Guid? OperationTypeId,
+    string? OperationTypeName,
     Guid? AircraftTypeId,
     string? AircraftTypeModel,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     bool IsPerLanding,
     IReadOnlyList<PlannedServiceDto> PlannedServices,
     IReadOnlyList<AssignedEmployeeDto> AssignedEmployees,
@@ -147,4 +152,11 @@ public sealed record FlightDetailDto(
     bool CanUnlock = false,
     string? WorkOrderNumber = null,
     bool CanEditSchedule = false,
-    bool IsAutoClosed = false);
+    bool IsAutoClosed = false,
+    bool IsFlight = true,
+    IReadOnlyList<FlightTaskResourceDto>? Tools = null,
+    IReadOnlyList<FlightTaskResourceDto>? Materials = null,
+    IReadOnlyList<FlightTaskResourceDto>? GeneralSupports = null,
+    bool CanSaveFlightResources = false,
+    DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc = null,
+    DateOnly? ScheduledLocalDate = null);

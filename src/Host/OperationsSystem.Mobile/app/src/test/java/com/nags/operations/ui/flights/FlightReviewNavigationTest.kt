@@ -224,7 +224,7 @@ class FlightReviewNavigationTest {
             createdAtUtc = start, rowVersion = "AAAAAAAAAAE=", stationTimeZoneId = zone.id, services = listOf(recorded, overlapping))
         val catalogs = FlightOperationsCatalogs()
         val edited = recorded.input().toEditorDraft(recorded.id, recorded.serviceName, recorded, catalogs, zone)
-        val deletion = FlightServicePendingEntity("owner", flight.id, overlapping.id, flight.flightNumber,
+        val deletion = FlightServicePendingEntity("owner", flight.id, overlapping.id, requireNotNull(flight.flightNumber),
             "delete-change", "delete", null, flight.rowVersion, Json.encodeToString(overlapping), start)
         val addition = deletion.copy(serviceRecordId = id(5), operation = "save", inputJson = Json.encodeToString(overlapping.input()), reviewedServiceJson = null)
         val staleCurrent = deletion.copy(serviceRecordId = recorded.id, operation = "save", inputJson = Json.encodeToString(overlapping.input()))

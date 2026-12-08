@@ -49,7 +49,7 @@ class DiscoveryFlightsRepositoryTest {
         val unassigned = f.row("unassigned").copy(flightNumber = "RJ205")
         val other = f.row("other").copy(flightNumber = "SV101")
         val stationList = listOf(assigned, unassigned, other)
-        f.fetch = { _, term, number, size -> f.page(stationList.filter { term in it.flightNumber }, number, size) }
+        f.fetch = { _, term, number, size -> f.page(stationList.filter { term in requireNotNull(it.flightNumber) }, number, size) }
         val repo = f.repository()
 
         assertEquals(stationList, repo.page(FlightDiscoverySource.Search).items)

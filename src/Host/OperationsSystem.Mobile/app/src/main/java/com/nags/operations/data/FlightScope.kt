@@ -5,18 +5,20 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import kotlinx.serialization.Serializable
 
-enum class FlightCategory { MyFlights, PerLanding, AdHoc }
+enum class FlightCategory { MyFlights, PerLanding, AdHoc, NonFlights }
 
 /** Membership comes from the server; operation display names never determine a tab. */
 fun FlightListItem.matches(category: FlightCategory?): Boolean = when (category) {
-    FlightCategory.MyFlights -> isMyFlight
-    FlightCategory.PerLanding -> isPerLanding && !isMyAdHocFlight && !isAdHocFlight
-    FlightCategory.AdHoc -> isAdHocFlight || isMyAdHocFlight
-    null -> isMyFlight || isPerLanding || isAdHocFlight || isMyAdHocFlight
+    FlightCategory.MyFlights -> isFlight && isMyFlight
+    FlightCategory.PerLanding -> isFlight && isPerLanding && !isMyAdHocFlight && !isAdHocFlight
+    FlightCategory.AdHoc -> isFlight && (isAdHocFlight || isMyAdHocFlight)
+    FlightCategory.NonFlights -> !isFlight
+    null -> !isFlight || isMyFlight || isPerLanding || isAdHocFlight || isMyAdHocFlight
 }
 
 /** Current operational evidence keeps unresolved flights visible beyond their scheduled departure. */
 fun FlightListItem.isInFlightWindow(at: Instant): Boolean = runCatching {
+    if (!isFlight) return@runCatching true
     if (visibilityPolicyVersion != FLIGHT_VISIBILITY_POLICY_VERSION)
         return@runCatching overlapsFlightWindow(scheduledArrivalUtc, scheduledDepartureUtc, at)
     if (hasArrivalSubmission == null || hasDepartureSubmission == null || hasCancellationSubmission == null ||
@@ -29,6 +31,7 @@ fun FlightListItem.isInFlightWindow(at: Instant): Boolean = runCatching {
 
 fun FlightDetail.isInFlightWindow(at: Instant): Boolean = runCatching {
     if (isAutoClosed) return@runCatching false
+    if (!isFlight) return@runCatching true
     // Legacy cancellation snapshots without actual records cannot establish an unlimited operational view.
     if (hasCancellationSubmission && cancellationSubmissions.isEmpty())
         return@runCatching overlapsFlightWindow(scheduledArrivalUtc, scheduledDepartureUtc, at)
@@ -39,12 +42,13 @@ fun FlightDetail.isInFlightWindow(at: Instant): Boolean = runCatching {
 }.getOrDefault(false)
 
 /** Planning input has no operational evidence to override the upcoming-arrival cutoff. */
-fun isWithinFlightPlanningWindow(arrival: String, departure: String, at: Instant): Boolean = runCatching {
+fun isWithinFlightPlanningWindow(arrival: String?, departure: String?, at: Instant, isFlight: Boolean = true): Boolean = runCatching {
+    if (!isFlight) return@runCatching true
     val sta = parseFlightInstant(arrival)
     !parseFlightInstant(departure).isBefore(sta) && !sta.isAfter(at.plus(FLIGHT_WINDOW_HALF))
 }.getOrDefault(false)
 
-private fun operationallyVisible(arrival: String, departure: String, hasArrival: Boolean, hasDeparture: Boolean,
+private fun operationallyVisible(arrival: String?, departure: String?, hasArrival: Boolean, hasDeparture: Boolean,
     hasCancellation: Boolean, hasOpenReturn: Boolean, terminalTimes: List<String>, at: Instant): Boolean {
     val sta = parseFlightInstant(arrival)
     if (parseFlightInstant(departure).isBefore(sta)) return false
@@ -54,7 +58,7 @@ private fun operationallyVisible(arrival: String, departure: String, hasArrival:
     return terminalTimes.map(::parseFlightInstant).maxOrNull()?.let { !it.isBefore(at.minus(FLIGHT_WINDOW_HALF)) } == true
 }
 
-private fun overlapsFlightWindow(arrival: String, departure: String, at: Instant): Boolean = runCatching {
+private fun overlapsFlightWindow(arrival: String?, departure: String?, at: Instant): Boolean = runCatching {
     val sta = parseFlightInstant(arrival)
     val std = parseFlightInstant(departure)
     !std.isBefore(sta) && !sta.isAfter(at.plus(FLIGHT_WINDOW_HALF)) && !std.isBefore(at.minus(FLIGHT_WINDOW_HALF))
@@ -83,7 +87,7 @@ internal fun latestFlightTime(values: List<String>): String? = values.mapNotNull
 internal const val FLIGHT_VISIBILITY_POLICY_VERSION = 1
 
 // Older Android Instant parsers reject the numeric offsets returned by the API.
-internal fun parseFlightInstant(value: String): Instant = OffsetDateTime.parse(value).toInstant()
+internal fun parseFlightInstant(value: String?): Instant = OffsetDateTime.parse(requireNotNull(value)).toInstant()
 
 internal val FLIGHT_WINDOW_HALF: Duration = Duration.ofHours(12)
 

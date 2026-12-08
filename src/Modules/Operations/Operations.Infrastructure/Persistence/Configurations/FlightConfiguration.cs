@@ -12,6 +12,9 @@ public sealed class FlightConfiguration : IEntityTypeConfiguration<Flight>
         builder.HasKey(f => f.Id);
         builder.Property(f => f.Id).ValueGeneratedNever();
 
+        builder.Property(f => f.IsFlight).HasDefaultValue(true).ValueGeneratedNever();
+        builder.Ignore(f => f.IsAdHoc);
+        builder.Ignore(f => f.HasFlightResources);
         builder.Property(f => f.CreatedAtUtc).IsRequired();
         builder.Property(f => f.AdHocCreationFingerprint).HasMaxLength(64);
         builder.Property(f => f.RowVersion).IsRowVersion();
@@ -25,9 +28,12 @@ public sealed class FlightConfiguration : IEntityTypeConfiguration<Flight>
 
         builder.OwnsOne(f => f.Schedule, s =>
         {
-            s.Property(p => p.Sta).HasColumnName("ScheduledArrivalUtc").IsRequired();
-            s.Property(p => p.Std).HasColumnName("ScheduledDepartureUtc").IsRequired();
+            s.Property(p => p.Sta).HasColumnName("ScheduledArrivalUtc");
+            s.Property(p => p.Std).HasColumnName("ScheduledDepartureUtc");
+            s.Property(p => p.LocalDate).HasColumnName("ScheduledLocalDate");
         });
+
+        builder.Navigation(f => f.Schedule).IsRequired();
 
         builder.OwnsOne(f => f.Customer, c =>
         {
@@ -66,6 +72,9 @@ public sealed class FlightConfiguration : IEntityTypeConfiguration<Flight>
         builder.HasMany(f => f.TaskRecords).WithOne().HasForeignKey(t => t.FlightId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(f => f.TaskRecords).HasField("_tasks");
         builder.HasMany(f => f.ReturnToRamps).WithOne().HasForeignKey(r => r.FlightId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(f => f.Tools).WithOne().HasForeignKey(item => item.FlightId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(f => f.Materials).WithOne().HasForeignKey(item => item.FlightId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(f => f.GeneralSupports).WithOne().HasForeignKey(item => item.FlightId).OnDelete(DeleteBehavior.Cascade);
         builder.Property(f => f.LastReturnToRampSequence).IsRequired();
         builder.Ignore(f => f.Services);
         builder.Ignore(f => f.Tasks);

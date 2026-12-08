@@ -50,7 +50,7 @@ class DepartureSignaturePreviewsTest {
     }
 
     @Test fun privatePendingSignatureTakesPrecedenceAndNeverReadsAnotherOwnersQueue() = runBlocking {
-        val pending = FlightDeparturePendingEntity(owner!!, flight.id, flight.flightNumber, "staff", "change", "{}", "one", "[]", "now", signatureFile = "private.png")
+        val pending = FlightDeparturePendingEntity(owner!!, flight.id, requireNotNull(flight.flightNumber), "staff", "change", "{}", "one", "[]", "now", signatureFile = "private.png")
         online = false
         assertArrayEquals(png, store().load(flight, pending))
         assertEquals(1, pendingReads)
@@ -64,7 +64,7 @@ class DepartureSignaturePreviewsTest {
         val original = submission.copy(id = "foreign-departure", submittedByEmployee = employee.copy(staffMemberId = "other"),
             signatureVersion = "foreign-signature")
         val detail = flight.copy(departureSubmissions = listOf(submission, original))
-        val pending = FlightDeparturePendingEntity(owner!!, flight.id, flight.flightNumber, "staff", "change",
+        val pending = FlightDeparturePendingEntity(owner!!, flight.id, requireNotNull(flight.flightNumber), "staff", "change",
             Json.encodeToString(SaveFlightDepartureRequest(original.atd, targetSubmissionId = original.id)),
             "one", Json.encodeToString(listOf(original)), "now")
         val requested = mutableListOf<String>()

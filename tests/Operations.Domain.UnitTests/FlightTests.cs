@@ -19,7 +19,7 @@ public sealed class FlightTests
         var flight = Flight.ScheduleNew(TestData.Customer(), TestData.Station(), TestData.OperationType(), TestData.FlightNo(),
             TestData.Schedule(), TestData.AircraftType(), [service, service], [employee, employee], Guid.NewGuid(), TestData.Now).Value;
 
-        flight.FlightNumber.Value.ShouldBe("SV1020");
+        flight.FlightNumber?.Value.ShouldBe("SV1020");
         flight.PlannedServices.ShouldHaveSingleItem().Service.ShouldBe(service);
         flight.AssignedEmployees.ShouldHaveSingleItem().Employee.ShouldBe(employee);
         flight.AircraftType.ShouldNotBeNull();
@@ -45,7 +45,7 @@ public sealed class FlightTests
         flight.ChangeFlightNumber(TestData.FlightNo("SV999"), TestData.Now.AddMinutes(1)).IsSuccess.ShouldBeTrue();
         flight.UpdatePlanning(schedule, null, flight.PlannedServices.Select(service => service.Service).ToList(), null, TestData.Now.AddMinutes(2)).IsSuccess.ShouldBeTrue();
 
-        flight.FlightNumber.Value.ShouldBe("SV999");
+        flight.FlightNumber?.Value.ShouldBe("SV999");
         flight.Schedule.ShouldBe(schedule);
         flight.UpdatedAtUtc.ShouldBe(TestData.Now.AddMinutes(2));
     }
@@ -77,7 +77,7 @@ public sealed class FlightTests
             TestData.Schedule(), null, [TestData.Service()], [], Guid.NewGuid(), TestData.Now);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.FlightNumber.Value.ShouldBe(expected);
+        result.Value.FlightNumber?.Value.ShouldBe(expected);
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public sealed class FlightTests
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe(errorCode);
-        flight.FlightNumber.Value.ShouldBe("SV1020");
+        flight.FlightNumber?.Value.ShouldBe("SV1020");
         flight.UpdatedAtUtc.ShouldBeNull();
     }
 
@@ -109,7 +109,7 @@ public sealed class FlightTests
         var result = flight.ChangeFlightNumber(FlightNumber.Create("456").Value, TestData.Now.AddMinutes(1));
 
         result.IsSuccess.ShouldBeTrue();
-        flight.FlightNumber.Value.ShouldBe("456");
+        flight.FlightNumber?.Value.ShouldBe("456");
     }
 
     [Fact]

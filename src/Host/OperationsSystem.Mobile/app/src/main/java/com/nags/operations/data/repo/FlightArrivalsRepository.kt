@@ -97,7 +97,7 @@ class FlightArrivalsRepository(
                 val existing = retained?.takeIf { it.status == "pending" }
                 // Editing changes the desired input, never the request whose outcome is unknown.
                 val desired = existing?.copy(inputJson = json.encodeToString(normalized), savedAtUtc = now().toString(), error = null)
-                    ?: FlightArrivalPendingEntity(owner, flight.id, flight.flightNumber, UUID.randomUUID().toString(),
+                    ?: FlightArrivalPendingEntity(owner, flight.id, flight.flightNumber.orEmpty(), UUID.randomUUID().toString(),
                         json.encodeToString(normalized), flight.rowVersion, now().toString(),
                         reviewedArrivalJson = json.encodeToString(reviewedArrival(flight, normalized.targetSubmissionId)), reviewSourceInputJson = retained?.reviewSourceInputJson)
                 dao.put(advanceAcknowledged(desired))

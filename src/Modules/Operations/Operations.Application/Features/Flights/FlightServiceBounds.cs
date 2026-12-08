@@ -59,6 +59,8 @@ internal static class FlightServiceBounds
 
     internal static Result RequirePlannedServicesForDeparture(Flight flight)
     {
+        if (!flight.IsFlight) return Result.Success();
+
         var recordedServiceIds = flight.Services.Select(service => service.Service.ServiceId).ToHashSet();
         var missingPlannedServices = flight.PlannedServices
             .Where(planned => !planned.IsAircraftPerLanding && !recordedServiceIds.Contains(planned.Service.ServiceId))

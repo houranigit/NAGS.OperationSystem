@@ -23,8 +23,7 @@ internal static class FlightTaskInputs
             input.Performers.Select(p => p.Id).Distinct().Count() != input.Performers.Count)
             return Error.Validation("Provide an employee and a unique record identity for every working period.", "Operations.FlightTask.PerformersInvalid");
         foreach (var list in new[] { input.Tools, input.Materials, input.GeneralSupports })
-            if (list is null || list.Any(item => item is null || item.Id == Guid.Empty || item.ResourceId == Guid.Empty) ||
-                list.Select(item => item.Id).Distinct().Count() != list.Count || list.Select(item => item.ResourceId).Distinct().Count() != list.Count)
+            if (list is null || !ResourcesValid(list))
                 return Error.Validation("Resource selections and record identities must be present and unique within each list.", "Operations.FlightTask.ResourcesInvalid");
         if (input.Attachments is null) return Result.Success();
         if (input.Attachments.Count > FlightTask.MaxAttachments)
@@ -85,10 +84,26 @@ internal static class FlightTaskInputs
             var retained = existing?.Performers.SingleOrDefault(old => old.Id == item.Id && old.Employee.StaffMemberId == item.StaffMemberId);
             performers.Add(new(retained?.Employee ?? staff.Value.Single(s => s.StaffMemberId == item.StaffMemberId), period.Value, item.Notes, item.Id));
         }
+        var tools = await ResolveToolsAsync(input.Tools,
+            item => existing?.Tools.SingleOrDefault(old => old.Id == item.Id && old.Tool.ToolId == item.ResourceId)?.Tool, masterData, ct);
+        if (tools.IsFailure) return tools.Error;
+        var materials = await ResolveMaterialsAsync(input.Materials,
+            item => existing?.Materials.SingleOrDefault(old => old.Id == item.Id && old.Material.MaterialId == item.ResourceId)?.Material, masterData, ct);
+        if (materials.IsFailure) return materials.Error;
+        var supports = await ResolveGeneralSupportsAsync(input.GeneralSupports,
+            item => existing?.GeneralSupports.SingleOrDefault(old => old.Id == item.Id && old.GeneralSupport.GeneralSupportId == item.ResourceId)?.GeneralSupport, masterData, ct);
+        if (supports.IsFailure) return supports.Error;
+        return new ResolvedFlightTaskInput(chapter, window.Value, performers, tools.Value, materials.Value, supports.Value);
+    }
+
+    internal static async Task<Result<IReadOnlyList<FlightTaskToolInput>>> ResolveToolsAsync(
+        IReadOnlyList<SaveFlightTaskResourceRequest> inputs, Func<SaveFlightTaskResourceRequest, ToolSnapshot?> retained,
+        IMasterDataReader masterData, CancellationToken ct)
+    {
         var tools = new List<FlightTaskToolInput>();
-        foreach (var item in input.Tools)
+        foreach (var item in inputs)
         {
-            var snapshot = existing?.Tools.SingleOrDefault(old => old.Id == item.Id && old.Tool.ToolId == item.ResourceId)?.Tool;
+            var snapshot = retained(item);
             if (snapshot is null)
             {
                 var reference = await masterData.GetToolAsync(item.ResourceId, ct);
@@ -99,10 +114,17 @@ internal static class FlightTaskInputs
             if (usage.IsFailure) return usage.Error;
             tools.Add(new(snapshot, usage.Value, item.Notes, item.Id));
         }
+        return tools;
+    }
+
+    internal static async Task<Result<IReadOnlyList<FlightTaskMaterialInput>>> ResolveMaterialsAsync(
+        IReadOnlyList<SaveFlightTaskResourceRequest> inputs, Func<SaveFlightTaskResourceRequest, MaterialSnapshot?> retained,
+        IMasterDataReader masterData, CancellationToken ct)
+    {
         var materials = new List<FlightTaskMaterialInput>();
-        foreach (var item in input.Materials)
+        foreach (var item in inputs)
         {
-            var snapshot = existing?.Materials.SingleOrDefault(old => old.Id == item.Id && old.Material.MaterialId == item.ResourceId)?.Material;
+            var snapshot = retained(item);
             if (snapshot is null)
             {
                 var reference = await masterData.GetMaterialAsync(item.ResourceId, ct);
@@ -113,10 +135,17 @@ internal static class FlightTaskInputs
             if (usage.IsFailure) return usage.Error;
             materials.Add(new(snapshot, usage.Value, item.Notes, item.Id));
         }
+        return materials;
+    }
+
+    internal static async Task<Result<IReadOnlyList<FlightTaskGeneralSupportInput>>> ResolveGeneralSupportsAsync(
+        IReadOnlyList<SaveFlightTaskResourceRequest> inputs, Func<SaveFlightTaskResourceRequest, GeneralSupportSnapshot?> retained,
+        IMasterDataReader masterData, CancellationToken ct)
+    {
         var supports = new List<FlightTaskGeneralSupportInput>();
-        foreach (var item in input.GeneralSupports)
+        foreach (var item in inputs)
         {
-            var snapshot = existing?.GeneralSupports.SingleOrDefault(old => old.Id == item.Id && old.GeneralSupport.GeneralSupportId == item.ResourceId)?.GeneralSupport;
+            var snapshot = retained(item);
             if (snapshot is null)
             {
                 var reference = await masterData.GetGeneralSupportAsync(item.ResourceId, ct);
@@ -127,7 +156,7 @@ internal static class FlightTaskInputs
             if (usage.IsFailure) return usage.Error;
             supports.Add(new(snapshot, usage.Value, item.Notes, item.Id));
         }
-        return new ResolvedFlightTaskInput(chapter, window.Value, performers, tools, materials, supports);
+        return supports;
     }
 
     internal static bool CoreMatches(FlightTask task, SaveFlightTaskRequest input) =>
@@ -139,7 +168,12 @@ internal static class FlightTaskInputs
         task.Materials.Count == input.Materials.Count && task.Materials.All(old => input.Materials.Any(item => ResourceMatches(old.Id, old.Material.MaterialId, old.Usage, old.Notes, item))) &&
         task.GeneralSupports.Count == input.GeneralSupports.Count && task.GeneralSupports.All(old => input.GeneralSupports.Any(item => ResourceMatches(old.Id, old.GeneralSupport.GeneralSupportId, old.Usage, old.Notes, item)));
 
-    private static bool ResourceMatches(Guid id, Guid resourceId, ResourceUsage usage, string? notes, SaveFlightTaskResourceRequest item) =>
+    internal static bool ResourcesValid(IReadOnlyList<SaveFlightTaskResourceRequest> list) =>
+        list.All(item => item is not null && item.Id != Guid.Empty && item.ResourceId != Guid.Empty) &&
+        list.Select(item => item.Id).Distinct().Count() == list.Count &&
+        list.Select(item => item.ResourceId).Distinct().Count() == list.Count;
+
+    internal static bool ResourceMatches(Guid id, Guid resourceId, ResourceUsage usage, string? notes, SaveFlightTaskResourceRequest item) =>
         id == item.Id && resourceId == item.ResourceId && usage.Quantity == item.Quantity && usage.FromUtc == item.StartUtc && usage.ToUtc == item.EndUtc && notes == Normalize(item.Notes);
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

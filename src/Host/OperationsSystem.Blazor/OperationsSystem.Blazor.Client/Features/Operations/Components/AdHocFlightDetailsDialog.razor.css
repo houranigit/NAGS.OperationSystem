@@ -26,3 +26,9 @@
     gap: var(--os-space-2);
     padding-block-start: var(--os-space-2);
 }
+
+.ad-hoc-flight-type {
+    display: flex;
+    align-items: center;
+    gap: var(--os-space-2);
+}

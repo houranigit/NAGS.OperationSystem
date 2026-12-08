@@ -307,8 +307,8 @@ internal static class FlightExportDocumentFactory
         sheet.Cell(rowNumber, 2).SetValue(SpreadsheetSafeText(approved?.ApprovalNumber ?? "-"));
         sheet.Cell(rowNumber, 3).SetValue(SpreadsheetSafeText(DisplayFlightNumber(row, row.FlightNumber)));
         SetOptionalText(sheet.Cell(rowNumber, 4), approved is null ? null : DisplayFlightNumber(row, approved.ActualFlightNumber));
-        sheet.Cell(rowNumber, 5).SetValue(ToWorkbookDate(row.ScheduledArrivalUtc, timeZone));
-        sheet.Cell(rowNumber, 6).SetValue(ToWorkbookDate(row.ScheduledDepartureUtc, timeZone));
+        SetOptionalDate(sheet.Cell(rowNumber, 5), row.ScheduledArrivalUtc, timeZone);
+        SetOptionalDate(sheet.Cell(rowNumber, 6), row.ScheduledDepartureUtc, timeZone);
         SetOptionalDate(sheet.Cell(rowNumber, 7), approved?.ActualArrivalUtc, timeZone);
         SetOptionalDate(sheet.Cell(rowNumber, 8), approved?.ActualDepartureUtc, timeZone);
         SetOptionalMinutes(sheet.Cell(rowNumber, 9), ArrivalDelay(row));
@@ -586,12 +586,12 @@ internal static class FlightExportDocumentFactory
     public static LegacySystemIdRequest CollectLegacySystemIdRequest(IReadOnlyList<FlightExportRowDto> rows) => new(
         Services: rows.SelectMany(row => row.PlannedServiceIds.Concat(
             row.ApprovedWorkOrder?.ServiceDetails.Select(item => item.ServiceId) ?? [])).Distinct().ToArray(),
-        Tools: rows.SelectMany(row => row.ApprovedWorkOrder?.TaskDetails.SelectMany(task => task.Tools.Select(item => item.ResourceId)) ?? []).Distinct().ToArray(),
-        Materials: rows.SelectMany(row => row.ApprovedWorkOrder?.TaskDetails.SelectMany(task => task.Materials.Select(item => item.ResourceId)) ?? []).Distinct().ToArray(),
-        GeneralSupports: rows.SelectMany(row => row.ApprovedWorkOrder?.TaskDetails.SelectMany(task => task.GeneralSupports.Select(item => item.ResourceId)) ?? []).Distinct().ToArray(),
+        Tools: rows.SelectMany(row => row.ApprovedWorkOrder is { } work ? work.Tools.Concat(work.TaskDetails.SelectMany(task => task.Tools)).Select(item => item.ResourceId) : []).Distinct().ToArray(),
+        Materials: rows.SelectMany(row => row.ApprovedWorkOrder is { } work ? work.Materials.Concat(work.TaskDetails.SelectMany(task => task.Materials)).Select(item => item.ResourceId) : []).Distinct().ToArray(),
+        GeneralSupports: rows.SelectMany(row => row.ApprovedWorkOrder is { } work ? work.GeneralSupports.Concat(work.TaskDetails.SelectMany(task => task.GeneralSupports)).Select(item => item.ResourceId) : []).Distinct().ToArray(),
         Customers: rows.Select(row => row.CustomerId).Distinct().ToArray(),
         Stations: rows.Select(row => row.StationId).Distinct().ToArray(),
-        OperationTypes: rows.Select(row => row.OperationTypeId).Distinct().ToArray(),
+        OperationTypes: rows.Select(row => row.OperationTypeId).OfType<Guid>().Distinct().ToArray(),
         AircraftTypes: rows.Select(row => row.ApprovedWorkOrder?.AircraftTypeId).OfType<Guid>().Distinct().ToArray(),
         StaffMembers: rows.SelectMany(row => row.AssignedStaffMemberIds).Distinct().ToArray());
 
@@ -816,11 +816,26 @@ internal static class FlightExportDocumentFactory
                     };
         }
         if (workOrder.TaskDetails.Count == 0)
-            foreach (var (type, column, names) in new[]
-                     { ("Task", 28, workOrder.TaskNames), ("Tool", 22, workOrder.ToolNames),
-                         ("Material", 23, workOrder.MaterialNames), ("General Support", 24, workOrder.GeneralSupportNames) })
+            foreach (var name in workOrder.TaskNames)
+                yield return new("Task", 28, name);
+
+        foreach (var (type, column, usages, names) in new[]
+                 { ("Tool", 22, workOrder.Tools, workOrder.ToolNames), ("Material", 23, workOrder.Materials, workOrder.MaterialNames),
+                     ("General Support", 24, workOrder.GeneralSupports, workOrder.GeneralSupportNames) })
+        {
+            foreach (var usage in usages)
+                yield return new(type, column, usage.Name)
+                {
+                    CatalogId = usage.ResourceId,
+                    CalculationType = usage.CalculationType,
+                    Quantity = usage.Quantity,
+                    FromUtc = usage.FromUtc,
+                    ToUtc = usage.ToUtc
+                };
+            if (workOrder.TaskDetails.Count == 0 && usages.Count == 0)
                 foreach (var name in names)
                     yield return new(type, column, name);
+        }
     }
 
     private static IXLWorksheet CreateDetailWorksheetFrame(
@@ -1420,7 +1435,7 @@ internal static class FlightExportDocumentFactory
 
     private static string DisplayFlightNumber(FlightExportRowDto row, string flightNumber)
     {
-        if (string.IsNullOrWhiteSpace(row.CustomerIataCode))
+        if (string.IsNullOrWhiteSpace(flightNumber) || string.IsNullOrWhiteSpace(row.CustomerIataCode))
             return flightNumber;
 
         var prefix = row.CustomerIataCode.Trim().ToUpperInvariant();
@@ -1437,7 +1452,7 @@ internal static class FlightExportDocumentFactory
             : $"{row.CustomerIataCode.Trim().ToUpperInvariant()} - {row.CustomerName}";
 
     private static TimeSpan? ScheduledDuration(FlightExportRowDto row) =>
-        NonNegative(row.ScheduledDepartureUtc - row.ScheduledArrivalUtc);
+        row is { ScheduledArrivalUtc: { } sta, ScheduledDepartureUtc: { } std } ? NonNegative(std - sta) : null;
 
     private static TimeSpan? ActualDuration(FlightExportRowDto row) =>
         row.ApprovedWorkOrder is { ActualArrivalUtc: { } ata, ActualDepartureUtc: { } atd }

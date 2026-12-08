@@ -9,7 +9,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** A display summary of persisted reports and this account's durable local input, not approval. */
-enum class FlightCardReportStatus { Scheduled, DueSoon, ArrivalNotRecorded, OnGround, ReturnedToRamp, Departed, Canceled, Conflict }
+enum class FlightCardReportStatus { Scheduled, NonFlight, DueSoon, ArrivalNotRecorded, OnGround, ReturnedToRamp, Departed, Canceled, Conflict }
 
 // Matches the existing 30-minute flight reminder milestone.
 private val DueSoonWindow: Duration = Duration.ofMinutes(30)
@@ -29,10 +29,11 @@ internal fun FlightListItem.cardReportStatus(
         hasOpenReturnToRamp == true -> FlightCardReportStatus.ReturnedToRamp
         departure -> FlightCardReportStatus.Departed
         arrival -> FlightCardReportStatus.OnGround
+        !isFlight -> FlightCardReportStatus.NonFlight
         // Legacy snapshots cannot establish that an arrival is missing until refreshed.
         hasArrivalSubmission == null || hasDepartureSubmission == null || hasCancellationSubmission == null -> FlightCardReportStatus.Scheduled
         else -> {
-            val sta = runCatching { parseOffsetDateTime(scheduledArrivalUtc).toInstant() }.getOrNull()
+            val sta = runCatching { parseOffsetDateTime(requireNotNull(scheduledArrivalUtc)).toInstant() }.getOrNull()
             when {
                 sta == null -> FlightCardReportStatus.Scheduled
                 !sta.isAfter(now) -> FlightCardReportStatus.ArrivalNotRecorded
@@ -45,7 +46,7 @@ internal fun FlightListItem.cardReportStatus(
 
 /** Future minutes round up; elapsed minutes round down, keeping sub-minute values at STA now. */
 internal fun FlightListItem.cardStaMinutes(now: Instant): Long? = runCatching {
-    val remaining = Duration.between(now, parseOffsetDateTime(scheduledArrivalUtc).toInstant())
+    val remaining = Duration.between(now, parseOffsetDateTime(requireNotNull(scheduledArrivalUtc)).toInstant())
     if (remaining.isNegative) -remaining.negated().toMinutes()
     else remaining.toMinutes() + if (remaining.minusMinutes(remaining.toMinutes()).isZero) 0 else 1
 }.getOrNull()

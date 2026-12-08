@@ -1,6 +1,5 @@
 .portal-work-records,
 .portal-work-fields,
-.portal-task-resources,
 .portal-work-entries {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -272,8 +271,7 @@
     }
 }
 
-.portal-work-grid ::deep .portal-work-full,
-.portal-work-entry-row ::deep .portal-work-full {
+.portal-work-grid ::deep .portal-work-full {
     grid-column: 1 / -1;
 }
 
@@ -315,14 +313,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
 }
 
-.portal-work-entry-row ::deep .portal-operation-date-heading,
-.portal-work-entry-row ::deep .portal-work-quantity > .os-operation-label {
+.portal-work-entry-row ::deep .portal-operation-date-heading {
     min-block-size: var(--portal-operation-date-heading-size);
     align-content: center;
-}
-
-.portal-work-entry-row ::deep .portal-work-quantity {
-    grid-column: span 2;
 }
 
 .portal-performer-period + .portal-performer-period {
@@ -397,10 +390,6 @@
 
     .portal-work-entry-row:has(> .portal-work-entry-actions) ::deep > .portal-operation-date:first-child {
         grid-column: 1 / -1;
-    }
-
-    .portal-work-entry-row ::deep .portal-work-quantity {
-        grid-column: auto;
     }
 
     .portal-performer-period > .portal-work-entry-actions {

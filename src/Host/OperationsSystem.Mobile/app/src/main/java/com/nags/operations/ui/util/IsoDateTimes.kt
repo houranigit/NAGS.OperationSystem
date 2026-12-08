@@ -37,16 +37,20 @@ fun formatIsoDateForDisplay(iso: String, zoneId: ZoneId = ZoneId.systemDefault()
         iso
     }
 
-fun formatIsoTimeForDisplay(iso: String, zoneId: ZoneId = ZoneId.systemDefault()): String =
-    try {
+fun formatIsoTimeForDisplay(iso: String?, zoneId: ZoneId = ZoneId.systemDefault()): String {
+    if (iso == null) return "—"
+    return try {
         parseInUserZone(iso, zoneId).format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
     } catch (_: Exception) {
         iso
     }
+}
 
 /** The date range uses local calendar days; the card's STA and STD fields contain times only. */
-fun formatFlightDateRangeForDisplay(arrivalIso: String, departureIso: String, zoneId: ZoneId = ZoneId.systemDefault()): String =
-    try {
+fun formatFlightDateRangeForDisplay(arrivalIso: String?, departureIso: String?, zoneId: ZoneId = ZoneId.systemDefault()): String {
+    val first = arrivalIso ?: departureIso ?: return "—"
+    if (arrivalIso == null || departureIso == null) return formatIsoDateForDisplay(first, zoneId)
+    return try {
         val arrival = parseInUserZone(arrivalIso, zoneId).toLocalDate()
         val departure = parseInUserZone(departureIso, zoneId).toLocalDate()
         val locale = Locale.getDefault()
@@ -61,9 +65,17 @@ fun formatFlightDateRangeForDisplay(arrivalIso: String, departureIso: String, zo
     } catch (_: Exception) {
         formatIsoDateForDisplay(arrivalIso, zoneId)
     }
+}
+
+internal fun formatFlightScheduleForDisplay(arrivalIso: String?, departureIso: String?, localDate: String?, zone: ZoneId): String {
+    if (arrivalIso != null || departureIso != null) return formatFlightDateRangeForDisplay(arrivalIso, departureIso, zone)
+    return localDate?.let { raw -> runCatching {
+        java.time.LocalDate.parse(raw).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault()))
+    }.getOrNull() } ?: "—"
+}
 
 /** Flight metadata carries the validated station zone; device settings never select it. */
 fun stationTimeZone(id: String): ZoneId = ZoneId.of(id)
 
-fun operationLocalTime(iso: String, zone: ZoneId): String =
-    runCatching { parseInUserZone(iso, zone).toLocalDateTime().toString() }.getOrDefault("")
+fun operationLocalTime(iso: String?, zone: ZoneId): String =
+    iso?.let { runCatching { parseInUserZone(it, zone).toLocalDateTime().toString() }.getOrNull() }.orEmpty()

@@ -6,7 +6,6 @@ using BuildingBlocks.Application.Persistence;
 using BuildingBlocks.Domain.Results;
 using FluentValidation;
 using MasterData.Contracts.Readers;
-using MasterData.Contracts.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
@@ -55,9 +54,9 @@ public sealed class GetFlightInvitationOptionsQueryHandler(
             if (access.IsFailure)
                 return access.Error;
         }
-        if (flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType)
+        if (flight.IsFlight && flight.IsAdHoc)
             return FlightAssignmentGuard.AdHocError();
-        if (flight.IsPerLanding)
+        if (flight.IsFlight && flight.IsPerLanding)
             return FlightAssignmentGuard.PerLandingError();
 
         var assigned = flight.AssignedEmployees.Select(employee => employee.Employee.StaffMemberId).ToHashSet();
@@ -123,9 +122,9 @@ public sealed class InviteEmployeesToFlightCommandHandler(
             if (access.IsFailure)
                 return access.Error;
         }
-        if (flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType)
+        if (flight.IsFlight && flight.IsAdHoc)
             return FlightAssignmentGuard.AdHocError();
-        if (flight.IsPerLanding)
+        if (flight.IsFlight && flight.IsPerLanding)
             return FlightAssignmentGuard.PerLandingError();
 
         var assigned = flight.AssignedEmployees.Select(employee => employee.Employee.StaffMemberId).ToHashSet();

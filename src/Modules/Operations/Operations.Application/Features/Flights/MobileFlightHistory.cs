@@ -33,7 +33,7 @@ public sealed class GetMobileFlightHistoryQueryHandler(IOperationsDbContext db, 
             select new { Flight = flight, activity.LastInteractionAtUtc, activity.UsedSearch };
         if (request.UsedSearchOnly)
             query = query.Where(item => item.UsedSearch &&
-                item.Flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+                item.Flight.IsFlight && item.Flight.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
                 !item.Flight.PlannedServices.Any(service => service.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService));
         var total = await query.LongCountAsync(cancellationToken);
         List<MobileFlightListItemDto> items = [];

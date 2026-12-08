@@ -189,6 +189,68 @@ public sealed class FlightNumberDialogTests
         runtime.Writes.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Non_flight_scheduling_can_submit_only_customer_and_station(bool bulkMode)
+    {
+        var (dialog, runtime) = CreateDialog("XY", "", bulkMode);
+        SetModel(dialog, "IsFlight", false);
+        SetModel(dialog, "OperationTypeId", null);
+        typeof(ScheduleFlightDialog).GetMethod("OnFlightTypeChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(dialog, null);
+
+        await InvokeAsync(dialog, "NextAsync");
+        if (bulkMode)
+            await InvokeAsync(dialog, "NextAsync");
+
+        ReadField<int>(dialog, "step").ShouldBe(bulkMode ? 2 : 1);
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+
+        await InvokeAsync(dialog, bulkMode ? "CreateBulkAsync" : "CreateAsync");
+
+        if (bulkMode)
+        {
+            var request = runtime.BulkSchedule.ShouldNotBeNull();
+            request.IsFlight.ShouldBeFalse();
+            request.FlightNumber.ShouldBeNull();
+            request.OperationTypeId.ShouldBeNull();
+            request.ScheduledArrivalTimeUtc.ShouldBeNull();
+            request.ScheduledDepartureTimeUtc.ShouldBeNull();
+            request.SelectedDates.ShouldBeEmpty();
+            request.PlannedServiceIds.ShouldBeEmpty();
+            request.AssignedStaffMemberIds.ShouldBeEmpty();
+        }
+        else
+        {
+            var request = runtime.SingleSchedule.ShouldNotBeNull();
+            request.IsFlight.ShouldBeFalse();
+            request.FlightNumber.ShouldBeNull();
+            request.OperationTypeId.ShouldBeNull();
+            request.ScheduledArrivalUtc.ShouldBeNull();
+            request.ScheduledDepartureUtc.ShouldBeNull();
+            request.PlannedServiceIds.ShouldBeEmpty();
+            request.AssignedStaffMemberIds.ShouldBeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task Non_flight_scheduling_rejects_combining_per_landing_with_other_services()
+    {
+        var (dialog, runtime) = CreateDialog("XY", "");
+        SetModel(dialog, "IsFlight", false);
+        var perLanding = new ServiceOption(Guid.NewGuid(), "Aircraft Per Landing", true);
+        var other = new ServiceOption(Guid.NewGuid(), "Other service", false);
+        SetField(dialog, "services", new[] { perLanding, other });
+        SetModel(dialog, "PlannedServiceIds", new HashSet<Guid> { perLanding.Id, other.Id });
+
+        await InvokeAsync(dialog, "NextAsync");
+        await InvokeAsync(dialog, "SubmitAsync");
+
+        ReadField<string>(dialog, "errorMessage").ShouldContain("must be the only planned service");
+        runtime.Writes.ShouldBe(0);
+    }
+
     [Fact]
     public async Task Scheduling_converts_entered_wall_clocks_using_the_selected_station()
     {
@@ -294,7 +356,7 @@ public sealed class FlightNumberDialogTests
     private static T ReadField<T>(ScheduleFlightDialog dialog, string name) =>
         (T)typeof(ScheduleFlightDialog).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dialog)!;
 
-    private static void SetModel(ScheduleFlightDialog dialog, string name, object value)
+    private static void SetModel(ScheduleFlightDialog dialog, string name, object? value)
     {
         var model = ReadField<object>(dialog, "model");
         model.GetType().GetProperty(name)!.SetValue(model, value);
@@ -307,6 +369,8 @@ public sealed class FlightNumberDialogTests
     {
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
         public FlightDetail? Detail { get; set; }
+        public ScheduleFlightRequestModel? SingleSchedule { get; private set; }
+        public ScheduleFlightsRequestModel? BulkSchedule { get; private set; }
         public string? ScheduledNumber { get; private set; }
         public DateTimeOffset? ScheduledArrivalUtc { get; private set; }
         public string? ScheduledTimeZoneId { get; private set; }
@@ -348,6 +412,7 @@ public sealed class FlightNumberDialogTests
             else if (args[2] is ScheduleFlightsRequestModel bulk)
             {
                 Writes++;
+                BulkSchedule = bulk;
                 ScheduledNumber = bulk.FlightNumber;
                 ScheduledTimeZoneId = bulk.TimeZoneId;
                 response = JsonSerializer.Serialize(new[] { Guid.NewGuid() });
@@ -356,6 +421,7 @@ public sealed class FlightNumberDialogTests
             {
                 Writes++;
                 var scheduled = (ScheduleFlightRequestModel)args[2]!;
+                SingleSchedule = scheduled;
                 ScheduledNumber = scheduled.FlightNumber;
                 ScheduledArrivalUtc = scheduled.ScheduledArrivalUtc;
                 response = JsonSerializer.Serialize(Guid.NewGuid());

@@ -891,7 +891,8 @@ class FlightsRepository internal constructor(
     private suspend fun cachedPageOrNull(session: FlightCacheSession, category: FlightCategory?, page: Int, size: Int, search: String?): FlightPage? {
         val cached = cachedSnapshotPageOrNull(session, category, page, size, search)
         if (cached != null) return withLocalAdHoc(cached, category, search)
-        val local = localAdHocFlights().filter { category == null || category == FlightCategory.AdHoc }
+        val local = localAdHocFlights().filter { detail -> category == null ||
+            category == if (detail.isFlight) FlightCategory.AdHoc else FlightCategory.NonFlights }
         val station = local.firstOrNull()?.stationId ?: return null
         val at = Instant.parse(now())
         return withLocalAdHoc(FlightPage(emptyList(), page.coerceAtLeast(1), size.coerceIn(1, SYNC_PAGE_SIZE),
@@ -900,17 +901,17 @@ class FlightsRepository internal constructor(
     }
 
     private suspend fun withLocalAdHoc(page: FlightPage, category: FlightCategory?, search: String?): FlightPage {
-        if (page.page != 1 || category != null && category != FlightCategory.AdHoc) return page
+        if (page.page != 1 || category == FlightCategory.MyFlights || category == FlightCategory.PerLanding) return page
         val term = search?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotEmpty)
         val local = localAdHocFlights().filter { it.stationId == page.stationId }.map { detail ->
             FlightListItem(detail.id, detail.flightNumber, detail.customerIataCode, detail.customerName,
                 detail.stationIata, detail.operationTypeName, detail.scheduledArrivalUtc, detail.scheduledDepartureUtc,
                 false, detail.aircraftTypeModel, detail.customerId, stationId = detail.stationId,
-                isMyAdHocFlight = true, isAdHocFlight = true, stationTimeZoneId = detail.stationTimeZoneId,
+                isMyAdHocFlight = true, isAdHocFlight = true, isFlight = detail.isFlight, scheduledLocalDate = detail.scheduledLocalDate, stationTimeZoneId = detail.stationTimeZoneId,
                 createdByUserId = detail.createdByUserId, createdByDisplayName = detail.createdByDisplayName,
                 hasArrivalSubmission = detail.arrivalSubmissions.isNotEmpty(), hasDepartureSubmission = detail.departureSubmissions.isNotEmpty(),
                 hasCancellationSubmission = detail.hasCancellationSubmission).withReturnToRampReports(detail)
-        }.filter { term == null || it.matchesSearch(term) }
+        }.filter { it.matches(category) && (term == null || it.matchesSearch(term)) }
         val new = local.filter { row -> page.items.none { it.id == row.id } }
         return page.copy(items = new + page.items, totalCount = page.totalCount + new.size)
     }
@@ -1117,8 +1118,8 @@ private fun FlightListItem.matchesSearch(term: String): Boolean {
     val idTerm = compactTerm.length == 32 && compactTerm.all { it in '0'..'9' || it in 'a'..'f' }
     val iata = customerIataCode?.lowercase(Locale.ROOT)
     return (idTerm && id.replace("-", "").lowercase(Locale.ROOT) == compactTerm) ||
-        flightNumber.lowercase(Locale.ROOT).contains(term) || customerName.lowercase(Locale.ROOT).contains(term) ||
-        (iata != null && (iata + flightNumber.lowercase(Locale.ROOT)).replace("-", "").replace(" ", "").contains(compactTerm))
+        flightNumber.orEmpty().lowercase(Locale.ROOT).contains(term) || customerName.lowercase(Locale.ROOT).contains(term) ||
+        (iata != null && (iata + flightNumber.orEmpty().lowercase(Locale.ROOT)).replace("-", "").replace(" ", "").contains(compactTerm))
 }
 
 /** Fresh detail metadata is authoritative for all three presence flags. */
@@ -1134,7 +1135,7 @@ private fun FlightListItem.withPlanning(detail: FlightDetail) = copy(
     customerName = detail.customerName, stationIataCode = detail.stationIata, operationTypeName = detail.operationTypeName,
     scheduledArrivalUtc = detail.scheduledArrivalUtc, scheduledDepartureUtc = detail.scheduledDepartureUtc,
     aircraftTypeModel = detail.aircraftTypeModel, stationTimeZoneId = detail.stationTimeZoneId,
-    isAdHocFlight = detail.isAdHocFlight,
+    isAdHocFlight = detail.isAdHocFlight, isFlight = detail.isFlight, scheduledLocalDate = detail.scheduledLocalDate,
 )
 
 /** A known server false must not be replaced by an older cached detail's positive report. */

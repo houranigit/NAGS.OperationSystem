@@ -170,6 +170,9 @@ class FlightsViewModel internal constructor(
     private val loadPendingReturnToRampAttachment: suspend (String, String, String) -> String? = { _, _, _ -> null },
     private val readCachedPage: suspend (FlightCategory, Int, Int, String?) -> FlightPage? = { _, _, _, _ -> null },
     private val readCachedFlight: suspend (String) -> FlightDetail? = { null },
+    val pendingFlightResources: Flow<List<com.nags.operations.data.PendingFlightResources>> = flowOf(emptyList()),
+    val stageFlightResources: suspend (FlightDetail, com.nags.operations.data.FlightResourceCollections, com.nags.operations.data.FlightResourceCollections) -> Unit =
+        { _, _, _ -> error("Work order resources cannot be saved.") },
 ) : ViewModel() {
     constructor(repository: FlightsRepository, authRepository: AuthRepository, networkMonitor: NetworkMonitor,
         sharedCatalogsRepository: SharedCatalogsRepository, arrivalRepository: com.nags.operations.data.repo.FlightArrivalsRepository,
@@ -191,7 +194,13 @@ class FlightsViewModel internal constructor(
         returnToRampRepository: com.nags.operations.data.repo.FlightReturnsToRampRepository? = null,
         loadReturnToRampSignature: suspend (FlightDetail, String) -> ByteArray? = { _, _ -> null },
         loadPendingReturnToRampAttachment: suspend (String, String, String) -> String? = { _, _, _ -> null },
-        sourceCachedPage: (suspend (Int, Int, String?) -> FlightPage?)? = null) : this(
+        sourceCachedPage: (suspend (Int, Int, String?) -> FlightPage?)? = null,
+        pendingFlightResources: Flow<List<com.nags.operations.data.PendingFlightResources>> = flowOf(emptyList()),
+        stageFlightResources: suspend (FlightDetail, com.nags.operations.data.FlightResourceCollections, com.nags.operations.data.FlightResourceCollections) -> Unit =
+            { _, _, _ -> error("Work order resources cannot be saved.") },
+    ) : this(
+        pendingFlightResources = pendingFlightResources,
+        stageFlightResources = stageFlightResources,
         returnsToRamp = returnToRampRepository,
         loadReturnToRampSignature = loadReturnToRampSignature,
         loadPendingReturnToRampAttachment = loadPendingReturnToRampAttachment,

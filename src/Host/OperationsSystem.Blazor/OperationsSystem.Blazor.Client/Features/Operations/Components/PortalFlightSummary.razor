@@ -1,13 +1,16 @@
 <div class="portal-flight-summary">
-    <div class="portal-flight-summary-icon" aria-hidden="true"><RadzenIcon Icon="flight" /></div>
+    <div class="portal-flight-summary-icon" aria-hidden="true"><RadzenIcon Icon="@(Flight.IsFlight ? "flight" : "assignment")" /></div>
     <div class="portal-flight-summary-body">
         <div class="portal-flight-summary-heading">
-            <h2>@Flight.FlightNumber</h2>
+            <h2>@Flight.DisplayName</h2>
             @if (StatusLabel is not null)
             {
                 <StatusBadge Label="@StatusLabel" Tone="@StatusTone" />
             }
-            <span class="portal-flight-operation"><RadzenIcon Icon="settings" />@Flight.OperationTypeName</span>
+            @if (Flight.OperationTypeName is { } operation)
+            {
+                <span class="portal-flight-operation"><RadzenIcon Icon="settings" />@operation</span>
+            }
         </div>
         <div class="portal-flight-summary-meta">
             <span><RadzenIcon Icon="business" />@Flight.CustomerName</span>

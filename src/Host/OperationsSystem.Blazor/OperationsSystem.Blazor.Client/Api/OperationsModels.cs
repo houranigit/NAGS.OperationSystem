@@ -61,13 +61,13 @@ public sealed record DashboardFlightRow(
 
 public sealed record FlightListItem(
     Guid Id,
-    string FlightNumber,
+    string? FlightNumber,
     string? CustomerIataCode,
     string CustomerName,
     string StationIataCode,
-    string OperationTypeName,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    string? OperationTypeName,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     bool IsPerLanding,
     string StationTimeZoneId,
     Guid? StationId = null,
@@ -93,7 +93,12 @@ public sealed record FlightListItem(
     bool HasOpenTaskRecords = false,
     bool CanDelete = false,
     IReadOnlyList<string>? AssignedEmployeeNames = null,
-    bool IsDiscoveryOnly = false)
+    bool IsDiscoveryOnly = false,
+    bool IsFlight = true,
+    int ToolCount = 0,
+    int MaterialCount = 0,
+    int GeneralSupportCount = 0,
+    DateOnly? ScheduledLocalDate = null)
 {
     internal const string AutoClosedStatus = "AutoClosed";
 
@@ -136,19 +141,19 @@ public sealed record PortalFlightCancellationRequest(DateTimeOffset CanceledAtUt
 
 public sealed record FlightDetail(
     Guid Id,
-    string FlightNumber,
+    string? FlightNumber,
     Guid CustomerId,
     string? CustomerIataCode,
     string CustomerName,
     Guid StationId,
     string StationIata,
     string StationName,
-    Guid OperationTypeId,
-    string OperationTypeName,
+    Guid? OperationTypeId,
+    string? OperationTypeName,
     Guid? AircraftTypeId,
     string? AircraftTypeModel,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     bool IsPerLanding,
     IReadOnlyList<PlannedServiceModel> PlannedServices,
     IReadOnlyList<AssignedEmployeeModel> AssignedEmployees,
@@ -158,48 +163,54 @@ public sealed record FlightDetail(
     string StationTimeZoneId,
     bool IsAdHocFlight = false,
     bool CanEditSchedule = false,
-    string ApprovalStatus = FlightApprovalStatuses.NotApproved);
+    string ApprovalStatus = FlightApprovalStatuses.NotApproved,
+    bool IsFlight = true,
+    DateOnly? ScheduledLocalDate = null);
 
 internal sealed record AdHocFlightCreationContext(string StationIata, string StationName, string StationTimeZoneId, bool CanCreate);
 
-internal sealed record AdHocFlightDetails(Guid CustomerId, string FlightNumber,
-    DateTimeOffset ScheduledArrivalUtc, DateTimeOffset ScheduledDepartureUtc);
+internal sealed record AdHocFlightDetails(Guid CustomerId, string? FlightNumber,
+    DateTimeOffset? ScheduledArrivalUtc, DateTimeOffset? ScheduledDepartureUtc, bool IsFlight = true);
 
-internal sealed record CreatedAdHocFlight(Guid Id, string FlightNumber);
+internal sealed record CreatedAdHocFlight(Guid Id, string? FlightNumber, bool IsFlight = true);
 
 public sealed record ScheduleFlightRequestModel(
     Guid CustomerId,
     Guid StationId,
-    Guid OperationTypeId,
-    string FlightNumber,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    Guid? OperationTypeId,
+    string? FlightNumber,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
-    IReadOnlyList<Guid> AssignedStaffMemberIds);
+    IReadOnlyList<Guid> AssignedStaffMemberIds,
+    bool IsFlight = true);
 
 public sealed record ScheduleFlightsRequestModel(
     Guid CustomerId,
     Guid StationId,
-    Guid OperationTypeId,
-    string FlightNumber,
-    TimeOnly ScheduledArrivalTimeUtc,
-    TimeOnly ScheduledDepartureTimeUtc,
+    Guid? OperationTypeId,
+    string? FlightNumber,
+    TimeOnly? ScheduledArrivalTimeUtc,
+    TimeOnly? ScheduledDepartureTimeUtc,
     IReadOnlyList<DateOnly> SelectedDates,
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
     IReadOnlyList<Guid> AssignedStaffMemberIds,
-    string? TimeZoneId = null);
+    string? TimeZoneId = null,
+    bool IsFlight = true);
 
 public sealed record UpdateScheduledFlightRequestModel(
     Guid CustomerId,
     Guid StationId,
-    Guid OperationTypeId,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    Guid? OperationTypeId,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
-    IReadOnlyList<Guid>? AssignedStaffMemberIds = null);
+    IReadOnlyList<Guid>? AssignedStaffMemberIds = null,
+    bool IsFlight = true,
+    string? FlightNumber = null);
 
 public sealed record ChangeFlightNumberRequestModel(string FlightNumber);
 

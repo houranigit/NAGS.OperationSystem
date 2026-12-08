@@ -142,9 +142,15 @@
 
                     @if (IsTask)
                     {
-                        @Resources("Tools", "tool", record, record.Tools, Lookups.Tools, edit, end)
-                        @Resources("Materials", "material", record, record.Materials, Lookups.Materials, edit, end)
-                        @Resources("General support", "general support", record, record.GeneralSupports, Lookups.Supports, edit, end)
+                        <PortalWorkResourceEditor Title="Tools" ItemName="tool" Rows="@record.Tools" Options="@Lookups.Tools"
+                                                  Zone="@Zone" Validation="@Validation" CanEdit="@edit" CanSetEnd="@end"
+                                                  CanDelete="@CanDeleteRecords" InitialStart="@record.Start.Local" InitialEnd="@record.End.Local" Changed="@Changed" />
+                        <PortalWorkResourceEditor Title="Materials" ItemName="material" Rows="@record.Materials" Options="@Lookups.Materials"
+                                                  Zone="@Zone" Validation="@Validation" CanEdit="@edit" CanSetEnd="@end"
+                                                  CanDelete="@CanDeleteRecords" InitialStart="@record.Start.Local" InitialEnd="@record.End.Local" Changed="@Changed" />
+                        <PortalWorkResourceEditor Title="General support" ItemName="general support" Rows="@record.GeneralSupports" Options="@Lookups.Supports"
+                                                  Zone="@Zone" Validation="@Validation" CanEdit="@edit" CanSetEnd="@end"
+                                                  CanDelete="@CanDeleteRecords" InitialStart="@record.Start.Local" InitialEnd="@record.End.Local" Changed="@Changed" />
                     }
 
                     <PortalWorkNotes FlightId="@FlightId" RecordPath="@RecordPath(record)" Draft="@record" CanEdit="@edit" IdPrefix="@IdPrefix"
@@ -497,106 +503,4 @@
 
     private string RecordPath(PortalWorkDraft record) => $"{(IsTask ? "tasks" : "services")}/{record.Id}";
 
-    private IEnumerable<PortalCatalogChoice> ResourceOptions(
-        IReadOnlyList<PortalCatalogChoice> options, List<PortalResourceDraft> rows)
-    {
-        var saved = rows
-            .Where(row => options.All(option => option.Id != row.ResourceId))
-            .Select(row => new PortalCatalogChoice(row.ResourceId, row.Name, row.CalculationType))
-            .ToArray();
-        return LockSavedOptions(saved.Length == 0 ? options : options.Concat(saved), SavedResourceIds(rows));
-    }
-
-    private static IEnumerable<Guid> SavedResourceIds(IEnumerable<PortalResourceDraft> rows) =>
-        rows.Where(resource => resource.IsSaved).Select(resource => resource.ResourceId);
-
-    private async Task SelectResourcesAsync(PortalWorkDraft record, List<PortalResourceDraft> rows,
-        IReadOnlyList<PortalCatalogChoice> options, IEnumerable<Guid>? ids)
-    {
-        if (ReadOnly)
-            return;
-
-        var selected = (ids ?? []).ToHashSet();
-        if (!CanDeleteRecords)
-            selected.UnionWith(SavedResourceIds(rows));
-        rows.RemoveAll(resource => !selected.Contains(resource.ResourceId));
-        var retained = rows.Select(resource => resource.ResourceId).ToHashSet();
-
-        foreach (var option in options)
-        {
-            if (!selected.Contains(option.Id) || option.CalculationType is not { } type || !retained.Add(option.Id))
-                continue;
-
-            var resource = new PortalResourceDraft(Guid.NewGuid(), option.Id, option.Label, type, Zone);
-            if (type == ResourceCalculationType.Quantity)
-                resource.Quantity = 1;
-            else
-            {
-                resource.Start.Local = record.Start.Local;
-                resource.End.Local = record.End.Local;
-            }
-
-            rows.Add(resource);
-        }
-
-        await NotifyChangedAsync();
-    }
-
-    private RenderFragment Resources(string title, string name, PortalWorkDraft record, List<PortalResourceDraft> rows,
-        IReadOnlyList<PortalCatalogChoice> options, bool edit, bool end) => @<section class="portal-task-resources" aria-label="@title">
-        <PortalOperationFormField Label="@title">
-            <RadzenDropDown TValue="IEnumerable<Guid>" Data="@ResourceOptions(options, rows)"
-                            TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
-                            DisabledProperty="@nameof(PortalCatalogChoice.IsDisabled)"
-                            Value="@(rows.Select(row => row.ResourceId).ToArray())"
-                            ValueChanged="@(ids => SelectResourcesAsync(record, rows, options, ids))"
-                            Multiple="true" Chips="@CanDeleteRecords" MaxSelectedLabels="2" SelectedItemsText="selected"
-                            AllowClear="@CanDeleteRecords" AllowSelectAll="@CanDeleteRecords"
-                            AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                            Placeholder="@($"Select {title.ToLowerInvariant()}")" Disabled="@(!edit || options.Count == 0 && rows.Count == 0)"
-                            aria-label="@title" />
-        </PortalOperationFormField>
-        @if (rows.Count > 0)
-        {
-            <div class="portal-work-entries">
-                @foreach (var resource in rows)
-                {
-                    var deleteLabel = $"Delete {name} {resource.Name}";
-                    <div class="portal-work-entry portal-work-entry-layout" @key="resource.Id">
-                        <div class="portal-work-entry-label">
-                            <strong>@resource.Name</strong>
-                            <PortalFieldError Validation="@Validation" Field="@Field(resource.Id, "resource")" />
-                        </div>
-                        <div class="portal-work-entry-details portal-work-entry-row">
-                            @if (resource.CalculationType is ResourceCalculationType.Quantity)
-                            {
-                                <PortalOperationFormField Label="Quantity" Required="true" Class="portal-work-quantity"
-                                                          Validation="@Validation" Field="@Field(resource.Id, "quantity")">
-                                    <RadzenNumeric TValue="decimal?" @bind-Value="resource.Quantity" @bind-Value:after="NotifyChangedAsync"
-                                                   Immediate="true" Disabled="@(!edit)" InputAttributes="@(Validation?.InputAttributes(Field(resource.Id, "quantity")))" />
-                                </PortalOperationFormField>
-                            }
-                            @if (resource.CalculationType is ResourceCalculationType.Duration)
-                            {
-                                @PeriodFields(resource.Id, resource.Start, resource.End, edit, end)
-                            }
-                            @if (edit && CanRemoveEntry(resource.IsSaved))
-                            {
-                                <div class="portal-work-entry-actions">
-                                    <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small"
-                                                  title="@deleteLabel" aria-label="@deleteLabel"
-                                                  Click="@(() => RemoveEntryAsync(rows, resource, resource.IsSaved))" />
-                                </div>
-                            }
-                            <PortalOperationFormField Label="Resource notes" Class="portal-work-full"
-                                                      Validation="@Validation" Field="@Field(resource.Id, "notes")">
-                                <RadzenTextArea @bind-Value="resource.Notes" @bind-Value:after="NotifyChangedAsync" Immediate="true" Rows="2" Disabled="@(!edit)"
-                                                aria-invalid="@Invalid(resource.Id, "notes")" aria-describedby="@Description(resource.Id, "notes")" />
-                            </PortalOperationFormField>
-                        </div>
-                    </div>
-                }
-            </div>
-        }
-    </section>;
 }

@@ -119,8 +119,15 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsAutoClosed")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsFlight")
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("LastReturnToRampSequence")
                         .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("NonFlightWorkOrderSubmittedAtUtc")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -292,6 +299,62 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.ToTable("flight_departure_submissions", "operations", t =>
                         {
                             t.HasCheckConstraint("CK_flight_departure_submissions_SubmitterSnapshot", "([SubmittedByStaffMemberId] IS NULL AND [SubmittedByStaffFullName] IS NULL AND [SubmittedByStaffEmployeeId] IS NULL) OR ([SubmittedByStaffMemberId] IS NOT NULL AND [SubmittedByStaffFullName] IS NOT NULL AND [SubmittedByStaffEmployeeId] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Operations.Domain.Flights.FlightGeneralSupport", b =>
+                {
+                    b.Property<Guid>("FlightId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("GeneralSupportId")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GeneralSupportId");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("FlightId", "Id");
+
+                    b.HasIndex("FlightId", "GeneralSupportId")
+                        .IsUnique();
+
+                    b.ToTable("flight_general_supports", "operations", t =>
+                        {
+                            t.HasCheckConstraint("CK_flight_general_supports_ResourceUsage", "([CalculationType] = 0 AND [Quantity] IS NOT NULL AND [Quantity] > 0 AND [FromUtc] IS NULL AND [ToUtc] IS NULL) OR ([CalculationType] = 1 AND [Quantity] IS NULL AND [FromUtc] IS NOT NULL AND ([ToUtc] IS NULL OR [ToUtc] >= [FromUtc]))");
+                        });
+                });
+
+            modelBuilder.Entity("Operations.Domain.Flights.FlightMaterial", b =>
+                {
+                    b.Property<Guid>("FlightId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MaterialId")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("MaterialId");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("FlightId", "Id");
+
+                    b.HasIndex("FlightId", "MaterialId")
+                        .IsUnique();
+
+                    b.ToTable("flight_materials", "operations", t =>
+                        {
+                            t.HasCheckConstraint("CK_flight_materials_ResourceUsage", "([CalculationType] = 0 AND [Quantity] IS NOT NULL AND [Quantity] > 0 AND [FromUtc] IS NULL AND [ToUtc] IS NULL) OR ([CalculationType] = 1 AND [Quantity] IS NULL AND [FromUtc] IS NOT NULL AND ([ToUtc] IS NULL OR [ToUtc] >= [FromUtc]))");
                         });
                 });
 
@@ -682,6 +745,34 @@ namespace Operations.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Operations.Domain.Flights.FlightTool", b =>
+                {
+                    b.Property<Guid>("FlightId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("ToolId")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("ToolId");
+
+                    b.HasKey("FlightId", "Id");
+
+                    b.HasIndex("FlightId", "ToolId")
+                        .IsUnique();
+
+                    b.ToTable("flight_tools", "operations", t =>
+                        {
+                            t.HasCheckConstraint("CK_flight_tools_ResourceUsage", "([CalculationType] = 0 AND [Quantity] IS NOT NULL AND [Quantity] > 0 AND [FromUtc] IS NULL AND [ToUtc] IS NULL) OR ([CalculationType] = 1 AND [Quantity] IS NULL AND [FromUtc] IS NOT NULL AND ([ToUtc] IS NULL OR [ToUtc] >= [FromUtc]))");
+                        });
+                });
+
             modelBuilder.Entity("Operations.Domain.Flights.FlightUserActivity", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -886,11 +977,15 @@ namespace Operations.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("FlightId")
                                 .HasColumnType("uniqueidentifier");
 
-                            b1.Property<DateTimeOffset>("Sta")
+                            b1.Property<DateOnly?>("LocalDate")
+                                .HasColumnType("date")
+                                .HasColumnName("ScheduledLocalDate");
+
+                            b1.Property<DateTimeOffset?>("Sta")
                                 .HasColumnType("datetimeoffset")
                                 .HasColumnName("ScheduledArrivalUtc");
 
-                            b1.Property<DateTimeOffset>("Std")
+                            b1.Property<DateTimeOffset?>("Std")
                                 .HasColumnType("datetimeoffset")
                                 .HasColumnName("ScheduledDepartureUtc");
 
@@ -936,11 +1031,9 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.Navigation("Customer")
                         .IsRequired();
 
-                    b.Navigation("FlightNumber")
-                        .IsRequired();
+                    b.Navigation("FlightNumber");
 
-                    b.Navigation("OperationType")
-                        .IsRequired();
+                    b.Navigation("OperationType");
 
                     b.Navigation("Schedule")
                         .IsRequired();
@@ -1334,6 +1427,158 @@ namespace Operations.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("SubmittedByEmployee");
+                });
+
+            modelBuilder.Entity("Operations.Domain.Flights.FlightGeneralSupport", b =>
+                {
+                    b.HasOne("Operations.Domain.Flights.Flight", null)
+                        .WithMany("GeneralSupports")
+                        .HasForeignKey("FlightId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.GeneralSupportSnapshot", "GeneralSupport", b1 =>
+                        {
+                            b1.Property<Guid>("FlightGeneralSupportFlightId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("FlightGeneralSupportId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("CalculationType")
+                                .HasColumnType("int")
+                                .HasDefaultValue(0)
+                                .HasColumnName("CalculationType");
+
+                            b1.Property<Guid>("GeneralSupportId")
+                                .ValueGeneratedOnUpdateSometimes()
+                                .HasColumnType("uniqueidentifier")
+                                .HasColumnName("GeneralSupportId");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)")
+                                .HasColumnName("GeneralSupportName");
+
+                            b1.HasKey("FlightGeneralSupportFlightId", "FlightGeneralSupportId");
+
+                            b1.ToTable("flight_general_supports", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightGeneralSupportFlightId", "FlightGeneralSupportId");
+                        });
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
+                        {
+                            b1.Property<Guid>("FlightGeneralSupportFlightId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("FlightGeneralSupportId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<DateTimeOffset?>("FromUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("FromUtc");
+
+                            b1.Property<decimal?>("Quantity")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)")
+                                .HasColumnName("Quantity");
+
+                            b1.Property<DateTimeOffset?>("ToUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("ToUtc");
+
+                            b1.HasKey("FlightGeneralSupportFlightId", "FlightGeneralSupportId");
+
+                            b1.ToTable("flight_general_supports", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightGeneralSupportFlightId", "FlightGeneralSupportId");
+                        });
+
+                    b.Navigation("GeneralSupport")
+                        .IsRequired();
+
+                    b.Navigation("Usage")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Operations.Domain.Flights.FlightMaterial", b =>
+                {
+                    b.HasOne("Operations.Domain.Flights.Flight", null)
+                        .WithMany("Materials")
+                        .HasForeignKey("FlightId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.MaterialSnapshot", "Material", b1 =>
+                        {
+                            b1.Property<Guid>("FlightMaterialFlightId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("FlightMaterialId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("CalculationType")
+                                .HasColumnType("int")
+                                .HasDefaultValue(0)
+                                .HasColumnName("CalculationType");
+
+                            b1.Property<Guid>("MaterialId")
+                                .ValueGeneratedOnUpdateSometimes()
+                                .HasColumnType("uniqueidentifier")
+                                .HasColumnName("MaterialId");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)")
+                                .HasColumnName("MaterialName");
+
+                            b1.HasKey("FlightMaterialFlightId", "FlightMaterialId");
+
+                            b1.ToTable("flight_materials", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightMaterialFlightId", "FlightMaterialId");
+                        });
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
+                        {
+                            b1.Property<Guid>("FlightMaterialFlightId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("FlightMaterialId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<DateTimeOffset?>("FromUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("FromUtc");
+
+                            b1.Property<decimal?>("Quantity")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)")
+                                .HasColumnName("Quantity");
+
+                            b1.Property<DateTimeOffset?>("ToUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("ToUtc");
+
+                            b1.HasKey("FlightMaterialFlightId", "FlightMaterialId");
+
+                            b1.ToTable("flight_materials", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightMaterialFlightId", "FlightMaterialId");
+                        });
+
+                    b.Navigation("Material")
+                        .IsRequired();
+
+                    b.Navigation("Usage")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Operations.Domain.Flights.FlightReturnToRamp", b =>
@@ -1835,32 +2080,6 @@ namespace Operations.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
-                        {
-                            b1.Property<Guid>("FlightTaskGeneralSupportId")
-                                .HasColumnType("uniqueidentifier");
-
-                            b1.Property<DateTimeOffset?>("FromUtc")
-                                .HasColumnType("datetimeoffset")
-                                .HasColumnName("FromUtc");
-
-                            b1.Property<decimal?>("Quantity")
-                                .HasPrecision(18, 2)
-                                .HasColumnType("decimal(18,2)")
-                                .HasColumnName("Quantity");
-
-                            b1.Property<DateTimeOffset?>("ToUtc")
-                                .HasColumnType("datetimeoffset")
-                                .HasColumnName("ToUtc");
-
-                            b1.HasKey("FlightTaskGeneralSupportId");
-
-                            b1.ToTable("flight_task_general_supports", "operations");
-
-                            b1.WithOwner()
-                                .HasForeignKey("FlightTaskGeneralSupportId");
-                        });
-
                     b.OwnsOne("Operations.Domain.ValueObjects.GeneralSupportSnapshot", "GeneralSupport", b1 =>
                         {
                             b1.Property<Guid>("FlightTaskGeneralSupportId")
@@ -1890,24 +2109,9 @@ namespace Operations.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("FlightTaskGeneralSupportId");
                         });
 
-                    b.Navigation("GeneralSupport")
-                        .IsRequired();
-
-                    b.Navigation("Usage")
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Operations.Domain.Flights.FlightTaskMaterial", b =>
-                {
-                    b.HasOne("Operations.Domain.Flights.FlightTask", null)
-                        .WithMany("Materials")
-                        .HasForeignKey("FlightTaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
                         {
-                            b1.Property<Guid>("FlightTaskMaterialId")
+                            b1.Property<Guid>("FlightTaskGeneralSupportId")
                                 .HasColumnType("uniqueidentifier");
 
                             b1.Property<DateTimeOffset?>("FromUtc")
@@ -1923,13 +2127,28 @@ namespace Operations.Infrastructure.Persistence.Migrations
                                 .HasColumnType("datetimeoffset")
                                 .HasColumnName("ToUtc");
 
-                            b1.HasKey("FlightTaskMaterialId");
+                            b1.HasKey("FlightTaskGeneralSupportId");
 
-                            b1.ToTable("flight_task_materials", "operations");
+                            b1.ToTable("flight_task_general_supports", "operations");
 
                             b1.WithOwner()
-                                .HasForeignKey("FlightTaskMaterialId");
+                                .HasForeignKey("FlightTaskGeneralSupportId");
                         });
+
+                    b.Navigation("GeneralSupport")
+                        .IsRequired();
+
+                    b.Navigation("Usage")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Operations.Domain.Flights.FlightTaskMaterial", b =>
+                {
+                    b.HasOne("Operations.Domain.Flights.FlightTask", null)
+                        .WithMany("Materials")
+                        .HasForeignKey("FlightTaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.OwnsOne("Operations.Domain.ValueObjects.MaterialSnapshot", "Material", b1 =>
                         {
@@ -1951,6 +2170,32 @@ namespace Operations.Infrastructure.Persistence.Migrations
                                 .HasMaxLength(200)
                                 .HasColumnType("nvarchar(200)")
                                 .HasColumnName("MaterialName");
+
+                            b1.HasKey("FlightTaskMaterialId");
+
+                            b1.ToTable("flight_task_materials", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightTaskMaterialId");
+                        });
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
+                        {
+                            b1.Property<Guid>("FlightTaskMaterialId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<DateTimeOffset?>("FromUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("FromUtc");
+
+                            b1.Property<decimal?>("Quantity")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)")
+                                .HasColumnName("Quantity");
+
+                            b1.Property<DateTimeOffset?>("ToUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("ToUtc");
 
                             b1.HasKey("FlightTaskMaterialId");
 
@@ -2041,32 +2286,6 @@ namespace Operations.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
-                        {
-                            b1.Property<Guid>("FlightTaskToolId")
-                                .HasColumnType("uniqueidentifier");
-
-                            b1.Property<DateTimeOffset?>("FromUtc")
-                                .HasColumnType("datetimeoffset")
-                                .HasColumnName("FromUtc");
-
-                            b1.Property<decimal?>("Quantity")
-                                .HasPrecision(18, 2)
-                                .HasColumnType("decimal(18,2)")
-                                .HasColumnName("Quantity");
-
-                            b1.Property<DateTimeOffset?>("ToUtc")
-                                .HasColumnType("datetimeoffset")
-                                .HasColumnName("ToUtc");
-
-                            b1.HasKey("FlightTaskToolId");
-
-                            b1.ToTable("flight_task_tools", "operations");
-
-                            b1.WithOwner()
-                                .HasForeignKey("FlightTaskToolId");
-                        });
-
                     b.OwnsOne("Operations.Domain.ValueObjects.ToolSnapshot", "Tool", b1 =>
                         {
                             b1.Property<Guid>("FlightTaskToolId")
@@ -2094,6 +2313,108 @@ namespace Operations.Infrastructure.Persistence.Migrations
 
                             b1.WithOwner()
                                 .HasForeignKey("FlightTaskToolId");
+                        });
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
+                        {
+                            b1.Property<Guid>("FlightTaskToolId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<DateTimeOffset?>("FromUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("FromUtc");
+
+                            b1.Property<decimal?>("Quantity")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)")
+                                .HasColumnName("Quantity");
+
+                            b1.Property<DateTimeOffset?>("ToUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("ToUtc");
+
+                            b1.HasKey("FlightTaskToolId");
+
+                            b1.ToTable("flight_task_tools", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightTaskToolId");
+                        });
+
+                    b.Navigation("Tool")
+                        .IsRequired();
+
+                    b.Navigation("Usage")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Operations.Domain.Flights.FlightTool", b =>
+                {
+                    b.HasOne("Operations.Domain.Flights.Flight", null)
+                        .WithMany("Tools")
+                        .HasForeignKey("FlightId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.ToolSnapshot", "Tool", b1 =>
+                        {
+                            b1.Property<Guid>("FlightToolFlightId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("FlightToolId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("CalculationType")
+                                .HasColumnType("int")
+                                .HasDefaultValue(1)
+                                .HasColumnName("CalculationType");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)")
+                                .HasColumnName("ToolName");
+
+                            b1.Property<Guid>("ToolId")
+                                .ValueGeneratedOnUpdateSometimes()
+                                .HasColumnType("uniqueidentifier")
+                                .HasColumnName("ToolId");
+
+                            b1.HasKey("FlightToolFlightId", "FlightToolId");
+
+                            b1.ToTable("flight_tools", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightToolFlightId", "FlightToolId");
+                        });
+
+                    b.OwnsOne("Operations.Domain.ValueObjects.ResourceUsage", "Usage", b1 =>
+                        {
+                            b1.Property<Guid>("FlightToolFlightId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("FlightToolId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<DateTimeOffset?>("FromUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("FromUtc");
+
+                            b1.Property<decimal?>("Quantity")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)")
+                                .HasColumnName("Quantity");
+
+                            b1.Property<DateTimeOffset?>("ToUtc")
+                                .HasColumnType("datetimeoffset")
+                                .HasColumnName("ToUtc");
+
+                            b1.HasKey("FlightToolFlightId", "FlightToolId");
+
+                            b1.ToTable("flight_tools", "operations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FlightToolFlightId", "FlightToolId");
                         });
 
                     b.Navigation("Tool")
@@ -2157,6 +2478,10 @@ namespace Operations.Infrastructure.Persistence.Migrations
 
                     b.Navigation("DepartureSubmissions");
 
+                    b.Navigation("GeneralSupports");
+
+                    b.Navigation("Materials");
+
                     b.Navigation("PlannedServices");
 
                     b.Navigation("ReturnToRamps");
@@ -2164,6 +2489,8 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.Navigation("ServiceRecords");
 
                     b.Navigation("TaskRecords");
+
+                    b.Navigation("Tools");
                 });
 
             modelBuilder.Entity("Operations.Domain.Flights.FlightReturnToRamp", b =>

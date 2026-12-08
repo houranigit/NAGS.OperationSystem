@@ -25,10 +25,10 @@ class FlightWorkRecordProjectionTest {
         stationIata = "JED", stationName = "Jeddah", operationTypeId = "operation", operationTypeName = "Transit",
         scheduledArrivalUtc = start, scheduledDepartureUtc = "2026-11-12T14:00:00Z", isPerLanding = false,
         createdAtUtc = start, rowVersion = "version", stationTimeZoneId = "Etc/UTC", services = listOf(service), tasks = listOf(task))
-    private val pendingService = FlightServicePendingEntity("owner", flight.id, service.id, flight.flightNumber,
+    private val pendingService = FlightServicePendingEntity("owner", flight.id, service.id, requireNotNull(flight.flightNumber),
         "service-change", "save", Json.encodeToString(service.input().copy(notes = "Desired service notes")),
         flight.rowVersion, Json.encodeToString(service), savedAt)
-    private val pendingTask = FlightTaskPendingEntity("owner", flight.id, task.id, flight.flightNumber,
+    private val pendingTask = FlightTaskPendingEntity("owner", flight.id, task.id, requireNotNull(flight.flightNumber),
         "task-change", "save", Json.encodeToString(task.input().copy(notes = "Desired task notes")),
         flight.rowVersion, Json.encodeToString(task), savedAt)
 

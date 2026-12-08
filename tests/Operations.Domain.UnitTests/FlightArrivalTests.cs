@@ -238,7 +238,7 @@ public sealed class FlightArrivalTests
     public void SubmitArrival_AllowsActualArrivalOutsideTheScheduledWindow(int hoursFromSta)
     {
         var flight = ScheduleFlight();
-        var ata = flight.Schedule.Sta.AddHours(hoursFromSta);
+        var ata = flight.Schedule.Sta!.Value.AddHours(hoursFromSta);
         var details = ArrivalDetails.Create(null, ata, TestData.AircraftType(), "HZ-ABC", TestData.Staff(), null).Value;
 
         var result = flight.SubmitArrival(TestData.Staff(), details, Guid.NewGuid(), ata.AddMinutes(1));

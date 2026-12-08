@@ -81,7 +81,7 @@ class FlightCancellationsRepository(
                 "Wait for your cancellation to be reverted before submitting again."
             }
             val row = if (existing?.status == "pending") existing.copy(inputJson = json.encodeToString(normalized), savedAtUtc = now().toString(), error = null)
-                else FlightCancellationPendingEntity(owner, flight.id, flight.flightNumber, checkNotNull(flight.currentStaffMemberId),
+                else FlightCancellationPendingEntity(owner, flight.id, flight.flightNumber.orEmpty(), checkNotNull(flight.currentStaffMemberId),
                     UUID.randomUUID().toString(), "save", json.encodeToString(normalized), flight.ownCancellation()?.id,
                     flight.rowVersion, now().toString())
             dao.put(row)
@@ -109,7 +109,7 @@ class FlightCancellationsRepository(
             check(validVersion(flight.rowVersion)) { "Reload the flight before reverting your cancellation." }
             val row = if (existing?.status == "pending" && existing.attemptOperation != null) existing.copy(
                 operation = "revert", inputJson = null, submissionId = own?.id ?: existing.submissionId, savedAtUtc = now().toString(), error = null)
-                else FlightCancellationPendingEntity(owner, flight.id, flight.flightNumber, checkNotNull(flight.currentStaffMemberId),
+                else FlightCancellationPendingEntity(owner, flight.id, flight.flightNumber.orEmpty(), checkNotNull(flight.currentStaffMemberId),
                     UUID.randomUUID().toString(), "revert", null, checkNotNull(own).id, flight.rowVersion, now().toString())
             dao.put(row)
             onLocalSaved(flight)

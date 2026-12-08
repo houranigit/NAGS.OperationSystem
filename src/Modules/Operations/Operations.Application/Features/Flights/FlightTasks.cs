@@ -147,7 +147,7 @@ public sealed class SaveFlightTaskCommandHandler(IOperationsDbContext db, IMobil
             if (existing is not null && existing.CreatedByUserId != actor.UserId)
                 db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
                 {
-                    FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = record.Id,
+                    FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = record.Id,
                     SubmissionKind = global::Operations.Contracts.FlightSubmissionKind.Task,
                     // Work creation records the original account, not a submitting staff snapshot.
                     SubmittedByStaffMemberId = null, SubmittedByUserId = record.CreatedByUserId,
@@ -229,7 +229,7 @@ public sealed class DeleteFlightTaskCommandHandler(IOperationsDbContext db, IMob
                 var names = await FlightWorkAttribution.NamesAsync(userNames, [resolved.Value.UserId], ct);
                 db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
                 {
-                    FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = record.Id,
+                    FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = record.Id,
                     SubmissionKind = global::Operations.Contracts.FlightSubmissionKind.Task,
                     Action = global::Operations.Contracts.FlightSubmissionAction.Deleted,
                     SubmittedByStaffMemberId = null, SubmittedByUserId = record.CreatedByUserId,

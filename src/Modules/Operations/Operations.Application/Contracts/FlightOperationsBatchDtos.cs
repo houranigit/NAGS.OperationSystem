@@ -8,4 +8,7 @@ public sealed record SaveFlightOperationsBatchRequest(
     SaveFlightArrivalRequest? Arrival = null,
     SaveFlightDepartureRequest? Departure = null,
     IReadOnlyList<FlightServiceBatchChange>? ServiceChanges = null,
-    IReadOnlyList<FlightTaskBatchChange>? TaskChanges = null);
+    IReadOnlyList<FlightTaskBatchChange>? TaskChanges = null,
+    IReadOnlyList<SaveFlightTaskResourceRequest>? Tools = null,
+    IReadOnlyList<SaveFlightTaskResourceRequest>? Materials = null,
+    IReadOnlyList<SaveFlightTaskResourceRequest>? GeneralSupports = null);

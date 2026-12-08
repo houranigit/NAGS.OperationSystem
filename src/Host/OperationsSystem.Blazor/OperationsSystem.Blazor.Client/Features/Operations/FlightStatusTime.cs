@@ -11,7 +11,10 @@ internal static class FlightStatusTime
 
     public static (string? Status, string? Text) At(FlightListItem flight, DateTimeOffset now)
     {
-        var untilSta = flight.ScheduledArrivalUtc - now;
+        if (!flight.IsFlight || flight.ScheduledArrivalUtc is not { } scheduledArrival)
+            return (flight.Status, null);
+
+        var untilSta = scheduledArrival - now;
         var status = flight.Status is "Scheduled" or "DueSoon" or "ArrivalNotRecorded"
             ? ScheduleStatus(untilSta)
             : flight.Status;
@@ -25,7 +28,7 @@ internal static class FlightStatusTime
                 now - rtr >= FullDateAge
                     ? UiStrings.Flights.RtrSince(Date(flight, rtr))
                     : UiStrings.Flights.RtrFor(Elapsed(now - rtr)),
-            "ArrivalNotRecorded" => AwaitingArrival(flight, -untilSta),
+            "ArrivalNotRecorded" => AwaitingArrival(flight, scheduledArrival, -untilSta),
             "DueSoon" => UiStrings.Flights.StaIn($"{Math.Ceiling(untilSta.TotalMinutes)}m"),
             _ => null
         };
@@ -40,10 +43,10 @@ internal static class FlightStatusTime
         return untilSta <= DueSoonWindow ? "DueSoon" : "Scheduled";
     }
 
-    private static string AwaitingArrival(FlightListItem flight, TimeSpan elapsed)
+    private static string AwaitingArrival(FlightListItem flight, DateTimeOffset scheduledArrival, TimeSpan elapsed)
     {
         if (elapsed >= FullDateAge)
-            return UiStrings.Flights.StaOn(Date(flight, flight.ScheduledArrivalUtc));
+            return UiStrings.Flights.StaOn(Date(flight, scheduledArrival));
 
         return elapsed < TimeSpan.FromMinutes(1)
             ? UiStrings.Flights.StaNow

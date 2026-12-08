@@ -80,6 +80,14 @@ fun SyncCenterScreen(
             R.string.sync_hub_discard_planning_message else R.string.sync_hub_discard_new_flight_message)) },
         confirmButton = { TextButton(onClick = { discardAdHocId?.let(viewModel::discardAdHoc); discardAdHocId = null }) { Text(stringResource(R.string.flight_form_discard)) } },
         dismissButton = { TextButton(onClick = { discardAdHocId = null }) { Text(stringResource(R.string.flights_cancel)) } })
+    val pendingResources by viewModel.pendingResources.collectAsStateWithLifecycle()
+    val resourceActionError by viewModel.resourceActionError.collectAsStateWithLifecycle()
+    var discardResourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    if (discardResourceId != null) AlertDialog(onDismissRequest = { discardResourceId = null },
+        title = { Text(stringResource(R.string.sync_hub_discard_work_order)) },
+        text = { Text(stringResource(R.string.sync_hub_discard_work_order_message)) },
+        confirmButton = { TextButton(onClick = { discardResourceId?.let(viewModel::discardResources); discardResourceId = null }) { Text(stringResource(R.string.flight_form_discard)) } },
+        dismissButton = { TextButton(onClick = { discardResourceId = null }) { Text(stringResource(R.string.flights_cancel)) } })
     val pendingArrivals by viewModel.pendingArrivals.collectAsStateWithLifecycle()
     val arrivalActionError by viewModel.arrivalActionError.collectAsStateWithLifecycle()
     val pendingCancellations by viewModel.pendingCancellations.collectAsStateWithLifecycle()
@@ -184,7 +192,7 @@ fun SyncCenterScreen(
             item(key = "sync-overview") {
                 val pendingStatuses = pendingAdHoc.map { it.status } + pendingArrivals.map { it.status } +
                     pendingServices.map { it.status } + pendingTasks.map { it.status } +
-                    pendingDepartures.map { it.status } + pendingReturnsToRamp.map { it.status } + pendingCancellations.map { it.status }
+                    pendingDepartures.map { it.status } + pendingReturnsToRamp.map { it.status } + pendingCancellations.map { it.status } + pendingResources.map { it.status }
                 SyncOverview(rows, offlineSearch, pendingStatuses, isSyncing, isOnline, viewModel::refreshNow)
             }
             item(key = "connection") { ConnectionDetails(isOnline, realtimeState, lastRealtimeEventAt, now) }
@@ -196,7 +204,7 @@ fun SyncCenterScreen(
                         val input = androidx.compose.runtime.remember(row.inputJson) {
                             com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<com.nags.operations.data.AdHocFlightInput>(row.inputJson)
                         }
-                        Text(input.flightNumber, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        Text(input.flightNumber ?: stringResource(R.string.flight_non_flight), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         InlineNotice(row.error ?: stringResource(R.string.adhoc_pending_details),
                             kind = if (row.status == "pending") InlineNoticeKind.Info else InlineNoticeKind.Warning)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,6 +216,27 @@ fun SyncCenterScreen(
                 }
             }
             adHocActionError?.let { message -> item { InlineNotice(message, kind = InlineNoticeKind.Error) } }
+            if (pendingResources.isNotEmpty()) {
+                item { SyncSectionTitle(stringResource(R.string.sync_hub_non_flight_work_orders)) }
+                items(pendingResources, key = { "resources:${it.flightId}" }) { row ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+                        .padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val needsReview = syncNeedsReview(row.status)
+                        InlineNotice(row.error ?: stringResource(if (needsReview) R.string.flight_card_needs_review else R.string.flight_card_pending_sync),
+                            kind = if (needsReview) InlineNoticeKind.Warning else InlineNoticeKind.Info)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { onReviewFlight(row.flightId, "resources") }) { Text(stringResource(R.string.flight_review_action)) }
+                            TextButton(onClick = { viewModel.retryResources(row.flightId) }, enabled = isOnline && row.status != "waiting-creation") {
+                                Text(stringResource(R.string.arrival_sync_retry))
+                            }
+                            TextButton(onClick = { discardResourceId = row.flightId }, enabled = row.canDiscard) {
+                                Text(stringResource(R.string.flight_form_discard))
+                            }
+                        }
+                    }
+                }
+            }
+            resourceActionError?.let { message -> item { InlineNotice(message, kind = InlineNoticeKind.Error) } }
             if (pendingArrivals.isNotEmpty()) {
                 item { SyncSectionTitle(stringResource(R.string.arrival_sync_title)) }
                 items(pendingArrivals, key = { "arrival:${it.flightId}" }) { row ->

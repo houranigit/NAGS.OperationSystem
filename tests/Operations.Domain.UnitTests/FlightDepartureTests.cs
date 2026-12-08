@@ -330,7 +330,7 @@ public sealed class FlightDepartureTests
     public void SubmitDeparture_AllowsActualTimeOutsideTheScheduledWindow(int hoursFromSta)
     {
         var flight = ScheduleFlight();
-        var atd = flight.Schedule.Sta.AddHours(hoursFromSta);
+        var atd = flight.Schedule.Sta!.Value.AddHours(hoursFromSta);
         var details = DepartureDetails.Create(atd, Signature(), TestData.Staff(), null).Value;
 
         var result = flight.SubmitDeparture(TestData.Staff(), details, Guid.NewGuid(), atd.AddMinutes(1));

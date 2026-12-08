@@ -24,9 +24,9 @@ class FlightProgressStatusTest {
         scheduledArrivalUtc = "2026-11-10T09:00:00Z", scheduledDepartureUtc = "2026-11-10T12:00:00Z",
         isPerLanding = false, createdAtUtc = "2026-11-10T09:00:00Z", rowVersion = "reviewed-version",
         currentStaffMemberId = staff, stationTimeZoneId = "Asia/Riyadh")
-    private val pendingArrival = FlightArrivalPendingEntity("owner", flight.id, flight.flightNumber, "arrival-change", "{}",
+    private val pendingArrival = FlightArrivalPendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), "arrival-change", "{}",
         flight.rowVersion, "2026-11-10T11:00:00Z")
-    private val pendingDeparture = FlightDeparturePendingEntity("owner", flight.id, flight.flightNumber, staff,
+    private val pendingDeparture = FlightDeparturePendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), staff,
         "departure-change", "{}", flight.rowVersion, "[]", "2026-11-10T11:00:00Z")
 
     @Test fun planningDesignationDoesNotReplaceTheDraftProgressOfAnUnsubmittedFlight() {
@@ -92,7 +92,7 @@ class FlightProgressStatusTest {
             arrived.copy(departureSubmissions = listOf(departure)).progressStatus())
     }
     @Test fun cancellationSaveAndRevertRemainVisibleUntilAcknowledgedAndExposeConflicts() {
-        val pending = FlightCancellationPendingEntity("owner", flight.id, flight.flightNumber, staff, "change", "save", "{}", null,
+        val pending = FlightCancellationPendingEntity("owner", flight.id, requireNotNull(flight.flightNumber), staff, "change", "save", "{}", null,
             flight.rowVersion, "2026-11-10T11:00:00Z")
         assertEquals(FlightProgressStatus.CancellationPendingSync, flight.progressStatus(pendingCancellation = pending))
         assertEquals(FlightProgressStatus.CancellationRevertPending,

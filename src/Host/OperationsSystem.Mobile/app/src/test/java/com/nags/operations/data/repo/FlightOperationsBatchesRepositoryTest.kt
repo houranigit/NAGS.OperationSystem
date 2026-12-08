@@ -17,6 +17,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlightOperationsBatchesRepositoryTest {
+    @Test fun emptyNonFlightWorkOrderSurvivesAnOfflineSave() = runBlocking {
+        val f = Fixture()
+        f.live = f.live.copy(isFlight = false, canSaveFlightResources = true)
+        val repository = f.repository()
+        repository.save { repository.stageResources(f.live, FlightResourceCollections(), f.live.resourceCollections()) }
+
+        assertTrue(f.decode(f.store.batchRows.single().inputJson).contains("resources"))
+        f.online = true
+        assertFalse(f.repository().syncPending())
+        assertEquals(SaveFlightOperationsBatchRequest(), f.sent.single().second)
+        assertTrue(f.store.batchRows.isEmpty())
+    }
+
+    @Test fun nonFlightResourceSaveReplaysExactCollectionChangesAfterLostAcknowledgment() = runBlocking {
+        val f = Fixture()
+        f.live = f.live.copy(isFlight = false, canSaveFlightResources = true)
+        val tool = SaveFlightTaskResourceRequest(f.taskId, f.catalogId, quantity = "2")
+        val changes = FlightResourceCollections(tools = listOf(tool), materials = emptyList())
+        val repository = f.repository()
+        repository.save { repository.stageResources(f.live, changes, f.live.resourceCollections()) }
+        f.online = true
+        f.loseNextResponse = true
+
+        assertTrue(repository.syncPending())
+        assertFalse(f.repository().syncPending())
+        assertEquals(2, f.sent.size)
+        assertEquals(f.sent.first(), f.sent.last())
+        assertEquals(listOf(tool), f.sent.first().second.tools)
+        assertEquals(emptyList<SaveFlightTaskResourceRequest>(), f.sent.first().second.materials)
+        assertNull(f.sent.first().second.generalSupports)
+        assertTrue(f.store.batchRows.isEmpty())
+    }
+
     @Test fun planningHoldKeepsMemberStatusPendingAndOnlyAnExactAcknowledgmentReleasesItsVersion() = runBlocking {
         val f = Fixture()
         val repository = f.repository()
@@ -1287,6 +1320,7 @@ class FlightOperationsBatchesRepositoryTest {
         }
         private fun <T> MutableList<T>.replace(values: List<T>) { clear(); addAll(values) }
         override val batches = object : FlightOperationsBatchDao {
+            override fun observe(owner: String) = flowOf(batchRows.filter { it.ownerSubject == owner })
             override suspend fun rows(owner: String) = batchRows.filter { it.ownerSubject == owner }
             override suspend fun allRows() = batchRows.toList()
             override suspend fun put(row: FlightOperationsBatchEntity) { delete(row.ownerSubject, row.flightId); batchRows += row }

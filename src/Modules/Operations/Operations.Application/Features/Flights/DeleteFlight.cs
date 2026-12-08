@@ -58,10 +58,10 @@ public sealed class DeleteFlightCommandHandler(IOperationsDbContext db, IOperati
             db.Enqueue(new FlightFileCleanupRequested { StorageKeys = storageKeys, OccurredOnUtc = clock.GetUtcNow() });
         db.EnqueueAudit(audit, "operations", "Flight", flight.Id, "Flight", flight.Id, AuditActions.Deleted,
         [
-            new AuditFieldChange("FlightNumber", flight.FlightNumber.Value, null),
+            new AuditFieldChange("FlightNumber", flight.FlightNumber?.Value, null),
             new AuditFieldChange("StationIataCode", flight.Station.IataCode, null),
-            new AuditFieldChange("ScheduledArrivalUtc", flight.Schedule.Sta.ToString("O", CultureInfo.InvariantCulture), null),
-            new AuditFieldChange("ScheduledDepartureUtc", flight.Schedule.Std.ToString("O", CultureInfo.InvariantCulture), null),
+            new AuditFieldChange("ScheduledArrivalUtc", flight.Schedule.Sta?.ToString("O", CultureInfo.InvariantCulture), null),
+            new AuditFieldChange("ScheduledDepartureUtc", flight.Schedule.Std?.ToString("O", CultureInfo.InvariantCulture), null),
             new AuditFieldChange("ApprovalNumber", flight.ApprovalNumber, null)
         ]);
         db.SetOriginalRowVersion(flight, request.RowVersion);

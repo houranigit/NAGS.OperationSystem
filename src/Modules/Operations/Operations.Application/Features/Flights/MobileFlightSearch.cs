@@ -33,8 +33,8 @@ public sealed class GetMobileFlightSearchQueryHandler(IOperationsDbContext db, I
             query = query.Where(flight => !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == actor.StaffMemberId));
         else if (number.Length > 0)
             query = request.Browse
-                ? query.Where(flight => flight.FlightNumber.Value.ToUpper().Contains(number))
-                : query.Where(flight => flight.FlightNumber.Value.Trim().ToUpper() == number);
+                ? query.Where(flight => flight.FlightNumber!.Value.ToUpper().Contains(number))
+                : query.Where(flight => flight.FlightNumber!.Value.Trim().ToUpper() == number);
         var total = await query.LongCountAsync(ct);
         List<MobileFlightListItemDto> items = [];
         if (!paging.IsOutOfRange(total))

@@ -62,6 +62,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
@@ -651,6 +653,15 @@ class AppGraph private constructor(context: Context) {
         flightTasks.onPriorWriteAcknowledged(id, before, after)
         flightDepartures.onArrivalAcknowledged(id, before, after)
     }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val pendingFlightResources by lazy {
+        logoOwners.flatMapLatest { owner -> if (owner == null) flowOf(emptyList()) else flightOperationsBatches.pendingResources(owner) }
+    }
+    suspend fun stageFlightResources(flight: FlightDetail, desired: FlightResourceCollections, reviewed: FlightResourceCollections) =
+        flightOperationsBatches.stageResources(flight, desired, reviewed)
+    suspend fun retryFlightResources(id: String) = flightOperationsSyncMutex.withLock { flightOperationsBatches.retry("resources", id) }
+    suspend fun discardFlightResources(id: String) = flightOperationsSyncMutex.withLock { flightOperationsBatches.discard("resources", id) }
 
     /** Keep a multi-section local save together while each repository commits its durable intent. */
     suspend fun saveFlightOperationBatch(save: suspend () -> Unit) = flightOperationsSyncMutex.withLock { flightOperationsBatches.save(save) }

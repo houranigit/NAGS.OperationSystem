@@ -33,7 +33,7 @@ public sealed class MobileAdHocFlightTests
         saved.StationId.ShouldBe(f.Owner.StationId); saved.OperationTypeId.ShouldBe(WellKnownMasterDataIds.AdHocOperationType);
         saved.PlannedServices.ShouldBeEmpty(); saved.AssignedEmployees.ShouldBeEmpty(); saved.AircraftTypeId.ShouldBeNull();
         saved.ArrivalSubmissions!.ShouldBeEmpty(); saved.Services!.ShouldBeEmpty(); saved.Tasks!.ShouldBeEmpty();
-        saved.ScheduledArrivalUtc.ShouldBe(Now); saved.ScheduledArrivalUtc.Offset.ShouldBe(TimeSpan.Zero);
+        saved.ScheduledArrivalUtc.ShouldBe(Now); saved.ScheduledArrivalUtc!.Value.Offset.ShouldBe(TimeSpan.Zero);
         saved.CreatedByUserId.ShouldBe(f.Owner.UserId); saved.CreatedByDisplayName.ShouldBe("Creator account");
         saved.CreatedAtUtc.ShouldBe(Now); saved.UpdatedAtUtc.ShouldBeNull(); saved.CanEditFlightDetails.ShouldBeTrue();
         f.Writes.SaveCalls.ShouldBe(1);
@@ -59,7 +59,7 @@ public sealed class MobileAdHocFlightTests
             "long-number" => f.Input with { FlightNumber = "1234567890123" },
             "missing-arrival" => f.Input with { ScheduledArrivalUtc = default },
             "missing-departure" => f.Input with { ScheduledDepartureUtc = default },
-            "departure-before-arrival" => f.Input with { ScheduledDepartureUtc = f.Input.ScheduledArrivalUtc.AddTicks(-1) },
+            "departure-before-arrival" => f.Input with { ScheduledDepartureUtc = f.Input.ScheduledArrivalUtc!.Value.AddTicks(-1) },
             "outside-window" => f.Input with { ScheduledArrivalUtc = Now.AddHours(13), ScheduledDepartureUtc = Now.AddHours(14) },
             _ => f.Input
         };

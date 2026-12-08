@@ -22,13 +22,14 @@ namespace Operations.Application.Features.Flights;
 public sealed record ScheduleFlightCommand(
     Guid CustomerId,
     Guid StationId,
-    Guid OperationTypeId,
-    string FlightNumber,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    Guid? OperationTypeId,
+    string? FlightNumber,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
-    IReadOnlyList<Guid> AssignedStaffMemberIds) : ICommand<Guid>;
+    IReadOnlyList<Guid> AssignedStaffMemberIds,
+    bool IsFlight = true) : ICommand<Guid>;
 
 public sealed class ScheduleFlightCommandValidator : AbstractValidator<ScheduleFlightCommand>
 {
@@ -36,10 +37,11 @@ public sealed class ScheduleFlightCommandValidator : AbstractValidator<ScheduleF
     {
         RuleFor(x => x.CustomerId).NotEmpty();
         RuleFor(x => x.StationId).NotEmpty();
-        RuleFor(x => x.OperationTypeId).NotEmpty();
-        RuleFor(x => x.FlightNumber).NotEmpty().MaximumLength(12);
+        RuleFor(x => x.OperationTypeId).NotEmpty().When(x => x.IsFlight);
+        RuleFor(x => x.FlightNumber).MaximumLength(12);
+        RuleFor(x => x.FlightNumber).NotEmpty().When(x => x.IsFlight);
         RuleFor(x => x.PlannedServiceIds).NotEmpty()
-            .When(x => x.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType);
+            .When(x => x.IsFlight && x.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType);
     }
 }
 
@@ -70,16 +72,16 @@ public sealed class ScheduleFlightCommandHandler(
         if (stationCheck.IsFailure)
             return stationCheck.Error;
 
-        if (request.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType && request.AssignedStaffMemberIds.Count > 0)
+        if (request.IsFlight && request.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType && request.AssignedStaffMemberIds.Count > 0)
             return FlightAssignmentGuard.AdHocError();
 
         var build = await FlightBuildHelpers.BuildAsync(resolver, request.CustomerId, request.StationId, request.OperationTypeId,
             request.AircraftTypeId, request.FlightNumber, request.ScheduledArrivalUtc, request.ScheduledDepartureUtc,
-            request.PlannedServiceIds, cancellationToken);
+            request.PlannedServiceIds, cancellationToken, request.IsFlight);
         if (build.IsFailure)
             return build.Error;
 
-        if (FlightAssignmentGuard.HasPerLandingAssignedStaff(build.Value.PlannedServices, request.AssignedStaffMemberIds))
+        if (request.IsFlight && FlightAssignmentGuard.HasPerLandingAssignedStaff(build.Value.PlannedServices, request.AssignedStaffMemberIds))
             return FlightAssignmentGuard.PerLandingError();
 
         var employees = await resolver.StaffMembersForStationAsync(request.AssignedStaffMemberIds, request.StationId, cancellationToken);
@@ -90,7 +92,7 @@ public sealed class ScheduleFlightCommandHandler(
         var b = build.Value;
         var flight = Flight.ScheduleNew(b.Customer, b.Station, b.OperationType, b.FlightNumber, b.Schedule, b.AircraftType,
             b.PlannedServices, employees.Value,
-            createdByUserId: user.UserId ?? Guid.Empty, now: now);
+            createdByUserId: user.UserId ?? Guid.Empty, now: now, isFlight: request.IsFlight);
         if (flight.IsFailure)
             return flight.Error;
 
@@ -111,16 +113,17 @@ public sealed class ScheduleFlightCommandHandler(
 public sealed record ScheduleFlightsCommand(
     Guid CustomerId,
     Guid StationId,
-    Guid OperationTypeId,
-    string FlightNumber,
-    TimeOnly ScheduledArrivalTimeUtc,
-    TimeOnly ScheduledDepartureTimeUtc,
+    Guid? OperationTypeId,
+    string? FlightNumber,
+    TimeOnly? ScheduledArrivalTimeUtc,
+    TimeOnly? ScheduledDepartureTimeUtc,
     IReadOnlyList<DateOnly> SelectedDates,
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
     IReadOnlyList<Guid> AssignedStaffMemberIds,
     // Retained for older clients; the handler always resolves the station’s configured zone.
-    string? TimeZoneId = null) : ICommand<IReadOnlyList<Guid>>;
+    string? TimeZoneId = null,
+    bool IsFlight = true) : ICommand<IReadOnlyList<Guid>>;
 
 public sealed class ScheduleFlightsCommandValidator : AbstractValidator<ScheduleFlightsCommand>
 {
@@ -128,11 +131,15 @@ public sealed class ScheduleFlightsCommandValidator : AbstractValidator<Schedule
     {
         RuleFor(x => x.CustomerId).NotEmpty();
         RuleFor(x => x.StationId).NotEmpty();
-        RuleFor(x => x.OperationTypeId).NotEmpty();
-        RuleFor(x => x.FlightNumber).NotEmpty().MaximumLength(12);
+        RuleFor(x => x.OperationTypeId).NotEmpty().When(x => x.IsFlight);
+        RuleFor(x => x.FlightNumber).MaximumLength(12);
+        RuleFor(x => x.FlightNumber).NotEmpty().When(x => x.IsFlight);
         RuleFor(x => x.PlannedServiceIds).NotEmpty()
-            .When(x => x.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType);
-        RuleFor(x => x.SelectedDates).NotEmpty();
+            .When(x => x.IsFlight && x.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType);
+        RuleFor(x => x.SelectedDates).NotEmpty().When(x => x.IsFlight ||
+            x.ScheduledArrivalTimeUtc.HasValue || x.ScheduledDepartureTimeUtc.HasValue);
+        RuleFor(x => x.ScheduledArrivalTimeUtc).NotNull().When(x => x.IsFlight);
+        RuleFor(x => x.ScheduledDepartureTimeUtc).NotNull().When(x => x.IsFlight);
     }
 }
 
@@ -163,15 +170,20 @@ public sealed class ScheduleFlightsCommandHandler(
         if (stationCheck.IsFailure)
             return stationCheck.Error;
 
-        if (request.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType && request.AssignedStaffMemberIds.Count > 0)
+        if (request.IsFlight && request.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType && request.AssignedStaffMemberIds.Count > 0)
             return FlightAssignmentGuard.AdHocError();
 
         var selectedDates = request.SelectedDates
             .Distinct()
             .OrderBy(date => date)
+            .Select(date => (DateOnly?)date)
             .ToList();
         if (selectedDates.Count == 0)
-            return Error.Validation("At least one selected date is required.", "Operations.Flight.BatchDatesRequired");
+        {
+            if (request.IsFlight || request.ScheduledArrivalTimeUtc.HasValue || request.ScheduledDepartureTimeUtc.HasValue)
+                return Error.Validation("At least one selected date is required.", "Operations.Flight.BatchDatesRequired");
+            selectedDates.Add(null);
+        }
 
         var stationTimeZone = await resolver.StationTimeZoneAsync(request.StationId, cancellationToken);
         if (stationTimeZone.IsFailure)
@@ -179,11 +191,11 @@ public sealed class ScheduleFlightsCommandHandler(
         var scheduleTimeZone = stationTimeZone.Value;
 
         var references = await FlightBuildHelpers.BuildReferencesAsync(resolver, request.CustomerId, request.StationId,
-            request.OperationTypeId, request.AircraftTypeId, request.FlightNumber, request.PlannedServiceIds, cancellationToken);
+            request.OperationTypeId, request.AircraftTypeId, request.FlightNumber, request.PlannedServiceIds, cancellationToken, request.IsFlight);
         if (references.IsFailure)
             return references.Error;
 
-        if (FlightAssignmentGuard.HasPerLandingAssignedStaff(references.Value.PlannedServices, request.AssignedStaffMemberIds))
+        if (request.IsFlight && FlightAssignmentGuard.HasPerLandingAssignedStaff(references.Value.PlannedServices, request.AssignedStaffMemberIds))
             return FlightAssignmentGuard.PerLandingError();
 
         var employees = await resolver.StaffMembersForStationAsync(request.AssignedStaffMemberIds, request.StationId, cancellationToken);
@@ -196,30 +208,30 @@ public sealed class ScheduleFlightsCommandHandler(
 
         foreach (var selectedDate in selectedDates)
         {
-            var departureDate = request.ScheduledDepartureTimeUtc <= request.ScheduledArrivalTimeUtc
-                ? selectedDate.AddDays(1)
-                : selectedDate;
-            if (!TryCombineUtc(selectedDate, request.ScheduledArrivalTimeUtc, scheduleTimeZone, out var sta, out var arrivalError))
+            DateTimeOffset? sta = null;
+            DateTimeOffset? std = null;
+            if (selectedDate is { } date && request.ScheduledArrivalTimeUtc is { } arrivalTime)
             {
-                return Error.Validation(
-                    $"Flight on {selectedDate:yyyy-MM-dd}: STA {arrivalError}",
-                    "Operations.Flight.BatchLocalTimeInvalid");
+                if (!TryCombineUtc(date, arrivalTime, scheduleTimeZone, out var arrival, out var arrivalError))
+                    return Error.Validation($"Flight on {date:yyyy-MM-dd}: STA {arrivalError}", "Operations.Flight.BatchLocalTimeInvalid");
+                sta = arrival;
             }
-            if (!TryCombineUtc(departureDate, request.ScheduledDepartureTimeUtc, scheduleTimeZone, out var std, out var departureError))
+            if (selectedDate is { } day && request.ScheduledDepartureTimeUtc is { } departureTime)
             {
-                return Error.Validation(
-                    $"Flight on {selectedDate:yyyy-MM-dd}: STD {departureError}",
-                    "Operations.Flight.BatchLocalTimeInvalid");
+                var departureDate = request.ScheduledArrivalTimeUtc is { } starts && departureTime <= starts ? day.AddDays(1) : day;
+                if (!TryCombineUtc(departureDate, departureTime, scheduleTimeZone, out var departure, out var departureError))
+                    return Error.Validation($"Flight on {day:yyyy-MM-dd}: STD {departureError}", "Operations.Flight.BatchLocalTimeInvalid");
+                std = departure;
             }
 
-            var built = FlightBuildHelpers.BuildWithSchedule(references.Value, sta, std);
+            var built = FlightBuildHelpers.BuildWithSchedule(references.Value, sta, std, request.IsFlight, selectedDate);
             if (built.IsFailure)
                 return Error.Validation($"Flight on {selectedDate:yyyy-MM-dd}: {built.Error.Description}", "Operations.Flight.BatchItemInvalid");
 
             var b = built.Value;
             var flight = Flight.ScheduleNew(b.Customer, b.Station, b.OperationType, b.FlightNumber, b.Schedule, b.AircraftType,
                 b.PlannedServices, FlightBuildHelpers.CopyStaffMembers(employees.Value),
-                createdByUserId: user.UserId ?? Guid.Empty, now: now);
+                createdByUserId: user.UserId ?? Guid.Empty, now: now, isFlight: request.IsFlight);
             if (flight.IsFailure)
                 return Error.Validation($"Flight on {selectedDate:yyyy-MM-dd}: {flight.Error.Description}", "Operations.Flight.BatchItemInvalid");
 
@@ -285,13 +297,15 @@ public sealed record UpdateScheduledFlightCommand(
     Guid Id,
     Guid CustomerId,
     Guid StationId,
-    Guid OperationTypeId,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    Guid? OperationTypeId,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
     byte[] RowVersion,
-    IReadOnlyList<Guid>? AssignedStaffMemberIds = null) : ICommand;
+    IReadOnlyList<Guid>? AssignedStaffMemberIds = null,
+    bool? IsFlight = null,
+    string? FlightNumber = null) : ICommand;
 
 public sealed class UpdateScheduledFlightCommandValidator : AbstractValidator<UpdateScheduledFlightCommand>
 {
@@ -333,7 +347,10 @@ public sealed class UpdateScheduledFlightCommandHandler(
         if (aircraft.IsFailure)
             return aircraft.Error;
 
-        var schedule = ScheduledTime.Create(request.ScheduledArrivalUtc, request.ScheduledDepartureUtc);
+        if (request.IsFlight is { } kind && kind != flight.IsFlight)
+            return Error.Validation("The flight type is set when the record is created.", "Operations.Flight.TypeReadOnly");
+        var schedule = ScheduledTime.Create(request.ScheduledArrivalUtc, request.ScheduledDepartureUtc, flight.IsFlight,
+            flight.Schedule.LocalDate);
         if (schedule.IsFailure)
             return schedule.Error;
 
@@ -359,15 +376,27 @@ public sealed class UpdateScheduledFlightCommandHandler(
             }
         }
 
+        var operationType = flight.OperationType;
+        var number = flight.FlightNumber;
+        if (!flight.IsFlight)
+        {
+            var resolvedOperation = await FlightBuildHelpers.ResolveOperationTypeAsync(resolver, request.OperationTypeId, false, cancellationToken);
+            if (resolvedOperation.IsFailure) return resolvedOperation.Error;
+            operationType = resolvedOperation.Value;
+            var resolvedNumber = FlightBuildHelpers.ResolveNumber(request.FlightNumber, flight.Customer.IataCode, false);
+            if (resolvedNumber.IsFailure) return resolvedNumber.Error;
+            number = resolvedNumber.Value;
+        }
+
         var scheduleChanged = flight.Schedule != schedule.Value;
-        var planningChanged = scheduleChanged || flight.AircraftType != aircraft.Value
+        var planningChanged = scheduleChanged || flight.OperationType != operationType || flight.FlightNumber != number || flight.AircraftType != aircraft.Value
             || !flight.PlannedServices.Select(service => service.Service).OrderBy(service => service.ServiceId)
                 .SequenceEqual(services.Value.OrderBy(service => service.ServiceId))
             || (employees is not null && !flight.AssignedEmployees.Select(employee => employee.Employee)
                 .OrderBy(employee => employee.StaffMemberId)
                 .SequenceEqual(employees.OrderBy(employee => employee.StaffMemberId)));
         var now = timeProvider.GetUtcNow();
-        var update = flight.UpdatePlanning(schedule.Value, aircraft.Value, services.Value, employees, now);
+        var update = flight.UpdatePlanning(schedule.Value, aircraft.Value, services.Value, employees, now, operationType, number);
         if (update.IsFailure)
             return update.Error;
         if (!planningChanged)
@@ -390,7 +419,7 @@ public sealed class UpdateScheduledFlightCommandHandler(
                     StaffMemberId = staffId,
                     FlightCount = 1,
                     FlightId = flight.Id,
-                    FlightNumber = flight.FlightNumber.Value,
+                    FlightNumber = flight.FlightNumber?.Value,
                     UpdatedByUserId = user.UserId,
                     OccurredOnUtc = now
                 });
@@ -486,6 +515,9 @@ internal static class FlightScheduleWrites
         .Include(flight => flight.CancellationSubmissions)
         .Include(flight => flight.ServiceRecords)
         .Include(flight => flight.TaskRecords)
+        .Include(flight => flight.Tools)
+        .Include(flight => flight.Materials)
+        .Include(flight => flight.GeneralSupports)
         .Include(flight => flight.ReturnToRamps);
 }
 
@@ -532,9 +564,9 @@ public sealed class AssignEmployeesCommandHandler(
         if (approval.IsFailure)
             return approval.Error;
 
-        if (flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType && request.StaffMemberIds.Count > 0)
+        if (flight.IsFlight && flight.IsAdHoc && request.StaffMemberIds.Count > 0)
             return FlightAssignmentGuard.AdHocError();
-        if (flight.IsPerLanding)
+        if (flight.IsFlight && flight.IsPerLanding)
             return FlightAssignmentGuard.PerLandingError();
 
         var current = flight.AssignedEmployees.Select(employee => employee.Employee)

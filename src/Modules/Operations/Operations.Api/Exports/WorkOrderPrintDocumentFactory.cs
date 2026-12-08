@@ -70,7 +70,8 @@ internal static class WorkOrderPrintDocumentFactory
         var workOrder = source.WorkOrder;
         var document = new Document();
         document.Info.Title = $"Work Order {PrintReference(workOrder)}";
-        document.Info.Subject = IsApproved(workOrder) ? "Approved flight work order" : "Flight work order";
+        var subject = workOrder.IsFlight ? "flight work order" : "non-flight work order";
+        document.Info.Subject = IsApproved(workOrder) ? $"Approved {subject}" : workOrder.IsFlight ? "Flight work order" : "Non-flight work order";
         document.Info.Author = "National Aviation Ground Support";
 
         var normal = document.Styles[StyleNames.Normal]!;
@@ -225,7 +226,7 @@ internal static class WorkOrderPrintDocumentFactory
         var workOrder = source.WorkOrder;
         var table = CreateContentTable(section, 6.4, 5.6, 6.2);
         table.KeepTogether = true;
-        AddSectionHeaderRow(table, "Flight Overview");
+        AddSectionHeaderRow(table, workOrder.IsFlight ? "Flight Overview" : "Non-Flight Overview");
 
         var first = AddFactRow(table);
         AddFactCell(
@@ -332,7 +333,7 @@ internal static class WorkOrderPrintDocumentFactory
     private static void AddTimeRow(
         Table table,
         string eventName,
-        DateTimeOffset scheduled,
+        DateTimeOffset? scheduled,
         DateTimeOffset? actual,
         TimeZoneInfo displayTimeZone)
     {
@@ -342,7 +343,8 @@ internal static class WorkOrderPrintDocumentFactory
         if (actual is { } recorded)
         {
             AddCellText(row.Cells[2], FormatTimestamp(recorded, displayTimeZone));
-            AddCellText(row.Cells[3], FormatVariance(scheduled, recorded), bold: true);
+            if (scheduled is { } planned)
+                AddCellText(row.Cells[3], FormatVariance(planned, recorded), bold: true);
         }
     }
 
@@ -641,6 +643,9 @@ internal static class WorkOrderPrintDocumentFactory
                 ServiceLines = occurrence.ServiceLines,
                 Tasks = occurrence.Tasks,
                 ReturnToRamps = [],
+                Tools = [],
+                Materials = [],
+                GeneralSupports = [],
                 CustomerSignedAtUtc = occurrence.CustomerSignedAtUtc
             };
             var occurrenceSource = source with { WorkOrder = detail };
@@ -917,7 +922,15 @@ internal static class WorkOrderPrintDocumentFactory
         WorkOrderDetailDto workOrder,
         ResourceKind kind)
     {
-        var lines = new List<ResourceLine>();
+        var resources = kind switch
+        {
+            ResourceKind.Tool => workOrder.Tools,
+            ResourceKind.Material => workOrder.Materials,
+            ResourceKind.GeneralSupport => workOrder.GeneralSupports,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown resource kind.")
+        };
+        var lines = resources.Select(resource => new ResourceLine("Work order", resource.Name,
+            resource.CalculationType, resource.Quantity, resource.FromUtc, resource.ToUtc, resource.Description)).ToList();
         for (var taskIndex = 0; taskIndex < workOrder.Tasks.Count; taskIndex++)
         {
             var task = workOrder.Tasks[taskIndex];
@@ -1651,7 +1664,9 @@ internal static class WorkOrderPrintDocumentFactory
         workOrder.Status.Equals("Approved", StringComparison.OrdinalIgnoreCase);
 
     private static string PrintReference(WorkOrderDetailDto workOrder) =>
-        workOrder.ApprovalNumber ?? $"{workOrder.StationIata}-{workOrder.ActualFlightNumber}";
+        workOrder.ApprovalNumber ?? (string.IsNullOrWhiteSpace(workOrder.ActualFlightNumber)
+            ? $"{workOrder.StationIata}-{workOrder.Id:N}"
+            : $"{workOrder.StationIata}-{workOrder.ActualFlightNumber}");
 
     private static string BuildFileName(string? approvalNumber)
     {

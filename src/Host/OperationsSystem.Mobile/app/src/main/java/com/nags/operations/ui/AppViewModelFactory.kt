@@ -24,6 +24,9 @@ class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Facto
             graph.flightServices, graph.flightTasks, adHocRepository = graph.adHocFlights,
             offlineSearchStatuses = graph.discoveryFlights.offlineSearchStatus,
             returnToRampRepository = graph.flightReturnsToRamp,
+            pendingFlightResources = graph.pendingFlightResources,
+            retryFlightResources = { graph.retryFlightResources(it) },
+            discardFlightResources = { graph.discardFlightResources(it) },
         )
         NotificationsViewModel::class.java -> NotificationsViewModel(graph.notificationsRepository, graph.flightsRepository)
         else -> throw IllegalArgumentException("Unknown ViewModel ${modelClass.name}")
@@ -48,6 +51,8 @@ class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Facto
         returnToRampRepository = graph.flightReturnsToRamp,
         loadReturnToRampSignature = graph::loadReturnToRampSignature,
         loadPendingReturnToRampAttachment = graph::loadPendingReturnToRampAttachment,
+        pendingFlightResources = graph.pendingFlightResources,
+        stageFlightResources = graph::stageFlightResources,
         sourcePage = if (source == null) null else { page, size, query ->
             graph.discoveryFlights.page(source, query.orEmpty(), page, size)
         },

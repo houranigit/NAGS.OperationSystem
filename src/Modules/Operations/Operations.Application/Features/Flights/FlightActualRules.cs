@@ -9,13 +9,15 @@ namespace Operations.Application.Features.Flights;
 internal static class FlightActualRules
 {
     internal static Result ArrivalRemarks(Flight flight, string? remarks) =>
-        flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType &&
+        flight.IsFlight && flight.OperationType?.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType &&
         flight.Customer.CustomerId == WellKnownMasterDataIds.UnknownCustomer && string.IsNullOrWhiteSpace(remarks)
             ? Error.Validation("Arrival remarks are required for an unknown customer.", "Operations.ArrivalDetails.RemarksRequiredForUnknownCustomer")
             : Result.Success();
 
     internal static Result RequireArrival(Flight flight, Guid? staffId)
     {
+        if (!flight.IsFlight) return Result.Success();
+
         var arrival = Arrival(flight, staffId);
         return arrival is not null && arrival.Details.Ata != default &&
             arrival.Details.AircraftType.AircraftTypeId != Guid.Empty && !string.IsNullOrWhiteSpace(arrival.Details.AircraftTailNumber)

@@ -62,7 +62,7 @@ import com.nags.operations.data.FlightListItem
 import com.nags.operations.ui.flights.FlightCardReportStatus
 import com.nags.operations.ui.flights.cardReportStatus
 import com.nags.operations.ui.flights.cardStaMinutes
-import com.nags.operations.ui.util.formatFlightDateRangeForDisplay
+import com.nags.operations.ui.util.formatFlightScheduleForDisplay
 import com.nags.operations.ui.util.stationTimeZone
 import com.nags.operations.ui.util.formatIsoTimeForDisplay
 import com.nags.operations.ui.util.parseOffsetDateTime
@@ -114,13 +114,14 @@ fun FlightCard(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
                             verticalAlignment = Alignment.CenterVertically) {
                             FlightNumberWithTypeBadge(
-                                number = flight.flightNumber.ifBlank {
-                                    flight.customerIataCode?.takeIf { it.isNotBlank() } ?: "—"
+                                number = flight.flightNumber.orEmpty().ifBlank {
+                                    flight.customerIataCode?.takeIf { it.isNotBlank() } ?: if (!flight.isFlight) stringResource(R.string.flight_non_flight) else "—"
                                 },
                                 isPerLanding = flight.isPerLanding,
                                 isAdHoc = flight.isAdHocFlight || flight.isMyAdHocFlight,
                                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold).cardScale(scale),
                                 showApprovalLock = flight.isApprovalLocked,
+                                isFlight = flight.isFlight,
                                 modifier = Modifier.weight(1f), onNumberPositioned = onFlightNumberPositioned,
                             )
                             FlightReportBadge(reportStatus, Modifier.widthIn(max = badgeWidth), compact = compact)
@@ -136,12 +137,15 @@ fun FlightCard(
                     )
                 }
             }
-            FlightAircraftOperationRow(flight.aircraftTypeModel, flight.operationTypeName,
+            if (flight.isFlight || flight.aircraftTypeModel != null || flight.operationTypeName != null)
+                FlightAircraftOperationRow(flight.aircraftTypeModel, flight.operationTypeName.orEmpty(),
                 flight.latestReturnToRampSequence, flight.hasOpenReturnToRamp == true, scale = scale)
             FlightCardSummaryRow(flight, reportStatus, now, pendingSyncLabel, hasSyncError, cancellationAtUtc,
                 onActiveWorkClick, onCompletedWorkClick, onReviewClick, onPendingClick, scale)
-            HorizontalDivider(color = flightCardDividerColor())
-            FlightCardScheduleFooter(flight, scale)
+            if (flight.isFlight || flight.scheduledArrivalUtc != null || flight.scheduledDepartureUtc != null || flight.scheduledLocalDate != null) {
+                HorizontalDivider(color = flightCardDividerColor())
+                FlightCardScheduleFooter(flight, scale)
+            }
         }
     }
     if (onClick == null) Card(
@@ -160,7 +164,7 @@ fun FlightCard(
 @Composable
 private fun FlightCardScheduleFooter(flight: FlightListItem, scale: Float) {
     val zone = stationTimeZone(flight.stationTimeZoneId)
-    val date = formatFlightDateRangeForDisplay(flight.scheduledArrivalUtc, flight.scheduledDepartureUtc, zone)
+    val date = formatFlightScheduleForDisplay(flight.scheduledArrivalUtc, flight.scheduledDepartureUtc, flight.scheduledLocalDate, zone)
     val sta = formatIsoTimeForDisplay(flight.scheduledArrivalUtc, zone)
     val std = formatIsoTimeForDisplay(flight.scheduledDepartureUtc, zone)
     val staLabel = stringResource(R.string.flights_card_sta)
@@ -168,6 +172,10 @@ private fun FlightCardScheduleFooter(flight: FlightListItem, scale: Float) {
     val dateStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium,
         textDirection = TextDirection.Content).cardScale(scale)
     val timeStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold).cardScale(scale)
+    if (!flight.isFlight && flight.scheduledArrivalUtc == null && flight.scheduledDepartureUtc == null) {
+        Text(date, style = dateStyle)
+        return
+    }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val requiredWidth = measurer.measure(date, dateStyle).size.width +

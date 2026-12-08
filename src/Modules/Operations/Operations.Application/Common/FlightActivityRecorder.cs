@@ -1,4 +1,3 @@
-using MasterData.Contracts.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
@@ -12,7 +11,7 @@ public static class FlightActivityRecorder
     public static Task TouchAsync(IOperationsDbContext db, Flight flight, MobileFlightScopeContext actor,
         DateTimeOffset occurredAtUtc, CancellationToken cancellationToken, bool recordSearch = true)
     {
-        var usedSearch = recordSearch && flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+        var usedSearch = recordSearch && flight.IsFlight && !flight.IsAdHoc &&
             !flight.IsPerLanding && !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == actor.StaffMemberId);
         return TouchAsync(db, actor.UserId, flight.Id, occurredAtUtc, cancellationToken, usedSearch);
     }

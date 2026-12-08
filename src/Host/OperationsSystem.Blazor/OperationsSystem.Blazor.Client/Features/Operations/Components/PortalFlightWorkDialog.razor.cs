@@ -13,6 +13,8 @@ public partial class PortalFlightWorkDialog
     public enum ApprovalAction { None, Approve, Unlock }
 
     private static readonly string[] WorkStepLabels = ["Arrival", "Services", "Tasks", "Departure"];
+    private const int ResourcesStep = 4;
+    private static readonly string[] NonFlightWorkStepLabels = [.. WorkStepLabels, "Resources"];
     private static readonly string[] CancellationStepLabels = ["Cancellation"];
     private static readonly Guid UnknownCustomer = new("50000000-0000-0000-0000-000000000001");
     private const string ArrivalTimeField = "arrival-time";
@@ -52,6 +54,9 @@ public partial class PortalFlightWorkDialog
     private PortalSignatureDraft signature = new();
     private List<PortalWorkDraft> services = [];
     private List<PortalWorkDraft> tasks = [];
+    private List<PortalResourceDraft> tools = [];
+    private List<PortalResourceDraft> materials = [];
+    private List<PortalResourceDraft> generalSupports = [];
     private readonly List<PortalReturnToRampDraft> pendingReturns = [];
     private PortalFlightValidation validation = new();
     private int validationFocusAttempt;
@@ -68,18 +73,20 @@ public partial class PortalFlightWorkDialog
         .Concat(pendingReturns.Select(item => (item.Id, item.Sequence)))
         .OrderBy(item => item.Sequence);
 
+    private bool IsNonFlight => flight?.IsFlight == false;
+    private string[] MainStepLabels => IsNonFlight ? NonFlightWorkStepLabels : WorkStepLabels;
+
     private string[] StepLabels => IsCancellationReview
         ? CancellationStepLabels
-        : [.. WorkStepLabels, .. ReturnSteps.Select(item => UiStrings.ReturnsToRamp.Step(item.Sequence))];
+        : [.. MainStepLabels, .. ReturnSteps.Select(item => UiStrings.ReturnsToRamp.Step(item.Sequence))];
 
-    private Guid? CurrentReturnId => step < WorkStepLabels.Length
+    private Guid? CurrentReturnId => step < MainStepLabels.Length
         ? null
-        : ReturnSteps.Skip(step - WorkStepLabels.Length).Select(item => (Guid?)item.Id).FirstOrDefault();
+        : ReturnSteps.Skip(step - MainStepLabels.Length).Select(item => (Guid?)item.Id).FirstOrDefault();
     private bool IsCancellationReview => flight is
     {
-        CancellationSubmissions.Count: > 0, ArrivalSubmissions.Count: 0, DepartureSubmissions.Count: 0,
-        Services.Count: 0, Tasks.Count: 0, ReturnToRamps.Count: 0
-    };
+        CancellationSubmissions.Count: > 0
+    } && !flight.HasWorkOrderRecords;
 
     private bool IsApprovalReview => ReviewAction != ApprovalAction.None;
     private bool WorkReadOnly => ViewOnly || IsApprovalReview;
@@ -92,7 +99,7 @@ public partial class PortalFlightWorkDialog
     };
 
     private bool NormalWorkReadOnly => WorkReadOnly || IsCancellationReview || flight?.IsApprovalLocked == true;
-    private bool RequiresArrivalRemarks => flight?.IsAdHocFlight == true && flight.CustomerId == UnknownCustomer;
+    private bool RequiresArrivalRemarks => flight is { IsFlight: true, IsAdHocFlight: true } data && data.CustomerId == UnknownCustomer;
     private bool CanEditArrival => !NormalWorkReadOnly && flight is { CanSaveArrival: true } data &&
         (!data.IsUnassignedSearchFlight || arrivalSource is null || IsStaffSubmitter(arrivalSource.SubmittedByEmployee, data.CurrentStaffMemberId));
 
@@ -100,7 +107,10 @@ public partial class PortalFlightWorkDialog
         (!data.IsUnassignedSearchFlight || departureSource is null || IsStaffSubmitter(departureSource.SubmittedByEmployee, data.CurrentStaffMemberId));
 
     private bool CanEditNormalWork => !NormalWorkReadOnly && flight is { } data && (data.CanSaveArrival || data.CanSaveDeparture ||
-        data.CanSaveServices || data.CanSaveTasks || services.Concat(tasks).Any(row => row.CanEdit || row.CanSetEnd || row.CanDelete));
+        data.CanSaveServices || data.CanSaveTasks || data.CanSaveFlightResources || services.Concat(tasks).Any(row => row.CanEdit || row.CanSetEnd || row.CanDelete));
+
+    private bool CanEditResources => IsNonFlight && !NormalWorkReadOnly && flight?.CanSaveFlightResources == true;
+    private bool CanSubmitEmptyWorkOrder => CanEditResources && flight is { HasWorkOrderRecords: false };
 
     private DateTimeOffset? ActualArrival => arrivalTime.TryReadUtc(out var time, out _) ? time : null;
     private DateTimeOffset? ActualDeparture => departureTime.TryReadUtc(out var time, out _) ? time : null;
@@ -110,7 +120,7 @@ public partial class PortalFlightWorkDialog
         get
         {
             var checks = new PortalFlightValidation();
-            ReadArrival(checks, requireArrival: true);
+            ReadArrival(checks, requireArrival: !IsNonFlight);
             PortalWorkDraft.ValidateDeparturePeriods(services, tasks, checks, DepartureTimeField);
             return checks.Count == 0;
         }
@@ -155,14 +165,7 @@ public partial class PortalFlightWorkDialog
         }
     }
 
-    private bool IsGuidedEntry => flight is
-    {
-        ArrivalSubmissions.Count: 0,
-        DepartureSubmissions.Count: 0,
-        Services.Count: 0,
-        Tasks.Count: 0,
-        ReturnToRamps.Count: 0
-    } && CanEditNormalWork;
+    private bool IsGuidedEntry => flight is { HasWorkOrderRecords: false } && CanEditNormalWork;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -178,6 +181,7 @@ public partial class PortalFlightWorkDialog
             flight = data;
             services = data.Services.Select(item => PortalWorkDraft.From(item, zone)).ToList();
             tasks = data.Tasks.Select(item => PortalWorkDraft.From(item, zone)).ToList();
+            LoadFlightResources(data);
             AddPlannedServiceDrafts(data);
             SetArrival(data.ArrivalSubmissions.OrderByDescending(item => IsStaffSubmitter(item.SubmittedByEmployee, data.CurrentStaffMemberId))
                 .ThenByDescending(item => item.IsAccepted).FirstOrDefault());
@@ -313,7 +317,22 @@ public partial class PortalFlightWorkDialog
                 ArrivalFor(departureSource?.SubmittedByEmployee?.StaffMemberId ?? staffId), ActualDeparture, includeUnchanged: true);
     }
 
-    private bool NormalWorkChanged() => ArrivalChanged() || DepartureChanged() || services.Concat(tasks).Any(row => row.HasChanges());
+    private bool NormalWorkChanged() => ArrivalChanged() || DepartureChanged() ||
+        services.Concat(tasks).Any(row => row.HasChanges()) || FlightResourcesChanged();
+
+    private bool FlightResourcesChanged() => CanEditResources && flight is { } saved &&
+        (ResourcesChanged(tools, saved.Tools) || ResourcesChanged(materials, saved.Materials) ||
+         ResourcesChanged(generalSupports, saved.GeneralSupports));
+
+    private static bool ResourcesChanged(List<PortalResourceDraft> rows, IReadOnlyList<PortalFlightResource>? saved) =>
+        rows.Count != (saved?.Count ?? 0) || rows.Any(row => row.HasChanges(saved?.FirstOrDefault(item => item.Id == row.Id)));
+
+    private void LoadFlightResources(PortalFlightOperations saved)
+    {
+        tools = (saved.Tools ?? []).Select(item => PortalResourceDraft.From(item, zone)).ToList();
+        materials = (saved.Materials ?? []).Select(item => PortalResourceDraft.From(item, zone)).ToList();
+        generalSupports = (saved.GeneralSupports ?? []).Select(item => PortalResourceDraft.From(item, zone)).ToList();
+    }
     private bool WorkChanged() => NormalWorkChanged() || pendingReturns.Count > 0;
     private bool WorkFilesLoading() => signature.IsReading || services.Concat(tasks).Any(row => row.IsReadingFile);
 
@@ -328,7 +347,7 @@ public partial class PortalFlightWorkDialog
             return;
         }
 
-        if (!NormalWorkReadOnly && index > 0 && index < WorkStepLabels.Length)
+        if (!IsNonFlight && !NormalWorkReadOnly && index > 0 && index < MainStepLabels.Length)
         {
             validation.ClearStep(0);
             requireArrivalForValidation = true;
@@ -347,7 +366,7 @@ public partial class PortalFlightWorkDialog
     private void SelectReturn(Guid id)
     {
         var offset = ReturnSteps.Select(item => item.Id).ToList().IndexOf(id);
-        step = offset >= 0 ? WorkStepLabels.Length + offset : Math.Min(step, StepLabels.Length - 1);
+        step = offset >= 0 ? MainStepLabels.Length + offset : Math.Min(step, StepLabels.Length - 1);
     }
 
     private void NextStep()
@@ -361,7 +380,7 @@ public partial class PortalFlightWorkDialog
         }
 
         validation.ClearStep(step);
-        if (step == 0)
+        if (step == 0 && !IsNonFlight)
             requireArrivalForValidation = true;
         error = null;
         ValidateCurrentStep();
@@ -401,6 +420,9 @@ public partial class PortalFlightWorkDialog
                 break;
             case 3:
                 ReadDeparture(validation);
+                break;
+            case ResourcesStep:
+                ReadFlightResources(validation);
                 break;
         }
     }
@@ -448,7 +470,8 @@ public partial class PortalFlightWorkDialog
             errors.Add(DepartureTimeField, UiStrings.ReturnsToRamp.FlightDepartureBeforeFirstArrival);
         if (AdministratorEntry && (handledByStaffMemberId is null || handledByStaffMemberId == Guid.Empty))
             errors.Add(HandlerField, "Handling employee is required.");
-        PortalWorkDraft.ValidatePlannedServicesForDeparture(flight!.PlannedServices, services, errors, DepartureTimeField);
+        if (!IsNonFlight)
+            PortalWorkDraft.ValidatePlannedServicesForDeparture(flight!.PlannedServices, services, errors, DepartureTimeField);
         PortalWorkDraft.ValidateDeparturePeriods(services, tasks, errors, DepartureTimeField);
         var signedAt = signature.Bytes is null ? null : atd;
         return new(atd.GetValueOrDefault(), signature.Bytes, signedAt,
@@ -475,20 +498,41 @@ public partial class PortalFlightWorkDialog
             .Select(pair => pair.row.ToTaskChange(pair.index + 1, errors, closing)).ToArray();
     }
 
+    private (PortalFlightResourceRequest[]? Tools, PortalFlightResourceRequest[]? Materials,
+        PortalFlightResourceRequest[]? GeneralSupports) ReadFlightResources(PortalFlightValidation errors)
+    {
+        if (!CanEditResources || flight is not { } saved)
+            return (null, null, null);
+
+        errors.Step = ResourcesStep;
+        return (ReadResources(tools, saved.Tools, "Tool"),
+            ReadResources(materials, saved.Materials, "Material"),
+            ReadResources(generalSupports, saved.GeneralSupports, "General support"));
+
+        PortalFlightResourceRequest[]? ReadResources(List<PortalResourceDraft> rows,
+            IReadOnlyList<PortalFlightResource>? existing, string label)
+        {
+            return ResourcesChanged(rows, existing) ? rows.Select((item, index) =>
+                item.ToRequest($"{label} {index + 1}", errors, closing: false)).ToArray() : null;
+        }
+    }
+
     private PortalWorkBatchRequest? ReadNormalWork()
     {
         if (NormalWorkReadOnly)
             return null;
 
-        var needsArrival = requireArrivalForValidation || DepartureChanged() ||
-            services.Concat(tasks).Any(row => !row.Deleted && row.HasChanges());
+        var needsArrival = !IsNonFlight && (requireArrivalForValidation || DepartureChanged() ||
+            services.Concat(tasks).Any(row => !row.Deleted && row.HasChanges()));
         var arrival = ReadArrival(validation, needsArrival);
         var servicesToSave = ReadServices(validation);
         var tasksToSave = ReadTasks(validation);
         var departure = ReadDeparture(validation);
+        var resources = ReadFlightResources(validation);
         return arrival is null && departure is null && servicesToSave.Length == 0 && tasksToSave.Length == 0
+            && resources == (null, null, null) && !CanSubmitEmptyWorkOrder
             ? null
-            : new(arrival, departure, servicesToSave, tasksToSave);
+            : new(arrival, departure, servicesToSave, tasksToSave, resources.Tools, resources.Materials, resources.GeneralSupports);
     }
 
     private async Task SaveAsync()
@@ -503,7 +547,7 @@ public partial class PortalFlightWorkDialog
             return;
         }
 
-        if (!WorkChanged())
+        if (!WorkChanged() && !CanSubmitEmptyWorkOrder)
         {
             if (validation.Count > 0)
                 FocusFirstInvalidStep();
@@ -593,7 +637,7 @@ public partial class PortalFlightWorkDialog
         deletingOrder = true;
         try
         {
-            if (!await PortalOrderDeletion.ConfirmAsync(DialogService, PortalFlightOrderKind.WorkOrder, current.FlightNumber))
+            if (!await PortalOrderDeletion.ConfirmAsync(DialogService, PortalFlightOrderKind.WorkOrder, current.DisplayName))
                 return;
 
             error = null;
@@ -652,6 +696,7 @@ public partial class PortalFlightWorkDialog
         var unrecordedPlan = services.Where(row => row.IsPlanned && !row.HasChanges()).ToArray();
         services = saved.Services.Select(item => PortalWorkDraft.From(item, zone)).Concat(unrecordedPlan).ToList();
         tasks = saved.Tasks.Select(item => PortalWorkDraft.From(item, zone)).ToList();
+        LoadFlightResources(saved);
         SetArrival(saved.ArrivalSubmissions.OrderByDescending(item => item.Id == arrivalSource?.Id)
             .ThenByDescending(item => IsStaffSubmitter(item.SubmittedByEmployee, saved.CurrentStaffMemberId))
             .ThenByDescending(item => item.IsAccepted).FirstOrDefault());
@@ -687,7 +732,7 @@ public partial class PortalFlightWorkDialog
         if (occurrence is null)
             return;
 
-        var result = await DialogService.OpenAsync<PortalReturnToRampDialog>($"RTR {occurrence.Sequence} · {flight.FlightNumber}",
+        var result = await DialogService.OpenAsync<PortalReturnToRampDialog>($"RTR {occurrence.Sequence} · {flight.DisplayName}",
             new Dictionary<string, object?>
             {
                 [nameof(PortalReturnToRampDialog.FlightId)] = FlightId,
@@ -717,7 +762,7 @@ public partial class PortalFlightWorkDialog
             localDeparture.HasValue ? departureSource?.Id : null, localDeparture);
         var timeline = PortalReturnToRampTimeline.ForOccurrence(flight, sequence, flightDeparture, pendingReturns);
         var result = await DialogService.OpenAsync<PortalReturnToRampDialog>(draft is null
-            ? $"Add RTR {sequence} · {flight.FlightNumber}" : $"Edit RTR {sequence} · {flight.FlightNumber}",
+            ? $"Add RTR {sequence} · {flight.DisplayName}" : $"Edit RTR {sequence} · {flight.DisplayName}",
             new Dictionary<string, object?>
             {
                 [nameof(PortalReturnToRampDialog.FlightId)] = FlightId,

@@ -16,8 +16,8 @@ internal fun FlightDetail.formCardSummary(listItem: FlightListItem?, targets: Li
     FlightListItem(
         id = id, flightNumber = flightNumber, customerIataCode = customerIataCode, customerName = customerName,
         stationIataCode = stationIata, operationTypeName = operationTypeName,
-        scheduledArrivalUtc = scheduledArrivalUtc, scheduledDepartureUtc = scheduledDepartureUtc,
-        isPerLanding = isPerLanding, isAdHocFlight = isAdHocFlight, aircraftTypeModel = aircraftTypeModel, customerId = customerId,
+        scheduledArrivalUtc = scheduledArrivalUtc, scheduledDepartureUtc = scheduledDepartureUtc, scheduledLocalDate = scheduledLocalDate,
+        isPerLanding = isPerLanding, isFlight = isFlight, isAdHocFlight = isAdHocFlight, aircraftTypeModel = aircraftTypeModel, customerId = customerId,
         customerLogoVersion = listItem?.customerLogoVersion, stationId = stationId,
         isMyFlight = listItem?.isMyFlight ?: false, isMyAdHocFlight = listItem?.isMyAdHocFlight ?: false,
         stationTimeZoneId = stationTimeZoneId,

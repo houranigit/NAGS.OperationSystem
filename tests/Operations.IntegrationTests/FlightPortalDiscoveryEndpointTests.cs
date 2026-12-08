@@ -102,7 +102,7 @@ public sealed partial class FlightVisibilityScopeTests
             Content = JsonContent.Create(new
             {
                 initial.CustomerId, initial.StationId, initial.OperationTypeId, initial.ScheduledArrivalUtc,
-                ScheduledDepartureUtc = initial.ScheduledDepartureUtc.AddHours(1), PlannedServiceIds = new[] { refs.ServiceId }
+                ScheduledDepartureUtc = initial.ScheduledDepartureUtc!.Value.AddHours(1), PlannedServiceIds = new[] { refs.ServiceId }
             })
         };
         planningWrite.Headers.TryAddWithoutValidation("If-Match", initial.RowVersion);

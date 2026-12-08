@@ -130,7 +130,7 @@ class FlightReturnsToRampRepository(
             "One return-to-ramp Save may contain at most 100 MB of new media."
         }
         check(owner == currentOwner()) { "Your session changed. Reopen the flight." }
-        dao.put(FlightReturnToRampPendingEntity(owner, flight.id, occurrenceId, flight.flightNumber,
+        dao.put(FlightReturnToRampPendingEntity(owner, flight.id, occurrenceId, flight.flightNumber.orEmpty(),
             UUID.randomUUID().toString(), json.encodeToString(clean), json.encodeToString(preview.copy(
                 createdByUserId = preview.createdByUserId.ifBlank { owner.substringAfterLast('|') })),
             version,

@@ -15,14 +15,14 @@ class FlightVisibilityTest {
         stationIata = "JED", stationName = "Jeddah", operationTypeId = "operation", operationTypeName = "Transit",
         scheduledArrivalUtc = "2026-11-01T09:00:00Z", scheduledDepartureUtc = "2026-11-01T11:00:00Z",
         isPerLanding = false, createdAtUtc = "2026-11-01T00:00:00Z", rowVersion = "version", stationTimeZoneId = "Asia/Riyadh")
-    private val arrival = FlightArrivalSubmission("arrival", employee, old.scheduledArrivalUtc, "aircraft", "A320", "TAIL",
+    private val arrival = FlightArrivalSubmission("arrival", employee, requireNotNull(old.scheduledArrivalUtc), "aircraft", "A320", "TAIL",
         receivedByEmployee = employee, isAccepted = true, createdAtUtc = old.createdAtUtc)
 
     @Test fun overdueAndOnGroundFlightsRemainVisibleRegardlessOfOldSchedule() {
         assertVisible(old, true)
         assertVisible(old.copy(arrivalSubmissions = listOf(arrival)), true)
         // A conflicting cancellation cannot silently hide an aircraft still on the ground.
-        val canceled = FlightCancellationSubmission("cancel", employee, old.scheduledArrivalUtc, isAccepted = false, createdAtUtc = old.createdAtUtc)
+        val canceled = FlightCancellationSubmission("cancel", employee, requireNotNull(old.scheduledArrivalUtc), isAccepted = false, createdAtUtc = old.createdAtUtc)
         assertVisible(old.copy(arrivalSubmissions = listOf(arrival), cancellationSubmissions = listOf(canceled), hasCancellationSubmission = true), true)
     }
 
@@ -62,7 +62,7 @@ class FlightVisibilityTest {
     }
 
     @Test fun anOpenRtrRetainsAFlightAfterItsOriginalDepartureAndScheduleExpired() {
-        val flight = old.copy(departureSubmissions = listOf(departure(old.scheduledDepartureUtc)), returnToRamps = listOf(rtr(null)))
+        val flight = old.copy(departureSubmissions = listOf(departure(requireNotNull(old.scheduledDepartureUtc))), returnToRamps = listOf(rtr(null)))
         assertVisible(flight, true)
         assertVisible(flight, true, now.plusSeconds(30 * 86400))
     }
@@ -79,7 +79,7 @@ class FlightVisibilityTest {
     }
 
     @Test fun policyEvidenceRoundTripsWithoutLosingTerminalOrRtrTimes() {
-        val detail = old.copy(departureSubmissions = listOf(departure(old.scheduledDepartureUtc)),
+        val detail = old.copy(departureSubmissions = listOf(departure(requireNotNull(old.scheduledDepartureUtc))),
             returnToRamps = listOf(rtr(now.minusSeconds(10).toString())))
         val item = card(detail)
         val cached = Json.decodeFromString<FlightListItem>(Json.encodeToString(item))
@@ -98,6 +98,6 @@ class FlightVisibilityTest {
         scheduledArrivalUtc = detail.scheduledArrivalUtc, scheduledDepartureUtc = detail.scheduledDepartureUtc,
         isPerLanding = detail.isPerLanding, stationTimeZoneId = detail.stationTimeZoneId).withReturnToRampReports(detail)
     private fun departure(at: String) = FlightDepartureSubmission(at, employee, at, employee, isAccepted = true, createdAtUtc = old.createdAtUtc)
-    private fun rtr(departed: String?) = FlightReturnToRampRecord("rtr", 1, old.scheduledDepartureUtc, "staff", "Employee",
+    private fun rtr(departed: String?) = FlightReturnToRampRecord("rtr", 1, requireNotNull(old.scheduledDepartureUtc), "staff", "Employee",
         departedAtUtc = departed, createdByUserId = "user", createdAtUtc = old.createdAtUtc)
 }

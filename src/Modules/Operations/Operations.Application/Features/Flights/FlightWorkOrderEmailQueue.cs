@@ -41,11 +41,14 @@ public sealed class FlightWorkOrderEmailQueue(
                 return source.Error;
 
             var pdf = renderer.Render(source.Value);
-            var flightNumber = flight.FlightNumber.Value;
-            var safeSubjectNumber = new string(flightNumber.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
+            var flightNumber = flight.FlightNumber?.Value;
+            var subjectReference = flightNumber ?? $"Non-flight at {flight.Station.IataCode}";
+            var safeSubjectNumber = new string(subjectReference.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
+            var description = flight.IsFlight ? $"flight {flightNumber}" : flightNumber is null
+                ? $"the non-flight at {flight.Station.IataCode}" : $"non-flight {flightNumber}";
             var html = $"""
                 <p>Hello {WebUtility.HtmlEncode(recipient.DisplayName)},</p>
-                <p>The attached work order PDF for flight {WebUtility.HtmlEncode(flightNumber)} includes the changes you saved.</p>
+                <p>The attached work order PDF for {WebUtility.HtmlEncode(description)} includes the changes you saved.</p>
                 """;
             db.EnqueueEmail(protector, new EmailMessage(recipient.Email, recipient.DisplayName,
                 $"Work order updated — {safeSubjectNumber}", html,

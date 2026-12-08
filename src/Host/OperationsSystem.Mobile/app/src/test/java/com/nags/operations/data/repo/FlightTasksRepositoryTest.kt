@@ -171,7 +171,7 @@ class FlightTasksRepositoryTest {
             performers = input.performers.map { it.copy(endUtc = now.toString()) },
             tools = listOf(SaveFlightTaskResourceRequest(second, second, startUtc = now.toString()))).normalized()
         val frozen = Json.encodeToString(value)
-        dao.put(FlightTaskPendingEntity(owner.value!!, flight.id, record, flight.flightNumber, "older-attempt", "save",
+        dao.put(FlightTaskPendingEntity(owner.value!!, flight.id, record, requireNotNull(flight.flightNumber), "older-attempt", "save",
             frozen, v1, null, now.toString(), attemptOperation = "save", attemptInputJson = frozen,
             attemptRowVersion = v1, attemptAttachmentFilesJson = "{}"))
         online = true

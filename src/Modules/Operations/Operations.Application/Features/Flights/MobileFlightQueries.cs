@@ -19,7 +19,8 @@ public enum MobileFlightCategory
 {
     MyFlights,
     PerLanding,
-    AdHoc
+    AdHoc,
+    NonFlights
 }
 
 public sealed record GetMobileFlightsQuery(
@@ -47,7 +48,7 @@ public sealed class GetMobileFlightsQueryHandler(
         {
             if (!Enum.TryParse<MobileFlightCategory>(request.Category, true, out var parsed) ||
                 !Enum.IsDefined(parsed) || int.TryParse(request.Category, out _))
-                return Error.Validation("Choose MyFlights, PerLanding, or AdHoc.", "Operations.Mobile.InvalidCategory");
+                return Error.Validation("Choose MyFlights, PerLanding, AdHoc, or NonFlights.", "Operations.Mobile.InvalidCategory");
             category = parsed;
         }
 
@@ -212,16 +213,16 @@ internal static class MobileFlightQuery
                 .Select(r => (Guid?)r.Id).FirstOrDefault(),
             LatestReturnToRampSequence = f.ReturnToRamps.Select(r => (int?)r.Sequence).Max()
         }).Select(row => new MobileFlightListItemDto(
-            row.Flight.Id, row.Flight.FlightNumber.Value, row.Flight.Customer.IataCode,
-            row.Flight.Customer.Name, row.Flight.Station.IataCode, row.Flight.OperationType.Name,
+            row.Flight.Id, row.Flight.FlightNumber!.Value, row.Flight.Customer.IataCode,
+            row.Flight.Customer.Name, row.Flight.Station.IataCode, row.Flight.OperationType!.Name,
             row.Flight.Schedule.Sta, row.Flight.Schedule.Std,
             row.Flight.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService),
             row.Flight.AircraftType == null ? null : row.Flight.AircraftType.Model,
             row.Flight.Customer.CustomerId, null, row.Flight.Station.StationId,
-            row.Flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+            row.Flight.IsFlight && row.Flight.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
             !row.Flight.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) &&
             row.Flight.AssignedEmployees.Any(e => e.Employee.StaffMemberId == scope.StaffMemberId),
-            row.Flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType &&
+            row.Flight.IsFlight && row.Flight.OperationType!.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType &&
             (row.Flight.CreatedByUserId == scope.UserId ||
              row.Flight.AssignedEmployees.Any(e => e.Employee.StaffMemberId == scope.StaffMemberId)), stationTimeZoneId,
             row.Flight.ArrivalSubmissions.Any(), row.Flight.DepartureSubmissions.Any(),
@@ -233,11 +234,13 @@ internal static class MobileFlightQuery
             row.Flight.TaskRecords.Count(t => t.ReturnToRampId == row.LatestReturnToRampId && t.Window.ToUtc != null),
             row.Flight.CancellationSubmissions.Select(c => (DateTimeOffset?)c.Details.CanceledAtUtc).Max(),
             row.Flight.CreatedByUserId, row.Flight.CreatedAtUtc, null,
-            row.Flight.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType, null,
+            row.Flight.AdHocCreationFingerprint != null ||
+                row.Flight.IsFlight && row.Flight.OperationType!.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType, null,
             row.Flight.DepartureSubmissions.Select(d => (DateTimeOffset?)d.Details.Atd).Max(),
             row.Flight.ReturnToRamps.Where(r => r.DepartureDetails != null)
                 .Select(r => (DateTimeOffset?)r.DepartureDetails!.DepartedAtUtc).Max(), 1,
-            row.Flight.ApprovalStatus, row.Flight.ApprovedByDisplayName, row.Flight.ApprovedAtUtc, row.Flight.ApprovedReturnToRampSequence));
+            row.Flight.ApprovalStatus, row.Flight.ApprovedByDisplayName, row.Flight.ApprovedAtUtc, row.Flight.ApprovedReturnToRampSequence,
+            row.Flight.IsFlight, row.Flight.Schedule.LocalDate));
 
     public static IQueryable<Flight> ApplyReadScope(IQueryable<Flight> query, MobileFlightScopeContext scope,
         MobileFlightCategory? category = null) => category.HasValue ? ApplyScope(query, scope, category) : ApplyVisibility(query, scope);
@@ -250,7 +253,7 @@ internal static class MobileFlightQuery
         var terminalCutoff = asOfUtc.AddHours(-MobileFlightScopeContext.TerminalFlightRetentionHours);
         var arrivalLookahead = asOfUtc.AddHours(MobileFlightScopeContext.UnrecordedFlightLookaheadHours);
         return query.Where(f => f.Station.StationId == stationId && !f.IsAutoClosed && (
-            f.ReturnToRamps.Any(r => r.DepartureDetails == null) ||
+            !f.IsFlight || f.ReturnToRamps.Any(r => r.DepartureDetails == null) ||
             f.ArrivalSubmissions.Any() && !f.DepartureSubmissions.Any() ||
             !f.ArrivalSubmissions.Any() && !f.DepartureSubmissions.Any() && !f.CancellationSubmissions.Any() &&
                 f.Schedule.Sta <= arrivalLookahead ||
@@ -270,19 +273,19 @@ internal static class MobileFlightQuery
         return category switch
         {
             MobileFlightCategory.MyFlights => query.Where(f =>
-                f.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+                f.IsFlight && f.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
                 !f.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) &&
                 f.AssignedEmployees.Any(e => e.Employee.StaffMemberId == staffId)),
             MobileFlightCategory.PerLanding => query.Where(f =>
-                f.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+                f.IsFlight && f.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
                 f.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService)),
             MobileFlightCategory.AdHoc => query.Where(f =>
-                f.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType),
-            _ => query.Where(f =>
-                f.OperationType.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType ||
-                (f.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
-                 (f.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) ||
-                  f.AssignedEmployees.Any(e => e.Employee.StaffMemberId == staffId))))
+                f.IsFlight && f.OperationType!.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType),
+            MobileFlightCategory.NonFlights => query.Where(f => !f.IsFlight),
+            _ => query.Where(f => f.IsFlight &&
+                (f.OperationType!.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType ||
+                 f.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) ||
+                 f.AssignedEmployees.Any(e => e.Employee.StaffMemberId == staffId)))
         };
     }
 }

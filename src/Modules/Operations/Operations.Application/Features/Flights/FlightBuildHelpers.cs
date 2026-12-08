@@ -10,8 +10,8 @@ internal static class FlightBuildHelpers
     internal sealed record BuiltFlight(
         CustomerSnapshot Customer,
         StationSnapshot Station,
-        OperationTypeSnapshot OperationType,
-        FlightNumber FlightNumber,
+        OperationTypeSnapshot? OperationType,
+        FlightNumber? FlightNumber,
         ScheduledTime Schedule,
         AircraftTypeSnapshot? AircraftType,
         IReadOnlyList<ServiceSnapshot> PlannedServices);
@@ -19,8 +19,8 @@ internal static class FlightBuildHelpers
     internal sealed record BuiltFlightReferences(
         CustomerSnapshot Customer,
         StationSnapshot Station,
-        OperationTypeSnapshot OperationType,
-        FlightNumber FlightNumber,
+        OperationTypeSnapshot? OperationType,
+        FlightNumber? FlightNumber,
         AircraftTypeSnapshot? AircraftType,
         IReadOnlyList<ServiceSnapshot> PlannedServices);
 
@@ -28,31 +28,31 @@ internal static class FlightBuildHelpers
         MasterDataResolver resolver,
         Guid customerId,
         Guid stationId,
-        Guid operationTypeId,
+        Guid? operationTypeId,
         Guid? aircraftTypeId,
-        string flightNumber,
-        DateTimeOffset scheduledArrivalUtc,
-        DateTimeOffset scheduledDepartureUtc,
+        string? flightNumber,
+        DateTimeOffset? scheduledArrivalUtc,
+        DateTimeOffset? scheduledDepartureUtc,
         IReadOnlyList<Guid> plannedServiceIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool isFlight = true)
     {
         var references = await BuildReferencesAsync(resolver, customerId, stationId, operationTypeId,
-            aircraftTypeId, flightNumber, plannedServiceIds, cancellationToken);
+            aircraftTypeId, flightNumber, plannedServiceIds, cancellationToken, isFlight);
         if (references.IsFailure)
             return references.Error;
 
-        return BuildWithSchedule(references.Value, scheduledArrivalUtc, scheduledDepartureUtc);
+        return BuildWithSchedule(references.Value, scheduledArrivalUtc, scheduledDepartureUtc, isFlight);
     }
 
     internal static async Task<Result<BuiltFlightReferences>> BuildReferencesAsync(
         MasterDataResolver resolver,
         Guid customerId,
         Guid stationId,
-        Guid operationTypeId,
+        Guid? operationTypeId,
         Guid? aircraftTypeId,
-        string flightNumber,
+        string? flightNumber,
         IReadOnlyList<Guid> plannedServiceIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool isFlight = true)
     {
         var customer = await resolver.CustomerAsync(customerId, cancellationToken);
         if (customer.IsFailure)
@@ -62,7 +62,7 @@ internal static class FlightBuildHelpers
         if (station.IsFailure)
             return station.Error;
 
-        var operationType = await resolver.OperationTypeAsync(operationTypeId, cancellationToken);
+        var operationType = await ResolveOperationTypeAsync(resolver, operationTypeId, isFlight, cancellationToken);
         if (operationType.IsFailure)
             return operationType.Error;
 
@@ -70,7 +70,7 @@ internal static class FlightBuildHelpers
         if (aircraft.IsFailure)
             return aircraft.Error;
 
-        var number = FlightNumber.Create(flightNumber, customer.Value.IataCode);
+        var number = ResolveNumber(flightNumber, customer.Value.IataCode, isFlight);
         if (number.IsFailure)
             return number.Error;
 
@@ -83,21 +83,38 @@ internal static class FlightBuildHelpers
 
     internal static Result<BuiltFlight> BuildWithSchedule(
         BuiltFlightReferences references,
-        DateTimeOffset scheduledArrivalUtc,
-        DateTimeOffset scheduledDepartureUtc)
+        DateTimeOffset? scheduledArrivalUtc,
+        DateTimeOffset? scheduledDepartureUtc, bool isFlight = true, DateOnly? localDate = null)
     {
-        var schedule = ScheduledTime.Create(scheduledArrivalUtc, scheduledDepartureUtc);
+        var schedule = ScheduledTime.Create(scheduledArrivalUtc, scheduledDepartureUtc, isFlight, localDate);
         if (schedule.IsFailure)
             return schedule.Error;
 
         return new BuiltFlight(
             Copy(references.Customer),
             Copy(references.Station),
-            Copy(references.OperationType),
-            FlightNumber.Create(references.FlightNumber.Value, references.Customer.IataCode).Value,
+            references.OperationType is null ? null : Copy(references.OperationType),
+            ResolveNumber(references.FlightNumber?.Value, references.Customer.IataCode, isFlight).Value,
             schedule.Value,
             references.AircraftType is null ? null : Copy(references.AircraftType),
             CopyServices(references.PlannedServices));
+    }
+
+    internal static async Task<Result<OperationTypeSnapshot?>> ResolveOperationTypeAsync(MasterDataResolver resolver,
+        Guid? operationTypeId, bool isFlight, CancellationToken ct)
+    {
+        if (operationTypeId is null)
+            return isFlight ? Error.Validation("Select an operation type.", "Operations.Flight.OperationTypeRequired") :
+                Result.Success<OperationTypeSnapshot?>(null);
+        var operation = await resolver.OperationTypeAsync(operationTypeId.Value, ct);
+        return operation.IsFailure ? operation.Error : operation.Value;
+    }
+
+    internal static Result<FlightNumber?> ResolveNumber(string? number, string? prefix, bool isFlight)
+    {
+        if (!isFlight && string.IsNullOrWhiteSpace(number)) return Result.Success<FlightNumber?>(null);
+        var parsed = FlightNumber.Create(number, prefix);
+        return parsed.IsFailure ? parsed.Error : parsed.Value;
     }
 
     internal static IReadOnlyList<StaffMemberSnapshot> CopyStaffMembers(IReadOnlyList<StaffMemberSnapshot> employees) =>

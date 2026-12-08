@@ -232,7 +232,7 @@ public sealed class SaveFlightReturnToRampCommandHandler(IOperationsDbContext db
             if (existing is not null && existing.CreatedByUserId != userId)
                 db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
                 {
-                    FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = existing.Id,
+                    FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = existing.Id,
                     SubmissionKind = global::Operations.Contracts.FlightSubmissionKind.ReturnToRamp,
                     SubmittedByStaffMemberId = null, SubmittedByUserId = existing.CreatedByUserId,
                     UpdatedByStaffMemberId = access.StaffActor?.StaffMemberId, UpdatedByUserId = userId, UpdatedByDisplayName = names.GetValueOrDefault(userId) ?? "", OccurredOnUtc = clock.GetUtcNow()

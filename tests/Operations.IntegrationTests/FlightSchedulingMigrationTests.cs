@@ -126,6 +126,7 @@ public sealed class FlightSchedulingMigrationTests : IAsyncLifetime
             .Include(item => item.AssignedEmployees)
             .SingleAsync();
         flight.Id.ShouldBe(flightId);
+        flight.IsFlight.ShouldBeTrue();
         flight.FlightNumber.Value.ShouldBe("BASE100");
         flight.Customer.CustomerId.ShouldBe(customerId);
         flight.Customer.Name.ShouldBe("Baseline Airline");

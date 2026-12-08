@@ -103,6 +103,11 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
             .Select(entry => entry.Entity.FlightId)
             .Concat(ChangeTracker.Entries<FlightAssignedEmployee>().Where(HasChangedOwnedGraph).Select(entry => entry.Entity.FlightId))
             .ToHashSet();
+        var changedResourceFlightIds = ChangeTracker.Entries<FlightTool>().Where(HasChangedOwnedGraph)
+            .Select(entry => entry.Entity.FlightId)
+            .Concat(ChangeTracker.Entries<FlightMaterial>().Where(HasChangedOwnedGraph).Select(entry => entry.Entity.FlightId))
+            .Concat(ChangeTracker.Entries<FlightGeneralSupport>().Where(HasChangedOwnedGraph).Select(entry => entry.Entity.FlightId))
+            .ToHashSet();
         var serviceEntries = ChangeTracker.Entries<FlightService>().ToList();
         var changedServiceIds = serviceEntries.Where(HasChangedOwnedGraph).Select(entry => entry.Entity.Id).ToHashSet();
         foreach (var performer in ChangeTracker.Entries<FlightServicePerformer>().Where(HasChangedOwnedGraph))
@@ -150,6 +155,7 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
         {
             var changedChildren = changedSubmissionFlightIds.Contains(flight.Entity.Id)
                 || changedPlanningFlightIds.Contains(flight.Entity.Id)
+                || changedResourceFlightIds.Contains(flight.Entity.Id)
                 || changedServiceFlightIds.Contains(flight.Entity.Id)
                 || changedTaskFlightIds.Contains(flight.Entity.Id)
                 || changedReturnFlightIds.Contains(flight.Entity.Id);

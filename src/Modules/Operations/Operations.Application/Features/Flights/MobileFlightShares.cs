@@ -66,7 +66,7 @@ public sealed class PublishFlightShareCommandHandler(IOperationsDbContext db, IM
             {
                 ShareId = created.Value.Id,
                 FlightId = flight.Id,
-                FlightNumber = flight.FlightNumber.Value,
+                FlightNumber = flight.FlightNumber!.Value,
                 StationId = actor.StationId,
                 StaffMemberId = staffId,
                 SharedByUserId = actor.UserId,
@@ -153,7 +153,7 @@ internal static class MobileFlightShares
 {
     internal static IQueryable<Flight> VisibleFlights(IOperationsDbContext db, MobileFlightScopeContext actor) =>
         MobileFlightQuery.ApplyReadScope(db.Flights.AsNoTracking(), actor).Where(flight =>
-            flight.OperationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
+            flight.IsFlight && flight.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
             !flight.PlannedServices.Any(item => item.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService));
 
     internal static async Task<Result<IReadOnlyList<FlightSharePostDto>>> MapAsync(IReadOnlyList<FlightShare> posts,

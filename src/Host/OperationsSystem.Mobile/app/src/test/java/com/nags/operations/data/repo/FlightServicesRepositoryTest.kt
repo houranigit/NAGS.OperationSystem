@@ -393,7 +393,7 @@ class FlightServicesRepositoryTest {
         val oldAttempt = input.copy(endUtc = now.plusSeconds(60).toString()).normalized()
         assertFalse(oldAttempt.validationErrors(v1).isEmpty())
         val frozen = Json.encodeToString(oldAttempt)
-        dao.put(FlightServicePendingEntity(owner.value!!, flight.id, record, flight.flightNumber, "old-attempt", "save",
+        dao.put(FlightServicePendingEntity(owner.value!!, flight.id, record, requireNotNull(flight.flightNumber), "old-attempt", "save",
             frozen, v1, null, now.toString(), attemptOperation = "save", attemptInputJson = frozen,
             attemptRowVersion = v1, attemptAttachmentFilesJson = "{}"))
         online = true
@@ -409,7 +409,7 @@ class FlightServicesRepositoryTest {
             endedByUserId = "other-user", canSetEnd = false)
         val oldAttempt = baseline.input().copy(serviceId = second)
         val frozen = Json.encodeToString(oldAttempt)
-        dao.put(FlightServicePendingEntity(owner.value!!, flight.id, record, flight.flightNumber, "old-attempt", "save",
+        dao.put(FlightServicePendingEntity(owner.value!!, flight.id, record, requireNotNull(flight.flightNumber), "old-attempt", "save",
             frozen, v1, Json.encodeToString(baseline), now.toString(), attemptOperation = "save", attemptInputJson = frozen,
             attemptRowVersion = v1, attemptAttachmentFilesJson = "{}"))
         online = true

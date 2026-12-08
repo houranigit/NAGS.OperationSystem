@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -292,6 +294,7 @@ fun FlightsScreen(
             }
         }
         // These subscriptions outlive the editor so a completed disk save updates the sheet immediately.
+        val pendingResources by viewModel.pendingFlightResources.collectAsStateWithLifecycle(initialValue = null)
         val pendingArrivals by (viewModel.arrivals?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
             .collectAsStateWithLifecycle(initialValue = emptyList())
         val pendingDepartures by (viewModel.departures?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
@@ -435,6 +438,8 @@ fun FlightsScreen(
                         onSaveServices = viewModel::saveServices,
                         pendingTasks = pendingTasks.filter { it.flightId == flight.id },
                         onSaveTasks = viewModel::saveTasks,
+                        pendingResources = pendingResources?.firstOrNull { it.flightId == flight.id },
+                        resourcesLoaded = pendingResources != null, onSaveResources = viewModel.stageFlightResources,
                         pendingReturnsToRamp = pendingReturns.filter { it.flightId == flight.id },
                         onSaveReturnToRamp = viewModel::saveReturnToRamp,
                         onSaveReviewedReturnToRamp = { latest, occurrence, change, input, preview ->
@@ -506,6 +511,8 @@ private fun FlightListPage(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val savedAdHoc by (viewModel.adHocRepository?.pending ?: kotlinx.coroutines.flow.flowOf(emptyList()))
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val savedResources by viewModel.pendingFlightResources.collectAsStateWithLifecycle(initialValue = emptyList())
+    val resourcesById = remember(savedResources) { savedResources.associateBy { it.flightId } }
     val adHocById = remember(savedAdHoc) { savedAdHoc.associateBy { it.flightId } }
     val workNeedsReviewIds = remember(savedServices, savedTasks, savedReturns) {
         (savedServices.filter { it.status != "pending" }.map { it.flightId } + savedTasks.filter { it.status != "pending" }.map { it.flightId } + savedReturns.filter { it.status != "pending" }.map { it.flightId }).toSet()
@@ -577,6 +584,7 @@ private fun FlightListPage(
                         else when (state.category) {
                             FlightCategory.PerLanding -> R.string.flights_per_landing_empty
                             FlightCategory.AdHoc -> R.string.flights_adhoc_empty
+                            FlightCategory.NonFlights -> R.string.flights_non_flights_empty
                             FlightCategory.MyFlights -> R.string.flights_empty
                         }),
                     message = stringResource(when {
@@ -620,11 +628,12 @@ private fun FlightListPage(
                     val pendingProgress = flight.cardPendingProgress(arrivalsById[flight.id], departuresById[flight.id], cancellationsById[flight.id])
                     val needsReview = pendingProgress == FlightProgressStatus.ArrivalNeedsReview ||
                         pendingProgress == FlightProgressStatus.DepartureNeedsReview || pendingProgress == FlightProgressStatus.CancellationNeedsReview ||
-                        flight.id in workNeedsReviewIds || adHocById[flight.id]?.status?.let { it != "pending" } == true
+                        flight.id in workNeedsReviewIds || adHocById[flight.id]?.status?.let { it != "pending" } == true ||
+                        resourcesById[flight.id]?.status?.let { it != "pending" && it != "waiting-creation" } == true
                     val pendingLabel = when {
                         needsReview -> stringResource(R.string.flight_card_needs_review)
                         pendingProgress == FlightProgressStatus.CancellationRevertPending -> stringResource(R.string.flight_card_revert_pending)
-                        pendingProgress != null || flight.id in pendingWorkIds || flight.id in adHocById -> stringResource(R.string.flight_card_pending_sync)
+                        pendingProgress != null || flight.id in pendingWorkIds || flight.id in adHocById || flight.id in resourcesById -> stringResource(R.string.flight_card_pending_sync)
                         else -> null
                     }
                     val flightServices = savedServices.filter { it.flightId == flight.id }
@@ -635,6 +644,7 @@ private fun FlightListPage(
                         flightServices, flightTasks, flightReturns)).firstOrNull()?.navigationKey()
                         ?: cancellationsById[flight.id]?.let { "cancellation" }
                         ?: adHocById[flight.id]?.let { "adhoc" }
+                        ?: resourcesById[flight.id]?.let { "resources" }
                     val navigateToPending: (() -> Unit)? = navigationTarget?.let { target -> {
                         if (active) onPendingClick(flight.id, target)
                     } }
@@ -657,7 +667,9 @@ private fun FlightListPage(
                     }
                 }
                 item(key = "flight-count") {
-                    Text(pluralStringResource(R.plurals.flights_showing_count,
+                    val countLabel = if (state.category == FlightCategory.NonFlights && discoverySource == null)
+                        R.plurals.non_flights_showing_count else R.plurals.flights_showing_count
+                    Text(pluralStringResource(countLabel,
                         state.totalCount.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), state.items.size, state.totalCount),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(vertical = 4.dp))
@@ -684,7 +696,8 @@ private fun FlightsPageTabs(
     enabled: Boolean = true,
 ) {
     val labels = listOf(stringResource(R.string.flights_tab_my),
-        stringResource(R.string.flights_tab_per_landing), stringResource(R.string.flights_tab_adhoc))
+        stringResource(R.string.flights_tab_per_landing), stringResource(R.string.flights_tab_adhoc),
+        stringResource(R.string.flights_tab_non_flights))
     val activeInk = MaterialTheme.colorScheme.primary
     val inactiveInk = MaterialTheme.colorScheme.onSurfaceVariant
     val tabBounds = remember(labels) { mutableStateMapOf<Int, Rect>() }
@@ -694,10 +707,12 @@ private fun FlightsPageTabs(
             ((pagerState.currentPage + pagerState.currentPageOffsetFraction) * 100).roundToInt()
         }
     }
-    val tabPadding = with(LocalDensity.current) { 8.dp.toPx() }
+    val tabPadding = with(LocalDensity.current) { 6.dp.toPx() }
+    val tabRequesters = remember(labels) { List(labels.size) { BringIntoViewRequester() } }
+    LaunchedEffect(pagerState.settledPage) { tabRequesters[pagerState.settledPage].bringIntoView() }
     Column {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            val maximumTabWidth = (maxWidth / labels.size).coerceIn(48.dp, 160.dp)
+            val maximumTabWidth = maxWidth.coerceIn(48.dp, 160.dp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
                 .drawBehind {
                     val tabPosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
@@ -713,13 +728,13 @@ private fun FlightsPageTabs(
                 labels.forEachIndexed { index, label ->
                     val selected = index == pagerState.currentPage
                     val emphasis = (1f - abs(textPositionSteps / 100f - index)).coerceIn(0f, 1f)
-                    Box(Modifier.onGloballyPositioned { coordinates ->
+                    Box(Modifier.bringIntoViewRequester(tabRequesters[index]).onGloballyPositioned { coordinates ->
                             val left = coordinates.positionInParent().x + tabPadding
                             tabBounds[index] = Rect(left, 0f, left + coordinates.size.width - 2 * tabPadding, 0f)
                         }
                         .selectable(selected = selected, enabled = enabled, onClick = { onSelectTab(index) }, role = Role.Tab)
                         .widthIn(min = 48.dp, max = maximumTabWidth)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 6.dp)
                         .heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
                         // Keep the label's measured width stable throughout the swipe.
                         Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),

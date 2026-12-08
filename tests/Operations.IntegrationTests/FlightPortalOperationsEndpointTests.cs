@@ -68,8 +68,8 @@ public sealed partial class FlightVisibilityScopeTests
         using var createNewer = await CreateMobileAdHocAsync(creatorClient, newerId, input with
         {
             FlightNumber = "FERRY-2",
-            ScheduledArrivalUtc = input.ScheduledArrivalUtc.AddDays(-4),
-            ScheduledDepartureUtc = input.ScheduledDepartureUtc.AddDays(-4)
+            ScheduledArrivalUtc = input.ScheduledArrivalUtc!.Value.AddDays(-4),
+            ScheduledDepartureUtc = input.ScheduledDepartureUtc!.Value.AddDays(-4)
         });
         createNewer.StatusCode.ShouldBe(HttpStatusCode.OK);
         var ordersPath = $"{flightsPath}&workOrdersOnly=true";
@@ -175,8 +175,8 @@ public sealed partial class FlightVisibilityScopeTests
         {
             CustomerId = WellKnownMasterDataIds.UnknownCustomer,
             FlightNumber = " rescue/x ",
-            ScheduledArrivalUtc = details.ScheduledArrivalUtc.AddMinutes(-30),
-            ScheduledDepartureUtc = details.ScheduledDepartureUtc.AddMinutes(30)
+            ScheduledArrivalUtc = details.ScheduledArrivalUtc!.Value.AddMinutes(-30),
+            ScheduledDepartureUtc = details.ScheduledDepartureUtc!.Value.AddMinutes(30)
         };
 
         using var otherEmployee = await EditAsync(colleagueClient, changed, initial.RowVersion);

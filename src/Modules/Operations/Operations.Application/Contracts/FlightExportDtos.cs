@@ -10,8 +10,8 @@ public sealed record FlightExportRowDto(
     string StationIata,
     string StationName,
     string OperationTypeName,
-    DateTimeOffset ScheduledArrivalUtc,
-    DateTimeOffset ScheduledDepartureUtc,
+    DateTimeOffset? ScheduledArrivalUtc,
+    DateTimeOffset? ScheduledDepartureUtc,
     string StationTimeZoneId,
     string Status,
     bool IsPerLanding,
@@ -21,7 +21,7 @@ public sealed record FlightExportRowDto(
 {
     public Guid CustomerId { get; init; }
     public Guid StationId { get; init; }
-    public Guid OperationTypeId { get; init; }
+    public Guid? OperationTypeId { get; init; }
     public IReadOnlyList<Guid> PlannedServiceIds { get; init; } = [];
     public IReadOnlyList<Guid> AssignedStaffMemberIds { get; init; } = [];
 }
@@ -46,6 +46,9 @@ public sealed record ApprovedWorkOrderExportDto(
     public IReadOnlyList<string> TaskNames { get; init; } = [];
     public IReadOnlyList<FlightExportServiceDetailDto> ServiceDetails { get; init; } = [];
     public IReadOnlyList<FlightExportTaskDetailDto> TaskDetails { get; init; } = [];
+    public IReadOnlyList<FlightExportResourceUsageDto> Tools { get; init; } = [];
+    public IReadOnlyList<FlightExportResourceUsageDto> Materials { get; init; } = [];
+    public IReadOnlyList<FlightExportResourceUsageDto> GeneralSupports { get; init; } = [];
     public IReadOnlyList<FlightExportManpowerDetailDto> ManpowerDetails { get; init; } = [];
 }
 

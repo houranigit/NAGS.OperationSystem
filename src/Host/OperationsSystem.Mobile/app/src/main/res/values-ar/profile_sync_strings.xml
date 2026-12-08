@@ -26,6 +26,9 @@
     <string name="sync_hub_discard_adhoc">تجاهل إدخال الرحلة المخصصة المحفوظ؟</string>
     <string name="sync_hub_discard_planning_message">تجاهل تغييرات تفاصيل الرحلة المحفوظة على هذا الجهاز فقط؟ يبقى العمل الحالي للرحلة محفوظًا.</string>
     <string name="sync_hub_discard_new_flight_message">تجاهل الرحلة الجديدة على هذا الجهاز وإدخالاتها ووسائطها المحلية المحفوظة؟ لا يحذف هذا الإدخالات الموجودة على الخادم.</string>
+    <string name="sync_hub_non_flight_work_orders">أوامر عمل غير مرتبطة برحلة</string>
+    <string name="sync_hub_discard_work_order">تجاهل تغييرات أمر العمل المحفوظة؟</string>
+    <string name="sync_hub_discard_work_order_message">سيتم تجاهل تغييرات أمر العمل المحفوظة على هذا الجهاز. تبقى السجلات المتزامنة محفوظة.</string>
     <string name="sync_hub_adhoc">الرحلات المخصصة</string>
     <string name="sync_hub_offline_data">البيانات دون اتصال</string>
     <string name="sync_hub_syncing">جارٍ مزامنة بياناتك…</string>

@@ -298,7 +298,7 @@ internal static class FlightEndpoints
                 return ApiResults.Problem(Error.Validation("One or more flight statuses are invalid.", "Operations.Flight.StatusInvalid"));
 
             if (!TryParseFlightType(flightType, out var type))
-                return ApiResults.Problem(Error.Validation("Choose All, Scheduled, PerLanding, OnCall, or AdHoc.", "Operations.Flight.TypeInvalid"));
+                return ApiResults.Problem(Error.Validation("Choose All, Scheduled, PerLanding, OnCall, AdHoc, or NonFlights.", "Operations.Flight.TypeInvalid"));
             if (!TryParseWorkOrderStatus(workOrderStatus, out var orderStatus))
                 return ApiResults.Problem(WorkOrderStatusInvalid());
 
@@ -341,7 +341,7 @@ internal static class FlightEndpoints
             var result = await sender.Send(new ScheduleFlightCommand(
                 request.CustomerId, request.StationId, request.OperationTypeId, request.FlightNumber,
                 request.ScheduledArrivalUtc, request.ScheduledDepartureUtc, request.AircraftTypeId,
-                request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? []), ct);
+                request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? [], request.IsFlight), ct);
             return result.ToCreated(id => $"/api/v1/operations/flights/{id}");
         }).RequirePermission(OperationsPermissions.Flights.Schedule);
 
@@ -351,7 +351,7 @@ internal static class FlightEndpoints
                 request.CustomerId, request.StationId, request.OperationTypeId, request.FlightNumber,
                 request.ScheduledArrivalTimeUtc, request.ScheduledDepartureTimeUtc, request.SelectedDates ?? [],
                 request.AircraftTypeId, request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? [],
-                request.TimeZoneId), ct);
+                request.TimeZoneId, request.IsFlight), ct);
             return result.ToOk();
         }).RequirePermission(OperationsPermissions.Flights.Schedule);
 
@@ -363,7 +363,7 @@ internal static class FlightEndpoints
             var result = await sender.Send(new UpdateScheduledFlightCommand(
                 id, request.CustomerId, request.StationId, request.OperationTypeId, request.ScheduledArrivalUtc,
                 request.ScheduledDepartureUtc, request.AircraftTypeId, request.PlannedServiceIds ?? [], rowVersion,
-                request.AssignedStaffMemberIds), ct);
+                request.AssignedStaffMemberIds, request.IsFlight, request.FlightNumber), ct);
             return result.ToNoContent();
         }).RequirePermission(OperationsPermissions.Flights.Update);
 
@@ -437,7 +437,7 @@ internal static class FlightEndpoints
         if (statuses is null)
             return ApiResults.Problem(Error.Validation("One or more flight statuses are invalid.", "Operations.Flight.StatusInvalid"));
         if (!TryParseFlightType(flightType, out var type))
-            return ApiResults.Problem(Error.Validation("Choose All, Scheduled, PerLanding, OnCall, or AdHoc.", "Operations.Flight.TypeInvalid"));
+            return ApiResults.Problem(Error.Validation("Choose All, Scheduled, PerLanding, OnCall, AdHoc, or NonFlights.", "Operations.Flight.TypeInvalid"));
         if (!TryParseWorkOrderStatus(workOrderStatus, out var orderStatus))
             return ApiResults.Problem(WorkOrderStatusInvalid());
 
