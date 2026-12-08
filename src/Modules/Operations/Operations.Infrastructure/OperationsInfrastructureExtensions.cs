@@ -34,6 +34,7 @@ public static class OperationsInfrastructureExtensions
         });
 
         services.AddScoped<IOperationsDbContext>(sp => sp.GetRequiredService<OperationsDbContext>());
+        services.AddScoped<IFlightScheduleImportStore, FlightScheduleImportStore>();
         services.AddScoped<IOperationsScope, OperationsScope>();
         services.AddScoped<IMobileFlightScope, MobileFlightScope>();
         services.AddScoped<PortalFlightScope>();

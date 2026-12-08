@@ -5,6 +5,8 @@ namespace OperationsSystem.Blazor.Client.Api;
 
 public sealed class OperationsApiClient(BrowserApiClient api)
 {
+    private const string FlightScheduleImportPath = "/operations/flights/import";
+
     public Task<OperationsDashboard> GetOperationsDashboardAsync(
         DateTimeOffset? fromUtc,
         DateTimeOffset? toUtc,
@@ -204,6 +206,13 @@ public sealed class OperationsApiClient(BrowserApiClient api)
 
     public Task<IReadOnlyList<Guid>> ScheduleFlightsAsync(ScheduleFlightsRequestModel request, CancellationToken ct = default) =>
         api.PostAsync<ScheduleFlightsRequestModel, IReadOnlyList<Guid>>("/operations/flights/bulk", request, ct);
+
+    internal Task DownloadFlightScheduleTemplateAsync(CancellationToken ct) =>
+        api.DownloadFileAsync($"{FlightScheduleImportPath}/template", "flight-schedule-template.xlsx", ct);
+
+    internal Task<FlightScheduleImportResult> ImportFlightScheduleAsync(byte[] content, string fileName, CancellationToken ct) =>
+        api.UploadFileWithValidationAsync<FlightScheduleImportResult>(FlightScheduleImportPath, content, fileName,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", maximumResponseBytes: 16 * 1024 * 1024, ct);
 
     public Task UpdateFlightAsync(Guid id, UpdateScheduledFlightRequestModel request, string rowVersion, CancellationToken ct = default) =>
         api.PutAsync($"/operations/flights/{id}", request, rowVersion, ct);

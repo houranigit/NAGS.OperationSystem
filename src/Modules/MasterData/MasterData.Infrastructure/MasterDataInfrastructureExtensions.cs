@@ -4,6 +4,7 @@ using BuildingBlocks.Infrastructure.Messaging;
 using Identity.Contracts;
 using MasterData.Application.Abstractions;
 using MasterData.Application.Authorization;
+using MasterData.Application.Features;
 using MasterData.Application.Features.PortalAccess;
 using MasterData.Contracts.Readers;
 using MasterData.Infrastructure.Persistence;
@@ -39,6 +40,7 @@ public static class MasterDataInfrastructureExtensions
 
         // Cross-module read seam consumed by Operations (validation + snapshotting).
         services.AddScoped<IMasterDataReader, MasterDataReader>();
+        services.AddScoped<IFlightSchedulingCatalogReader, FlightSchedulingCatalogReader>();
         services.AddScoped<ICustomerLogoReader, CustomerLogoReader>();
         services.AddScoped<ILegacySystemIdReader, LegacySystemIdReader>();
         services.AddScoped<IStaffNotificationReader, StaffNotificationReader>();

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Operations.Api.Endpoints;
 using Operations.Api.Exports;
+using Operations.Api.Imports;
 using Operations.Application.Features.Flights;
 
 namespace Operations.Api;
@@ -11,7 +12,8 @@ namespace Operations.Api;
 public static class OperationsApiExtensions
 {
     public static IServiceCollection AddOperationsApi(this IServiceCollection services) =>
-        services.AddSingleton<IFlightWorkOrderPdfRenderer, FlightWorkOrderPdfRenderer>();
+        services.AddSingleton<IFlightWorkOrderPdfRenderer, FlightWorkOrderPdfRenderer>()
+            .AddSingleton<FlightScheduleImportWorkbook>();
 }
 
 /// <summary>

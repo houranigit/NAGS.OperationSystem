@@ -200,6 +200,10 @@ public sealed record ScheduleFlightsRequestModel(
     string? TimeZoneId = null,
     bool IsFlight = true);
 
+internal sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<FlightScheduleImportIssue> Issues);
+
+internal sealed record FlightScheduleImportIssue(int? Row, string? Column, string Code, string Message);
+
 public sealed record UpdateScheduledFlightRequestModel(
     Guid CustomerId,
     Guid StationId,

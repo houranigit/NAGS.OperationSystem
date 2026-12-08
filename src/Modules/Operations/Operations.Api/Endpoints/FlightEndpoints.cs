@@ -25,6 +25,7 @@ internal static class FlightEndpoints
     {
         var flights = group.MapGroup("/flights").WithTags("Operations.Flights");
         PortalFlightOperationEndpoints.Map(flights);
+        FlightScheduleImportEndpoints.Map(flights);
 
         var mobile = flights.MapGroup("/mobile");
         mobile.MapPut("/{flightId:guid}/shares/{shareId:guid}", async (Guid flightId, Guid shareId,

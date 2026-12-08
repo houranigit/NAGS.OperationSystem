@@ -1,0 +1,177 @@
+.schedule-import {
+    display: grid;
+    gap: var(--os-space-4);
+    min-inline-size: 0;
+}
+
+.schedule-import p,
+.schedule-import h2 {
+    margin: 0;
+}
+
+.schedule-import h2 {
+    font-size: var(--os-text-base);
+    font-weight: 650;
+}
+
+.schedule-import-summary,
+.schedule-import-template p,
+.schedule-import-upload p:not(.schedule-import-error) {
+    color: var(--os-color-text-muted);
+}
+
+.schedule-import-template {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--os-space-3);
+    padding: var(--os-space-4);
+    border: 1px solid var(--os-color-border);
+    border-radius: var(--os-radius-md);
+    background: var(--os-color-surface-muted);
+}
+
+.schedule-import-template-heading {
+    display: flex;
+    flex: 1 1 13rem;
+    align-items: flex-start;
+    gap: var(--os-space-3);
+}
+
+.schedule-import-template-heading p,
+.schedule-import-upload p {
+    font-size: var(--os-text-sm);
+}
+
+.schedule-import-template-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: var(--os-radius-sm);
+    background: var(--os-color-primary-soft);
+    color: var(--os-color-primary-strong);
+}
+
+.schedule-import-upload {
+    display: grid;
+    gap: var(--os-space-2);
+}
+
+.schedule-import-upload label,
+.schedule-import-issue-location {
+    font-weight: 650;
+}
+
+.schedule-import-picker ::deep input {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: var(--os-space-2);
+    border: 1px solid var(--os-color-border-strong);
+    border-radius: var(--os-radius-sm);
+    background: var(--os-color-surface);
+    color: var(--os-color-text);
+    font: inherit;
+}
+
+.schedule-import-picker ::deep input::file-selector-button {
+    margin-inline-end: var(--os-space-3);
+    padding: var(--os-space-1) var(--os-space-2);
+    border: 1px solid var(--os-color-border);
+    border-radius: var(--os-radius-sm);
+    background: var(--os-color-surface-muted);
+    color: var(--os-color-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.schedule-import-picker ::deep input:not(:disabled):hover::file-selector-button {
+    background: var(--os-color-surface-hover);
+}
+
+.schedule-import-picker ::deep input:focus-visible {
+    outline: 2px solid var(--os-color-primary);
+    outline-offset: 2px;
+}
+
+.schedule-import-picker ::deep input:disabled::file-selector-button {
+    cursor: default;
+}
+
+.schedule-import-error {
+    color: var(--os-color-danger);
+}
+
+.schedule-import-issues {
+    min-inline-size: 0;
+    border: 1px solid var(--os-color-border);
+    border-radius: var(--os-radius-md);
+}
+
+.schedule-import-issues-heading {
+    padding: var(--os-space-3);
+    border-radius: var(--os-radius-md) var(--os-radius-md) 0 0;
+    background: var(--os-color-danger-bg);
+    color: var(--os-color-danger-strong);
+    overflow-wrap: anywhere;
+}
+
+.schedule-import-issues-list {
+    max-block-size: min(13rem, 33dvh);
+    overflow: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.schedule-import-issues-list:focus-visible {
+    outline: 2px solid var(--os-color-primary);
+    outline-offset: -2px;
+}
+
+.schedule-import-issues-list li {
+    display: grid;
+    grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr);
+    gap: var(--os-space-3);
+    padding: var(--os-space-2) var(--os-space-3);
+    font-size: var(--os-text-sm);
+    overflow-wrap: anywhere;
+}
+
+.schedule-import-issues-list li + li {
+    border-block-start: 1px solid var(--os-color-border);
+}
+
+.schedule-import-pager,
+.schedule-import-pager-buttons,
+.schedule-import-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--os-space-2);
+}
+
+.schedule-import-pager {
+    justify-content: space-between;
+    padding: var(--os-space-2) var(--os-space-3);
+    border-block-start: 1px solid var(--os-color-border);
+    color: var(--os-color-text-muted);
+    font-size: var(--os-text-sm);
+}
+
+.schedule-import-actions {
+    justify-content: flex-end;
+    padding-block-start: var(--os-space-3);
+    border-block-start: 1px solid var(--os-color-border);
+}
+
+@media (max-width: 480px) {
+    .schedule-import-issues-list li {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--os-space-1);
+    }
+}

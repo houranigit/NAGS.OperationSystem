@@ -104,7 +104,7 @@ window.operationsSystem.api = {
     return await execute();
   },
 
-  async uploadFile(path, bytes, fileName, contentType, accessToken, language, ifMatch, fields) {
+  async uploadFile(path, bytes, fileName, contentType, accessToken, language, ifMatch, fields, streamValidationResult) {
     const data = new FormData();
     data.append("file", new Blob([bytes], { type: contentType }), fileName);
     if (fields) {
@@ -116,8 +116,14 @@ window.operationsSystem.api = {
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     if (ifMatch) headers["If-Match"] = ifMatch;
     const response = await fetch(`/api/v1${path}`, { method: "POST", headers, body: data, credentials: "include" });
+    if (streamValidationResult && (response.ok || response.status === 422)) {
+      return response.blob();
+    }
+
     const text = await response.text();
-    if (!response.ok) throw new Error(JSON.stringify({ status: response.status, body: text }));
+    if (!response.ok) {
+      throw new Error(JSON.stringify({ status: response.status, body: streamValidationResult ? text.slice(0, 8192) : text }));
+    }
     return text;
   },
 

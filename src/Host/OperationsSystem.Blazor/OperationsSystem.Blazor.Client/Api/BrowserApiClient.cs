@@ -86,6 +86,33 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
         }
     }
 
+    // Import endpoints can return thousands of validation issues. Stream the response so it does
+    // not need to fit in a single Blazor Server interop message.
+    internal async Task<TResponse> UploadFileWithValidationAsync<TResponse>(string path, byte[] content, string fileName,
+        string contentType, long maximumResponseBytes, CancellationToken cancellationToken)
+    {
+        var canRefresh = true;
+        while (true)
+        {
+            try
+            {
+                await using var reference = await jsRuntime.InvokeAsync<IJSStreamReference>("operationsSystem.api.uploadFile",
+                    cancellationToken, path, content, fileName, contentType, tokenStore.AccessToken, locale.Language,
+                    null, null, true);
+                await using var stream = await reference.OpenReadStreamAsync(maximumResponseBytes, cancellationToken);
+                var result = await JsonSerializer.DeserializeAsync<TResponse>(stream, JsonOptions, cancellationToken);
+                return result is null ? throw new JsonException("The upload response did not contain a result.") : result;
+            }
+            catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+            {
+                if (statusCode != 401 || !canRefresh || !await refresher.TryRefreshAsync(cancellationToken))
+                    throw new ApiException(statusCode, responseBody);
+
+                canRefresh = false;
+            }
+        }
+    }
+
     public async Task<BrowserFileContent> GetFileAsync(string path, CancellationToken cancellationToken = default)
     {
         try

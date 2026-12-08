@@ -106,6 +106,34 @@ public static class UiStrings
             count);
     }
 
+    public static class FlightScheduleImport
+    {
+        public static string Title => UiText.Get("FlightScheduleImport.Title", "Import schedule");
+        public static string MenuLabel => UiText.Get("FlightScheduleImport.MenuLabel", "More scheduling options");
+        public static string Description => UiText.Get("FlightScheduleImport.Description", "Schedule flights for multiple customers and stations in one Excel workbook.");
+        public static string TemplateHeading => UiText.Get("FlightScheduleImport.TemplateHeading", "Prepare the workbook");
+        public static string TemplateDescription => UiText.Get("FlightScheduleImport.TemplateDescription", "Use the system template. Enter times in the station’s local time using 24-hour format, and separate multiple services with commas.");
+        public static string DownloadTemplate => UiText.Get("FlightScheduleImport.DownloadTemplate", "Download template");
+        public static string Downloading => UiText.Get("FlightScheduleImport.Downloading", "Downloading…");
+        public static string DownloadFailed => UiText.Get("FlightScheduleImport.DownloadFailed", "The template could not be downloaded. Try again.");
+        public static string CompletedWorkbook => UiText.Get("FlightScheduleImport.CompletedWorkbook", "Completed workbook");
+        public static string FileHint => UiText.Get("FlightScheduleImport.FileHint", "Excel workbook (.xlsx) · Up to 5 MiB and 5,000 flights");
+        public static string InvalidWorkbook => UiText.Get("FlightScheduleImport.InvalidWorkbook", "Choose one nonempty .xlsx workbook up to 5 MiB.");
+        public static string ImportFlights => UiText.Get("FlightScheduleImport.ImportFlights", "Import flights");
+        public static string Importing => UiText.Get("FlightScheduleImport.Importing", "Importing…");
+        public static string ImportFailed => UiText.Get("FlightScheduleImport.ImportFailed", "The import could not be confirmed. Check the Flights list before trying again.");
+        public static string ErrorsHeading => UiText.Get("FlightScheduleImport.ErrorsHeading", "Review the workbook");
+        public static string ErrorsDescription(string fileName) => string.Format(UiText.Get("FlightScheduleImport.ErrorsDescription", "Correct these issues in {0}, then upload the workbook again."), fileName);
+        public static string Workbook => UiText.Get("FlightScheduleImport.Workbook", "Workbook");
+        public static string Row(int row) => string.Format(UiText.Get("FlightScheduleImport.Row", "Row {0:N0}"), row);
+        public static string RowColumn(int row, string column) => string.Format(UiText.Get("FlightScheduleImport.RowColumn", "Row {0:N0} · {1}"), row, column);
+        public static string IssueRange(int start, int end, int total) => string.Format(UiText.Get("FlightScheduleImport.IssueRange", "Issues {0:N0}–{1:N0} of {2:N0}"), start, end, total);
+        public static string Previous => UiText.Get("FlightScheduleImport.Previous", "Previous");
+        public static string Next => UiText.Get("FlightScheduleImport.Next", "Next");
+        public static string SuccessTitle => UiText.Get("FlightScheduleImport.SuccessTitle", "Schedule imported");
+        public static string SuccessDetail(string flightCount) => string.Format(UiText.Get("FlightScheduleImport.SuccessDetail", "Scheduled {0}."), flightCount);
+    }
+
     public static class ReturnsToRamp
     {
         public static string Step(int sequence) => string.Format(UiText.Get("ReturnsToRamp.Step", "RTR #{0}"), sequence);

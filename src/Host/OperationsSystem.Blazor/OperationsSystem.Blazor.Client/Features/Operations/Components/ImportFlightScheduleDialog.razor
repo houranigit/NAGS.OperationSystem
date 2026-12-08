@@ -1,0 +1,76 @@
+@using ImportText = OperationsSystem.Blazor.Client.Localization.UiStrings.FlightScheduleImport
+
+<div class="schedule-import" @onkeydown="OnKeyDown" aria-busy="@IsBusy.ToString().ToLowerInvariant()">
+    <p class="schedule-import-summary">@ImportText.Description</p>
+
+    <section class="schedule-import-template" aria-labelledby="schedule-import-template-heading">
+        <div class="schedule-import-template-heading">
+            <span class="schedule-import-template-icon"><RadzenIcon Icon="table_view" aria-hidden="true" /></span>
+            <div>
+                <h2 id="schedule-import-template-heading">@ImportText.TemplateHeading</h2>
+                <p>@ImportText.TemplateDescription</p>
+            </div>
+        </div>
+        <RadzenButton Text="@ImportText.DownloadTemplate" Icon="download" ButtonStyle="ButtonStyle.Light"
+                      Disabled="@IsBusy" IsBusy="@isDownloading" BusyText="@ImportText.Downloading" Click="@DownloadAsync" />
+    </section>
+
+    <div class="schedule-import-upload">
+        <label for="schedule-import-workbook">@ImportText.CompletedWorkbook</label>
+        <div class="schedule-import-picker">
+            <InputFile @key="filePickerRevision" id="schedule-import-workbook" accept=".xlsx" OnChange="@SelectWorkbook"
+                       disabled="@IsBusy" aria-describedby="@FileDescriptionIds" aria-invalid="@(fileError is null ? null : "true")" />
+        </div>
+        <p id="schedule-import-file-hint">@ImportText.FileHint</p>
+        @if (fileError is not null)
+        {
+            <p id="schedule-import-file-error" class="schedule-import-error" role="alert">@fileError</p>
+        }
+    </div>
+
+    @if (requestError is not null)
+    {
+        <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@requestError" OnDismiss="@(() => requestError = null)">
+            @requestError
+        </DismissibleDialogMessage>
+    }
+
+    @if (issues.Count > 0)
+    {
+        <section class="schedule-import-issues" aria-labelledby="schedule-import-issues-heading">
+            <div role="alert" class="schedule-import-issues-heading">
+                <h2 id="schedule-import-issues-heading">@ImportText.ErrorsHeading</h2>
+                <p>@ImportText.ErrorsDescription(workbook!.Name)</p>
+            </div>
+            <ul @key="firstIssueIndex" class="schedule-import-issues-list" tabindex="0" aria-labelledby="schedule-import-issues-heading">
+                @foreach (var issue in VisibleIssues)
+                {
+                    <li>
+                        <span class="schedule-import-issue-location">@GetIssueLocation(issue)</span>
+                        <span>@issue.Message</span>
+                    </li>
+                }
+            </ul>
+            @if (issues.Count > IssuesPerPage)
+            {
+                <div class="schedule-import-pager">
+                    <span role="status">@ImportText.IssueRange(firstIssueIndex + 1, Math.Min(firstIssueIndex + IssuesPerPage, issues.Count), issues.Count)</span>
+                    <div class="schedule-import-pager-buttons">
+                        <RadzenButton Text="@ImportText.Previous" ButtonStyle="ButtonStyle.Light"
+                                      Size="ButtonSize.Small" Disabled="@(firstIssueIndex == 0)" Click="@PreviousIssues" />
+                        <RadzenButton Text="@ImportText.Next" ButtonStyle="ButtonStyle.Light"
+                                      Size="ButtonSize.Small" Disabled="@(firstIssueIndex + IssuesPerPage >= issues.Count)" Click="@NextIssues" />
+                    </div>
+                </div>
+            }
+        </section>
+    }
+
+    <div class="schedule-import-actions">
+        <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
+                      Disabled="@isImporting" Click="@Cancel" />
+        <RadzenButton Text="@ImportText.ImportFlights" Icon="upload_file" ButtonStyle="ButtonStyle.Primary"
+                      Disabled="@(workbook is null || IsBusy || issues.Count > 0)" IsBusy="@isImporting"
+                      BusyText="@ImportText.Importing" Click="@ImportAsync" />
+    </div>
+</div>

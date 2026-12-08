@@ -3,6 +3,7 @@ using BuildingBlocks.Domain.Results;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using Operations.Application.Abstractions;
+using Operations.Application.Features.Flights;
 
 namespace Operations.Application.Behaviors;
 
@@ -31,7 +32,8 @@ public sealed class OperationsDashboardRealtimeBehavior<TRequest, TResponse>(
         CancellationToken cancellationToken)
     {
         var response = await next();
-        if (!IsOperationsCommand || response.IsFailure)
+        if (!IsOperationsCommand || response.IsFailure ||
+            response is Result<FlightScheduleImportResult> { Value.CreatedCount: 0 })
             return response;
 
         try

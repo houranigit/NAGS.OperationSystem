@@ -23,7 +23,11 @@
                     <AuthorizeView Context="schedule">
                         @if (schedule.User.HasClaim(PortalAuthStateProvider.PermissionClaimType, OperationsPermissions.FlightsSchedule))
                         {
-                            <RadzenButton Text="Schedule flights" Icon="event_repeat" ButtonStyle="ButtonStyle.Light" class="ofl-schedule-bulk-button" Click="@OpenBulkScheduleAsync" />
+                            <RadzenSplitButton Text="Schedule flights" ButtonAriaLabel="Schedule flights" Icon="event_repeat" ButtonStyle="ButtonStyle.Light"
+                                               OpenAriaLabel="@UiStrings.FlightScheduleImport.MenuLabel" class="ofl-schedule-actions"
+                                               Click="@OnScheduleActionAsync">
+                                <RadzenSplitButtonItem Text="@UiStrings.FlightScheduleImport.Title" Icon="upload_file" Value="import" />
+                            </RadzenSplitButton>
                             <RadzenButton Text="Schedule flight" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenScheduleAsync" />
                         }
                     </AuthorizeView>
@@ -831,6 +835,21 @@
             Notifications.Notify(NotificationSeverity.Success, "Flights scheduled", $"Created {count} flight(s).");
             await ReloadAsync();
         }
+    }
+
+    private Task OnScheduleActionAsync(RadzenSplitButtonItem? item) =>
+        item?.Value == "import" ? OpenImportScheduleAsync() : OpenBulkScheduleAsync();
+
+    private async Task OpenImportScheduleAsync()
+    {
+        var result = await DialogService.OpenAsync<ImportFlightScheduleDialog>(UiStrings.FlightScheduleImport.Title,
+            options: ImportFlightScheduleDialog.CreateOptions());
+        if (result is not int count)
+            return;
+
+        Notifications.Notify(NotificationSeverity.Success, UiStrings.FlightScheduleImport.SuccessTitle,
+            UiStrings.FlightScheduleImport.SuccessDetail(UiStrings.Flights.TotalCount(count)));
+        await ReloadAsync();
     }
 
     private async Task OpenEditAsync(Guid id)

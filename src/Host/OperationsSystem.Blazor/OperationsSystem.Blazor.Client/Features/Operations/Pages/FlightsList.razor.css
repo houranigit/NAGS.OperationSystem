@@ -126,13 +126,13 @@
     }
 }
 
-.os-list-page ::deep .ofl-schedule-bulk-button {
+.os-list-page ::deep .ofl-schedule-actions > .rz-button {
     background: var(--os-color-surface-muted);
     border-color: var(--os-color-border-strong);
     color: var(--os-color-text);
 }
 
-.os-list-page ::deep .ofl-schedule-bulk-button:hover {
+.os-list-page ::deep .ofl-schedule-actions > .rz-button:hover {
     background: var(--os-color-surface-hover);
     border-color: var(--os-color-primary-soft-border);
     color: var(--os-color-primary-strong);
