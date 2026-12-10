@@ -413,7 +413,7 @@ class DiscoveryFlightsRepository internal constructor(
     }
 
     suspend fun recordArrival(id: String, saved: FlightArrivalSaved) = mutateAcknowledged(id) { detail ->
-        detail.copy(rowVersion = saved.rowVersion, arrivalSubmissions = detail.arrivalSubmissions.filterNot { it.id == saved.submission.id } + saved.submission)
+        detail.withAcknowledgedArrival(saved)
     }
     suspend fun recordDeparture(id: String, saved: FlightDepartureSaved) = mutateAcknowledged(id) { detail ->
         detail.copy(rowVersion = saved.rowVersion, departureSubmissions = detail.departureSubmissions.filterNot { it.id == saved.submission.id } + saved.submission)
@@ -870,10 +870,12 @@ private fun FlightDetail.discoveryCard(interaction: String) = FlightListItem(id,
     stationId = stationId, stationTimeZoneId = stationTimeZoneId, isAdHocFlight = isAdHocFlight, isFlight = isFlight, scheduledLocalDate = scheduledLocalDate,
     createdByUserId = createdByUserId, createdByDisplayName = createdByDisplayName,
     hasArrivalSubmission = arrivalSubmissions.isNotEmpty(), hasDepartureSubmission = departureSubmissions.isNotEmpty(),
-    hasCancellationSubmission = hasCancellationSubmission || cancellationSubmissions.isNotEmpty(), lastInteractionAtUtc = interaction).withReturnToRampReports(this)
+    hasCancellationSubmission = hasCancellationSubmission || cancellationSubmissions.isNotEmpty(), lastInteractionAtUtc = interaction,
+    arrivalAircraftTypeModel = visibleArrival()?.aircraftTypeModel).withReturnToRampReports(this)
 private fun FlightListItem.withAcknowledged(detail: FlightDetail) = copy(flightNumber = detail.flightNumber,
     customerId = detail.customerId, customerName = detail.customerName, customerIataCode = detail.customerIataCode,
     scheduledArrivalUtc = detail.scheduledArrivalUtc, scheduledDepartureUtc = detail.scheduledDepartureUtc,
+    arrivalAircraftTypeModel = detail.visibleArrival()?.aircraftTypeModel,
     stationTimeZoneId = detail.stationTimeZoneId, isFlight = detail.isFlight, scheduledLocalDate = detail.scheduledLocalDate, hasArrivalSubmission = detail.arrivalSubmissions.isNotEmpty(),
     hasDepartureSubmission = detail.departureSubmissions.isNotEmpty(),
     hasCancellationSubmission = detail.hasCancellationSubmission || detail.cancellationSubmissions.isNotEmpty(),

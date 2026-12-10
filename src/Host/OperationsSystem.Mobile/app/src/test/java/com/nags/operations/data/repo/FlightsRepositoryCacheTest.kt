@@ -959,6 +959,7 @@ class FlightsRepositoryCacheTest {
         assertEquals(planned.scheduledDepartureUtc, reopened.scheduledDepartureUtc)
         assertEquals(listOf("one", "two"), repository.flights().items.map { it.id })
         assertNull(reopened.aircraftTypeModel) // Actual aircraft does not replace planning.
+        assertEquals("A320", reopened.displayAircraftTypeModel)
 
         repository.recordCancellationReverted("one", com.nags.operations.data.FlightCancellationReverted(listOf(cancellation), "retained-version"))
         assertEquals(true, repository.flights().items.first().hasCancellationSubmission)
@@ -969,6 +970,33 @@ class FlightsRepositoryCacheTest {
         assertEquals(true, reverted.hasDepartureSubmission)
         assertEquals(reads, detailReads)
         assertEquals(2, repository.syncStatus.first().itemCount)
+    }
+
+    @Test fun correctedArrivalKeepsItsSelectionAndCannotBeOverwrittenByAnOlderListResponse() = runBlocking {
+        val employee = com.nags.operations.data.AssignedEmployee("first", "Employee", "E1")
+        val first = com.nags.operations.data.FlightArrivalSubmission("first-arrival", employee, clock, "first-type", "A320", "TAIL",
+            receivedByEmployee = employee, isAccepted = false, createdAtUtc = "2026-11-04T08:00:00Z")
+        val second = first.copy(id = "second-arrival", submittedByEmployee = employee.copy(staffMemberId = "second"),
+            aircraftTypeId = "second-type", aircraftTypeModel = "B737", createdAtUtc = "2026-11-04T09:00:00Z")
+        serverItems = listOf(item("one").copy(aircraftTypeModel = "E190", hasArrivalSubmission = true, arrivalAircraftTypeModel = "A320"))
+        detailLoader = { id -> detail(id).copy(currentStaffMemberId = "viewer", arrivalSubmissions = listOf(first, second)) }
+        val repository = repository()
+        repository.refreshCache()
+        val requested = CompletableDeferred<Unit>()
+        val response = CompletableDeferred<FlightPage>()
+        pageLoader = { _, _, _ -> requested.complete(Unit); response.await() }
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { repository.flights(FlightCategory.MyFlights) }
+        requested.await()
+
+        val corrected = first.copy(aircraftTypeId = "corrected-type", aircraftTypeModel = "A321")
+        repository.recordArrival("one", com.nags.operations.data.FlightArrivalSaved(corrected, "saved-version"))
+        response.complete(FlightPage(serverItems, 1, 20, 1, 1))
+
+        assertEquals("A321", pending.await().items.single().displayAircraftTypeModel)
+        online = false
+        val reopened = repository().flights().items.single()
+        assertEquals("A321", reopened.displayAircraftTypeModel)
+        assertEquals("E190", reopened.aircraftTypeModel)
     }
 
     @Test fun acknowledgedArrivalAndDeparturePreserveCurrentCycleWorkSummaries() = runBlocking {
@@ -1042,7 +1070,8 @@ class FlightsRepositoryCacheTest {
         val snapshot = dao.snapshot(owner.value!!)!!
         val payload = Json.parseToJsonElement(snapshot.payloadJson).jsonObject
         val oldRows = JsonArray(payload.getValue("items").jsonArray.map { row ->
-            JsonObject(row.jsonObject - setOf("hasArrivalSubmission", "hasDepartureSubmission", "hasCancellationSubmission", "visibilityPolicyVersion"))
+            JsonObject(row.jsonObject - setOf("hasArrivalSubmission", "hasDepartureSubmission", "hasCancellationSubmission",
+                "arrivalAircraftTypeModel", "visibilityPolicyVersion"))
         })
         dao.putSnapshot(snapshot.copy(payloadJson = JsonObject(payload + ("items" to oldRows)).toString()))
         val oneDetail = dao.detail(owner.value!!, "one")!!
@@ -1052,14 +1081,18 @@ class FlightsRepositoryCacheTest {
         val reads = detailReads.toList()
         val legacy = repository.flights().items
         assertEquals(true, legacy.first { it.id == "one" }.hasArrivalSubmission)
+        assertEquals("A320", legacy.first { it.id == "one" }.displayAircraftTypeModel)
         assertNull(legacy.first { it.id == "two" }.hasArrivalSubmission)
+        assertNull(legacy.first { it.id == "two" }.displayAircraftTypeModel)
         val knownRows = JsonArray(oldRows.map { row ->
             JsonObject(row.jsonObject + mapOf("hasArrivalSubmission" to kotlinx.serialization.json.JsonPrimitive(false),
                 "hasDepartureSubmission" to kotlinx.serialization.json.JsonPrimitive(false),
                 "hasCancellationSubmission" to kotlinx.serialization.json.JsonPrimitive(false)))
         })
         dao.putSnapshot(snapshot.copy(payloadJson = JsonObject(payload + ("items" to knownRows)).toString()))
-        assertEquals(false, repository.flights().items.first().hasArrivalSubmission)
+        val current = repository.flights().items.first()
+        assertEquals(false, current.hasArrivalSubmission)
+        assertNull(current.arrivalAircraftTypeModel)
         assertEquals(reads, detailReads)
     }
 

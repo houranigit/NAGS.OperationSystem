@@ -26,6 +26,8 @@ import com.nags.operations.data.isInFlightWindow
 import com.nags.operations.data.matches
 import com.nags.operations.data.parseFlightInstant
 import com.nags.operations.data.scopeOrNull
+import com.nags.operations.data.visibleArrival
+import com.nags.operations.data.withAcknowledgedArrival
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.io.IOException
 import java.time.Instant
@@ -418,16 +420,19 @@ class FlightsRepository internal constructor(
             markContentChangedLocked(session, id)
             val cached = dao.detail(session.owner, id)
             val detail = cached?.let { runCatching { json.decodeFromString<FlightDetail>(it.payloadJson) }.getOrNull() }
-            if (cached != null && detail != null) {
-                val updated = detail.copy(arrivalSubmissions = detail.arrivalSubmissions.filterNot {
-                    it.id == saved.submission.id
-                } + saved.submission, rowVersion = saved.rowVersion).restrictCapabilitiesAfterKnownWork()
+            val updated = detail?.withAcknowledgedArrival(saved)?.restrictCapabilitiesAfterKnownWork()
+            if (cached != null && updated != null)
                 dao.putDetails(listOf(cached.copy(payloadJson = json.encodeToString(updated))))
+            val aircraftModel = updated?.visibleArrival()?.aircraftTypeModel
+            updateSnapshotReportsLocked(session, id) { row ->
+                val confirmedAircraftModel = aircraftModel ?: saved.submission.aircraftTypeModel.takeIf {
+                    saved.submission.isAccepted || row.hasArrivalSubmission == false
+                }
+                row.copy(hasArrivalSubmission = true, arrivalAircraftTypeModel = confirmedAircraftModel ?: row.arrivalAircraftTypeModel)
             }
-            updateSnapshotReportsLocked(session, id) { it.copy(hasArrivalSubmission = true) }
         }
 
-        recordAdHocPartial(session, id) { detail -> detail.copy(arrivalSubmissions = detail.arrivalSubmissions.filterNot { it.id == saved.submission.id } + saved.submission, rowVersion = saved.rowVersion) }
+        recordAdHocPartial(session, id) { it.withAcknowledgedArrival(saved) }
         _cacheChanges.tryEmit(Unit)
     }
 
@@ -541,7 +546,8 @@ class FlightsRepository internal constructor(
         val presenceChanged = (original.hasArrivalSubmission == true) != (updated.hasArrivalSubmission == true) ||
             (original.hasDepartureSubmission == true) != (updated.hasDepartureSubmission == true) ||
             (original.hasCancellationSubmission == true) != (updated.hasCancellationSubmission == true)
-        val reportSummaryChanged = presenceChanged || original.latestCancellationAtUtc != updated.latestCancellationAtUtc ||
+        val reportSummaryChanged = presenceChanged || original.arrivalAircraftTypeModel != updated.arrivalAircraftTypeModel ||
+            original.latestCancellationAtUtc != updated.latestCancellationAtUtc ||
             original.latestDepartureAtUtc != updated.latestDepartureAtUtc ||
             original.latestReturnToRampDepartureAtUtc != updated.latestReturnToRampDepartureAtUtc ||
             (original.hasOpenReturnToRamp == true) != (updated.hasOpenReturnToRamp == true)
@@ -910,7 +916,8 @@ class FlightsRepository internal constructor(
                 isMyAdHocFlight = true, isAdHocFlight = true, isFlight = detail.isFlight, scheduledLocalDate = detail.scheduledLocalDate, stationTimeZoneId = detail.stationTimeZoneId,
                 createdByUserId = detail.createdByUserId, createdByDisplayName = detail.createdByDisplayName,
                 hasArrivalSubmission = detail.arrivalSubmissions.isNotEmpty(), hasDepartureSubmission = detail.departureSubmissions.isNotEmpty(),
-                hasCancellationSubmission = detail.hasCancellationSubmission).withReturnToRampReports(detail)
+                hasCancellationSubmission = detail.hasCancellationSubmission,
+                arrivalAircraftTypeModel = detail.visibleArrival()?.aircraftTypeModel).withReturnToRampReports(detail)
         }.filter { it.matches(category) && (term == null || it.matchesSearch(term)) }
         val new = local.filter { row -> page.items.none { it.id == row.id } }
         return page.copy(items = new + page.items, totalCount = page.totalCount + new.size)
@@ -928,16 +935,17 @@ class FlightsRepository internal constructor(
             val totalPages = if (filtered.isEmpty()) 0 else ((filtered.size - 1) / pageSize) + 1
             val skip = (normalizedPage.toLong() - 1L) * pageSize
             val pageItems = if (skip >= filtered.size) emptyList() else filtered.drop(skip.toInt()).take(pageSize)
-            // Older snapshots lacked report flags. Reuse only already-cached, eligible detail evidence.
+            // Older snapshots can lack arrival aircraft metadata or report flags.
             val missingIds = pageItems.filter { it.hasArrivalSubmission == null || it.hasDepartureSubmission == null ||
-                it.hasCancellationSubmission == null }.mapTo(mutableSetOf()) { it.id }
+                it.hasCancellationSubmission == null || it.hasArrivalSubmission == true && it.arrivalAircraftTypeModel == null }
+                .mapTo(mutableSetOf()) { it.id }
             val knownDetails = if (missingIds.isEmpty()) emptyMap() else dao.details(session.owner)
                 .filter { it.flightId in missingIds }.mapNotNull { entity ->
                     runCatching { json.decodeFromString<FlightDetail>(entity.payloadJson) }.getOrNull()
                         ?.takeIf { it.id == entity.flightId && it.stationId == scope.stationId && it.isInFlightWindow(Instant.parse(now())) }
                         ?.let { it.id to it }
                 }.toMap()
-            FlightPage(pageItems.map { item -> knownDetails[item.id]?.let { item.withMissingReportFlags(it) } ?: item },
+            FlightPage(pageItems.map { item -> knownDetails[item.id]?.let { item.withMissingReportMetadata(it) } ?: item },
                 normalizedPage, pageSize, filtered.size.toLong(), totalPages,
                 normalizedPage > 1, normalizedPage < totalPages, fromCache = true,
                 stationId = scope.stationId, asOfUtc = scope.asOfUtc,
@@ -1124,6 +1132,7 @@ private fun FlightListItem.matchesSearch(term: String): Boolean {
 
 /** Fresh detail metadata is authoritative for all three presence flags. */
 private fun FlightListItem.withReportFlags(detail: FlightDetail) = copy(
+    arrivalAircraftTypeModel = detail.visibleArrival()?.aircraftTypeModel,
     hasArrivalSubmission = detail.arrivalSubmissions.isNotEmpty(),
     hasDepartureSubmission = detail.departureSubmissions.isNotEmpty(),
     hasCancellationSubmission = detail.hasCancellationSubmission || detail.cancellationSubmissions.isNotEmpty(),
@@ -1139,7 +1148,9 @@ private fun FlightListItem.withPlanning(detail: FlightDetail) = copy(
 )
 
 /** A known server false must not be replaced by an older cached detail's positive report. */
-private fun FlightListItem.withMissingReportFlags(detail: FlightDetail) = copy(
+private fun FlightListItem.withMissingReportMetadata(detail: FlightDetail) = copy(
+    arrivalAircraftTypeModel = arrivalAircraftTypeModel
+        ?: detail.visibleArrival()?.aircraftTypeModel?.takeIf { hasArrivalSubmission != false },
     hasArrivalSubmission = hasArrivalSubmission ?: detail.arrivalSubmissions.isNotEmpty(),
     hasDepartureSubmission = hasDepartureSubmission ?: detail.departureSubmissions.isNotEmpty(),
     hasCancellationSubmission = hasCancellationSubmission ?: (detail.hasCancellationSubmission || detail.cancellationSubmissions.isNotEmpty()),

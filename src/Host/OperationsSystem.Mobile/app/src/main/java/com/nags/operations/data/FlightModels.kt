@@ -66,10 +66,15 @@ data class FlightListItem(
     val approvedReturnToRampSequence: Int = 0,
     val isFlight: Boolean = true,
     val scheduledLocalDate: String? = null,
+    val arrivalAircraftTypeModel: String? = null,
 ) {
     init { ZoneId.of(stationTimeZoneId) }
 
     val isApprovalLocked: Boolean get() = approvalLocksFlight(approvalStatus)
+
+    internal val displayAircraftTypeModel: String?
+        get() = arrivalAircraftTypeModel?.takeIf { it.isNotBlank() }
+            ?: aircraftTypeModel?.takeIf { it.isNotBlank() }
 }
 
 @Serializable

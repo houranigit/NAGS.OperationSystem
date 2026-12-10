@@ -137,8 +137,9 @@ fun FlightCard(
                     )
                 }
             }
-            if (flight.isFlight || flight.aircraftTypeModel != null || flight.operationTypeName != null)
-                FlightAircraftOperationRow(flight.aircraftTypeModel, flight.operationTypeName.orEmpty(),
+            val aircraftModel = flight.displayAircraftTypeModel
+            if (flight.isFlight || aircraftModel != null || flight.operationTypeName != null)
+                FlightAircraftOperationRow(aircraftModel, flight.operationTypeName.orEmpty(),
                 flight.latestReturnToRampSequence, flight.hasOpenReturnToRamp == true, scale = scale)
             FlightCardSummaryRow(flight, reportStatus, now, pendingSyncLabel, hasSyncError, cancellationAtUtc,
                 onActiveWorkClick, onCompletedWorkClick, onReviewClick, onPendingClick, scale)

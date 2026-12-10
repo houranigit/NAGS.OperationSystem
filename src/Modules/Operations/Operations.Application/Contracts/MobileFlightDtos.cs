@@ -42,7 +42,8 @@ public sealed record MobileFlightListItemDto(
     DateTimeOffset? ApprovedAtUtc = null,
     int ApprovedReturnToRampSequence = 0,
     bool IsFlight = true,
-    DateOnly? ScheduledLocalDate = null);
+    DateOnly? ScheduledLocalDate = null,
+    string? ArrivalAircraftTypeModel = null);
 
 public sealed record MobileFlightDetailsBatchRequest(IReadOnlyList<Guid>? FlightIds);
 

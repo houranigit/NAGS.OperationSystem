@@ -395,4 +395,5 @@ private fun FlightDetail.shareCard() = FlightListItem(id, flightNumber, customer
     operationTypeName, scheduledArrivalUtc, scheduledDepartureUtc, isPerLanding, aircraftTypeModel, customerId,
     stationId = stationId, isMyFlight = assignedEmployees.any { it.staffMemberId.equals(currentStaffMemberId, true) },
     stationTimeZoneId = stationTimeZoneId, isAdHocFlight = isAdHocFlight, isFlight = isFlight, scheduledLocalDate = scheduledLocalDate, createdByUserId = createdByUserId,
-    createdByDisplayName = createdByDisplayName).withReturnToRampReports(this)
+    createdByDisplayName = createdByDisplayName,
+    arrivalAircraftTypeModel = visibleArrival()?.aircraftTypeModel).withReturnToRampReports(this)

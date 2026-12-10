@@ -2,6 +2,7 @@ package com.nags.operations.ui.flights
 
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightListItem
+import com.nags.operations.data.visibleArrival
 import com.nags.operations.data.withVisibilityReports
 
 internal data class FlightFormWorkTarget(val key: String, val completed: Boolean)
@@ -18,6 +19,7 @@ internal fun FlightDetail.formCardSummary(listItem: FlightListItem?, targets: Li
         stationIataCode = stationIata, operationTypeName = operationTypeName,
         scheduledArrivalUtc = scheduledArrivalUtc, scheduledDepartureUtc = scheduledDepartureUtc, scheduledLocalDate = scheduledLocalDate,
         isPerLanding = isPerLanding, isFlight = isFlight, isAdHocFlight = isAdHocFlight, aircraftTypeModel = aircraftTypeModel, customerId = customerId,
+        arrivalAircraftTypeModel = visibleArrival()?.aircraftTypeModel ?: listItem?.arrivalAircraftTypeModel,
         customerLogoVersion = listItem?.customerLogoVersion, stationId = stationId,
         isMyFlight = listItem?.isMyFlight ?: false, isMyAdHocFlight = listItem?.isMyAdHocFlight ?: false,
         stationTimeZoneId = stationTimeZoneId,

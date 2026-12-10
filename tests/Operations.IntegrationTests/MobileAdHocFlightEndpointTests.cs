@@ -211,8 +211,15 @@ public sealed partial class FlightVisibilityScopeTests
             new SaveFlightArrivalRequest(DateTimeOffset.UtcNow.AddMinutes(-5), aircraft, "HZ-COLLEAGUE", null, null), before.Detail.RowVersion);
         arrive.StatusCode.ShouldBe(HttpStatusCode.OK);
         var arrived = await OperationsBatchDetailAsync(client, id);
-        arrived.ArrivalSubmissions!.Single().SubmittedByEmployee.StaffMemberId.ShouldBe(colleague.StaffId);
+        var savedArrival = arrived.ArrivalSubmissions!.ShouldHaveSingleItem();
+        savedArrival.SubmittedByEmployee.StaffMemberId.ShouldBe(colleague.StaffId);
         arrived.AssignedEmployees.ShouldBeEmpty(); arrived.CanEditFlightDetails.ShouldBeFalse();
+
+        var page = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile?category=AdHoc"))!;
+        var card = page.Items.Single(item => item.Id == id);
+        card.AircraftTypeModel.ShouldBeNull();
+        card.ArrivalAircraftTypeModel.ShouldBe(savedArrival.AircraftTypeModel);
+
         using var locked = await UpdateMobileAdHocAsync(client, id, input with { FlightNumber = "AFTER-WORK" }, arrived.RowVersion);
         locked.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }

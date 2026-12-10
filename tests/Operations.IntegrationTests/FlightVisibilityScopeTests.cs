@@ -211,8 +211,15 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         var userId = (await client.GetFromJsonAsync<JsonElement>($"{IdentityBase}/me")).GetProperty("id").GetGuid();
         var expected = new Dictionary<Guid, (bool Arrival, bool Departure, bool Cancellation)>();
         var flights = new List<Flight>();
-        var workReporters = new[] { new StaffMemberSnapshot(Guid.NewGuid(), "Work reporter one", "W1"),
-            new StaffMemberSnapshot(Guid.NewGuid(), "Work reporter two", "W2") };
+        const string plannedAircraftModel = "A320";
+        const string ownArrivalAircraftModel = "A330";
+        var workReports = new[]
+        {
+            (new StaffMemberSnapshot(Guid.NewGuid(), "Another staff member", "W1"),
+                new AircraftTypeSnapshot(Guid.NewGuid(), "Boeing", "B737"), now, Guid.NewGuid()),
+            (new StaffMemberSnapshot(reader.StaffId, "Assigned reader", "READER"),
+                new AircraftTypeSnapshot(Guid.NewGuid(), "Airbus", ownArrivalAircraftModel), now.AddSeconds(1), userId)
+        };
         var cancellationReporters = new[] { new StaffMemberSnapshot(Guid.NewGuid(), "Cancel reporter one", "C1"),
             new StaffMemberSnapshot(Guid.NewGuid(), "Cancel reporter two", "C2") };
         Flight CreateFlight(string number, Guid stationId) => Flight.ScheduleNew(
@@ -220,28 +227,28 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             new StationSnapshot(stationId, "TST", "Report flags station"),
             new OperationTypeSnapshot(refs.OperationTypeId, "Transit"), FlightNumber.Create(number).Value,
             ScheduledTime.Create(now.AddHours(1), now.AddHours(2)).Value,
-            new AircraftTypeSnapshot(Guid.NewGuid(), "Airbus", "A320"),
+            new AircraftTypeSnapshot(Guid.NewGuid(), "Airbus", plannedAircraftModel),
             [new ServiceSnapshot(refs.ServiceId, "Service")],
             [new StaffMemberSnapshot(reader.StaffId, "Assigned reader", "READER")], userId, now).Value;
         for (var mask = 0; mask < 8; mask++)
         {
             var flight = CreateFlight($"76{mask:00}", refs.StationId);
             var flags = (Arrival: (mask & 1) != 0, Departure: (mask & 2) != 0, Cancellation: (mask & 4) != 0);
-            foreach (var reporter in workReporters)
+            foreach (var (reporter, actualAircraft, submittedAtUtc, reporterUserId) in workReports)
             {
                 if (flags.Arrival)
-                    flight.SubmitArrival(reporter, ArrivalDetails.Create(null, now, flight.AircraftType,
-                        "HZ-REPORT", reporter, null).Value, userId, now).IsSuccess.ShouldBeTrue();
+                    flight.SubmitArrival(reporter, ArrivalDetails.Create(null, now, actualAircraft,
+                        "HZ-REPORT", reporter, null).Value, reporterUserId, submittedAtUtc).IsSuccess.ShouldBeTrue();
                 if (flags.Departure)
                     flight.SubmitDeparture(reporter, DepartureDetails.Create(now.AddHours(1),
                         CustomerSignature.Create("signature.png", $"test-signatures/{Guid.NewGuid():N}.png", "image/png", 1, now).Value,
-                        reporter, null).Value, userId, now).IsSuccess.ShouldBeTrue();
+                        reporter, null).Value, reporterUserId, now).IsSuccess.ShouldBeTrue();
             }
             if (flags.Cancellation)
                 foreach (var reporter in cancellationReporters)
                     flight.SubmitCancellation(reporter, CancellationDetails.Create(now, null).Value,
                         userId, now).IsSuccess.ShouldBeTrue();
-            // Competing, unaccepted reports still determine the badge, even when none belongs to this reader.
+            // Competing reports still determine the badge and keep the caller's own aircraft available.
             flight.ArrivalSubmissions.ShouldAllBe(report => !report.IsAccepted);
             flight.DepartureSubmissions.ShouldAllBe(report => !report.IsAccepted);
             flight.CancellationSubmissions.ShouldAllBe(report => !report.IsAccepted);
@@ -275,6 +282,8 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             item.HasArrivalSubmission.ShouldBe(flags.Arrival);
             item.HasDepartureSubmission.ShouldBe(flags.Departure);
             item.HasCancellationSubmission.ShouldBe(flags.Cancellation);
+            item.AircraftTypeModel.ShouldBe(plannedAircraftModel);
+            item.ArrivalAircraftTypeModel.ShouldBe(flags.Arrival ? ownArrivalAircraftModel : null);
         }
         var register = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>(
             $"{Base}/flights?stationId={refs.StationId}&pageSize=100"))!;

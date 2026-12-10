@@ -211,7 +211,15 @@ internal static class MobileFlightQuery
             Flight = f,
             LatestReturnToRampId = f.ReturnToRamps.OrderByDescending(r => r.Sequence)
                 .Select(r => (Guid?)r.Id).FirstOrDefault(),
-            LatestReturnToRampSequence = f.ReturnToRamps.Select(r => (int?)r.Sequence).Max()
+            LatestReturnToRampSequence = f.ReturnToRamps.Select(r => (int?)r.Sequence).Max(),
+            ArrivalAircraftTypeModel = f.ArrivalSubmissions
+                .OrderByDescending(arrival => arrival.SubmittedByEmployee != null &&
+                    arrival.SubmittedByEmployee.StaffMemberId == scope.StaffMemberId)
+                .ThenByDescending(arrival => arrival.IsAccepted)
+                .ThenBy(arrival => arrival.CreatedAtUtc)
+                // Sort canonical IDs to match the in-memory GUID order used by flight details.
+                .ThenBy(arrival => arrival.Id.ToString())
+                .Select(arrival => arrival.Details.AircraftType.Model).FirstOrDefault()
         }).Select(row => new MobileFlightListItemDto(
             row.Flight.Id, row.Flight.FlightNumber!.Value, row.Flight.Customer.IataCode,
             row.Flight.Customer.Name, row.Flight.Station.IataCode, row.Flight.OperationType!.Name,
@@ -240,7 +248,7 @@ internal static class MobileFlightQuery
             row.Flight.ReturnToRamps.Where(r => r.DepartureDetails != null)
                 .Select(r => (DateTimeOffset?)r.DepartureDetails!.DepartedAtUtc).Max(), 1,
             row.Flight.ApprovalStatus, row.Flight.ApprovedByDisplayName, row.Flight.ApprovedAtUtc, row.Flight.ApprovedReturnToRampSequence,
-            row.Flight.IsFlight, row.Flight.Schedule.LocalDate));
+            row.Flight.IsFlight, row.Flight.Schedule.LocalDate, row.ArrivalAircraftTypeModel));
 
     public static IQueryable<Flight> ApplyReadScope(IQueryable<Flight> query, MobileFlightScopeContext scope,
         MobileFlightCategory? category = null) => category.HasValue ? ApplyScope(query, scope, category) : ApplyVisibility(query, scope);

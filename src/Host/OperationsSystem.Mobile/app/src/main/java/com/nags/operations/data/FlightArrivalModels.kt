@@ -49,6 +49,17 @@ data class SaveFlightArrivalRequest(
 @Serializable
 data class FlightArrivalSaved(val submission: FlightArrivalSubmission, val rowVersion: String)
 
+internal fun FlightDetail.withAcknowledgedArrival(saved: FlightArrivalSaved): FlightDetail {
+    val existing = arrivalSubmissions.indexOfFirst { it.id == saved.submission.id }
+    val submissions = if (existing >= 0) {
+        arrivalSubmissions.toMutableList().apply { set(existing, saved.submission) }
+    } else {
+        // A second submission clears the first submission's acceptance.
+        arrivalSubmissions.map { if (it.isAccepted) it.copy(isAccepted = false) else it } + saved.submission
+    }
+    return copy(arrivalSubmissions = submissions, rowVersion = saved.rowVersion)
+}
+
 enum class ArrivalInputError { AtaRequired, AircraftRequired, TailRequired, VersionRequired }
 
 /** Mirrors the arrival boundary, without imposing schedule bounds or invented text limits. */
