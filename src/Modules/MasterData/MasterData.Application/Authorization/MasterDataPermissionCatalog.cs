@@ -112,9 +112,9 @@ public sealed class MasterDataPermissionCatalog : IPermissionCatalog
         new(MasterDataPermissions.StaffMembers.Deactivate, AdminAndStation),
         new(MasterDataPermissions.StaffMembers.GrantAccess, AdminOnly),
 
-        // Cross-station allocation is globally readable by viewer roles; moves remain admin-only.
-        new(MasterDataPermissions.StaffAllocation.View, AdminAndViewer, GrantsPortalPage: true),
-        new(MasterDataPermissions.StaffAllocation.Reassign, AdminOnly),
+        // These permissions grant cross-station access within the allocation workspace.
+        new(MasterDataPermissions.StaffAllocation.View, AdminStationViewer, GrantsPortalPage: true),
+        new(MasterDataPermissions.StaffAllocation.Reassign, AdminAndStation),
 
         // Customers: customer contacts may view/update their customer; admin creates/lifecycle.
         new(MasterDataPermissions.Customers.View, AdminCustomerViewer, GrantsPortalPage: true),

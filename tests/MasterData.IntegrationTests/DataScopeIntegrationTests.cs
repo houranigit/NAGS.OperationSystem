@@ -12,9 +12,8 @@ using Shouldly;
 namespace MasterData.IntegrationTests;
 
 /// <summary>
-/// Server-side data scope for provisioned portal accounts: station staff may only read/act within
-/// their linked station, customer contacts within their linked customer, and access fails closed
-/// once the linked record or parent is inactive.
+/// Server-side data scope for provisioned portal accounts, including delegated cross-station
+/// staff allocation and fail-closed access when a linked record or parent becomes inactive.
 /// </summary>
 public class DataScopeIntegrationTests(MasterDataApiFactory factory) : IClassFixture<MasterDataApiFactory>
 {
@@ -25,6 +24,8 @@ public class DataScopeIntegrationTests(MasterDataApiFactory factory) : IClassFix
     private sealed record PagedList<T>(List<T> Items, int Page, int PageSize, long TotalCount);
     private sealed record StaffItem(Guid Id, string FullName, Guid StationId);
     private sealed record StaffDetail(Guid Id, string RowVersion);
+    private sealed record AllocationOverview(List<StationItem> Stations, List<AllocationStaffItem> StaffMembers);
+    private sealed record AllocationStaffItem(Guid Id, Guid StationId, string RowVersion);
     private sealed record StationItem(Guid Id, string IataCode);
     private sealed record CustomerItem(Guid Id, string Name);
     private sealed record CustomerDetail(Guid Id, string RowVersion, List<ContactDetail> Contacts);
@@ -60,23 +61,32 @@ public class DataScopeIntegrationTests(MasterDataApiFactory factory) : IClassFix
         staff!.Items.ShouldContain(item => item.Id == staffA.Id);
         staff.Items.ShouldContain(item => item.Id == staffB.Id);
         allocation.StatusCode.ShouldBe(HttpStatusCode.OK, await allocation.Content.ReadAsStringAsync());
+        var overview = await allocation.Content.ReadFromJsonAsync<AllocationOverview>();
+        var member = overview!.StaffMembers.Single(item => item.Id == staffA.Id);
+        using var move = ReassignmentRequest(member, stationB);
+        (await viewer.SendAsync(move)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         performedServiceOptions.StatusCode.ShouldBe(
             HttpStatusCode.OK,
             await performedServiceOptions.Content.ReadAsStringAsync());
     }
 
     [Fact]
-    public async Task Station_staff_only_sees_and_touches_its_own_station()
+    public async Task Station_staff_can_reassign_other_stations_staff_with_allocation_permissions()
     {
         var admin = await factory.CreateAuthenticatedAdminClientAsync();
-
-        // Two stations, each with a staff member. One staff member gets a portal account.
         var (stationA, manpower) = (await Helpers.CreateStationAsync(admin), await Helpers.CreateManpowerTypeAsync(admin));
         var stationB = await Helpers.CreateStationAsync(admin);
+        var stationC = await Helpers.CreateStationAsync(admin);
         var staffInA = await Helpers.CreateStaffAsync(admin, stationA, manpower);
         var staffInB = await Helpers.CreateStaffAsync(admin, stationB, manpower);
 
-        var scoped = await ProvisionScopedStaffClientAsync(admin, staffInA.Id, staffInA.Email);
+        var roleId = await Helpers.CreateRoleAsync(admin, "StationStaff",
+            MasterDataPermissions.Stations.View,
+            MasterDataPermissions.StaffMembers.View,
+            MasterDataPermissions.StaffMembers.Update,
+            MasterDataPermissions.StaffAllocation.View,
+            MasterDataPermissions.StaffAllocation.Reassign);
+        var scoped = await ProvisionScopedStaffClientAsync(admin, staffInA.Id, staffInA.Email, roleId);
 
         // List endpoints are filtered to the linked station only.
         var stations = await scoped.GetFromJsonAsync<PagedList<StationItem>>($"{Base}/stations?pageSize=100");
@@ -111,6 +121,21 @@ public class DataScopeIntegrationTests(MasterDataApiFactory factory) : IClassFix
         // In-scope reads succeed.
         (await scoped.GetAsync($"{Base}/stations/{stationA}")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await scoped.GetAsync($"{Base}/staff-members/{staffInA.Id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var overview = await scoped.GetFromJsonAsync<AllocationOverview>($"{Base}/staff-members/allocation");
+        overview!.Stations.ShouldContain(station => station.Id == stationB);
+        overview.Stations.ShouldContain(station => station.Id == stationC);
+        var member = overview.StaffMembers.Single(item => item.Id == staffInB.Id);
+        member.StationId.ShouldBe(stationB);
+
+        var linkedMember = overview.StaffMembers.Single(item => item.Id == staffInA.Id);
+        using var selfMove = ReassignmentRequest(linkedMember, stationC);
+        (await scoped.SendAsync(selfMove)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        using var move = ReassignmentRequest(member, stationC);
+        (await scoped.SendAsync(move)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var moved = await admin.GetFromJsonAsync<StaffItem>($"{Base}/staff-members/{staffInB.Id}");
+        moved!.StationId.ShouldBe(stationC);
     }
 
     [Fact]
@@ -411,6 +436,16 @@ public class DataScopeIntegrationTests(MasterDataApiFactory factory) : IClassFix
     }
 
     private sealed record StationDetail(Guid Id, bool IsActive, string RowVersion);
+
+    private static HttpRequestMessage ReassignmentRequest(AllocationStaffItem member, Guid stationId)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{Base}/staff-members/{member.Id}/reassign-station")
+        {
+            Content = JsonContent.Create(new { stationId })
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", member.RowVersion);
+        return request;
+    }
 
     private async Task<HttpClient> ProvisionScopedStaffClientAsync(HttpClient admin, Guid staffId, string email)
     {

@@ -107,7 +107,7 @@ public sealed class PermissionCatalogIntegrityTests
         {
             registry.IsKnown(permission).ShouldBeTrue();
             registry.IsCompatibleWith(permission, UserType.SystemAdministrator).ShouldBeTrue();
-            registry.IsCompatibleWith(permission, UserType.StationStaff).ShouldBeFalse();
+            registry.IsCompatibleWith(permission, UserType.StationStaff).ShouldBeTrue();
             registry.IsCompatibleWith(permission, UserType.CustomerContact).ShouldBeFalse();
             registry.IsCompatibleWith(permission, UserType.ViewerOnly)
                 .ShouldBe(permission == MasterDataPermissions.StaffAllocation.View);

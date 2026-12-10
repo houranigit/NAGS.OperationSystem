@@ -50,7 +50,12 @@ public sealed class RolePermissionValidatorTests
     public void Role_validation_accepts_permissions_compatible_with_role_user_type()
     {
         var result = RolePermissionValidator.Validate(
-            [MasterDataPermissions.StaffMembers.View, MasterDataPermissions.StaffMembers.Update],
+            [
+                MasterDataPermissions.StaffMembers.View,
+                MasterDataPermissions.StaffMembers.Update,
+                MasterDataPermissions.StaffAllocation.View,
+                MasterDataPermissions.StaffAllocation.Reassign
+            ],
             UserType.StationStaff,
             Registry());
 

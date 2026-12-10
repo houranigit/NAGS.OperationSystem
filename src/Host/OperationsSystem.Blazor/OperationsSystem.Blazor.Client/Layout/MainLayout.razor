@@ -105,8 +105,7 @@
                 @{
                     var canOpsFlights = operations.User.HasClaim(PortalAuthStateProvider.PermissionClaimType, OperationsPermissions.FlightsView);
                     var canOpsDashboard = operations.User.HasClaim(PortalAuthStateProvider.PermissionClaimType, OperationsPermissions.DashboardAnalyticsView);
-                    var canStaffAllocation = Auth.HasGlobalReadScope
-                        && operations.User.HasClaim(PortalAuthStateProvider.PermissionClaimType, MasterDataPermissions.StaffAllocationView);
+                    var canStaffAllocation = Auth.CanViewStaffAllocation;
                     var canOperations = canOpsDashboard || canOpsFlights || canStaffAllocation;
                     var operationsActive = IsNavGroupActive("operations");
                 }

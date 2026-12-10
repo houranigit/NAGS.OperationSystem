@@ -93,7 +93,7 @@ The system has four user types:
 | User type | Meaning | MasterData link | Data scope |
 |---|---|---|---|
 | `SystemAdministrator` | Internal administrator with system-wide access | None | All permitted data |
-| `StationStaff` | A portal account belonging to a person working for a station | StaffMember record | The linked station |
+| `StationStaff` | A portal account belonging to a person working for a station | StaffMember record | The linked station by default |
 | `CustomerContact` | A portal account belonging to a customer's contact | Customer contact record | The linked customer |
 | `ViewerOnly` | Direct, read-only portal account for oversight users | None | All records allowed by compatible view permissions |
 
@@ -102,7 +102,7 @@ Use the display names **System Administrator**, **Station Staff**, **Customer Co
 `UserType` describes the account's business context and data scope. A `Role` remains a collection of permissions. These concepts must not be collapsed:
 
 - User type answers: **who does this account represent and what business boundary scopes it?**
-- Role answers: **what actions may this account perform inside that scope?**
+- Role answers: **what actions may this account perform?**
 
 The linked types (`StationStaff` and `CustomerContact`) are immutable because their identity and
 scope are owned by a MasterData record. The two direct, unlinked types may transition between
@@ -448,10 +448,10 @@ Authorization always combines permissions with server-side data scope:
 
 - System Administrator: may access all records allowed by the role's permissions.
 - Viewer Only: may read all records allowed by the role's compatible page-view and supporting-read permissions, but may never receive mutation permissions.
-- Station Staff: may access only operational/customer data permitted for the linked Station.
+- Station Staff may access permitted data for their linked Station. The Staff Allocation permissions apply across stations.
 - Customer Contact: may access only data belonging to the linked Customer, such as that customer's future contracts and flights.
 
-A role can remove capabilities but cannot widen a User beyond the User type's data scope. UI hiding is not security; commands and queries enforce scope on the server.
+A Role selects permitted actions. Commands and queries enforce the scope defined for each action on the server.
 
 ### Decided role model
 
@@ -565,8 +565,12 @@ Compatibility is the maximum permission set from which a Role for that UserType 
 - `masterdata.staff-members.update`
 - `masterdata.staff-members.activate`
 - `masterdata.staff-members.deactivate`
+- `masterdata.staff-allocation.view`
+- `masterdata.staff-allocation.reassign`
 
-All StationStaff access is restricted to the linked Station. StationStaff cannot create, activate, or deactivate Stations; use the cross-station staff-allocation workspace; change global catalogs; manage Customers; grant portal access; or assign Roles.
+Ordinary Staff Members access for StationStaff is restricted to the linked Station. StationStaff cannot create, activate, or deactivate Stations, change global catalogs, manage Customers, grant portal access, or assign Roles.
+
+To enable cross-station moves from the Staff Allocation page, an administrator grants both Staff Allocation **View** and **Reassign** to the Station Staff Role. View opens the workforce roster across stations. Reassign allows Station Staff to move other active staff members to any active station, including between two stations outside the caller's scope. Another authorized user must change a Station Staff account holder's own primary station.
 
 `CustomerContact` Roles may contain the following MasterData permissions:
 
@@ -581,7 +585,7 @@ All CustomerContact access is restricted to the linked Customer. CustomerContact
 
 `ViewerOnly` Roles may contain every primary MasterData `.view` permission listed in this foundation, including `masterdata.staff-allocation.view`, plus `masterdata.reference.view-options` as a supporting read permission. Viewer Only has global read scope, but cannot receive create, update, remove, activate, deactivate, reassign, or grant-access permissions. A Viewer Only Role must contain at least one permission that grants a portal page.
 
-Customer-contact visibility is intentionally covered by `masterdata.customers.view`, because contacts are part of the customer aggregate returned by the customer detail endpoint. The `grant-access` and `staff-allocation.reassign` permissions are SystemAdministrator-compatible only. Allocation separates read-only workforce coverage (`view`) from permanent moves (`reassign`). Portal role pickers also require `identity.roles.view`, and show only roles whose permissions are a subset of the initiating administrator's current permissions. Identity revalidates that live delegation ceiling when it consumes the provisioning request, so delayed events cannot grant authority the initiator no longer holds. Direct invitations and role assignments apply the same ceiling.
+Customer-contact visibility is intentionally covered by `masterdata.customers.view`, because contacts are part of the customer aggregate returned by the customer detail endpoint. The `grant-access` permissions are SystemAdministrator-compatible only. Portal role pickers also require `identity.roles.view`, and show only roles whose permissions are a subset of the initiating administrator's current permissions. Identity revalidates that live delegation ceiling when it consumes the provisioning request, so delayed events cannot grant authority the initiator no longer holds. Direct invitations and role assignments apply the same ceiling.
 
 Each future module defines its own permission actions and UserType compatibility. For example, Operations may later allow StationStaff work-order permissions and CustomerContact flight-view permissions without changing this MasterData catalog.
 
@@ -648,7 +652,7 @@ The initial discussion resolved the following:
 16. StaffMember requires Station and ManpowerType, supports an optional legacy day-based WorkingSchedule, and supports zero-or-more legacy-style License assignments.
 17. StaffMember employment-contract dates are optional; when present, the period must be valid.
 18. Countries are seeded from the ISO list and remain administrator-maintainable without startup seeding overwriting edits.
-19. MasterData permissions and their UserType compatibility follow the catalog/matrix above; StationStaff and CustomerContact roles operate only within their linked scope, while ViewerOnly roles have global read scope and no mutation compatibility.
+19. MasterData permissions follow the UserType compatibility and data scope defined above.
 20. Customer Address uses the revised fields defined above, including optional state/province/region.
 21. Customer has a required Country and required official Address; the Address uses the Customer Country rather than duplicating Country ID.
 22. Contacts may be created with a Customer or later from Customer details; StaffMembers may be created with a Station, from Station details, or from a top-level Staff Members screen.

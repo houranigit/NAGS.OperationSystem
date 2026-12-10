@@ -40,6 +40,10 @@ public sealed class AuthSession
 
     public bool HasGlobalReadScope => IsSystemAdministrator || IsViewerOnly;
 
+    public bool CanViewStaffAllocation =>
+        (HasGlobalReadScope || User?.UserType == UserTypes.StationStaff)
+        && HasPermission(MasterDataPermissions.StaffAllocationView);
+
     public bool CanGrantStaffPortalAccess =>
         IsSystemAdministrator
         && HasPermission(IdentityPermissions.RolesView)

@@ -40,12 +40,18 @@ public partial class StaffAllocationPage
     private string? moveError;
     private string? moveSuccess;
 
-    private bool CanReassignStaff => Auth.IsSystemAdministrator && Auth.HasPermission(MasterDataPermissions.StaffAllocationReassign);
     private int ActiveFilterCount => (stationFilter.HasValue ? 1 : 0) + (manpowerFilter.HasValue ? 1 : 0) + (licenseFilter.HasValue ? 1 : 0);
+
+    private bool CanReassignStaffMember(Guid staffMemberId) =>
+        Auth.HasPermission(MasterDataPermissions.StaffAllocationReassign)
+        && (Auth.IsSystemAdministrator
+            || Auth.User is { UserType: UserTypes.StationStaff, ExternalReferenceId: { } actorStaffId }
+                && actorStaffId != staffMemberId);
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Auth.HasGlobalReadScope || !Auth.HasPermission(MasterDataPermissions.StaffAllocationView))
+        await Auth.InitializeAsync();
+        if (!Auth.CanViewStaffAllocation)
             return;
 
         currentPageSize = await GridPrefs.GetPageSizeAsync(GridKey, currentPageSize, PageSizes);
@@ -187,7 +193,7 @@ public partial class StaffAllocationPage
 
     private async Task SelectDestinationAsync(StaffAllocationMember member, Guid stationId)
     {
-        if (list is null || !CanReassignStaff || isLoading || isMoving || loadError
+        if (list is null || !CanReassignStaffMember(member.Id) || isLoading || isMoving || loadError
             || !stationsById.TryGetValue(stationId, out var destination)
             || !stationsById.TryGetValue(member.StationId, out var origin))
             return;
@@ -230,7 +236,7 @@ public partial class StaffAllocationPage
 
     private async Task ConfirmMoveAsync()
     {
-        if (pendingMove is not { } move || !CanReassignStaff || isLoading || isMoving || loadError)
+        if (pendingMove is not { } move || !CanReassignStaffMember(move.Member.Id) || isLoading || isMoving || loadError)
             return;
 
         isMoving = true;

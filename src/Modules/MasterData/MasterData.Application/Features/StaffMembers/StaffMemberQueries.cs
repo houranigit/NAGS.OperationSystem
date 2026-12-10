@@ -1,10 +1,12 @@
 using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Application.Pagination;
+using BuildingBlocks.Contracts.Authorization;
 using BuildingBlocks.Domain.Results;
 using MasterData.Application.Abstractions;
 using MasterData.Application.Authorization;
 using MasterData.Application.Contracts;
+using MasterData.Domain.Authorization;
 using MasterData.Domain.StaffMembers;
 using Microsoft.EntityFrameworkCore;
 
@@ -143,13 +145,15 @@ public sealed class GetActiveStaffMemberOptionsQueryHandler(IMasterDataDbContext
 // --- Allocation workspace -------------------------------------------------
 
 /// <summary>
-/// Returns the complete active-staff picture needed by the allocation workspace. Global readers
-/// may inspect it; the separate reassignment command remains writable only by authorized account
-/// types.
+/// Returns the cross-station roster for the allocation workspace, including for
+/// station staff with the allocation view permission.
 /// </summary>
 public sealed record GetStaffAllocationOverviewQuery : IQuery<StaffAllocationOverviewDto>;
 
-public sealed class GetStaffAllocationOverviewQueryHandler(IMasterDataDbContext db, IMasterDataScope scope)
+public sealed class GetStaffAllocationOverviewQueryHandler(
+    IMasterDataDbContext db,
+    IMasterDataScope scope,
+    IUserContext userContext)
     : IQueryHandler<GetStaffAllocationOverviewQuery, StaffAllocationOverviewDto>
 {
     public async Task<Result<StaffAllocationOverviewDto>> Handle(
@@ -160,8 +164,14 @@ public sealed class GetStaffAllocationOverviewQueryHandler(IMasterDataDbContext 
         if (resolved.IsFailure)
             return resolved.Error;
 
-        if (!resolved.Value.HasGlobalReadAccess)
-            return AllocationForbidden();
+        if (!resolved.Value.HasGlobalReadAccess &&
+            (resolved.Value.UserType != UserType.StationStaff ||
+             !userContext.HasPermission(MasterDataPermissions.StaffAllocation.View)))
+        {
+            return Error.Forbidden(
+                "You do not have access to view staff allocation across stations.",
+                "MasterData.StaffAllocation.ViewForbidden");
+        }
 
         IReadOnlyList<StaffAllocationStationDto> stations = await db.Stations
             .AsNoTracking()
@@ -230,11 +240,6 @@ public sealed class GetStaffAllocationOverviewQueryHandler(IMasterDataDbContext 
 
         return new StaffAllocationOverviewDto(stations, staffMembers);
     }
-
-    private static Error AllocationForbidden() =>
-        Error.Forbidden(
-            "Staff allocation across stations requires global read access.",
-            "MasterData.StaffAllocation.GlobalReadRequired");
 }
 
 // --- By id ----------------------------------------------------------------

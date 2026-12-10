@@ -8,6 +8,7 @@ using FluentValidation;
 using MasterData.Application.Abstractions;
 using MasterData.Application.Authorization;
 using MasterData.Contracts;
+using MasterData.Domain.Authorization;
 using MasterData.Domain.StaffMembers;
 using Microsoft.EntityFrameworkCore;
 
@@ -269,7 +270,7 @@ public sealed class UpdateStaffMemberCommandHandler(IMasterDataDbContext db, IMa
 
 /// <summary>
 /// Moves a staff member between stations without resubmitting or mutating the rest of their
-/// profile. Cross-station reassignment is intentionally restricted to system administrators.
+/// profile. Station staff with the reassignment permission can move other staff across stations.
 /// </summary>
 public sealed record ReassignStaffMemberStationCommand(
     Guid Id,
@@ -289,6 +290,7 @@ public sealed class ReassignStaffMemberStationCommandValidator : AbstractValidat
 public sealed class ReassignStaffMemberStationCommandHandler(
     IMasterDataDbContext db,
     IMasterDataScope scope,
+    IUserContext userContext,
     TimeProvider timeProvider,
     IMobileSyncBroadcaster mobileSync)
     : ICommandHandler<ReassignStaffMemberStationCommand>
@@ -300,7 +302,22 @@ public sealed class ReassignStaffMemberStationCommandHandler(
             return resolved.Error;
 
         if (!resolved.Value.IsAdministrator)
-            return StaffMemberGuards.AllocationForbidden();
+        {
+            if (resolved.Value.UserType != UserType.StationStaff ||
+                !userContext.HasPermission(MasterDataPermissions.StaffAllocation.Reassign))
+            {
+                return Error.Forbidden(
+                    "You do not have permission to reassign staff across stations.",
+                    "MasterData.StaffAllocation.ReassignForbidden");
+            }
+
+            if (userContext.ExternalReferenceId == request.Id)
+            {
+                return Error.Forbidden(
+                    "Another authorized user must reassign your primary station.",
+                    "MasterData.StaffAllocation.SelfReassignmentForbidden");
+            }
+        }
 
         await using var transaction = await db.BeginSerializableTransactionAsync(cancellationToken);
 
@@ -456,11 +473,6 @@ internal static class StaffMemberGuards
 
     public static Error ScopeForbidden() =>
         Error.Forbidden("This record is outside your data scope.", "MasterData.Scope.Forbidden");
-
-    public static Error AllocationForbidden() =>
-        Error.Forbidden(
-            "Staff allocation across stations is available only to system administrators.",
-            "MasterData.StaffAllocation.AdministratorRequired");
 
     public static async Task<Result> EnsureActiveStationAsync(
         IMasterDataDbContext db, Guid stationId, CancellationToken cancellationToken)

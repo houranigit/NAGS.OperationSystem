@@ -6,9 +6,9 @@
     <div class="os-list-page sa-page">
         <PageHeader Title="Staff allocation" Section="@UiStrings.Nav.Operations" />
 
-        @if (!Auth.HasGlobalReadScope)
+        @if (!Auth.CanViewStaffAllocation)
         {
-            <ErrorState Message="Staff allocation across stations requires global read access." />
+            <ErrorState Message="@UiStrings.Errors.Forbidden" />
         }
         else
         {
@@ -83,7 +83,7 @@
                             @{
                                 stationsById.TryGetValue(member.StationId, out var station);
                             }
-                            @if (CanReassignStaff && station is not null)
+                            @if (station is not null && CanReassignStaffMember(member.Id))
                             {
                                 <div class="sa-station-control" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                     <RadzenDropDown TValue="Guid" class="sa-station-select" Data="@stations"
@@ -120,7 +120,7 @@
                 </Columns>
 
                 <RowDetail Context="member">
-                    @if (pendingMove is { } move && move.Member.Id == member.Id)
+                    @if (pendingMove is { } move && move.Member.Id == member.Id && CanReassignStaffMember(member.Id))
                     {
                         <div class="sa-reassign" role="group" aria-label="Confirm station change" aria-busy="@(isMoving ? "true" : "false")"
                              @onclick:stopPropagation="true">

@@ -7,11 +7,10 @@ using Microsoft.EntityFrameworkCore;
 namespace MasterData.Application.Authorization;
 
 /// <summary>
-/// The data boundary the current caller may read within, resolved server-side. A
-/// <see cref="UserType.SystemAdministrator"/> and <see cref="UserType.ViewerOnly"/> can read
-/// globally; only the administrator can also write globally. A <see cref="UserType.StationStaff"/>
-/// is confined to <see cref="StationId"/>; a <see cref="UserType.CustomerContact"/> is confined to
-/// <see cref="CustomerId"/>. Scoped accounts always carry exactly one boundary id.
+/// The default MasterData boundary for the current caller, resolved server-side.
+/// Administrators and viewers have global read access. Station staff are scoped to
+/// <see cref="StationId"/> and customer contacts to <see cref="CustomerId"/>.
+/// Staff Allocation applies its own cross-station permission checks.
 /// </summary>
 public sealed record MasterDataScopeContext(UserType UserType, Guid? StationId, Guid? CustomerId)
 {
