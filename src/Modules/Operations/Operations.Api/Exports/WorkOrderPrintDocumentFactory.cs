@@ -103,7 +103,6 @@ internal static class WorkOrderPrintDocumentFactory
         AddWorkOrderSummary(section, source);
 
         AddRemarks(section, workOrder, displayTimeZone);
-        AddTableSpacing(section);
         AddCorrectiveActions(section, source, displayTimeZone);
         AddResourceRegister(
             section,
@@ -297,6 +296,10 @@ internal static class WorkOrderPrintDocumentFactory
         WorkOrderDetailDto workOrder,
         TimeZoneInfo displayTimeZone)
     {
+        if (workOrder.ScheduledArrivalUtc is null && workOrder.ActualArrivalUtc is null &&
+            workOrder.ScheduledDepartureUtc is null && workOrder.ActualDepartureUtc is null)
+            return;
+
         var table = CreateContentTable(section, 2.2, 5.1, 5.1, 5.8);
         table.KeepTogether = true;
         AddSectionHeaderRow(table, "Flight Schedule and Actual Times");
@@ -337,6 +340,9 @@ internal static class WorkOrderPrintDocumentFactory
         DateTimeOffset? actual,
         TimeZoneInfo displayTimeZone)
     {
+        if (scheduled is null && actual is null)
+            return;
+
         var row = AddDataRow(table);
         AddCellText(row.Cells[0], eventName, bold: true);
         AddCellText(row.Cells[1], FormatTimestamp(scheduled, displayTimeZone));
@@ -352,17 +358,15 @@ internal static class WorkOrderPrintDocumentFactory
     {
         var plannedServices = source.Flight.PlannedServices;
         var assignedEmployees = source.Flight.AssignedEmployees;
+        if (plannedServices.Count == 0 && assignedEmployees.Count == 0)
+            return;
+
         var table = CreateContentTable(section, 0.9, 11.3, 6.0);
         table.KeepTogether = plannedServices.Count <= 8 && assignedEmployees.Count <= 12;
-        AddSectionHeaderRow(table, $"Planned Flight Services ({plannedServices.Count})");
-        AddColumnHeaderRow(table, "#", "SERVICE", "CLASSIFICATION");
-
-        if (plannedServices.Count == 0)
+        if (plannedServices.Count > 0)
         {
-            AddEmptyRow(table, "No planned flight services were recorded.");
-        }
-        else
-        {
+            AddSectionHeaderRow(table, $"Planned Flight Services ({plannedServices.Count})");
+            AddColumnHeaderRow(table, "#", "SERVICE", "CLASSIFICATION");
             for (var index = 0; index < plannedServices.Count; index++)
             {
                 var service = plannedServices[index];
@@ -374,26 +378,27 @@ internal static class WorkOrderPrintDocumentFactory
                     service.IsAircraftPerLanding ? "Per Landing designation" : "Planned service");
             }
         }
+        else
+        {
+            AddSectionHeaderRow(table, $"Assigned Flight Roster ({assignedEmployees.Count})");
+        }
 
-        var roster = table.AddRow();
-        roster.Cells[0].MergeRight = 2;
-        roster.TopPadding = Unit.FromPoint(5);
-        roster.BottomPadding = Unit.FromPoint(5);
-        roster.Cells[0].Shading.Color = Color.Parse(AlternateRowColor);
-        var rosterText = roster.Cells[0].AddParagraph();
-        rosterText.Format.Font.Size = Unit.FromPoint(7.2);
-        rosterText.AddFormattedText(
-            $"ASSIGNED FLIGHT ROSTER ({assignedEmployees.Count}): ",
-            TextFormat.Bold);
-        rosterText.AddText(
-            assignedEmployees.Count == 0
-                ? "No planned roster recorded."
-                : PdfSafeText(string.Join(
-                    ", ",
-                    assignedEmployees.Select(employee =>
-                        FormatPerson(employee.FullName, employee.EmployeeId)))));
+        if (assignedEmployees.Count > 0)
+        {
+            var roster = table.AddRow();
+            roster.Cells[0].MergeRight = 2;
+            roster.TopPadding = Unit.FromPoint(5);
+            roster.BottomPadding = Unit.FromPoint(5);
+            roster.Cells[0].Shading.Color = Color.Parse(AlternateRowColor);
+            var rosterText = roster.Cells[0].AddParagraph();
+            rosterText.Format.Font.Size = Unit.FromPoint(7.2);
+            if (plannedServices.Count > 0)
+                rosterText.AddFormattedText($"ASSIGNED FLIGHT ROSTER ({assignedEmployees.Count}): ", TextFormat.Bold);
+            rosterText.AddText(PdfSafeText(string.Join(", ", assignedEmployees.Select(employee =>
+                FormatPerson(employee.FullName, employee.EmployeeId)))));
+        }
 
-        if (plannedServices.Count <= 8 && assignedEmployees.Count <= 12)
+        if (table.KeepTogether)
             KeepRowsTogether(table);
         AddTableSpacing(section);
     }
@@ -404,6 +409,9 @@ internal static class WorkOrderPrintDocumentFactory
         TimeZoneInfo displayTimeZone)
     {
         var serviceLines = workOrder.ServiceLines;
+        if (serviceLines.Count == 0)
+            return;
+
         var table = CreateContentTable(section, 0.8, 5.4, 8.0, 4.0);
         AddSectionHeaderRow(table, $"Performed Services ({serviceLines.Count})");
         AddColumnHeaderRow(
@@ -413,66 +421,63 @@ internal static class WorkOrderPrintDocumentFactory
             "WORK WINDOW",
             "TIME");
 
-        if (serviceLines.Count == 0)
+        for (var index = 0; index < serviceLines.Count; index++)
         {
-            AddEmptyRow(table, "No performed service lines were recorded.");
-        }
-        else
-        {
-            for (var index = 0; index < serviceLines.Count; index++)
-            {
-                var service = serviceLines[index];
-                var row = AddDataRow(table, alternate: index % 2 == 1);
-                row.KeepWith = 1;
-                AddCellText(row.Cells[0], (index + 1).ToString(CultureInfo.InvariantCulture), bold: true);
-                AddServiceIdentity(row.Cells[1], service);
-                AddCellText(
-                    row.Cells[2],
-                    FormatCompactWindow(service.FromUtc, service.ToUtc, displayTimeZone));
-                AddCellText(
-                    row.Cells[3],
-                    FormatWorkDuration(service.FromUtc, service.ToUtc),
-                    bold: true);
+            var service = serviceLines[index];
+            var row = AddDataRow(table, alternate: index % 2 == 1);
+            var primaryRowCount = table.Rows.Count;
+            AddCellText(row.Cells[0], (index + 1).ToString(CultureInfo.InvariantCulture), bold: true);
+            AddServiceIdentity(row.Cells[1], service);
+            AddCellText(
+                row.Cells[2],
+                FormatCompactWindow(service.FromUtc, service.ToUtc, displayTimeZone));
+            AddCellText(
+                row.Cells[3],
+                FormatWorkDuration(service.FromUtc, service.ToUtc),
+                bold: true);
 
+            if (service.PerformedBy.Count > 0)
+            {
                 AddServiceDetailRows(
                     table,
                     "PERFORMED BY",
-                    service.PerformedBy.Count == 0
-                        ? "Not recorded"
-                        : string.Join(
-                            ", ",
-                            service.PerformedBy.Select(performer =>
-                                $"{FormatPerson(performer.FullName, performer.EmployeeId)}: {FormatCompactWindow(performer.FromUtc, performer.ToUtc, displayTimeZone)}")),
+                    string.Join(
+                        ", ",
+                        service.PerformedBy.Select(performer =>
+                            $"{FormatPerson(performer.FullName, performer.EmployeeId)}: {FormatCompactWindow(performer.FromUtc, performer.ToUtc, displayTimeZone)}")),
                     alternate: index % 2 == 1);
-
-                if (!string.IsNullOrWhiteSpace(service.CustomerReferenceNumber))
-                {
-                    AddServiceDetailRows(
-                        table,
-                        "CUSTOMER REF #",
-                        service.CustomerReferenceNumber,
-                        alternate: index % 2 == 1);
-                }
-
-                if (!string.IsNullOrWhiteSpace(service.Description))
-                {
-                    AddServiceDetailRows(
-                        table,
-                        "DETAILS",
-                        service.Description!,
-                        alternate: index % 2 == 1);
-                }
-
-                var attachmentCount = service.Attachments?.Count ?? 0;
-                if (attachmentCount > 0)
-                {
-                    AddServiceDetailRows(
-                        table,
-                        "ATTACHMENTS",
-                        $"{attachmentCount} attachment{(attachmentCount == 1 ? string.Empty : "s")}",
-                        alternate: index % 2 == 1);
-                }
             }
+
+            if (!string.IsNullOrWhiteSpace(service.CustomerReferenceNumber))
+            {
+                AddServiceDetailRows(
+                    table,
+                    "CUSTOMER REF #",
+                    service.CustomerReferenceNumber,
+                    alternate: index % 2 == 1);
+            }
+
+            if (!string.IsNullOrWhiteSpace(service.Description))
+            {
+                AddServiceDetailRows(
+                    table,
+                    "DETAILS",
+                    service.Description!,
+                    alternate: index % 2 == 1);
+            }
+
+            var attachmentCount = service.Attachments?.Count ?? 0;
+            if (attachmentCount > 0)
+            {
+                AddServiceDetailRows(
+                    table,
+                    "ATTACHMENTS",
+                    $"{attachmentCount} attachment{(attachmentCount == 1 ? string.Empty : "s")}",
+                    alternate: index % 2 == 1);
+            }
+
+            if (table.Rows.Count > primaryRowCount)
+                row.KeepWith = 1;
         }
 
         AddTableSpacing(section);
@@ -544,50 +549,46 @@ internal static class WorkOrderPrintDocumentFactory
     {
         var activities = BuildReturnToRampActivities(workOrder);
 
+        if (activities.Count == 0)
+            return;
+
         var table = CreateContentTable(section, 4.2, 4.2, 2.2, 7.6);
         AddSectionHeaderRow(table, "Return to Ramp");
-        if (activities.Count == 0)
+        AddColumnHeaderRow(table, "RETURNED AT", "RELEASED AT", "DURATION", "ACTIVITY");
+        for (var index = 0; index < activities.Count; index++)
         {
-            AddEmptyRow(table, "No return-to-ramp activity was recorded.");
-        }
-        else
-        {
-            AddColumnHeaderRow(table, "RETURNED AT", "RELEASED AT", "DURATION", "ACTIVITY");
-            for (var index = 0; index < activities.Count; index++)
-            {
-                var activity = activities[index];
-                var row = AddDataRow(table, alternate: index % 2 == 1);
-                AddCellText(
-                    row.Cells[0],
-                    FormatTimestamp(activity.FromUtc, displayTimeZone),
-                    bold: true);
-                AddCellText(
-                    row.Cells[1],
-                    FormatTimestamp(activity.ToUtc, displayTimeZone),
-                    bold: true);
-                AddCellText(
-                    row.Cells[2],
-                    FormatWorkDuration(activity.FromUtc, activity.ToUtc),
-                    bold: true);
-                AddCellText(row.Cells[3], activity.Label);
-            }
-
-            var totalRow = table.AddRow();
-            totalRow.Cells[0].MergeRight = 1;
-            totalRow.Cells[2].MergeRight = 1;
-            totalRow.Shading.Color = Color.Parse(BrandSoftColor);
-            totalRow.TopPadding = Unit.FromPoint(5);
-            totalRow.BottomPadding = Unit.FromPoint(5);
+            var activity = activities[index];
+            var row = AddDataRow(table, alternate: index % 2 == 1);
             AddCellText(
-                totalRow.Cells[0],
-                "TOTAL RETURN-TO-RAMP TIME",
-                bold: true,
-                alignment: ParagraphAlignment.Right);
-            AddCellText(
-                totalRow.Cells[2],
-                FormatDuration(CalculateReturnToRampDuration(workOrder)),
+                row.Cells[0],
+                FormatTimestamp(activity.FromUtc, displayTimeZone),
                 bold: true);
+            AddCellText(
+                row.Cells[1],
+                FormatTimestamp(activity.ToUtc, displayTimeZone),
+                bold: true);
+            AddCellText(
+                row.Cells[2],
+                FormatWorkDuration(activity.FromUtc, activity.ToUtc),
+                bold: true);
+            AddCellText(row.Cells[3], activity.Label);
         }
+
+        var totalRow = table.AddRow();
+        totalRow.Cells[0].MergeRight = 1;
+        totalRow.Cells[2].MergeRight = 1;
+        totalRow.Shading.Color = Color.Parse(BrandSoftColor);
+        totalRow.TopPadding = Unit.FromPoint(5);
+        totalRow.BottomPadding = Unit.FromPoint(5);
+        AddCellText(
+            totalRow.Cells[0],
+            "TOTAL RETURN-TO-RAMP TIME",
+            bold: true,
+            alignment: ParagraphAlignment.Right);
+        AddCellText(
+            totalRow.Cells[2],
+            FormatDuration(CalculateReturnToRampDuration(workOrder)),
+            bold: true);
 
         if (activities.Count <= 4)
             KeepRowsTogether(table);
@@ -657,13 +658,21 @@ internal static class WorkOrderPrintDocumentFactory
             AddStaffUtilization(section, occurrenceSource, displayTimeZone);
             AddAttachmentRegister(section, detail);
 
+            var signatureImage = TryGetImageDataUri(source.ReturnToRampSignatures.GetValueOrDefault(occurrence.Id));
+            if (signatureImage is null && occurrence.CustomerSignedAtUtc is null)
+                continue;
+
             var acceptance = CreateContentTable(section, 9.1, 9.1);
             AddSectionHeaderRow(acceptance, $"{number} - Customer Acceptance (Optional)");
             var signature = acceptance.AddRow();
             signature.TopPadding = Unit.FromPoint(6);
             signature.BottomPadding = Unit.FromPoint(6);
-            AddSignatureCell(signature.Cells[0], source.ReturnToRampSignatures.GetValueOrDefault(occurrence.Id));
-            AddFactCell(signature.Cells[1], "Customer Signed At", FormatTimestamp(occurrence.CustomerSignedAtUtc, displayTimeZone));
+            if (signatureImage is null || occurrence.CustomerSignedAtUtc is null)
+                signature.Cells[0].MergeRight = 1;
+            if (signatureImage is not null)
+                AddSignatureCell(signature.Cells[0], signatureImage);
+            if (occurrence.CustomerSignedAtUtc is { } signedAt)
+                AddFactCell(signature.Cells[signatureImage is null ? 0 : 1], "Customer Signed At", FormatTimestamp(signedAt, displayTimeZone));
             KeepRowsTogether(acceptance);
             AddTableSpacing(section);
         }
@@ -702,6 +711,9 @@ internal static class WorkOrderPrintDocumentFactory
     private static void AddWorkOrderSummary(Section section, WorkOrderPrintDto source)
     {
         var workOrder = source.WorkOrder;
+        if (source.Flight.PlannedServices.Count == 0 && workOrder.ServiceLines.Count == 0 && workOrder.Tasks.Count == 0)
+            return;
+
         var workerWindows = BuildWorkerWindows(source);
         var mergedWindows = MergeWorkerWindows(workerWindows);
         var totalStaffTime = mergedWindows.Aggregate(
@@ -741,13 +753,14 @@ internal static class WorkOrderPrintDocumentFactory
 
     private static void AddRemarks(Section section, WorkOrderDetailDto workOrder, TimeZoneInfo displayTimeZone)
     {
-        var table = CreateContentTable(section, ContentWidthCentimeters);
-        AddSectionHeaderRow(table, "Remarks");
         var reports = workOrder.Submissions.Where(report => report.Type != "Cancellation").ToList();
         if (reports.Count == 0)
-            AddEmptyRow(table, "No remarks were recorded.");
-        else
-            AddSubmissions(table, reports, displayTimeZone);
+            return;
+
+        var table = CreateContentTable(section, ContentWidthCentimeters);
+        AddSectionHeaderRow(table, "Remarks");
+        AddSubmissions(table, reports, displayTimeZone);
+        AddTableSpacing(section);
     }
 
     private static void AddSubmissions(Table table, IEnumerable<WorkOrderPrintSubmissionDto> reports, TimeZoneInfo displayTimeZone)
@@ -776,15 +789,6 @@ internal static class WorkOrderPrintDocumentFactory
         TimeZoneInfo displayTimeZone)
     {
         var tasks = source.WorkOrder.Tasks;
-        if (tasks.Count == 0)
-        {
-            var empty = CreateContentTable(section, ContentWidthCentimeters);
-            AddSectionHeaderRow(empty, "Corrective Actions (0)");
-            AddEmptyRow(empty, "No corrective actions were recorded.");
-            AddTableSpacing(section);
-            return;
-        }
-
         for (var index = 0; index < tasks.Count; index++)
         {
             AddCorrectiveAction(section, source, tasks[index], index, displayTimeZone);
@@ -823,22 +827,21 @@ internal static class WorkOrderPrintDocumentFactory
         badge.Format.Font.Bold = true;
         badge.Format.Font.Color = Color.Parse(WhiteColor);
 
-        var description = table.AddRow();
-        description.Cells[0].MergeRight = 3;
-        description.TopPadding = Unit.FromPoint(6);
-        description.BottomPadding = Unit.FromPoint(7);
-        var descriptionLabel = description.Cells[0].AddParagraph("ACTION RESULT / WORK PERFORMED");
-        descriptionLabel.Format.Font.Size = Unit.FromPoint(6.3);
-        descriptionLabel.Format.Font.Color = Color.Parse(MutedTextColor);
-        var descriptionText = description.Cells[0].AddParagraph(
-            PdfSafeText(string.IsNullOrWhiteSpace(task.Description)
-                ? "No action result description was recorded."
-                : task.Description));
-        descriptionText.Format.Font.Size = Unit.FromPoint(8.1);
-        descriptionText.Format.Font.Bold = !string.IsNullOrWhiteSpace(task.Description);
-        descriptionText.Format.Font.Color = Color.Parse(
-            string.IsNullOrWhiteSpace(task.Description) ? MutedTextColor : TextColor);
-        descriptionText.Format.SpaceBefore = Unit.FromPoint(2);
+        if (!string.IsNullOrWhiteSpace(task.Description))
+        {
+            var description = table.AddRow();
+            description.Cells[0].MergeRight = 3;
+            description.TopPadding = Unit.FromPoint(6);
+            description.BottomPadding = Unit.FromPoint(7);
+            var descriptionLabel = description.Cells[0].AddParagraph("ACTION RESULT / WORK PERFORMED");
+            descriptionLabel.Format.Font.Size = Unit.FromPoint(6.3);
+            descriptionLabel.Format.Font.Color = Color.Parse(MutedTextColor);
+            var descriptionText = description.Cells[0].AddParagraph(PdfSafeText(task.Description));
+            descriptionText.Format.Font.Size = Unit.FromPoint(8.1);
+            descriptionText.Format.Font.Bold = true;
+            descriptionText.Format.Font.Color = Color.Parse(TextColor);
+            descriptionText.Format.SpaceBefore = Unit.FromPoint(2);
+        }
 
         if (task.AtaChapterCode is not null)
             AddServiceDetailRows(table, "ATA CHAPTER", $"{task.AtaChapterCode}. {task.AtaChapterTitle}", alternate: false);
@@ -864,19 +867,15 @@ internal static class WorkOrderPrintDocumentFactory
             "Attachments",
             task.Attachments.Count.ToString(CultureInfo.InvariantCulture));
 
-        AddColumnHeaderRow(
-            table,
-            repeatOnContinuation: false,
-            "STAFF MEMBER",
-            "EMPLOYEE ID",
-            "MANPOWER TYPE",
-            "WORK WINDOW");
-        if (task.Employees.Count == 0)
+        if (task.Employees.Count > 0)
         {
-            AddEmptyRow(table, "No staff were assigned to this corrective action.");
-        }
-        else
-        {
+            AddColumnHeaderRow(
+                table,
+                repeatOnContinuation: false,
+                "STAFF MEMBER",
+                "EMPLOYEE ID",
+                "MANPOWER TYPE",
+                "WORK WINDOW");
             var manpowerByStaffId = source.Staff
                 .GroupBy(staff => staff.StaffMemberId)
                 .ToDictionary(
@@ -984,32 +983,28 @@ internal static class WorkOrderPrintDocumentFactory
         IReadOnlyList<ResourceLine> resources,
         TimeZoneInfo displayTimeZone)
     {
+        if (resources.Count == 0)
+            return;
+
         var table = CreateContentTable(section, 2.3, 12.2, 3.7);
         table.KeepTogether = resources.Count <= 12;
         AddSectionHeaderRow(table, $"{title} ({resources.Count})");
         AddColumnHeaderRow(table, "ACTION", "ITEM", "USAGE");
 
-        if (resources.Count == 0)
+        for (var index = 0; index < resources.Count; index++)
         {
-            AddEmptyRow(table, $"No {title.ToLowerInvariant()} were recorded.");
-        }
-        else
-        {
-            for (var index = 0; index < resources.Count; index++)
+            var resource = resources[index];
+            var row = AddDataRow(table, alternate: index % 2 == 1);
+            AddCellText(row.Cells[0], resource.Action, bold: true);
+            AddCellText(row.Cells[1], resource.Name);
+            AddCellText(
+                row.Cells[2],
+                FormatResourceUsage(resource, displayTimeZone),
+                bold: true,
+                alignment: ParagraphAlignment.Center);
+            if (!string.IsNullOrWhiteSpace(resource.Description))
             {
-                var resource = resources[index];
-                var row = AddDataRow(table, alternate: index % 2 == 1);
-                AddCellText(row.Cells[0], resource.Action, bold: true);
-                AddCellText(row.Cells[1], resource.Name);
-                AddCellText(
-                    row.Cells[2],
-                    FormatResourceUsage(resource, displayTimeZone),
-                    bold: true,
-                    alignment: ParagraphAlignment.Center);
-                if (!string.IsNullOrWhiteSpace(resource.Description))
-                {
-                    AddServiceDetailRows(table, "NOTES", resource.Description, alternate: index % 2 == 1);
-                }
+                AddServiceDetailRows(table, "NOTES", resource.Description, alternate: index % 2 == 1);
             }
         }
 
@@ -1043,6 +1038,9 @@ internal static class WorkOrderPrintDocumentFactory
             .ThenBy(window => window.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(window => window.StaffMemberId)
             .ToList();
+        if (windows.Count == 0)
+            return;
+
         var table = CreateContentTable(section, 5.3, 2.7, 3.4, 4.6, 2.2);
         table.KeepTogether = windows.Count <= 12;
         AddSectionHeaderRow(table, $"Staff Utilization ({windows.Select(window => window.StaffMemberId).Distinct().Count()})");
@@ -1054,48 +1052,41 @@ internal static class WorkOrderPrintDocumentFactory
             "WORK WINDOW",
             "TIME");
 
-        if (windows.Count == 0)
+        for (var index = 0; index < windows.Count; index++)
         {
-            AddEmptyRow(table, "No performed staff time was recorded.");
-        }
-        else
-        {
-            for (var index = 0; index < windows.Count; index++)
-            {
-                var window = windows[index];
-                var row = AddDataRow(table, alternate: index % 2 == 1);
-                AddCellText(row.Cells[0], window.Name, bold: true);
-                AddCellText(row.Cells[1], DisplayValue(window.EmployeeId));
-                AddCellText(row.Cells[2], DisplayValue(window.ManpowerTypeName));
-                AddCellText(
-                    row.Cells[3],
-                    FormatCompactWindow(window.FromUtc, window.ToUtc, displayTimeZone));
-                AddCellText(
-                    row.Cells[4],
-                    FormatWorkDuration(window.FromUtc, window.ToUtc),
-                    bold: true,
-                    alignment: ParagraphAlignment.Center);
-            }
-
-            var total = windows.Aggregate(
-                TimeSpan.Zero,
-                (sum, window) => sum + PositiveDuration(window.FromUtc, window.ToUtc));
-            var totalRow = table.AddRow();
-            totalRow.Cells[0].MergeRight = 3;
-            totalRow.Shading.Color = Color.Parse(BrandSoftColor);
-            totalRow.TopPadding = Unit.FromPoint(5);
-            totalRow.BottomPadding = Unit.FromPoint(5);
+            var window = windows[index];
+            var row = AddDataRow(table, alternate: index % 2 == 1);
+            AddCellText(row.Cells[0], window.Name, bold: true);
+            AddCellText(row.Cells[1], DisplayValue(window.EmployeeId));
+            AddCellText(row.Cells[2], DisplayValue(window.ManpowerTypeName));
             AddCellText(
-                totalRow.Cells[0],
-                "TOTAL STAFF TIME",
-                bold: true,
-                alignment: ParagraphAlignment.Right);
+                row.Cells[3],
+                FormatCompactWindow(window.FromUtc, window.ToUtc, displayTimeZone));
             AddCellText(
-                totalRow.Cells[4],
-                FormatDuration(total),
+                row.Cells[4],
+                FormatWorkDuration(window.FromUtc, window.ToUtc),
                 bold: true,
                 alignment: ParagraphAlignment.Center);
         }
+
+        var total = windows.Aggregate(
+            TimeSpan.Zero,
+            (sum, window) => sum + PositiveDuration(window.FromUtc, window.ToUtc));
+        var totalRow = table.AddRow();
+        totalRow.Cells[0].MergeRight = 3;
+        totalRow.Shading.Color = Color.Parse(BrandSoftColor);
+        totalRow.TopPadding = Unit.FromPoint(5);
+        totalRow.BottomPadding = Unit.FromPoint(5);
+        AddCellText(
+            totalRow.Cells[0],
+            "TOTAL STAFF TIME",
+            bold: true,
+            alignment: ParagraphAlignment.Right);
+        AddCellText(
+            totalRow.Cells[4],
+            FormatDuration(total),
+            bold: true,
+            alignment: ParagraphAlignment.Center);
 
         if (windows.Count <= 12)
             KeepRowsTogether(table);
@@ -1190,29 +1181,25 @@ internal static class WorkOrderPrintDocumentFactory
                 attachment.Size)));
         }
 
+        if (attachments.Count == 0)
+            return;
+
         var table = CreateContentTable(section, 2.4, 2.3, 7.4, 3.8, 2.3);
         table.KeepTogether = attachments.Count <= 12;
         AddSectionHeaderRow(table, $"Attachment Register ({attachments.Count})");
         AddColumnHeaderRow(table, "SOURCE", "KIND", "FILE", "CONTENT TYPE", "SIZE");
-        if (attachments.Count == 0)
+        for (var index = 0; index < attachments.Count; index++)
         {
-            AddEmptyRow(table, "No work-order attachments were recorded.");
-        }
-        else
-        {
-            for (var index = 0; index < attachments.Count; index++)
-            {
-                var attachment = attachments[index];
-                var row = AddDataRow(table, alternate: index % 2 == 1);
-                AddCellText(row.Cells[0], attachment.Source, bold: true);
-                AddCellText(row.Cells[1], attachment.Kind);
-                AddCellText(row.Cells[2], attachment.FileName);
-                AddCellText(row.Cells[3], attachment.ContentType);
-                AddCellText(
-                    row.Cells[4],
-                    FormatFileSize(attachment.Size),
-                    alignment: ParagraphAlignment.Right);
-            }
+            var attachment = attachments[index];
+            var row = AddDataRow(table, alternate: index % 2 == 1);
+            AddCellText(row.Cells[0], attachment.Source, bold: true);
+            AddCellText(row.Cells[1], attachment.Kind);
+            AddCellText(row.Cells[2], attachment.FileName);
+            AddCellText(row.Cells[3], attachment.ContentType);
+            AddCellText(
+                row.Cells[4],
+                FormatFileSize(attachment.Size),
+                alignment: ParagraphAlignment.Right);
         }
 
         if (attachments.Count <= 12)
@@ -1247,13 +1234,16 @@ internal static class WorkOrderPrintDocumentFactory
         var signatureRow = table.AddRow();
         signatureRow.TopPadding = Unit.FromPoint(6);
         signatureRow.BottomPadding = Unit.FromPoint(6);
-        AddSignatureCell(signatureRow.Cells[0], source.CustomerSignatureContent);
+        var signatureImage = TryGetImageDataUri(source.CustomerSignatureContent);
+        var cellIndex = 0;
+        if (signatureImage is not null)
+            AddSignatureCell(signatureRow.Cells[cellIndex++], signatureImage);
+        if (workOrder.CustomerSignedAtUtc is { } signedAt)
+            AddFactCell(signatureRow.Cells[cellIndex++], "Customer Signed At", FormatTimestamp(signedAt, displayTimeZone));
+        var statusCell = signatureRow.Cells[cellIndex];
+        statusCell.MergeRight = 2 - cellIndex;
         AddFactCell(
-            signatureRow.Cells[1],
-            "Customer Signed At",
-            FormatTimestamp(workOrder.CustomerSignedAtUtc, displayTimeZone));
-        AddFactCell(
-            signatureRow.Cells[2],
+            statusCell,
             approved ? "Approval Number" : "Status",
             approved ? DisplayValue(workOrder.ApprovalNumber) : workOrder.Status);
 
@@ -1275,22 +1265,11 @@ internal static class WorkOrderPrintDocumentFactory
         AddTableSpacing(section);
     }
 
-    private static void AddSignatureCell(Cell cell, byte[]? content)
+    private static void AddSignatureCell(Cell cell, string imageData)
     {
         var label = cell.AddParagraph("CUSTOMER SIGNATURE");
         label.Format.Font.Size = Unit.FromPoint(6.3);
         label.Format.Font.Color = Color.Parse(MutedTextColor);
-
-        var imageData = TryGetImageDataUri(content);
-        if (imageData is null)
-        {
-            var missing = cell.AddParagraph("No signature image available.");
-            missing.Format.Font.Size = Unit.FromPoint(7.2);
-            missing.Format.Font.Color = Color.Parse(MutedTextColor);
-            missing.Format.SpaceBefore = Unit.FromPoint(7);
-            return;
-        }
-
         var image = cell.AddImage(imageData);
         image.LockAspectRatio = true;
         image.Height = Unit.FromCentimeter(1.15);
@@ -1434,15 +1413,6 @@ internal static class WorkOrderPrintDocumentFactory
         if (alternate)
             row.Shading.Color = Color.Parse(AlternateRowColor);
         return row;
-    }
-
-    private static void AddEmptyRow(Table table, string message)
-    {
-        var row = table.AddRow();
-        row.Cells[0].MergeRight = table.Columns.Count - 1;
-        row.TopPadding = Unit.FromPoint(7);
-        row.BottomPadding = Unit.FromPoint(7);
-        AddCellText(row.Cells[0], message, color: MutedTextColor, fontSize: 7.6);
     }
 
     private static void AddCellText(
