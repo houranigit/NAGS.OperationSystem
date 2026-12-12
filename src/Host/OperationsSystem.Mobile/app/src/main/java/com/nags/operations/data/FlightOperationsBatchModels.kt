@@ -36,6 +36,7 @@ data class FlightResourceBatchChange(
     val rowVersion: String,
     val desired: FlightResourceCollections,
     val reviewed: FlightResourceCollections,
+    val flightNumber: String? = null,
 )
 
 data class PendingFlightResources(

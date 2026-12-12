@@ -155,6 +155,8 @@ data class FlightDetail(
     init { ZoneId.of(stationTimeZoneId) }
 
     val isApprovalLocked: Boolean get() = approvalLocksFlight(approvalStatus)
+    val canEditWorkOrderResources: Boolean get() = canSaveFlightResources && !isApprovalLocked && !hasCancellationSubmission
+    val hasWorkOrderResources: Boolean get() = tools.isNotEmpty() || materials.isNotEmpty() || generalSupports.isNotEmpty()
 }
 
 private fun approvalLocksFlight(status: String): Boolean = status == "Approved" || status == "PendingRtr"

@@ -9,6 +9,7 @@ import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -27,6 +28,46 @@ class FlightOperationsBatchesRepositoryTest {
         f.online = true
         assertFalse(f.repository().syncPending())
         assertEquals(SaveFlightOperationsBatchRequest(), f.sent.single().second)
+        assertTrue(f.store.batchRows.isEmpty())
+    }
+
+    @Test fun searchFlightCanQueueResourcesWithoutArrivalOrTasksAndMergeOfflineEdits() = runBlocking {
+        val f = Fixture()
+        f.live = f.live.copy(isUnassignedSearchFlight = true, canSaveFlightResources = true)
+        val tool = SaveFlightTaskResourceRequest(f.attachmentId, f.catalogId, startUtc = f.time)
+        val material = SaveFlightTaskResourceRequest(f.taskAttachmentId, f.catalogId, quantity = "2")
+        val support = SaveFlightTaskResourceRequest(f.taskId, f.catalogId, quantity = "1")
+        val repository = f.repository()
+        repository.save {
+            repository.stageResources(f.live, FlightResourceCollections(tools = listOf(tool), materials = listOf(material)), f.live.resourceCollections())
+        }
+
+        val restarted = f.repository()
+        val pending = restarted.pendingResources(f.owner.value!!).first().single()
+        assertEquals(f.live.flightNumber, pending.change.flightNumber)
+        assertEquals(listOf(tool), pending.change.desired.tools)
+        restarted.save {
+            restarted.stageResources(f.live, FlightResourceCollections(generalSupports = listOf(support)), pending.change.reviewed)
+        }
+        f.online = true
+        assertFalse(restarted.syncPending())
+        assertEquals(SaveFlightOperationsBatchRequest(tools = listOf(tool), materials = listOf(material),
+            generalSupports = listOf(support)), f.sent.single().second)
+        assertTrue(f.store.batchRows.isEmpty())
+    }
+
+    @Test fun flightResourcesRespectWorkPermissionsLocksAndEmptySubmissionRules() = runBlocking {
+        val f = Fixture()
+        val flight = f.live.copy(canSaveFlightResources = true)
+        val repository = f.repository()
+        val changes = FlightResourceCollections(tools = listOf(SaveFlightTaskResourceRequest(f.attachmentId, f.catalogId, quantity = "2")))
+        for (blocked in listOf(f.live, flight.copy(approvalStatus = "Approved"), flight.copy(approvalStatus = "PendingRtr"),
+                flight.copy(hasCancellationSubmission = true))) {
+            assertTrue(runCatching { repository.save { repository.stageResources(blocked, changes, blocked.resourceCollections()) } }.isFailure)
+        }
+        assertTrue(runCatching {
+            repository.save { repository.stageResources(flight, FlightResourceCollections(), flight.resourceCollections()) }
+        }.isFailure)
         assertTrue(f.store.batchRows.isEmpty())
     }
 
@@ -52,8 +93,11 @@ class FlightOperationsBatchesRepositoryTest {
 
     @Test fun planningHoldKeepsMemberStatusPendingAndOnlyAnExactAcknowledgmentReleasesItsVersion() = runBlocking {
         val f = Fixture()
+        f.live = f.live.copy(isAdHocFlight = true, canSaveFlightResources = true)
+        val resources = FlightResourceCollections(tools = listOf(SaveFlightTaskResourceRequest(f.attachmentId, f.catalogId, quantity = "1")))
         val repository = f.repository()
         repository.save {
+            repository.stageResources(f.live, resources, f.live.resourceCollections())
             f.store.arrivals.put(f.arrival())
             f.store.services.put(f.service())
             f.store.tasks.put(f.task())
@@ -74,6 +118,9 @@ class FlightOperationsBatchesRepositoryTest {
         val released = f.store.batchRows.single()
         assertEquals("pending", released.status)
         assertEquals(f.v2, released.rowVersion)
+        val heldResources = checkNotNull(f.decode(released.inputJson).resources)
+        assertEquals(f.v2, heldResources.rowVersion)
+        assertEquals(resources, heldResources.desired)
         assertTrue(released.needsComparison)
         assertNull(released.attemptInputJson)
         assertTrue(f.store.arrivalRows.all { it.rowVersion == f.v2 && it.status == "pending" })

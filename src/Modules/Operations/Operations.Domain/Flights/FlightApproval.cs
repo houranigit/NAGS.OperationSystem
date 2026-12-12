@@ -136,7 +136,7 @@ public sealed partial class Flight
         if (normalWork.IsFailure)
             return normalWork;
 
-        if (!IsFlight && Tools.Select(item => item.Usage).Concat(Materials.Select(item => item.Usage))
+        if (Tools.Select(item => item.Usage).Concat(Materials.Select(item => item.Usage))
             .Concat(GeneralSupports.Select(item => item.Usage)).Any(usage => usage.Quantity is null && usage.ToUtc is null))
             return Error.Validation("Complete the duration resources before approving the work order.",
                 "Operations.FlightApproval.ResourceWindowInvalid");

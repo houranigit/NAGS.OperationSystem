@@ -14,14 +14,14 @@
             {
                 <p class="portal-editor-phone-progress">@UiStrings.Flights.WorkOrderStep(CurrentStep + 1, StepLabels.Count)</p>
             }
-            <ol class="portal-stepper @(IsGuidedEntry && !AllowSkippingSteps ? null : "portal-stepper--labeled")" aria-label="Flight operation steps">
+            <ol class="portal-stepper @(IsGuidedEntry && !AllowSkippingSteps && IndependentStep is null ? null : "portal-stepper--labeled")" aria-label="Flight operation steps">
                 @for (var i = 0; i < StepLabels.Count; i++)
                 {
                     var index = i;
-                    var complete = IsGuidedEntry && !AllowSkippingSteps && index < CurrentStep;
+                    var complete = IsGuidedEntry && !AllowSkippingSteps && CurrentStep != IndependentStep && index < CurrentStep;
                     <li class="@(index == CurrentStep ? "portal-step portal-step-active" : complete ? "portal-step portal-step-complete" : "portal-step")">
                         <button type="button" aria-current="@(index == CurrentStep ? "step" : null)"
-                                aria-label="@StepLabels[index]" title="@StepLabels[index]" disabled="@(Busy || IsGuidedEntry && !AllowSkippingSteps && index > CurrentStep)"
+                                aria-label="@StepLabels[index]" title="@StepLabels[index]" disabled="@(Busy || IsGuidedEntry && !AllowSkippingSteps && index > CurrentStep && index != IndependentStep)"
                                 @onclick="@(() => StepChanged.InvokeAsync(index))">
                             <span class="portal-step-number">
                                 @if (complete)
@@ -78,6 +78,7 @@
     [Parameter] public bool ShowSteps { get; set; }
     [Parameter] public bool IsGuidedEntry { get; set; }
     [Parameter] public bool AllowSkippingSteps { get; set; }
+    [Parameter] public int? IndependentStep { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public int ValidationAttempt { get; set; }
     [Parameter] public EventCallback<int> StepChanged { get; set; }

@@ -308,9 +308,8 @@ internal fun FlightOperationsForm(
     }
     val resourcesChanged = resourceInputs != resourceBase
     val resourcesNeedReview = pendingResources?.status?.let { it != "pending" && it != "waiting-creation" } == true && !resourcesReloaded
-    val resourcesEnabled = !flight.isFlight && flight.canSaveFlightResources && !flight.isApprovalLocked &&
-        !flight.hasCancellationSubmission && resourcesLoaded && !resourcesNeedReview && !saving
-    val canSubmitEmpty = resourcesEnabled && pendingResources == null && flight.nonFlightWorkOrderSubmittedAtUtc == null
+    val resourcesEnabled = flight.canEditWorkOrderResources && resourcesLoaded && !resourcesNeedReview && !saving
+    val canSubmitEmpty = !flight.isFlight && pendingResources == null && flight.nonFlightWorkOrderSubmittedAtUtc == null
     val resourceSaveRequested = resourcesEnabled && (resourcesChanged || resourcesReloaded || canSubmitEmpty)
     fun updateResourceDrafts(next: FlightResourceDrafts) {
         if (resourceReviewedJson == null) {
@@ -322,8 +321,9 @@ internal fun FlightOperationsForm(
     }
     val validationState = rememberFlightFormValidationState()
     var initialNavigationConsumed by rememberSaveable(flight.id, initialNavigationKey) { mutableStateOf(false) }
-    LaunchedEffect(initialNavigationKey, pendingReturnsToRamp, rtrOccurrences) {
+    LaunchedEffect(initialNavigationKey, pendingReturnsToRamp, rtrOccurrences, resourcesLoaded) {
         if (!initialNavigationConsumed && initialNavigationKey != null) {
+            if (initialNavigationKey == "resources" && !resourcesLoaded) return@LaunchedEffect
             if (initialNavigationKey.startsWith("returns-to-ramp:")) {
                 rtrOccurrences.firstOrNull { it.id == initialNavigationKey.substringAfter(":") }?.let {
                     withFrameNanos { }
@@ -968,6 +968,8 @@ internal fun FlightOperationsForm(
         pending?.let { it.status != "pending" } == true || pendingDeparture?.let { it.status != "pending" } == true ||
         pendingServices.any { it.status != "pending" } || pendingTasks.any { it.status != "pending" } ||
         pendingReturnsToRamp.any { it.status != "pending" } || resourcesNeedReview
+    val pendingTarget = flightPendingTargets(pending, pendingDeparture, pendingServices, pendingTasks, pendingReturnsToRamp)
+        .firstOrNull()?.navigationKey() ?: pendingResources?.let { "resources" }
     val pendingLabel = when {
         needsReview -> stringResource(R.string.flight_card_needs_review)
         progressStatus == FlightProgressStatus.CancellationRevertPending -> stringResource(R.string.flight_card_revert_pending)
@@ -977,7 +979,7 @@ internal fun FlightOperationsForm(
     }
     FlightRecordingFormScaffold(flight, stringResource(R.string.operations_title), stringResource(R.string.operations_save),
         loadCustomerLogo, requestClose,
-        saveEnabled = !saving && (flight.isFlight || resourcesLoaded) && (resourceSaveRequested || !flight.isApprovalLocked && identityHasChanges || arrivalEnabled && (arrivalChanged || reviewedChangeId != null) ||
+        saveEnabled = !saving && resourcesLoaded && (resourceSaveRequested || !flight.isApprovalLocked && identityHasChanges || arrivalEnabled && (arrivalChanged || reviewedChangeId != null) ||
             departureEnabled && (departureChanged || reviewedDepartureChangeId != null) ||
             servicesEnabled && (servicesChanged || forcedServiceIds.isNotEmpty()) ||
             tasksEnabled && (tasksChanged || forcedTaskIds.isNotEmpty()) || rtrDraft != null && canAddRtr),
@@ -997,8 +999,8 @@ internal fun FlightOperationsForm(
                                 FlightProgressStatus.CancellationNeedsReview, FlightProgressStatus.CancellationRevertPending)),
                         pendingSyncLabel = pendingLabel, hasSyncError = needsReview,
                         onReviewClick = reviewTargets.firstOrNull()?.let { target -> { openReview(target) } },
-                        onPendingClick = flightPendingTargets(pending, pendingDeparture, pendingServices, pendingTasks, pendingReturnsToRamp).firstOrNull()?.let { target ->
-                            { formScope.launch { validationState.revealTarget(target.navigationKey()) }; }
+                        onPendingClick = pendingTarget?.let { target ->
+                            { formScope.launch { validationState.revealTarget(target) }; }
                         },
                         onActiveWorkClick = if (workTargets.any { !it.completed }) ({ navigateWork(false) }) else null,
                         onCompletedWorkClick = if (workTargets.any { it.completed }) ({ navigateWork(true) }) else null,
@@ -1176,7 +1178,7 @@ internal fun FlightOperationsForm(
                     onChange = { change -> updateWorkDrafts(workDrafts.copy(tasks = editLocalWorkDrafts(workDrafts.tasks, taskMetadata.keys, { it.id }, change))) })
             }
         }
-        if (!flight.isFlight && resourcesLoaded) {
+        if (resourcesLoaded) {
             FlightResourceSections(resourceDrafts, catalogs, entryZone, resourcesEnabled,
                 if (validationAttempted && (resourcesChanged || resourcesReloaded))
                     resourceDrafts.validationErrors(flight, catalogs, entryZone) else emptyMap(),
@@ -1185,7 +1187,7 @@ internal fun FlightOperationsForm(
                     formScope.launch {
                         try {
                             val latest = onReviewArrival()
-                            check(!latest.fromCache && latest.canSaveFlightResources && !latest.isApprovalLocked) {
+                            check(!latest.fromCache && latest.canEditWorkOrderResources) {
                                 "Connect and reload the latest work order before reviewing this Save."
                             }
                             resourceVersion = latest.rowVersion

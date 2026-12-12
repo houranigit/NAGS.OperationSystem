@@ -21,12 +21,10 @@ public sealed partial class Flight
         IReadOnlyList<FlightTaskGeneralSupportInput>? generalSupports, DateTimeOffset now)
     {
         if (tools is null && materials is null && generalSupports is null) return Result.Success();
-        if (IsFlight)
-            return Error.Validation("Flight-level resources are available on non-flights.", "Operations.FlightResources.NonFlightRequired");
         var approval = EnsureApprovalAllowsEdit();
         if (approval.IsFailure) return approval;
         if (_cancellationSubmissions.Count > 0)
-            return Error.Conflict("Resource usage cannot be recorded on a canceled non-flight.", "Operations.FlightResources.Canceled");
+            return Error.Conflict("Resource usage cannot be recorded on a canceled work order.", "Operations.FlightResources.Canceled");
 
         var toolValidation = Validate(tools, item => item.Id, item => item.Tool?.ToolId, item => item.Tool?.CalculationType,
             item => item.Usage, item => item.Notes, WellKnownMasterDataIds.UnknownTool, "Tool");

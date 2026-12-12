@@ -108,5 +108,6 @@ public sealed class FlightAutoCloseBackgroundService(
             flight.Schedule.Std <= cutoff && flight.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
             flight.PlannedServices.Any(service => service.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) &&
             !flight.ArrivalSubmissions.Any() && !flight.DepartureSubmissions.Any() && !flight.CancellationSubmissions.Any() &&
-            !flight.ServiceRecords.Any() && !flight.TaskRecords.Any() && !flight.ReturnToRamps.Any());
+            !flight.ServiceRecords.Any() && !flight.TaskRecords.Any() && !flight.ReturnToRamps.Any() &&
+            !flight.Tools.Any() && !flight.Materials.Any() && !flight.GeneralSupports.Any());
 }

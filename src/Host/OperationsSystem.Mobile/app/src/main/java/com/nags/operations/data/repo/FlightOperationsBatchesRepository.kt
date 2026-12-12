@@ -76,12 +76,16 @@ class FlightOperationsBatchesRepository(
     }
 
     suspend fun stageResources(flight: FlightDetail, desired: FlightResourceCollections, reviewed: FlightResourceCollections) {
-        check(!flight.isFlight && !flight.isApprovalLocked && flight.canSaveFlightResources) {
+        check(flight.canEditWorkOrderResources) {
             "You do not have permission to save this work order."
+        }
+        check(!flight.isFlight || desired.tools != null || desired.materials != null || desired.generalSupports != null) {
+            "Select work order resources to save."
         }
         val saving = checkNotNull(currentCoroutineContext()[Saving]) { "Save resources with the rest of the work order." }
         check(saving.repository === this && saving.resources == null)
-        saving.resources = flight.id to FlightResourceBatchChange(flight.rowVersion, desired, reviewed)
+        saving.resources = flight.id to FlightResourceBatchChange(flight.rowVersion, desired, reviewed,
+            flightNumber = flight.flightNumber.takeIf { flight.isFlight })
     }
 
     private suspend fun snapshot(owner: String) = FlightOperationsBatchInput(

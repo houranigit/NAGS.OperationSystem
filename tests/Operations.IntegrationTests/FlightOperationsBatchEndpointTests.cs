@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Contracts.Auditing;
+using MasterData.Contracts.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -111,6 +112,62 @@ public sealed partial class FlightVisibilityScopeTests
         (await stale.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
             .ShouldBe("General.ConcurrencyConflict");
         await AssertOperationsBatchUnchangedAsync(client, id, before);
+    }
+
+    [Fact]
+    public async Task Scheduled_and_search_staff_share_work_order_resources_across_mobile_and_portal()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var assigned = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        var searcher = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var portal = assigned.Client;
+        using var mobile = searcher.Client;
+        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "8709", [assigned.StaffId]);
+        var initial = await OperationsBatchDetailAsync(mobile, id);
+        initial.IsUnassignedSearchFlight.ShouldBeTrue();
+        initial.CanSaveFlightResources.ShouldBeTrue();
+
+        var start = DateTimeOffset.UtcNow.AddMinutes(-45);
+        var tool = new SaveFlightTaskResourceRequest(Guid.NewGuid(), WellKnownMasterDataIds.UnknownTool, StartUtc: start, Notes: "Tool");
+        var material = new SaveFlightTaskResourceRequest(Guid.NewGuid(), WellKnownMasterDataIds.UnknownMaterial, 2.5m, Notes: "Material");
+        var support = new SaveFlightTaskResourceRequest(Guid.NewGuid(), WellKnownMasterDataIds.UnknownGeneralSupport, 1m, Notes: "Support");
+        var resources = new SaveFlightOperationsBatchRequest(Tools: [tool], Materials: [material], GeneralSupports: [support]);
+        using var saved = await SendOperationsBatchAsync(mobile, id, resources, initial.RowVersion);
+        saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+
+        var orders = await portal.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{Base}/flights?workOrdersOnly=true&customerId={refs.CustomerId}");
+        var order = orders!.Items.ShouldHaveSingleItem();
+        order.Id.ShouldBe(id);
+        order.HasWorkOrderRecords.ShouldBeTrue();
+        order.ToolCount.ShouldBe(1);
+        order.MaterialCount.ShouldBe(1);
+        order.GeneralSupportCount.ShouldBe(1);
+        var detail = await PortalOperationsDetailAsync(portal, id);
+        detail.CanSaveFlightResources.ShouldBeTrue();
+        detail.CanSaveCancellation.ShouldBeFalse();
+        detail.NonFlightWorkOrderSubmittedAtUtc.ShouldBeNull();
+        detail.ArrivalSubmissions!.ShouldBeEmpty();
+        detail.Services!.ShouldBeEmpty();
+        detail.Tasks!.ShouldBeEmpty();
+        detail.Tools!.ShouldHaveSingleItem().StartUtc.ShouldBe(start);
+        detail.Materials!.ShouldHaveSingleItem().Quantity.ShouldBe(material.Quantity);
+        detail.GeneralSupports!.ShouldHaveSingleItem().Id.ShouldBe(support.Id);
+
+        var task = TaskInput(assigned.StaffId) with { Materials = [material with { Id = Guid.NewGuid(), Quantity = 3m }] };
+        var end = start.AddMinutes(15);
+        var changes = new SaveFlightOperationsBatchRequest(
+            Arrival: new(start.AddMinutes(-5), await OperationsBatchAircraftAsync(admin), "HZ-WORK", null, null),
+            TaskChanges: [new(Guid.NewGuid(), task)], Tools: [tool with { EndUtc = end }], Materials: []);
+        using var edited = await WritePortalOperationsAsync(portal, id, HttpMethod.Put, "batch", changes, detail.RowVersion);
+        edited.StatusCode.ShouldBe(HttpStatusCode.OK, await edited.Content.ReadAsStringAsync());
+
+        var updated = await OperationsBatchDetailAsync(mobile, id);
+        updated.Tools!.ShouldHaveSingleItem().EndUtc.ShouldBe(end);
+        updated.Materials!.ShouldBeEmpty();
+        updated.Tasks!.ShouldHaveSingleItem().Materials.ShouldHaveSingleItem().Quantity.ShouldBe(3m);
+        updated.GeneralSupports!.ShouldHaveSingleItem().Id.ShouldBe(support.Id);
+        updated.AssignedEmployees.ShouldHaveSingleItem().StaffMemberId.ShouldBe(assigned.StaffId);
     }
 
     [Fact]

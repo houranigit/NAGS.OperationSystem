@@ -217,11 +217,13 @@ fun SyncCenterScreen(
             }
             adHocActionError?.let { message -> item { InlineNotice(message, kind = InlineNoticeKind.Error) } }
             if (pendingResources.isNotEmpty()) {
-                item { SyncSectionTitle(stringResource(R.string.sync_hub_non_flight_work_orders)) }
+                item { SyncSectionTitle(stringResource(R.string.sync_hub_work_order_resources)) }
                 items(pendingResources, key = { "resources:${it.flightId}" }) { row ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
                         .padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val needsReview = syncNeedsReview(row.status)
+                        Text(row.change.flightNumber?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.arrival_sync_item, it) }
+                            ?: stringResource(R.string.flight_non_flight), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         InlineNotice(row.error ?: stringResource(if (needsReview) R.string.flight_card_needs_review else R.string.flight_card_pending_sync),
                             kind = if (needsReview) InlineNoticeKind.Warning else InlineNoticeKind.Info)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

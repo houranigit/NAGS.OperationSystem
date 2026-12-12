@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MasterData.Contracts.Resources;
 using MasterData.Contracts.Seeding;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -27,6 +28,7 @@ public sealed partial class FlightVisibilityScopeTests
         var employee = new StaffMemberSnapshot(staff.StaffId, "Flight operator", "AUTO-CLOSE");
         var now = DateTimeOffset.UtcNow;
         var cutoff = now.AddHours(-1);
+        var withMaterial = MakeFlight("8790", cutoff);
         var backlog = MakeFlight("8791", now.AddDays(-30));
         var due = MakeFlight("8792", cutoff);
         var tooSoon = MakeFlight("8793", cutoff.AddSeconds(1));
@@ -37,6 +39,9 @@ public sealed partial class FlightVisibilityScopeTests
         var canceled = MakeFlight("8798", cutoff);
         var manuallyApproved = MakeFlight("8799", cutoff);
         var work = TimeWindow.Create(now.AddMinutes(-10), null).Value;
+        var quantity = ResourceUsage.Create(ResourceCalculationType.Quantity, 1m, null, null).Value;
+        withMaterial.ReplaceResources(null, [new(new(Guid.NewGuid(), "Lubricant"), quantity, Id: Guid.NewGuid())],
+            null, now).IsSuccess.ShouldBeTrue();
         withArrival.SubmitArrival(employee, ArrivalDetails.Create(null, now.AddMinutes(-15),
             new(Guid.NewGuid(), "Airbus", "A320"), "HZ-TEST", employee, null).Value, userId, now).IsSuccess.ShouldBeTrue();
         withService.AddService(new(refs.ServiceId, "Service"), null, work, null, userId, now).IsSuccess.ShouldBeTrue();
@@ -49,7 +54,7 @@ public sealed partial class FlightVisibilityScopeTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
-            db.Flights.AddRange(backlog, due, tooSoon, regular, withArrival, withService, withTask, canceled, manuallyApproved);
+            db.Flights.AddRange(backlog, due, tooSoon, regular, withArrival, withService, withTask, withMaterial, canceled, manuallyApproved);
             db.FlightUserActivities.Add(FlightUserActivity.Create(userId, backlog.Id, now, usedSearch: false));
             await db.SaveChangesAsync();
         }
@@ -74,7 +79,7 @@ public sealed partial class FlightVisibilityScopeTests
         closed.ShouldAllBe(item => item.Status == "AutoClosed" && item.ApprovalStatus == FlightApprovalStatus.Approved &&
             item.ApprovedByDisplayName == "System" && item.ApprovedAtUtc == now && !item.HasOperationalRecords);
         closed.Select(item => item.WorkOrderNumber).ShouldBe(["TST-0002", "TST-0003"], ignoreOrder: true);
-        var unchanged = new[] { tooSoon.Id, regular.Id, withArrival.Id, withService.Id, withTask.Id, canceled.Id };
+        var unchanged = new[] { tooSoon.Id, regular.Id, withArrival.Id, withService.Id, withTask.Id, withMaterial.Id, canceled.Id };
         var untouched = portal.Items.Where(item => unchanged.Contains(item.Id)).ToArray();
         untouched.Length.ShouldBe(unchanged.Length);
         untouched.ShouldAllBe(item =>
@@ -83,14 +88,14 @@ public sealed partial class FlightVisibilityScopeTests
         filtered.Items.Select(item => item.Id).ShouldBe(hiddenIds, ignoreOrder: true);
         var recordedOrders = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{portalPath}&hasOperationalRecords=true"))!;
         recordedOrders.Items.Select(item => item.Id).ShouldBe(
-            [withArrival.Id, withService.Id, withTask.Id, canceled.Id, manuallyApproved.Id], ignoreOrder: true);
+            [withArrival.Id, withService.Id, withTask.Id, withMaterial.Id, canceled.Id, manuallyApproved.Id], ignoreOrder: true);
 
         var workOrders = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{portalPath}&workOrdersOnly=true"))!;
         workOrders.Items.Select(item => item.Id).ShouldBe(recordedOrders.Items.Select(item => item.Id));
 
         var mobileAfter = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{mobilePath}?category=PerLanding"))!;
         mobileAfter.Items.Select(item => item.Id).ShouldBe(
-            [tooSoon.Id, withArrival.Id, withService.Id, withTask.Id, canceled.Id, manuallyApproved.Id], ignoreOrder: true);
+            [tooSoon.Id, withArrival.Id, withService.Id, withTask.Id, withMaterial.Id, canceled.Id, manuallyApproved.Id], ignoreOrder: true);
         using var detail = await client.GetAsync($"{mobilePath}/{backlog.Id}");
         detail.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using var batchResponse = await client.PostAsJsonAsync($"{mobilePath}/details/batch",

@@ -52,9 +52,9 @@ class MainHeaderStateTest {
         assertEquals("Account name", state.displayName)
     }
 
-    @Test fun reviewAndPendingCountsExcludeAcknowledgedPlanningRows() {
-        assertEquals(HeaderSavedChanges(2, 3),
-            mainHeaderSavedChanges(listOf("pending", "conflict", "acknowledged", "failed", "pending", "unknown")))
+    @Test fun workWaitingForFlightCreationIsPendingAndAcknowledgedPlanningRowsAreExcluded() {
+        assertEquals(HeaderSavedChanges(3, 3),
+            mainHeaderSavedChanges(listOf("pending", "conflict", "acknowledged", "failed", "pending", "unknown", "waiting-creation")))
     }
 
     @Test fun reviewRemainsVisibleOfflineAndDuringSync() {

@@ -32,7 +32,7 @@ public sealed class PortalFlightAccessTests
             CanSaveDeparture = canSaveDeparture
         };
 
-        foreach (var (step, heading, allowed) in new[] { (0, "Actual Arrival Details", canSaveArrival), (3, "Actual Departure Details", canSaveDeparture) })
+        foreach (var (step, heading, allowed) in new[] { (0, "Actual Arrival Details", canSaveArrival), (4, "Actual Departure Details", canSaveDeparture) })
         {
             var html = await RenderAsync<PortalFlightWorkDialog>(details, new()
             {
@@ -44,6 +44,60 @@ public sealed class PortalFlightAccessTests
             html.ShouldContain(colleague.FullName);
             html.Contains("Unlock to update").ShouldBe(allowed);
         }
+    }
+
+    [Fact]
+    public async Task New_flight_allows_going_straight_to_resources_while_other_steps_follow_arrival()
+    {
+        var details = Flight(unassigned: true) with { CanSaveFlightResources = true };
+        var html = await RenderAsync<PortalFlightWorkDialog>(details, new()
+        {
+            [nameof(PortalFlightWorkDialog.FlightId)] = details.Id
+        });
+
+        html.ShouldContain("Actual Arrival Details");
+        html.ShouldContain("title=\"Services\" disabled");
+        html.ShouldContain("title=\"Tasks\" disabled");
+        html.ShouldContain("title=\"Resources\"");
+        html.ShouldNotContain("title=\"Resources\" disabled");
+        html.ShouldContain("title=\"Departure\" disabled");
+    }
+
+    [Theory]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, true, false, true)]
+    public async Task Resource_only_work_order_shows_saved_rows_and_respects_edit_permissions(
+        bool isFlight, bool allowed, bool viewOnly, bool locked)
+    {
+        var details = Flight(unassigned: false) with
+        {
+            IsFlight = isFlight,
+            CanSaveFlightResources = allowed,
+            ApprovalStatus = locked ? FlightApprovalStatuses.Approved : FlightApprovalStatuses.NotApproved,
+            Tools = [Resource("Ladder")],
+            Materials = [Resource("Grease")],
+            GeneralSupports = [Resource("Transport")]
+        };
+        var html = await RenderAsync<PortalFlightWorkDialog>(details, new()
+        {
+            [nameof(PortalFlightWorkDialog.FlightId)] = details.Id,
+            [nameof(PortalFlightWorkDialog.InitialStep)] = 3,
+            [nameof(PortalFlightWorkDialog.ViewOnly)] = viewOnly
+        });
+
+        html.ShouldContain("Work order resources");
+        var editable = allowed && !viewOnly && !locked;
+        foreach (var (type, item) in new[] { ("tool", "Ladder"), ("material", "Grease"), ("general support", "Transport") })
+        {
+            html.ShouldContain($">{item}</strong>");
+            html.Contains($"Delete {type} {item}").ShouldBe(editable);
+        }
+
+        static PortalFlightResource Resource(string name) =>
+            new(Guid.NewGuid(), Guid.NewGuid(), name, ResourceCalculationType.Quantity, 2, null, null, null);
     }
 
     [Theory]
@@ -105,7 +159,8 @@ public sealed class PortalFlightAccessTests
                 "/identity/me" => JsonSerializer.Serialize(new AuthenticatedUser(Guid.NewGuid(), "staff@example.test", "Operator",
                     Guid.NewGuid(), "Operations", UserTypes.StationStaff, details.CurrentStaffMemberId, "Direct", false, false,
                     [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate])),
-                "/masterdata/aircraft-types/options" => "[]",
+                "/masterdata/aircraft-types/options" or "/masterdata/tools/options" or
+                    "/masterdata/materials/options" or "/masterdata/general-supports/options" => "[]",
                 var path when path == $"/operations/flights/{details.Id}/operations" => JsonSerializer.Serialize(details),
                 _ => throw new InvalidOperationException("Unexpected API request.")
             };

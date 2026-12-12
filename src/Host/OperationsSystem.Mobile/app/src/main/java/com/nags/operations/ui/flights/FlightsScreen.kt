@@ -324,6 +324,7 @@ fun FlightsScreen(
         val ownsWork = state.detail?.hasOwnWork() == true || pendingArrivals.any { it.flightId == state.selectedFlightId } ||
             pendingDepartures.any { it.flightId == state.selectedFlightId } ||
             pendingServices.any { it.flightId == state.selectedFlightId } || pendingTasks.any { it.flightId == state.selectedFlightId } ||
+            pendingResources?.any { it.flightId == state.selectedFlightId } == true || state.detail?.hasWorkOrderResources == true ||
             state.detail?.services?.isNotEmpty() == true || state.detail?.tasks?.isNotEmpty() == true
         val ownsCancellation = state.detail?.hasOwnCancellation() == true || pendingCancellation != null
         var shareOpen by rememberSaveable { mutableStateOf(false) }

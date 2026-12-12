@@ -315,7 +315,7 @@ internal static class FlightDetails
             flight.ApprovalNumber, IsAutoClosed: flight.IsAutoClosed, IsFlight: flight.IsFlight,
             Tools: FlightResources.MapTools(flight), Materials: FlightResources.MapMaterials(flight),
             GeneralSupports: FlightResources.MapGeneralSupports(flight),
-            CanSaveFlightResources: !flight.IsFlight && canSaveTasks && flight.CancellationSubmissions.Count == 0,
+            CanSaveFlightResources: canSaveTasks && flight.CancellationSubmissions.Count == 0,
             NonFlightWorkOrderSubmittedAtUtc: flight.NonFlightWorkOrderSubmittedAtUtc, ScheduledLocalDate: flight.Schedule.LocalDate);
     }
 }

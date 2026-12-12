@@ -1,3 +1,4 @@
+using MasterData.Contracts.Resources;
 using Operations.Domain.Flights;
 using Operations.Domain.ValueObjects;
 using Shouldly;
@@ -65,6 +66,40 @@ public sealed class FlightApprovalTests
         flight.ApprovalStatus.ShouldBe(FlightApprovalStatus.NotApproved);
         flight.ApprovedAtUtc.ShouldBeNull();
         flight.ApprovalNumber.ShouldBeNull();
+    }
+
+    [Fact]
+    public void DirectResourceDurationsMustBeCompletedBeforeApprovalAndStayLockedAfterward()
+    {
+        var flight = DepartedFlight();
+        var usage = ResourceUsage.Create(ResourceCalculationType.Duration, null, Now, null).Value;
+        var tool = new FlightTaskToolInput(new(Guid.NewGuid(), "Tool"), usage, Id: Guid.NewGuid());
+        flight.ReplaceResources([tool], null, null, Now).IsSuccess.ShouldBeTrue();
+
+        flight.Approve(_actor, "Reviewer", Now, 1).Error.Code.ShouldBe("Operations.FlightApproval.ResourceWindowInvalid");
+
+        var completed = ResourceUsage.Create(ResourceCalculationType.Duration, null, Now, Now.AddMinutes(30)).Value;
+        flight.ReplaceResources([tool with { Usage = completed }], null, null, Now).IsSuccess.ShouldBeTrue();
+        flight.Approve(_actor, "Reviewer", Now, 1).IsSuccess.ShouldBeTrue();
+        flight.ReplaceResources([], null, null, Now).Error.Code.ShouldBe("Operations.FlightApproval.Locked");
+        flight.Tools.ShouldHaveSingleItem().Usage.ShouldBe(completed);
+    }
+
+    [Fact]
+    public void DirectResourcesAndCancellationAreMutuallyExclusiveOnFlights()
+    {
+        var flight = Schedule();
+        var quantity = ResourceUsage.Create(ResourceCalculationType.Quantity, 1m, null, null).Value;
+        var material = new FlightTaskMaterialInput(new(Guid.NewGuid(), "Material"), quantity, Id: Guid.NewGuid());
+        var cancellation = CancellationDetails.Create(Now, "Canceled").Value;
+        flight.ReplaceResources(null, [material], null, Now).IsSuccess.ShouldBeTrue();
+        flight.SubmitCancellation(_staff, cancellation, _actor, Now).Error.Code
+            .ShouldBe("Operations.CancellationSubmission.OperationsAlreadyRecorded");
+
+        flight.ReplaceResources(null, [], null, Now).IsSuccess.ShouldBeTrue();
+        flight.SubmitCancellation(_staff, cancellation, _actor, Now).IsSuccess.ShouldBeTrue();
+        flight.ReplaceResources(null, [material], null, Now).Error.Code.ShouldBe("Operations.FlightResources.Canceled");
+        flight.Materials.ShouldBeEmpty();
     }
 
     [Fact]

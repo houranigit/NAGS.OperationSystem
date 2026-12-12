@@ -6,6 +6,6 @@ import com.nags.operations.data.FlightDetail
 internal fun FlightDetail.restrictCapabilitiesAfterKnownWork(): FlightDetail {
     if (!isAdHocFlight || !canEditFlightDetails) return this
     val hasWork = arrivalSubmissions.isNotEmpty() || departureSubmissions.isNotEmpty() ||
-        services.isNotEmpty() || tasks.isNotEmpty() || hasCancellationSubmission || cancellationSubmissions.isNotEmpty()
+        services.isNotEmpty() || tasks.isNotEmpty() || hasWorkOrderResources || hasCancellationSubmission || cancellationSubmissions.isNotEmpty()
     return if (hasWork) copy(canEditFlightDetails = false) else this
 }

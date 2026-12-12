@@ -442,7 +442,7 @@
     <string name="flight_card_work_active">%1$d جارية</string>
     <string name="flight_card_work_done">%1$d مكتملة</string>
     <string name="flight_card_work_done_no_active">%1$d مكتملة · 0 جارية</string>
-    <string name="flight_card_no_work">لا أعمال مسجلة</string>
+    <string name="flight_card_no_work">لا توجد خدمات أو مهام</string>
     <string name="flight_card_duration_minutes">%1$dد</string>
     <string name="flight_card_duration_hours">%1$dس</string>
     <string name="flight_card_duration_hours_minutes">%1$dس %2$dد</string>

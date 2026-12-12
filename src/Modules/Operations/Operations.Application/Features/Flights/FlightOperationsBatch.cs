@@ -63,8 +63,6 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
         var hasResourceInput = input.Tools is not null || input.Materials is not null || input.GeneralSupports is not null;
-        if (flight.IsFlight && hasResourceInput)
-            return Invalid("Flight-level resources are available for non-flights.");
         var submitNonFlight = !flight.IsFlight && flight.NonFlightWorkOrderSubmittedAtUtc is null;
         if (!administrator && (input.Arrival?.ReceivedByStaffMemberId is not null || input.Departure?.HandledByStaffMemberId is not null))
             return Invalid("Only a system administrator can select receiving or handling staff for these actuals.");

@@ -76,8 +76,8 @@ internal fun mainHeaderIdentity(context: AdHocFlightContext?, staff: List<StaffC
 internal data class HeaderSavedChanges(val pendingCount: Int = 0, val reviewCount: Int = 0)
 
 internal fun mainHeaderSavedChanges(statuses: List<String>): HeaderSavedChanges = HeaderSavedChanges(
-    pendingCount = statuses.count { it == "pending" },
-    reviewCount = statuses.count { it != "pending" && it != "acknowledged" },
+    pendingCount = statuses.count { it == "pending" || it == "waiting-creation" },
+    reviewCount = statuses.count { it != "pending" && it != "waiting-creation" && it != "acknowledged" },
 )
 
 internal fun mainHeaderSyncStatus(online: Boolean, syncing: Boolean, pendingCount: Int, reviewCount: Int,

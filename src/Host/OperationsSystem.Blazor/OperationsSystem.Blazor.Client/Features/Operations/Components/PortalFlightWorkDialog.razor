@@ -5,7 +5,9 @@
 }
 
 <PortalWorkDialogLayout StepLabels="@StepLabels" CurrentStep="@step" ShowSteps="@(!loading && flight is not null)"
-                        IsGuidedEntry="@IsGuidedEntry" AllowSkippingSteps="@IsNonFlight" Busy="@saving" StepChanged="@ChangeStep" ValidationAttempt="@validationFocusAttempt"
+                        IsGuidedEntry="@IsGuidedEntry" AllowSkippingSteps="@IsNonFlight"
+                        IndependentStep="@(CanEditResources ? ResourcesStep : null)"
+                        Busy="@saving" StepChanged="@ChangeStep" ValidationAttempt="@validationFocusAttempt"
                         AddStepLabel="@(ShowAddReturnToRamp ? UiStrings.ReturnsToRamp.Add : null)" AddStepDisabled="@(!canAddReturnToRamp)"
                         AddStepHint="@(canAddReturnToRamp ? null : AddReturnToRampHint)"
                         AddStep="@(() => OpenReturnToRampAsync(null))">
@@ -174,7 +176,24 @@
                                              CanAdd="@(!NormalWorkReadOnly && (flight.CanAddTasks ?? flight.CanSaveTasks))" ReadOnly="@(NormalWorkReadOnly || saving)"
                                              Validation="@validation" ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;
-                case 3:
+                case ResourcesStep:
+                    <section class="portal-editor-section">
+                        <h3 class="os-operation-section-title">
+                            <RadzenIcon Icon="inventory_2" aria-hidden="true" />
+                            <span>Work order resources</span>
+                        </h3>
+                        <PortalWorkResourceEditor Title="Tools" ItemName="tool" Rows="@tools" Options="@lookups.Tools"
+                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
+                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
+                        <PortalWorkResourceEditor Title="Materials" ItemName="material" Rows="@materials" Options="@lookups.Materials"
+                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
+                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
+                        <PortalWorkResourceEditor Title="General support" ItemName="general support" Rows="@generalSupports" Options="@lookups.Supports"
+                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
+                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
+                    </section>
+                    break;
+                case DepartureStep:
                     var departureAvailable = CanEditDeparture && DepartureFieldsAvailable;
                     var canEditDepartureFields = departureAvailable && !DepartureFieldsLocked && !saving;
                     <section class="portal-editor-section">
@@ -246,23 +265,6 @@
                         {
                             <p class="portal-work-note">No departure reported.</p>
                         }
-                    </section>
-                    break;
-                case ResourcesStep when IsNonFlight:
-                    <section class="portal-editor-section">
-                        <h3 class="os-operation-section-title">
-                            <RadzenIcon Icon="inventory_2" aria-hidden="true" />
-                            <span>Work order resources</span>
-                        </h3>
-                        <PortalWorkResourceEditor Title="Tools" ItemName="tool" Rows="@tools" Options="@lookups.Tools"
-                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
-                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
-                        <PortalWorkResourceEditor Title="Materials" ItemName="material" Rows="@materials" Options="@lookups.Materials"
-                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
-                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
-                        <PortalWorkResourceEditor Title="General support" ItemName="general support" Rows="@generalSupports" Options="@lookups.Supports"
-                                                  Zone="@zone" Validation="@validation" CanEdit="@(CanEditResources && !saving)"
-                                                  CanSetEnd="@(CanEditResources && !saving)" Changed="@RefreshValidation" />
                     </section>
                     break;
                 default:

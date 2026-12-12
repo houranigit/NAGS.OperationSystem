@@ -51,17 +51,7 @@ public sealed class SaveFlightDepartureCommandHandler(
         if (resolved.IsFailure)
             return resolved.Error;
         var actor = resolved.Value;
-        var flight = await MobileFlightQuery.ApplyReadScope(db.Flights, actor).AsSplitQuery()
-            .Include(f => f.PlannedServices).Include(f => f.AssignedEmployees)
-            .Include(f => f.ArrivalSubmissions).Include(f => f.DepartureSubmissions)
-            .Include(f => f.CancellationSubmissions).Include(f => f.ReturnToRamps)
-            .Include(f => f.ServiceRecords).ThenInclude(service => service.Performers)
-            .Include(f => f.ServiceRecords).ThenInclude(service => service.Attachments)
-            .Include(f => f.TaskRecords).ThenInclude(task => task.Tools)
-            .Include(f => f.TaskRecords).ThenInclude(task => task.Materials)
-            .Include(f => f.TaskRecords).ThenInclude(task => task.GeneralSupports)
-            .Include(f => f.TaskRecords).ThenInclude(task => task.Performers)
-            .Include(f => f.TaskRecords).ThenInclude(task => task.Attachments)
+        var flight = await FlightServiceWrites.Load(db, actor)
             .SingleOrDefaultAsync(f => f.Id == request.FlightId, cancellationToken);
         if (flight is null)
             return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");

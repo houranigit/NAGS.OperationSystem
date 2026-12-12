@@ -332,7 +332,8 @@ class AppGraph private constructor(context: Context) {
             json = HttpClientFactory.json, fetchFlight = flightsRepository::flight,
             pendingFlightDeparture = flightDepartures::pendingInput,
             hasBlockingPriorWork = { id -> flightArrivals.hasSavedInput(id) || flightDepartures.hasSavedInput(id) ||
-                flightServices.hasSavedInput(id) || flightTasks.hasSavedInput(id) || hasCancellationIntent(id) || adHocFlights.hasPendingIdentity(id) },
+                flightServices.hasSavedInput(id) || flightTasks.hasSavedInput(id) || flightOperationsBatches.contains("resources", id) ||
+                hasCancellationIntent(id) || adHocFlights.hasPendingIdentity(id) },
             operationGate = flightOperationsSyncMutex,
             operationSave = { work -> flightOperationsBatches.save(work) },
             onAcknowledged = { id, before, after ->
@@ -387,7 +388,8 @@ class AppGraph private constructor(context: Context) {
         schedule = { FlightArrivalSyncWorker.schedule(appContext); appScope.launch { syncFlightOperations() } },
         json = HttpClientFactory.json, submissionGate = flightSubmissionGate,
         hasSavedWork = { id -> flightArrivals.hasSavedInput(id) || flightServices.hasSavedInput(id) || flightTasks.hasSavedInput(id) || flightDepartures.hasSavedInput(id) ||
-            flightsRepository.cachedFlight(id)?.let { it.hasOwnWork() || it.services.isNotEmpty() || it.tasks.isNotEmpty() } == true },
+            flightOperationsBatches.contains("resources", id) ||
+            flightsRepository.cachedFlight(id)?.let { it.hasOwnWork() || it.services.isNotEmpty() || it.tasks.isNotEmpty() || it.hasWorkOrderResources } == true },
     )
     val departureSignaturePreviews = DepartureSignaturePreviews(
         directory = File(appContext.noBackupFilesDir, "departure-signature-previews"),
@@ -459,7 +461,8 @@ class AppGraph private constructor(context: Context) {
                 owner != null && (catalogDatabase.flightArrivalDao().rows(owner).any { it.flightId == id } ||
                     catalogDatabase.flightServiceDao().rows(owner).any { it.flightId == id } ||
                     catalogDatabase.flightTaskDao().rows(owner).any { it.flightId == id } ||
-                    catalogDatabase.flightDepartureDao().rows(owner).any { it.flightId == id })
+                    catalogDatabase.flightDepartureDao().rows(owner).any { it.flightId == id } ||
+                    flightOperationsBatches.contains("resources", id))
             }, transaction = { work -> catalogDatabase.withTransaction { work() } },
             schedule = { FlightArrivalSyncWorker.schedule(appContext); appScope.launch { syncFlightOperations() } },
             onPlanningAcknowledged = { id, before, after ->
@@ -503,6 +506,7 @@ class AppGraph private constructor(context: Context) {
         val owner = flightCacheOwner() ?: return emptySet()
         return (catalogDatabase.flightArrivalDao().rows(owner).map { it.flightId } + catalogDatabase.flightDepartureDao().rows(owner).map { it.flightId } +
             catalogDatabase.flightServiceDao().rows(owner).map { it.flightId } + catalogDatabase.flightTaskDao().rows(owner).map { it.flightId } +
+            catalogDatabase.flightOperationsBatchDao().rows(owner).map { it.flightId } +
             catalogDatabase.flightReturnToRampDao().rows(owner).map { it.flightId } + catalogDatabase.flightCancellationDao().rows(owner).map { it.flightId } + catalogDatabase.adHocFlightDao().rows(owner)
                 .filter { it.status != "acknowledged" }.map { it.flightId }).toSet()
     }
@@ -658,8 +662,11 @@ class AppGraph private constructor(context: Context) {
     val pendingFlightResources by lazy {
         logoOwners.flatMapLatest { owner -> if (owner == null) flowOf(emptyList()) else flightOperationsBatches.pendingResources(owner) }
     }
-    suspend fun stageFlightResources(flight: FlightDetail, desired: FlightResourceCollections, reviewed: FlightResourceCollections) =
+    suspend fun stageFlightResources(flight: FlightDetail, desired: FlightResourceCollections, reviewed: FlightResourceCollections) {
+        check(!hasCancellationIntent(flight.id)) { "Revert cancellation and wait for it to sync before saving resources." }
         flightOperationsBatches.stageResources(flight, desired, reviewed)
+        discoveryFlights.recordLocalSave(flight)
+    }
     suspend fun retryFlightResources(id: String) = flightOperationsSyncMutex.withLock { flightOperationsBatches.retry("resources", id) }
     suspend fun discardFlightResources(id: String) = flightOperationsSyncMutex.withLock { flightOperationsBatches.discard("resources", id) }
 

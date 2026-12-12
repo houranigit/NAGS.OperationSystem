@@ -883,6 +883,22 @@ class FlightsRepositoryCacheTest {
         observer.cancel()
     }
 
+    @Test fun flightResourcesRemainAvailableOfflineAfterResourceOnlyAcknowledgment() = runBlocking {
+        val repository = repository()
+        repository.refreshCache()
+        val flight = repository.flight("one")
+        val tool = com.nags.operations.data.FlightTaskResourceRecord("tool", "catalog-tool", "Tool", 1, startUtc = clock)
+        val saved = flight.copy(rowVersion = "saved", tools = listOf(tool), canSaveFlightResources = true)
+        repository.recordOperationsBatch(saved)
+        online = false
+
+        val cached = repository().flight("one")
+        assertEquals(saved.tools, cached.tools)
+        assertTrue(cached.tasks.isEmpty())
+        assertTrue(cached.canEditWorkOrderResources)
+        assertEquals("saved", cached.rowVersion)
+    }
+
     @Test fun repeatedServiceAcknowledgmentsRetainWorkAndAuthoritativeCountsOffline() = runBlocking {
         serverItems = listOf(item("one").copy(activeWorkCount = 0, completedWorkCount = 2))
         val repository = repository()
