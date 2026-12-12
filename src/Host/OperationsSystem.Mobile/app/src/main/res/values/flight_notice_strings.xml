@@ -12,7 +12,6 @@
     <string name="flight_complete_service">Complete Service…</string>
     <string name="flight_complete_task">Complete Task…</string>
     <string name="flight_complete_work_end_required">Set the End time to complete this work.</string>
-    <string name="flight_search_work_limits">You can complete open services and tasks and add missing departure details.</string>
     <string name="flight_work_no_longer_editable">This work is no longer editable. Your saved input is retained for review.</string>
     <string name="flight_history_empty">No work yet</string>
     <string name="flight_history_empty_hint">Flights you save, update or complete will appear here.</string>

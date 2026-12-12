@@ -268,8 +268,8 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         // Equal timestamps must still force the owned graph's aggregate concurrency check.
         if (delete)
         {
-            if (task) flight.RemoveTask(id, editorUserId, Now, assignedEditorStaffMemberId: editor.StaffMemberId).IsSuccess.ShouldBeTrue();
-            else flight.RemoveService(id, editorUserId, Now, assignedEditorStaffMemberId: editor.StaffMemberId).IsSuccess.ShouldBeTrue();
+            if (task) flight.RemoveTask(id, editorUserId, Now, editorStaffMemberId: editor.StaffMemberId).IsSuccess.ShouldBeTrue();
+            else flight.RemoveService(id, editorUserId, Now, editorStaffMemberId: editor.StaffMemberId).IsSuccess.ShouldBeTrue();
         }
         else if (task)
             flight.SaveTask(id, FlightTaskType.Minor, null, null, window, "Corrected",

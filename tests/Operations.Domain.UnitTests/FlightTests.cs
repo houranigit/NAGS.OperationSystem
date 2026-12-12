@@ -172,7 +172,6 @@ public sealed class FlightTests
 
         flight.AssignedEmployees.ShouldBeEmpty();
         flight.UpdatedAtUtc.ShouldBeNull();
-        flight.CanCorrectOperationalWork(employee.StaffMemberId).ShouldBeTrue();
     }
 
     [Fact]

@@ -299,7 +299,7 @@ class DiscoveryFlightsRepositoryTest {
         } finally { collector.cancel() }
     }
 
-    @Test fun partialWriteAcknowledgmentsRestrictOnlyUnassignedSearchCreationCapabilities() = runBlocking {
+    @Test fun partialWriteAcknowledgmentsKeepCreationCapabilitiesAcrossAllFlightSources() = runBlocking {
         for (kind in listOf("arrival", "service", "task", "cancellation")) {
             val f = Fixture()
             val repo = f.repository()
@@ -321,8 +321,9 @@ class DiscoveryFlightsRepositoryTest {
                         f.time, isAccepted = true, createdAtUtc = f.time), "ack"))
                 }
                 val restarted = f.repository().cachedFlight(id)!!
-                assertEquals("$kind/$category", category != "search", restarted.canAddServices)
-                assertEquals("$kind/$category", category != "search", restarted.canAddTasks)
+                assertEquals("$kind/$category", true, restarted.canAddServices)
+                assertEquals("$kind/$category", true, restarted.canAddTasks)
+                assertEquals(category == "search", restarted.isUnassignedSearchFlight)
                 assertTrue(restarted.canSaveServices && restarted.canSaveTasks)
                 assertEquals("ack", restarted.rowVersion)
             }
@@ -336,7 +337,7 @@ class DiscoveryFlightsRepositoryTest {
         f.offlineFetch = { number, size -> f.page(rows, number, size) }
         f.fetch = { source, _, number, size -> f.page(if (source == FlightDiscoverySource.Search) rows else emptyList(), number, size) }
         f.readDetail = { id -> f.detail(id).copy(flightNumber = rows.first { it.id == id }.flightNumber,
-            isUnassignedSearchFlight = true, canAddServices = false, canAddTasks = false) }
+            isUnassignedSearchFlight = true, canAddServices = true, canAddTasks = true) }
         val repo = f.repository()
         repo.refreshKnownAndPrepare()
         assertEquals(rows.map { it.id }.toSet(), f.prepared.toSet())
@@ -348,7 +349,8 @@ class DiscoveryFlightsRepositoryTest {
         assertEquals("never-searched", neverSearched.items.single().id)
         val detail = repo.cachedFlight("never-searched")!!
         assertTrue(detail.isUnassignedSearchFlight)
-        assertEquals(false, detail.canAddServices)
+        assertEquals(true, detail.canAddServices)
+        assertEquals(true, detail.canAddTasks)
         assertTrue(detail.assignedEmployees.isEmpty())
         assertEquals(2L, repo.page(FlightDiscoverySource.Search, "SV123", pageSize = 1).totalCount)
         assertEquals("second-date", repo.page(FlightDiscoverySource.Search, "SV123", page = 2, pageSize = 1).items.single().id)

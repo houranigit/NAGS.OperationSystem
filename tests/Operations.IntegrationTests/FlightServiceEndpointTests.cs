@@ -219,7 +219,7 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
-    public async Task Service_end_owner_is_independent_of_creator_and_delete_preserves_another_users_end()
+    public async Task Unassigned_service_editors_can_reopen_and_delete_after_roster_removal_while_preserving_attribution()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
         var refs = await SetupMasterDataAsync(admin);
@@ -239,27 +239,22 @@ public sealed partial class FlightVisibilityScopeTests
         create.StatusCode.ShouldBe(HttpStatusCode.OK);
         var created = (await create.Content.ReadFromJsonAsync<FlightServiceSavedDto>())!;
         created = created with { RowVersion = (await RemoveRecordedFlightAssignmentsAsync(creatorClient, flightId)).RowVersion };
-        var closedInput = input with { EndUtc = input.StartUtc.AddMinutes(30) };
-        using (var tamper = await SendServiceAsync(closerClient, flightId, recordId, closedInput with { Notes = "Unowned notes" }, created.RowVersion))
-            tamper.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var closedInput = input with { EndUtc = input.StartUtc.AddMinutes(30), Notes = "Colleague correction" };
         using var close = await SendServiceAsync(closerClient, flightId, recordId, closedInput, created.RowVersion);
         close.StatusCode.ShouldBe(HttpStatusCode.OK);
         var closed = (await close.Content.ReadFromJsonAsync<FlightServiceSavedDto>())!;
         closed.Service.CreatedByUserId.ShouldBe(creatorId);
         closed.Service.EndedByUserId.ShouldBe(closerId);
-        closed.Service.CanEdit.ShouldBeFalse();
-        closed.Service.CanSetEnd.ShouldBeFalse();
+        closed.Service.Notes.ShouldBe(closedInput.Notes);
+        closed.Service.CanEdit.ShouldBeTrue();
+        closed.Service.CanSetEnd.ShouldBeTrue();
         closed.ActiveWorkCount.ShouldBe(0);
         closed.CompletedWorkCount.ShouldBe(1);
         var ownerView = (await creatorClient.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/mobile/{flightId}"))!;
         ownerView.Services!.ShouldHaveSingleItem().CanEdit.ShouldBeTrue();
-        ownerView.Services.Single().CanSetEnd.ShouldBeFalse();
-        ownerView.Services.Single().CanChangeService.ShouldBeFalse();
-        ownerView.Services.Single().CanDelete.ShouldBeFalse();
-        using (var overwrite = await SendServiceAsync(creatorClient, flightId, recordId, input, closed.RowVersion))
-            overwrite.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        using (var delete = await DeleteServiceAsync(creatorClient, flightId, recordId, closed.RowVersion))
-            delete.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        ownerView.Services.Single().CanSetEnd.ShouldBeTrue();
+        ownerView.Services.Single().CanChangeService.ShouldBeTrue();
+        ownerView.Services.Single().CanDelete.ShouldBeTrue();
 
         var correctedInput = closedInput with { Notes = "Creator correction keeps the recorded end" };
         using var correction = await SendServiceAsync(creatorClient, flightId, recordId, correctedInput, closed.RowVersion);
@@ -268,9 +263,14 @@ public sealed partial class FlightVisibilityScopeTests
         corrected.Service.EndedByUserId.ShouldBe(closerId);
         corrected.Service.EndUtc.ShouldBe(closedInput.EndUtc);
         using var clear = await SendServiceAsync(closerClient, flightId, recordId, correctedInput with { EndUtc = null }, corrected.RowVersion);
-        clear.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        var retained = await OperationsBatchDetailAsync(creatorClient, flightId);
-        retained.Services!.ShouldHaveSingleItem().EndUtc.ShouldBe(closedInput.EndUtc);
+        clear.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var reopened = await OperationsBatchDetailAsync(creatorClient, flightId);
+        reopened.Services!.ShouldHaveSingleItem().EndUtc.ShouldBeNull();
+        using var delete = await DeleteServiceAsync(closerClient, flightId, recordId, reopened.RowVersion);
+        delete.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var final = await OperationsBatchDetailAsync(creatorClient, flightId);
+        final.Services!.ShouldBeEmpty();
+        final.AssignedEmployees.ShouldBeEmpty();
     }
 
     [Fact]

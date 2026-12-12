@@ -89,115 +89,157 @@ public sealed class FlightSearchTests
     }
 
     [Fact]
-    public async Task First_combined_arrival_service_and_task_can_publish_together_but_later_additions_are_denied()
+    public async Task Unassigned_employee_can_add_more_work_after_a_combined_save_without_joining_the_roster()
     {
-        await using var f = new Fixture(); var flight = await f.PersistAsync(f.NewFlight());
-        var serviceId = Guid.NewGuid(); var taskId = Guid.NewGuid();
-        var first = await f.BatchAsync(flight.Id, new(f.Arrival, ServiceChanges: [new(serviceId, f.Service)], TaskChanges: [new(taskId, f.Task)]));
-        first.IsSuccess.ShouldBeTrue(); first.Value.IsUnassignedSearchFlight.ShouldBeTrue();
-        first.Value.CanAddServices.ShouldBe(false); first.Value.CanAddTasks.ShouldBe(false);
-        first.Value.AssignedEmployees.ShouldBeEmpty();
-        var rejected = await f.BatchAsync(flight.Id, new(ServiceChanges: [new(Guid.NewGuid(), f.Service with { Performers = [new(Guid.NewGuid(), f.Actor.StaffMemberId, Now)] })]));
-        rejected.Error.Code.ShouldBe("Operations.Search.NewWorkReadOnly");
-        var corrected = await f.SaveServiceAsync(flight.Id, serviceId, f.Service with { Notes = "Own correction" });
-        corrected.IsSuccess.ShouldBeTrue(); corrected.Value.Service.CanEdit.ShouldBeTrue();
+        await using var f = new Fixture();
+        var flight = await f.PersistAsync(f.NewFlight());
+        var first = await f.BatchAsync(flight.Id, new(f.Arrival,
+            ServiceChanges: [new(Guid.NewGuid(), f.Service)], TaskChanges: [new(Guid.NewGuid(), f.Task)]));
+        first.IsSuccess.ShouldBeTrue();
+        first.Value.IsUnassignedSearchFlight.ShouldBeTrue();
+        first.Value.CanAddServices.ShouldBe(true);
+        first.Value.CanAddTasks.ShouldBe(true);
+
+        var more = await f.BatchAsync(flight.Id, new(TaskChanges: [new(Guid.NewGuid(), f.Task)]));
+        more.IsSuccess.ShouldBeTrue();
+        more.Value.Tasks!.Count.ShouldBe(2);
+        more.Value.AssignedEmployees.ShouldBeEmpty();
         (await f.Db.FlightUserActivities.SingleAsync()).UsedSearch.ShouldBeTrue();
+        var scheduled = await new GetMobileFlightsQueryHandler(f.Db, f.Scope, NoopCustomerLogoReader.Instance, f.Reader)
+            .Handle(new(Category: "MyFlights"), CancellationToken.None);
+        scheduled.Value.Items.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Arrival_only_first_save_prevents_later_new_work_for_an_unassigned_searcher()
+    public async Task Unassigned_employee_can_save_arrival_then_record_the_planned_service_and_depart()
     {
-        await using var f = new Fixture(); var flight = await f.PersistAsync(f.NewFlight());
+        await using var f = new Fixture();
+        var flight = await f.PersistAsync(f.NewFlight());
         (await f.BatchAsync(flight.Id, new(Arrival: f.Arrival))).IsSuccess.ShouldBeTrue();
-        (await f.SaveServiceAsync(flight.Id, Guid.NewGuid(), f.Service)).Error.Code.ShouldBe("Operations.Search.NewWorkReadOnly");
-        (await f.ReadAsync(flight.Id)).Services.ShouldBeEmpty();
+        var service = f.Service;
+        var end = Now.AddMinutes(30);
+        var saved = await f.SaveServiceAsync(flight.Id, Guid.NewGuid(), service with
+        {
+            EndUtc = end, Performers = [service.Performers.Single() with { EndUtc = end }]
+        });
+        saved.IsSuccess.ShouldBeTrue();
+
+        var departed = await f.BatchAsync(flight.Id, new(Departure: new(end, null, null, null)));
+        departed.IsSuccess.ShouldBeTrue();
+        departed.Value.DepartureSubmissions!.ShouldHaveSingleItem().Atd.ShouldBe(end);
+        departed.Value.AssignedEmployees.ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData("notes")]
-    [InlineData("reference")]
-    [InlineData("start")]
-    [InlineData("service")]
-    [InlineData("closed-child-end")]
-    [InlineData("staff-id")]
-    [InlineData("parent-open")]
-    public async Task Foreign_service_closure_preserves_all_core_and_already_closed_staff_fields(string tamper)
+    [Fact]
+    public async Task Unassigned_employee_can_cancel_and_revert_their_own_cancellation()
     {
-        await using var f = new Fixture(); var seeded = await f.SeedForeignWorkAsync();
-        var desired = seeded.Service with { EndUtc = Now.AddMinutes(30), Performers = seeded.Service.Performers.Select(item =>
-            item.EndUtc.HasValue ? item : item with { EndUtc = Now.AddMinutes(25) }).ToArray() };
-        desired = tamper switch
+        await using var f = new Fixture();
+        var flight = await f.PersistAsync(f.NewFlight());
+        (await f.DetailAsync(flight.Id)).Value.CanSaveCancellation.ShouldBeTrue();
+        var save = new SaveFlightCancellationCommandHandler(f.Writes, f.Scope, new(f.Reader), new Clock(),
+            NoopMobileSyncBroadcaster.Instance, NoopFlightWorkOrderEmailQueue.Instance);
+        var canceled = await save.Handle(new(flight.Id, new(Now, null), Version), default);
+        canceled.IsSuccess.ShouldBeTrue();
+        canceled.Value.Submission.SubmittedByEmployee!.StaffMemberId.ShouldBe(f.Actor.StaffMemberId);
+        var detail = (await f.DetailAsync(flight.Id)).Value;
+        detail.CanSaveCancellation.ShouldBeTrue();
+        detail.CanSaveArrival.ShouldBeFalse();
+        detail.CanShare.ShouldBeFalse();
+
+        var undo = new RevertFlightCancellationCommandHandler(f.Writes, f.Scope, new Clock(),
+            NoopMobileSyncBroadcaster.Instance, NoopFlightWorkOrderEmailQueue.Instance);
+        var reverted = await undo.Handle(new(flight.Id, canceled.Value.Submission.Id, Convert.FromBase64String(detail.RowVersion)), default);
+        reverted.IsSuccess.ShouldBeTrue();
+        reverted.Value.CancellationSubmissions.ShouldBeEmpty();
+        (await f.DetailAsync(flight.Id)).Value.AssignedEmployees.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Unassigned_employee_cannot_close_a_service_outside_their_allowance_even_when_only_filling_missing_ends()
+    {
+        await using var f = new Fixture();
+        var seeded = await f.SeedForeignWorkAsync();
+        f.Reader.AllowedServicesOverride = new HashSet<Guid>();
+        var detail = (await f.DetailAsync(seeded.FlightId)).Value;
+        var card = detail.Services!.Single();
+        card.CanCloseOnly.ShouldBeFalse();
+        card.CanSetEnd.ShouldBeFalse();
+        card.CanEdit.ShouldBeFalse();
+        card.CanDelete.ShouldBeFalse();
+        detail.CanAddServices.ShouldBe(false);
+        detail.CanAddTasks.ShouldBe(true);
+        var closed = seeded.Service with
         {
-            "notes" => desired with { Notes = "Foreign edit" },
-            "reference" => desired with { CustomerReferenceNumber = "NEW" },
-            "start" => desired with { StartUtc = desired.StartUtc.AddMinutes(-1) },
-            "service" => desired with { ServiceId = Guid.NewGuid() },
-            "closed-child-end" => desired with { Performers = desired.Performers.Select((item, index) => index == 0 ? item with { EndUtc = Now.AddMinutes(21) } : item).ToArray() },
-            "staff-id" => desired with { Performers = desired.Performers.Select((item, index) => index == 0 ? item with { Id = Guid.NewGuid() } : item).ToArray() },
-            _ => desired with { EndUtc = null }
+            EndUtc = Now.AddMinutes(30),
+            Performers = seeded.Service.Performers.Select(item => item with { EndUtc = item.EndUtc ?? Now.AddMinutes(25) }).ToArray()
         };
-        var result = await f.SaveServiceAsync(seeded.FlightId, seeded.ServiceId, desired);
-        result.IsFailure.ShouldBeTrue(); f.Writes.SaveCalls.ShouldBe(0);
+        var result = await f.SaveServiceAsync(seeded.FlightId, seeded.ServiceId, closed);
+        result.Error.Code.ShouldBe("Operations.WorkOrder.ServiceNotAllowed");
+        var batch = await f.BatchAsync(seeded.FlightId, new(ServiceChanges: [new(seeded.ServiceId, closed)]));
+        batch.Error.Code.ShouldBe("Operations.WorkOrder.ServiceNotAllowed");
+        f.Writes.SaveCalls.ShouldBe(0);
         (await f.ReadAsync(seeded.FlightId)).Services.Single().Window.ToUtc.ShouldBeNull();
         (await f.Db.FlightUserActivities.CountAsync()).ShouldBe(0);
     }
 
     [Fact]
-    public async Task Foreign_service_can_close_outside_catalog_allowance_and_exact_retry_does_not_touch_history()
+    public async Task Unassigned_employee_can_correct_colleagues_actuals_staff_and_duration_resources_in_one_save()
     {
-        await using var f = new Fixture(); var seeded = await f.SeedForeignWorkAsync(); f.Reader.AllowedServicesOverride = new HashSet<Guid>();
-        var detail = await f.DetailAsync(seeded.FlightId); var card = detail.Value.Services!.Single();
-        card.CanCloseOnly.ShouldBeTrue(); card.CanEdit.ShouldBeFalse(); card.CanDelete.ShouldBeFalse();
-        detail.Value.CanAddServices.ShouldBe(false);
-        var closed = seeded.Service with { EndUtc = Now.AddMinutes(30), Performers = seeded.Service.Performers.Select(item =>
-            item.EndUtc.HasValue ? item : item with { EndUtc = Now.AddMinutes(25) }).ToArray() };
-        var result = await f.SaveServiceAsync(seeded.FlightId, seeded.ServiceId, closed);
-        result.IsSuccess.ShouldBeTrue(); result.Value.Service.CanSetEnd.ShouldBeFalse(); result.Value.Service.CreatedByUserId.ShouldBe(f.AuthorUserId);
-        var writes = f.Writes.SaveCalls; var before = (await f.Db.FlightUserActivities.SingleAsync()).LastInteractionAtUtc;
-        (await f.SaveServiceAsync(seeded.FlightId, seeded.ServiceId, closed, Version)).IsSuccess.ShouldBeTrue();
-        f.Writes.SaveCalls.ShouldBe(writes); (await f.Db.FlightUserActivities.SingleAsync()).LastInteractionAtUtc.ShouldBe(before);
-        (await f.SaveServiceAsync(seeded.FlightId, seeded.ServiceId, closed with { EndUtc = Now.AddMinutes(31) })).IsFailure.ShouldBeTrue();
+        await using var f = new Fixture();
+        var seeded = await f.SeedForeignWorkAsync(withTask: true);
+        var before = (await f.DetailAsync(seeded.FlightId)).Value;
+        before.CanSaveArrival.ShouldBeTrue();
+        before.Services!.Single().CanEdit.ShouldBeTrue();
+        before.Services.Single().CanCloseOnly.ShouldBeFalse();
+        before.Tasks!.Single().CanEdit.ShouldBeTrue();
+        before.Tasks.Single().CanCloseOnly.ShouldBeFalse();
+        var end = Now.AddMinutes(30);
+        var closedService = seeded.Service with
+        {
+            EndUtc = end, Notes = "Updated",
+            Performers = seeded.Service.Performers.Select(item => item with { EndUtc = end }).ToArray()
+        };
+        var task = seeded.Task!;
+        var closedTask = task with
+        {
+            EndUtc = end, Notes = "Revised",
+            Performers = task.Performers.Select(item => item with { EndUtc = end }).ToArray(),
+            Tools = task.Tools.Select(item => item with { EndUtc = end }).ToArray()
+        };
+        var result = await f.BatchAsync(seeded.FlightId, new(
+            Arrival: f.Arrival with { Remarks = "Reviewed", TargetSubmissionId = before.ArrivalSubmissions!.Single().Id },
+            Departure: new(end.AddMinutes(5), null, null, null),
+            ServiceChanges: [new(seeded.ServiceId, closedService)], TaskChanges: [new(seeded.TaskId!.Value, closedTask)]));
+        result.IsSuccess.ShouldBeTrue(result.Error.ToString());
+        var saved = result.Value;
+        saved.ArrivalSubmissions!.Single().Remarks.ShouldBe("Reviewed");
+        saved.ArrivalSubmissions.Single().CreatedByUserId.ShouldBe(f.AuthorUserId);
+        saved.DepartureSubmissions!.Single().HasSignature.ShouldBeFalse();
+        saved.Services!.Single().Performers.ShouldAllBe(p => p.EndUtc == end);
+        saved.Tasks!.Single().Tools.ShouldAllBe(t => t.EndUtc == end);
+        saved.Services.Single().CreatedByUserId.ShouldBe(f.AuthorUserId);
+        saved.Tasks.Single().UpdatedByUserId.ShouldBe(f.Actor.UserId);
+        saved.Services.Single().CanSetEnd.ShouldBeTrue();
+        saved.Tasks.Single().CanSetEnd.ShouldBeTrue();
+        saved.AssignedEmployees.ShouldBeEmpty();
+        (await f.Db.FlightUserActivities.SingleAsync()).UsedSearch.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task Combined_foreign_closure_fills_missing_staff_and_duration_ends_and_rejects_quantity_or_closed_end_changes()
+    public async Task Unassigned_mobile_employee_can_delete_colleagues_service_and_task_in_one_save()
     {
-        await using var f = new Fixture(); var seeded = await f.SeedForeignWorkAsync(withTask: true);
-        var closedService = seeded.Service with { EndUtc = Now.AddMinutes(30), Performers = seeded.Service.Performers.Select(item => item.EndUtc.HasValue ? item : item with { EndUtc = Now.AddMinutes(25) }).ToArray() };
-        var task = seeded.Task!;
-        var closedTask = task with { EndUtc = Now.AddMinutes(30), Performers = task.Performers.Select(item => item with { EndUtc = Now.AddMinutes(25) }).ToArray(),
-            Tools = task.Tools.Select(item => item with { EndUtc = item.EndUtc ?? Now.AddMinutes(25) }).ToArray() };
-        var rejected = await f.BatchAsync(seeded.FlightId, new(TaskChanges: [new(seeded.TaskId!.Value, closedTask with { Tools = closedTask.Tools.Select((item, index) => index == 0 ? item with { Quantity = 1 } : item).ToArray() })]));
-        rejected.IsFailure.ShouldBeTrue(); f.Writes.SaveCalls.ShouldBe(0); f.Db.ChangeTracker.Clear();
-        var result = await f.BatchAsync(seeded.FlightId, new(Departure: new(Now.AddMinutes(35), null, null, null),
-            ServiceChanges: [new(seeded.ServiceId, closedService)], TaskChanges: [new(seeded.TaskId.Value, closedTask)]));
-        result.IsSuccess.ShouldBeTrue(result.Error.ToString()); result.Value.DepartureSubmissions!.Single().HasSignature.ShouldBeFalse();
-        result.Value.Services!.Single().CanSetEnd.ShouldBeFalse(); result.Value.Tasks!.Single().CanSetEnd.ShouldBeFalse();
-        result.Value.AssignedEmployees.ShouldBeEmpty();
-        (await f.Db.FlightUserActivities.SingleAsync()).UserId.ShouldBe(f.Actor.UserId);
-    }
+        await using var f = new Fixture();
+        var seeded = await f.SeedForeignWorkAsync(withTask: true);
+        var before = (await f.DetailAsync(seeded.FlightId)).Value;
+        before.Services!.Single().CanDelete.ShouldBeTrue();
+        before.Tasks!.Single().CanDelete.ShouldBeTrue();
 
-    [Theory]
-    [InlineData("closed-end")]
-    [InlineData("start")]
-    [InlineData("quantity")]
-    public async Task Foreign_task_closure_cannot_rewrite_duration_resource_facts(string tamper)
-    {
-        await using var f = new Fixture(); var seeded = await f.SeedForeignWorkAsync(withTask: true);
-        var desired = seeded.Task! with { EndUtc = Now.AddMinutes(30),
-            Performers = seeded.Task!.Performers.Select(item => item with { EndUtc = Now.AddMinutes(25) }).ToArray(),
-            Tools = seeded.Task.Tools.Select(item => item with { EndUtc = item.EndUtc ?? Now.AddMinutes(25) }).ToArray() };
-        desired = desired with { Tools = desired.Tools.Select((item, index) => tamper switch
-        {
-            "closed-end" when index == 1 => item with { EndUtc = Now.AddMinutes(11) },
-            "start" when index == 0 => item with { StartUtc = Now.AddMinutes(1) },
-            "quantity" when index == 0 => item with { Quantity = 2 },
-            _ => item
-        }).ToArray() };
-        var result = await f.BatchAsync(seeded.FlightId, new(TaskChanges: [new(seeded.TaskId!.Value, desired)]));
-        result.Error.Code.ShouldBe("Operations.Search.ClosureReadOnly");
-        f.Writes.SaveCalls.ShouldBe(0); f.Db.ChangeTracker.Clear();
-        (await f.Db.FlightUserActivities.CountAsync()).ShouldBe(0);
+        var result = await f.BatchAsync(seeded.FlightId, new(
+            ServiceChanges: [new(seeded.ServiceId, null)], TaskChanges: [new(seeded.TaskId!.Value, null)]));
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Services!.ShouldBeEmpty();
+        result.Value.Tasks!.ShouldBeEmpty();
+        result.Value.AssignedEmployees.ShouldBeEmpty();
     }
 
     private sealed record Seeded(Guid FlightId, Guid ServiceId, SaveFlightServiceRequest Service, Guid? TaskId = null, SaveFlightTaskRequest? Task = null);
@@ -254,10 +296,10 @@ public sealed class FlightSearchTests
         }
         public async Task<Flight> ReadAsync(Guid id) { Db.ChangeTracker.Clear(); return await Db.Flights.Include(item => item.ServiceRecords).ThenInclude(item => item.Performers).SingleAsync(item => item.Id == id); }
         private async Task<byte[]> CurrentVersion(Guid id) => (await Db.Flights.SingleAsync(item => item.Id == id)).RowVersion;
-        public async Task<Result<FlightServiceSavedDto>> SaveServiceAsync(Guid flight, Guid record, SaveFlightServiceRequest input, byte[]? version = null) =>
+        public async Task<Result<FlightServiceSavedDto>> SaveServiceAsync(Guid flight, Guid record, SaveFlightServiceRequest input) =>
             await new SaveFlightServiceCommandHandler(Writes, Scope, new(Reader), new Clock(), NoopMobileSyncBroadcaster.Instance,
                     new Storage(), NoopFlightWorkOrderEmailQueue.Instance)
-                .Handle(new(flight, record, input, version ?? await CurrentVersion(flight)), CancellationToken.None);
+                .Handle(new(flight, record, input, await CurrentVersion(flight)), CancellationToken.None);
         public async Task<Result<FlightDetailDto>> BatchAsync(Guid id, SaveFlightOperationsBatchRequest input) =>
             await new SaveFlightOperationsBatchCommandHandler(Writes, Scope, new(Reader), Reader, new Clock(), NoopMobileSyncBroadcaster.Instance,
                     new Storage(), NoopFlightWorkOrderEmailQueue.Instance)

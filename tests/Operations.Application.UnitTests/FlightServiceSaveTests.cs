@@ -54,7 +54,7 @@ public sealed class FlightServiceSaveTests
     }
 
     [Fact]
-    public async Task Another_users_end_locks_selection_and_delete_without_locking_creator_core_corrections()
+    public async Task Unassigned_creator_can_change_selection_while_preserving_another_users_end()
     {
         await using var fixture = await Fixture.CreateAsync(assigned: false);
         var id = Guid.NewGuid();
@@ -65,23 +65,18 @@ public sealed class FlightServiceSaveTests
         var correction = await fixture.SaveAsync(id, input with { Notes = "Creator's correction preserves contributors" });
         correction.IsSuccess.ShouldBeTrue();
         correction.Value.Service.CanEdit.ShouldBeTrue();
-        correction.Value.Service.CanChangeService.ShouldBeFalse();
-        correction.Value.Service.CanDelete.ShouldBeFalse();
+        correction.Value.Service.CanChangeService.ShouldBeTrue();
+        correction.Value.Service.CanDelete.ShouldBeTrue();
         var nextServiceId = Guid.NewGuid();
         fixture.Reader.AllowedServicesOverride = new HashSet<Guid> { input.ServiceId, nextServiceId };
-        var writes = fixture.Writes.SaveCalls;
 
         var change = await fixture.SaveAsync(id, input with { ServiceId = nextServiceId });
-        var deletion = await fixture.DeleteAsync(id);
 
-        change.Error.Code.ShouldBe("Operations.FlightService.SelectionReadOnly");
-        deletion.Error.Code.ShouldBe("Operations.FlightService.DeleteReadOnly");
-        fixture.Writes.SaveCalls.ShouldBe(writes);
+        change.IsSuccess.ShouldBeTrue();
         var retained = (await fixture.ReadAsync()).Services.ShouldHaveSingleItem();
-        retained.Service.ServiceId.ShouldBe(input.ServiceId);
-        retained.Notes.ShouldBe("Creator's correction preserves contributors");
-        retained.HasOtherUserEnd.ShouldBeTrue();
-        retained.UpdatedByUserId.ShouldBe(fixture.Owner.UserId); // Last-editor audit is not contribution ownership.
+        retained.Service.ServiceId.ShouldBe(nextServiceId);
+        retained.EndedByUserId.ShouldBe(fixture.Other.UserId);
+        retained.UpdatedByUserId.ShouldBe(fixture.Owner.UserId);
     }
 
     [Fact]
@@ -133,7 +128,7 @@ public sealed class FlightServiceSaveTests
     }
 
     [Fact]
-    public async Task Legacy_end_without_known_attribution_keeps_existing_delete_protection()
+    public async Task Unassigned_employee_can_delete_legacy_work_with_an_unattributed_end()
     {
         await using var fixture = await Fixture.CreateAsync(assigned: false);
         var id = Guid.NewGuid();
@@ -145,9 +140,8 @@ public sealed class FlightServiceSaveTests
         await fixture.Db.SaveChangesAsync();
         fixture.Db.ChangeTracker.Clear();
 
-        FlightServiceDto.Map(record, fixture.Owner.UserId, true).CanDelete.ShouldBeFalse();
-        (await fixture.DeleteAsync(id)).Error.Code.ShouldBe("Operations.FlightService.DeleteReadOnly");
-        (await fixture.ReadAsync()).Services.ShouldHaveSingleItem().Id.ShouldBe(id);
+        (await fixture.DeleteAsync(id, fixture.Other)).IsSuccess.ShouldBeTrue();
+        (await fixture.ReadAsync()).Services.ShouldBeEmpty();
     }
 
     [Fact]
@@ -190,59 +184,51 @@ public sealed class FlightServiceSaveTests
         result.Value.Service.EndedByUserId.ShouldBe(fixture.Other.UserId);
         result.Value.Service.EndUtc.ShouldBe(end);
         result.Value.Service.Notes.ShouldBe(fixture.ClosedPerformerInput.Notes);
-        result.Value.Service.CanEdit.ShouldBeFalse();
-        result.Value.Service.CanSetEnd.ShouldBeFalse();
+        result.Value.Service.CanEdit.ShouldBeTrue();
+        result.Value.Service.CanSetEnd.ShouldBeTrue();
     }
 
-    [Theory]
-    [InlineData("notes")]
-    [InlineData("performer")]
-    [InlineData("media")]
-    public async Task Noncreator_cannot_mix_a_core_performer_or_media_change_with_closing_work(string change)
+    [Fact]
+    public async Task Unassigned_colleague_can_edit_work_performers_and_media_while_closing_a_service()
     {
         await using var fixture = await Fixture.CreateAsync(assigned: false);
         var id = Guid.NewGuid();
         (await fixture.SaveAsync(id, fixture.ClosedPerformerInput)).IsSuccess.ShouldBeTrue();
-        var input = fixture.ClosedPerformerInput with { EndUtc = Now.AddMinutes(30) };
-        input = change switch
+        var input = fixture.ClosedPerformerInput with
         {
-            "notes" => input with { Notes = "Unauthorized correction" },
-            "performer" => input with { Performers = [input.Performers.Single() with { StartUtc = Now }] },
-            _ => input with { Attachments = [NewImage()] }
+            EndUtc = Now.AddMinutes(30), Notes = "Colleague correction", Attachments = [NewImage()],
+            Performers = [fixture.ClosedPerformerInput.Performers.Single() with { StartUtc = Now }]
         };
-        var writes = fixture.Writes.SaveCalls;
 
         var result = await fixture.SaveAsync(id, input, fixture.Other);
 
-        result.IsFailure.ShouldBeTrue();
-        fixture.Writes.SaveCalls.ShouldBe(writes);
-        fixture.Storage.Files.ShouldBeEmpty();
+        result.IsSuccess.ShouldBeTrue();
         var service = (await fixture.ReadAsync()).Services.ShouldHaveSingleItem();
-        service.Window.ToUtc.ShouldBeNull();
-        service.Notes.ShouldBe(fixture.ClosedPerformerInput.Notes);
-        service.Performers.ShouldHaveSingleItem().Window.FromUtc.ShouldBe(fixture.ClosedPerformerInput.Performers.Single().StartUtc);
-        service.Attachments.ShouldBeEmpty();
+        service.Window.ToUtc.ShouldBe(input.EndUtc);
+        service.Notes.ShouldBe(input.Notes);
+        service.Performers.ShouldHaveSingleItem().Window.FromUtc.ShouldBe(Now);
+        service.Attachments.ShouldHaveSingleItem().Id.ShouldBe(input.Attachments!.Single().Id);
+        service.CreatedByUserId.ShouldBe(fixture.Owner.UserId);
+        service.UpdatedByUserId.ShouldBe(fixture.Other.UserId);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Creator_cannot_change_or_clear_another_users_recorded_end(bool clear)
+    public async Task Unassigned_creator_can_change_or_clear_another_users_recorded_end(bool clear)
     {
         await using var fixture = await Fixture.CreateAsync(assigned: false);
         var id = Guid.NewGuid();
         var end = Now.AddMinutes(30);
         (await fixture.SaveAsync(id, fixture.ClosedPerformerInput)).IsSuccess.ShouldBeTrue();
         (await fixture.SaveAsync(id, fixture.ClosedPerformerInput with { EndUtc = end }, fixture.Other)).IsSuccess.ShouldBeTrue();
-        var writes = fixture.Writes.SaveCalls;
 
         var result = await fixture.SaveAsync(id, fixture.ClosedPerformerInput with { EndUtc = clear ? null : end.AddMinutes(5) });
 
-        result.IsFailure.ShouldBeTrue();
-        fixture.Writes.SaveCalls.ShouldBe(writes);
+        result.IsSuccess.ShouldBeTrue();
         var service = (await fixture.ReadAsync()).Services.ShouldHaveSingleItem();
-        service.Window.ToUtc.ShouldBe(end);
-        service.EndedByUserId.ShouldBe(fixture.Other.UserId);
+        service.Window.ToUtc.ShouldBe(clear ? null : end.AddMinutes(5));
+        service.EndedByUserId.ShouldBe(clear ? null : fixture.Owner.UserId);
     }
 
     [Fact]
@@ -289,7 +275,7 @@ public sealed class FlightServiceSaveTests
     }
 
     [Fact]
-    public async Task Creator_cannot_delete_work_closed_by_someone_else()
+    public async Task Unassigned_creator_can_delete_work_closed_by_someone_else()
     {
         await using var fixture = await Fixture.CreateAsync(assigned: false);
         var id = Guid.NewGuid();
@@ -299,8 +285,8 @@ public sealed class FlightServiceSaveTests
 
         var result = await fixture.DeleteAsync(id);
 
-        result.IsFailure.ShouldBeTrue();
-        (await fixture.ReadAsync()).Services.ShouldHaveSingleItem().Id.ShouldBe(id);
+        result.IsSuccess.ShouldBeTrue();
+        (await fixture.ReadAsync()).Services.ShouldBeEmpty();
     }
 
     [Theory]
@@ -732,13 +718,13 @@ public sealed class FlightServiceSaveTests
         var result = await fixture.SaveAsync(id, fixture.ClosedPerformerInput with { EndUtc = Now.AddMinutes(30) }, fixture.Other);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Service.CanEdit.ShouldBeFalse();
+        result.Value.Service.CanEdit.ShouldBeTrue();
         result.Value.Service.EndedByUserId.ShouldBe(fixture.Other.UserId);
         result.Value.Service.Performers.ShouldHaveSingleItem().ShouldBe(original);
         var replacement = fixture.ClosedPerformerInput with { StartUtc = Now.AddMinutes(30),
             Performers = [fixture.ClosedPerformerInput.Performers.Single() with { Id = Guid.NewGuid(), StartUtc = Now.AddMinutes(30), EndUtc = null }] };
         var rejected = await fixture.SaveAsync(Guid.NewGuid(), replacement, fixture.Other);
-        rejected.Error.Code.ShouldBe("Operations.Search.NewWorkReadOnly");
+        rejected.Error.Code.ShouldBe(relocated ? "Operations.Ref.StaffStationMismatch" : "Operations.Ref.StaffInactive");
     }
 
     [Theory]
@@ -1129,7 +1115,6 @@ public sealed class FlightServiceSaveTests
         public required Guid FlightId { get; init; }
         public required Actor Owner { get; init; }
         public required Actor Other { get; init; }
-        private bool RemoveCreatorAssignmentAfterFirstSave { get; set; }
         public required SaveFlightServiceRequest Input { get; init; }
         public SaveFlightServiceRequest ClosedPerformerInput => Input with
         {
@@ -1144,16 +1129,7 @@ public sealed class FlightServiceSaveTests
             var handler = new SaveFlightServiceCommandHandler(Writes,
                 new Scope(new(Reader.StationId, acting.StaffMemberId, acting.UserId, Now)),
                 new MasterDataResolver(Reader), new Clock(), NoopMobileSyncBroadcaster.Instance, Storage, NoopFlightWorkOrderEmailQueue.Instance, Names);
-            var result = await handler.Handle(new SaveFlightServiceCommand(FlightId, recordId, input ?? Input, current), CancellationToken.None);
-            if (result.IsSuccess && RemoveCreatorAssignmentAfterFirstSave)
-            {
-                // Exercise retained own-record rights after a real scheduling assignment is removed.
-                RemoveCreatorAssignmentAfterFirstSave = false;
-                var flight = await Db.Flights.Include(item => item.AssignedEmployees).SingleAsync(item => item.Id == FlightId);
-                flight.ReplaceAssignedEmployees([], Now).IsSuccess.ShouldBeTrue();
-                await Db.SaveChangesAsync();
-            }
-            return result;
+            return await handler.Handle(new SaveFlightServiceCommand(FlightId, recordId, input ?? Input, current), CancellationToken.None);
         }
 
         public async Task SeedHistoricalServiceAsync(Guid id, SaveFlightServiceRequest input)
@@ -1229,7 +1205,7 @@ public sealed class FlightServiceSaveTests
                 [new ServiceSnapshot(reader.ServiceId, "Planned service")],
                 assigned ? [new StaffMemberSnapshot(owner.StaffMemberId, "Service creator", "E1"),
                     new StaffMemberSnapshot(other.StaffMemberId, "Other operator", "E2")]
-                    : [new StaffMemberSnapshot(owner.StaffMemberId, "Service creator", "E1")], owner.UserId, Now).Value;
+                    : [], owner.UserId, Now).Value;
             if (withArrival)
             {
                 var employee = new StaffMemberSnapshot(owner.StaffMemberId, "Receiving employee", "E1");
@@ -1243,7 +1219,7 @@ public sealed class FlightServiceSaveTests
             return new Fixture
             {
                 Db = db, Writes = new WriteBoundary(db), Storage = new MemoryStorage(), Reader = reader,
-                FlightId = flight.Id, Owner = owner, Other = other, RemoveCreatorAssignmentAfterFirstSave = !assigned,
+                FlightId = flight.Id, Owner = owner, Other = other,
                 Names = new(new Dictionary<Guid, string> { [owner.UserId] = "Original creator account", [other.UserId] = "Assigned editor account" }),
                 Input = new(reader.ServiceId, Now.AddMinutes(-30), null, "REF-1", "Service notes",
                     [new(Guid.NewGuid(), owner.StaffMemberId, Now.AddMinutes(-20))])

@@ -282,7 +282,7 @@ internal static class MobileAdHocFlights
             !ownCancellation && !ownWork && flight.ServiceRecords.Count == 0 && flight.TaskRecords.Count == 0 &&
             !flight.HasFlightResources && !flight.NonFlightWorkOrderSubmittedAtUtc.HasValue,
             flight.CancellationSubmissions.Count == 0 && ids.Count > 0, actor.UserId, ids, flight.CancellationSubmissions.Count == 0,
-            flight.CanCorrectOperationalWork(actor.StaffMemberId), names, canEditFlightDetails: true, legacyStaffAttribution: true);
+            names, canEditFlightDetails: true, legacyStaffAttribution: true);
     }
 
     internal static Error Invalid() => Error.Validation("Customer, flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");

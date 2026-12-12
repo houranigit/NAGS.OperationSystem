@@ -26,7 +26,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
     : ICommandHandler<SaveFlightOperationsBatchCommand, FlightDetailDto>
 {
     private sealed record ServiceEdit(FlightServiceBatchChange Change, FlightService? Existing, bool Matches,
-        ServiceSnapshot? Snapshot = null, TimeWindow? Window = null, IReadOnlyList<FlightServicePerformerInput>? Performers = null, bool ClosureOnly = false);
+        ServiceSnapshot? Snapshot = null, TimeWindow? Window = null, IReadOnlyList<FlightServicePerformerInput>? Performers = null);
     private sealed record TaskEdit(FlightTaskBatchChange Change, FlightTask? Existing, bool Matches,
         ResolvedFlightTaskInput? Resolved = null);
 
@@ -62,15 +62,10 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         var station = await masterData.GetStationAsync(flight.Station.StationId, ct);
         if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
-        var assigned = administrator || flight.CanCorrectOperationalWork(staffId);
-        var canAddWork = administrator || actor is not null && FlightSearchPolicy.CanAddWork(flight, actor.StaffMemberId);
-        var isUnassigned = actor is not null && FlightSearchPolicy.IsUnassignedRegular(flight, actor.StaffMemberId);
         var hasResourceInput = input.Tools is not null || input.Materials is not null || input.GeneralSupports is not null;
         if (flight.IsFlight && hasResourceInput)
             return Invalid("Flight-level resources are available for non-flights.");
         var submitNonFlight = !flight.IsFlight && flight.NonFlightWorkOrderSubmittedAtUtc is null;
-        if ((submitNonFlight || hasResourceInput) && !canAddWork)
-            return Error.Forbidden("You cannot submit this non-flight work order.", "Operations.FlightBatch.WorkOrderReadOnly");
         if (!administrator && (input.Arrival?.ReceivedByStaffMemberId is not null || input.Departure?.HandledByStaffMemberId is not null))
             return Invalid("Only a system administrator can select receiving or handling staff for these actuals.");
         if ((services.Count > 0 || tasks.Count > 0 || submitNonFlight || hasResourceInput) && flight.CancellationSubmissions.Count > 0)
@@ -79,17 +74,12 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             flight.CancellationSubmissions.Any(item => item.IsOwnedBy(staffId, actorUserId)))
             return Error.Conflict("Revert your cancellation before saving work details.", "Operations.Flight.OwnCancellationSubmitted");
 
-        var arrivalTargetResult = ArrivalTarget(flight, input.Arrival, staffId, assigned);
+        var arrivalTargetResult = ArrivalTarget(flight, input.Arrival, staffId);
         if (arrivalTargetResult.IsFailure) return arrivalTargetResult.Error;
         var arrivalTarget = arrivalTargetResult.Value;
-        var departureTargetResult = DepartureTarget(flight, input.Departure, staffId, assigned);
+        var departureTargetResult = DepartureTarget(flight, input.Departure, staffId);
         if (departureTargetResult.IsFailure) return departureTargetResult.Error;
         var departureTarget = departureTargetResult.Value;
-        if (input.Arrival is not null && actor is not null)
-        {
-            var arrivalAccess = FlightSearchPolicy.Arrival(flight, actor.StaffMemberId, arrivalTarget);
-            if (arrivalAccess.IsFailure) return arrivalAccess.Error;
-        }
         var arrivalMatches = input.Arrival is null || ArrivalMatches(arrivalTarget, input.Arrival, staffId);
         var departureShape = ValidateDeparture(input.Departure, departureTarget);
         if (departureShape.IsFailure) return departureShape.Error;
@@ -106,9 +96,6 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             {
                 if (request.PortalOnly && existing is not null && existing.CreatedByUserId != actorUserId)
                     return FlightServiceWrites.PortalDeleteReadOnly();
-                if (existing is not null && !assigned &&
-                    (existing.CreatedByUserId != actorUserId || existing.Window.ToUtc is not null && existing.EndedByUserId != actorUserId))
-                    return Error.Forbidden("Only its creator or an assigned employee can delete this service.", "Operations.FlightService.DeleteReadOnly");
                 if (existing is not null && actor is not null)
                 {
                     var eligibility = await resolver.EnsurePerformedServiceAllowedAsync(existing.Service.ServiceId, actor.StaffMemberId, flight.Station.StationId, ct);
@@ -117,8 +104,6 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
                 preparedServices.Add(new(change, existing, existing is null));
                 continue;
             }
-            if (existing is null && !canAddWork) return Error.Forbidden(
-                "Only existing open work can be completed on this unassigned flight.", "Operations.Search.NewWorkReadOnly");
             var validation = SaveFlightServiceCommandHandler.ValidateInput(service, existing);
             if (validation.IsFailure) return validation.Error;
             foreach (var attachment in service.Attachments ?? [])
@@ -131,25 +116,12 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             var coreMatches = existing is not null && SaveFlightServiceCommandHandler.CoreMatches(existing, service);
             var mediaMatches = existing is not null && await FlightServiceFiles.MatchesAsync(storage, existing, service.Attachments, ct);
             var matches = coreMatches && existing!.Window.ToUtc == service.EndUtc && mediaMatches;
-            var closureOnly = existing is not null && isUnassigned &&
-                FlightSearchPolicy.ServiceClosure(existing, service, mediaMatches);
-            if (!matches && existing is not null && isUnassigned &&
-                existing.CreatedByUserId != actorUserId && !closureOnly) return FlightSearchPolicy.ClosureReadOnly();
-            if (actor is not null && !FlightSearchPolicy.BypassServiceAllowance(flight, actor, existing, service, matches, mediaMatches))
+            if (actor is not null)
             {
                 var eligibility = await resolver.EnsurePerformedServiceAllowedAsync(service.ServiceId, actor.StaffMemberId, flight.Station.StationId, ct);
                 if (eligibility.IsFailure) return eligibility.Error;
             }
-            if (existing is not null && !matches)
-            {
-                if ((!coreMatches || !mediaMatches) && existing.CreatedByUserId != actorUserId && !assigned && !closureOnly)
-                    return Error.Forbidden("Only its creator or an assigned employee can change this service.", "Operations.FlightService.ReadOnly");
-                if (existing.Window.ToUtc != service.EndUtc && existing.Window.ToUtc is not null && existing.EndedByUserId != actorUserId && !assigned)
-                    return Error.Forbidden("Only its recorded closer or an assigned employee can change End.", "Operations.FlightService.EndReadOnly");
-                if (existing.Service.ServiceId != service.ServiceId && existing.HasOtherUserEnd && !assigned)
-                    return Error.Forbidden("The selected service cannot change after another employee records End.", "Operations.FlightService.SelectionReadOnly");
-            }
-            preparedServices.Add(new(change, existing, matches, ClosureOnly: closureOnly));
+            preparedServices.Add(new(change, existing, matches));
         }
         var preparedTasks = new List<TaskEdit>();
         foreach (var raw in tasks)
@@ -162,14 +134,9 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             {
                 if (request.PortalOnly && existing is not null && existing.CreatedByUserId != actorUserId)
                     return FlightTaskWrites.PortalDeleteReadOnly();
-                if (existing is not null && !assigned &&
-                    (existing.CreatedByUserId != actorUserId || existing.Window.ToUtc is not null && existing.EndedByUserId != actorUserId))
-                    return Error.Forbidden("Only its creator or an assigned employee can delete this task.", "Operations.FlightTask.DeleteReadOnly");
                 preparedTasks.Add(new(change, existing, existing is null));
                 continue;
             }
-            if (existing is null && !canAddWork) return Error.Forbidden(
-                "Only existing open work can be completed on this unassigned flight.", "Operations.Search.NewWorkReadOnly");
             var validation = FlightTaskInputs.Validate(task, existing);
             if (validation.IsFailure) return validation.Error;
             foreach (var attachment in task.Attachments ?? [])
@@ -182,17 +149,6 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             var coreMatches = existing is not null && FlightTaskInputs.CoreMatches(existing, task);
             var mediaMatches = existing is not null && await FlightTaskFiles.MatchesAsync(storage, existing, task.Attachments, ct);
             var matches = coreMatches && existing!.Window.ToUtc == task.EndUtc && mediaMatches;
-            var closureOnly = existing is not null && isUnassigned &&
-                FlightSearchPolicy.TaskClosure(existing, task, mediaMatches);
-            if (!matches && existing is not null && isUnassigned &&
-                existing.CreatedByUserId != actorUserId && !closureOnly) return FlightSearchPolicy.ClosureReadOnly();
-            if (existing is not null && !matches)
-            {
-                if ((!coreMatches || !mediaMatches) && existing.CreatedByUserId != actorUserId && !assigned && !closureOnly)
-                    return Error.Forbidden("Only its creator or an assigned employee can change this task.", "Operations.FlightTask.ReadOnly");
-                if (existing.Window.ToUtc != task.EndUtc && existing.Window.ToUtc is not null && existing.EndedByUserId != actorUserId && !assigned)
-                    return Error.Forbidden("Only its recorded closer or an assigned employee can change End.", "Operations.FlightTask.EndReadOnly");
-            }
             preparedTasks.Add(new(change, existing, matches));
         }
         IReadOnlyList<Guid> allowedIds = [];
@@ -241,7 +197,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             var edit = preparedServices[index];
             if (edit.Matches || edit.Change.Input is not { } service) continue;
             var keepService = edit.Existing is not null && edit.Existing.Service.ServiceId == service.ServiceId;
-            var snapshots = edit.ClosureOnly || administrator && keepService
+            var snapshots = administrator && keepService
                 ? Result.Success<IReadOnlyList<ServiceSnapshot>>([edit.Existing!.Service])
                 : await resolver.ServicesAsync([service.ServiceId], ct);
             if (snapshots.IsFailure) return snapshots.Error;
@@ -359,13 +315,13 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             {
                 removedKeys.AddRange(edit.Existing!.Attachments.Select(item => item.Details.StorageKey));
                 var removed = flight.RemoveService(edit.Change.RecordId, actorUserId, now,
-                    assignedEditorStaffMemberId: assigned ? staffId : null, administrator: administrator);
+                    editorStaffMemberId: staffId, administrator: administrator);
                 if (removed.IsFailure) return removed.Error;
             }
             else
             {
                 var saved = flight.SaveService(edit.Change.RecordId, edit.Snapshot, service.CustomerReferenceNumber, edit.Window,
-                    service.Notes, edit.Performers!, actorUserId, now, assigned ? staffId : null,
+                    service.Notes, edit.Performers!, actorUserId, now, staffId,
                     administrator: administrator);
                 if (saved.IsFailure) return saved.Error;
             }
@@ -376,7 +332,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             {
                 removedKeys.AddRange(edit.Existing!.Attachments.Select(item => item.Details.StorageKey));
                 var removed = flight.RemoveTask(edit.Change.RecordId, actorUserId, now,
-                    assignedEditorStaffMemberId: assigned ? staffId : null, administrator: administrator);
+                    editorStaffMemberId: staffId, administrator: administrator);
                 if (removed.IsFailure) return removed.Error;
             }
             else
@@ -528,7 +484,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         }
     }
 
-    private static Result<FlightArrivalSubmission?> ArrivalTarget(Flight flight, SaveFlightArrivalRequest? input, Guid? staffId, bool assigned)
+    private static Result<FlightArrivalSubmission?> ArrivalTarget(Flight flight, SaveFlightArrivalRequest? input, Guid? staffId)
     {
         if (input is null) return Result.Success<FlightArrivalSubmission?>(null);
         if (input.TargetSubmissionId == Guid.Empty) return Invalid("Target arrival submission is required.");
@@ -538,12 +494,10 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         if (target is null && flight.ArrivalSubmissions.Count == 1) target = flight.ArrivalSubmissions.Single();
         if (target is null && flight.ArrivalSubmissions.Count > 1)
             return Error.Conflict("Select the arrival submission to update.", "Operations.ArrivalSubmission.TargetRequired");
-        if (target is not null && target.SubmittedByEmployee?.StaffMemberId != staffId && !assigned)
-            return Error.Forbidden("Only assigned employees can update another employee's arrival.", "Operations.ArrivalSubmission.AssignmentRequired");
         return Result.Success(target);
     }
 
-    private static Result<FlightDepartureSubmission?> DepartureTarget(Flight flight, SaveFlightDepartureRequest? input, Guid? staffId, bool assigned)
+    private static Result<FlightDepartureSubmission?> DepartureTarget(Flight flight, SaveFlightDepartureRequest? input, Guid? staffId)
     {
         if (input is null) return Result.Success<FlightDepartureSubmission?>(null);
         if (input.TargetSubmissionId == Guid.Empty) return Invalid("Target departure submission is required.");
@@ -553,8 +507,6 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         if (target is null && flight.DepartureSubmissions.Count == 1) target = flight.DepartureSubmissions.Single();
         if (target is null && flight.DepartureSubmissions.Count > 1)
             return Error.Conflict("Select the departure submission to update.", "Operations.DepartureSubmission.TargetRequired");
-        if (target is not null && target.SubmittedByEmployee?.StaffMemberId != staffId && !assigned)
-            return Error.Forbidden("Only assigned employees can update another employee's departure.", "Operations.DepartureSubmission.AssignmentRequired");
         return Result.Success(target);
     }
 

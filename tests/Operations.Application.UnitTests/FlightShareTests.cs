@@ -84,9 +84,10 @@ public sealed class FlightShareTests
     {
         await using var f = new Fixture(); var flight = await f.Seed(withArrival: true);
         var before = await f.Detail(flight.Id, f.RecipientStaff, f.Recipient);
-        before.Value.IsUnassignedSearchFlight.ShouldBeTrue(); before.Value.CanAddServices.ShouldBe(false);
-        before.Value.CanSaveArrival.ShouldBeFalse(); before.Value.CanShare.ShouldBeFalse();
+        before.Value.IsUnassignedSearchFlight.ShouldBeTrue(); before.Value.CanAddServices.ShouldBe(true);
+        before.Value.CanSaveArrival.ShouldBeTrue(); before.Value.CanShare.ShouldBeTrue();
         (await f.Publish(flight.Id, Guid.NewGuid(), new("Continue work", [f.RecipientStaff]))).IsSuccess.ShouldBeTrue();
+        (await f.Publish(flight.Id, Guid.NewGuid(), new("Follow-up", [f.AuthorStaff]), f.RecipientStaff, f.Recipient)).IsSuccess.ShouldBeTrue();
         var after = await f.Detail(flight.Id, f.RecipientStaff, f.Recipient);
         JsonSerializer.Serialize(after.Value).ShouldBe(JsonSerializer.Serialize(before.Value));
         var normal = await new GetMobileFlightsQueryHandler(f.Db, f.Scope(f.RecipientStaff, f.Recipient), NoopCustomerLogoReader.Instance, f.Reader)
@@ -120,17 +121,15 @@ public sealed class FlightShareTests
     }
 
     [Theory]
-    [InlineData("unassigned", "Operations.FlightShare.AssignmentRequired")]
     [InlineData("canceled", "Operations.FlightShare.Canceled")]
     [InlineData("too-early", "Operations.Flight.NotFound")]
     [InlineData("wrong-station", "Operations.Flight.NotFound")]
     [InlineData("ad-hoc", "Operations.Flight.NotFound")]
     [InlineData("landing", "Operations.Flight.NotFound")]
-    public async Task Publishers_cannot_widen_assignment_station_type_or_lifecycle_eligibility(string kind, string expected)
+    public async Task Publishers_cannot_widen_station_type_or_lifecycle_eligibility(string kind, string expected)
     {
         await using var f = new Fixture(); var flight = await f.Seed(kind: kind);
-        var result = await f.Publish(flight.Id, Guid.NewGuid(), new(), kind == "unassigned" ? f.RecipientStaff : f.AuthorStaff,
-            kind == "unassigned" ? f.Recipient : f.Author);
+        var result = await f.Publish(flight.Id, Guid.NewGuid(), new());
         result.Error.Code.ShouldBe(expected); (await f.Db.FlightShares.CountAsync()).ShouldBe(0);
     }
 

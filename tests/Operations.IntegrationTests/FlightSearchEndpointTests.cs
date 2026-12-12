@@ -59,6 +59,13 @@ public sealed partial class FlightVisibilityScopeTests
         {
             var individual = await OperationsBatchDetailAsync(client, detail.Id);
             JsonSerializer.Serialize(detail).ShouldBe(JsonSerializer.Serialize(individual));
+            detail.IsUnassignedSearchFlight.ShouldBe(detail.Id == unassigned);
+            detail.CanSaveArrival.ShouldBeTrue();
+            detail.CanSaveDeparture.ShouldBeTrue();
+            detail.CanSaveCancellation.ShouldBeTrue();
+            detail.CanAddServices.ShouldBe(true);
+            detail.CanAddTasks.ShouldBe(true);
+            detail.CanShare.ShouldBeTrue();
         }
     }
 
@@ -250,7 +257,7 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
-    public async Task Unassigned_first_combined_save_is_account_history_across_clients_and_later_additions_are_blocked()
+    public async Task Unassigned_combined_save_keeps_account_history_and_allows_later_additions_across_clients()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync(); var refs = await SetupMasterDataAsync(admin);
         var staff = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
@@ -262,21 +269,25 @@ public sealed partial class FlightVisibilityScopeTests
         var original = await OperationsBatchDetailAsync(client, id);
         using var response = await SendOperationsBatchAsync(client, id, first, original.RowVersion);
         response.StatusCode.ShouldBe(HttpStatusCode.OK); var saved = (await response.Content.ReadFromJsonAsync<FlightDetailDto>())!;
-        saved.AssignedEmployees.ShouldBeEmpty(); saved.CanAddServices.ShouldBe(false); saved.CanAddTasks.ShouldBe(false);
+        saved.AssignedEmployees.ShouldBeEmpty(); saved.CanAddServices.ShouldBe(true); saved.CanAddTasks.ShouldBe(true);
         using var secondDevice = factory.CreateClient(); secondDevice.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
         var history = (await secondDevice.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/history"))!;
         history.Items.ShouldHaveSingleItem().Id.ShouldBe(id); history.Items.Single().LastInteractionAtUtc.ShouldNotBeNull();
         (await secondDevice.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/search"))!.Items.ShouldHaveSingleItem().Id.ShouldBe(id);
-        using var denied = await SendServiceAsync(client, id, Guid.NewGuid(), ServiceInput(refs.ServiceId, staff.StaffId), saved.RowVersion);
-        denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         var beforeReplay = history.Items.Single().LastInteractionAtUtc;
         using var replay = await SendOperationsBatchAsync(client, id, first, original.RowVersion);
         replay.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/history"))!.Items.Single().LastInteractionAtUtc.ShouldBe(beforeReplay);
+        using var addition = await SendTaskAsync(secondDevice, id, Guid.NewGuid(), TaskInput(staff.StaffId), saved.RowVersion);
+        addition.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await OperationsBatchDetailAsync(client, id);
+        updated.Tasks!.Count.ShouldBe(2);
+        updated.AssignedEmployees.ShouldBeEmpty();
+        (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile?category=MyFlights"))!.Items.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Search_foreign_work_closes_outside_service_allowance_without_core_edits_assignments_or_new_work()
+    public async Task Search_foreign_work_requires_same_service_allowance_as_assigned_staff_even_for_closure()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync(); var refs = await SetupMasterDataAsync(admin);
         var author = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
@@ -298,20 +309,34 @@ public sealed partial class FlightVisibilityScopeTests
             using var changed = await admin.SendAsync(allowanceRequest); changed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         }
         var before = await OperationsBatchSnapshotAsync(client, id); var detail = before.Detail;
-        detail.Services!.Single().CanCloseOnly.ShouldBeTrue(); detail.Services.Single().CanEdit.ShouldBeFalse();
-        detail.Tasks!.Single().CanCloseOnly.ShouldBeTrue(); detail.CanAddServices.ShouldBe(false); detail.CanSaveArrival.ShouldBeFalse();
-        var end = DateTimeOffset.UtcNow; var closed = service with { EndUtc = end, Attachments = null,
+        detail.Services!.Single().CanCloseOnly.ShouldBeFalse();
+        detail.Services!.Single().CanEdit.ShouldBeFalse();
+        detail.Services!.Single().CanSetEnd.ShouldBeFalse();
+        detail.Tasks!.Single().CanEdit.ShouldBeTrue();
+        // Removing the allowance for this service leaves the shared Unknown service available.
+        detail.AllowedServiceIds!.ShouldNotContain(refs.ServiceId);
+        detail.CanAddServices.ShouldBe((await OperationsBatchDetailAsync(owner, id)).CanAddServices);
+        detail.CanAddTasks.ShouldBe(true);
+        detail.CanSaveArrival.ShouldBeTrue();
+        var end = DateTimeOffset.UtcNow;
+        var closed = service with { EndUtc = end, Attachments = null,
             Performers = service.Performers.Select(item => item with { EndUtc = end }).ToArray() };
-        using (var tampered = await SendServiceAsync(client, id, serviceId, closed with { Notes = "Foreign notes" }, detail.RowVersion))
-            tampered.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        await AssertOperationsBatchUnchangedAsync(client, id, before);
+        foreach (var operatorClient in new[] { owner, client })
+        {
+            using var denied = await SendServiceAsync(operatorClient, id, serviceId, closed, detail.RowVersion);
+            denied.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await denied.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+                .ShouldBe("Operations.WorkOrder.ServiceNotAllowed");
+        }
         var closedTask = task with { EndUtc = end, Performers = task.Performers.Select(item => item with { EndUtc = end }).ToArray() };
         using var response = await SendOperationsBatchAsync(client, id, new(Departure: new(end.AddMinutes(1), null, null, null),
             ServiceChanges: [new(serviceId, closed)], TaskChanges: [new(taskId, closedTask)]), detail.RowVersion);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK); var saved = (await response.Content.ReadFromJsonAsync<FlightDetailDto>())!;
-        saved.Services!.Single().Attachments.ShouldHaveSingleItem(); saved.Services.Single().CanSetEnd.ShouldBeFalse();
-        saved.Tasks!.Single().CanSetEnd.ShouldBeFalse(); saved.AssignedEmployees.Select(item => item.StaffMemberId).ShouldBe([author.StaffId]);
-        using (var deniedDelete = await DeleteServiceAsync(client, id, serviceId, saved.RowVersion)) deniedDelete.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/history"))!.Items.ShouldHaveSingleItem().Id.ShouldBe(id);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("Operations.WorkOrder.ServiceNotAllowed");
+        using var deniedDelete = await DeleteServiceAsync(client, id, serviceId, detail.RowVersion);
+        deniedDelete.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await AssertOperationsBatchUnchangedAsync(client, id, before);
+        (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/history"))!.Items.ShouldBeEmpty();
     }
 }

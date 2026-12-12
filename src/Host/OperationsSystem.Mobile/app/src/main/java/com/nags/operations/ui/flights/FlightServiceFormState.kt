@@ -139,11 +139,10 @@ internal fun serviceInputFingerprint(input: SaveFlightServiceRequest): String {
 internal fun serviceEditorValidation(item: FlightServiceDraft, request: SaveFlightServiceRequest, flight: FlightDetail,
     catalogs: FlightOperationsCatalogs, rowVersion: String, actualArrival: String?, actualDeparture: String?): Map<String, Int> = buildMap {
     val completionOnly = flight.services.firstOrNull { it.id == item.id }?.canCloseOnly == true
-    val errors = request.validationErrors(rowVersion, actualArrival, actualDeparture,
-        if (completionOnly) null else flight.allowedServiceIds?.toSet())
+    val errors = request.validationErrors(rowVersion, actualArrival, actualDeparture, flight.allowedServiceIds?.toSet())
     if (actualArrival.isNullOrBlank()) put("startUtc", R.string.flight_arrival_before_work)
-    if (!completionOnly && ("serviceId" in errors || flight.allowedServiceIds?.none { it.equals(request.serviceId, true) } != false ||
-        catalogs.services.none { it.id.equals(request.serviceId, true) && !it.isAircraftPerLanding })) put("serviceId", R.string.service_validation_service)
+    if ("serviceId" in errors || flight.allowedServiceIds?.none { it.equals(request.serviceId, true) } != false ||
+        catalogs.services.none { it.id.equals(request.serviceId, true) && !it.isAircraftPerLanding }) put("serviceId", R.string.service_validation_service)
     if (completionOnly && request.endUtc == null) put("endUtc", R.string.flight_complete_work_end_required)
     if ("startUtc" in errors) put("startUtc", R.string.service_validation_start)
     if ("endUtc" in errors) put("endUtc", R.string.service_validation_end)

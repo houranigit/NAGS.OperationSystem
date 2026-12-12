@@ -102,9 +102,7 @@ fun FlightDetail.arrivalEditable(): Boolean = !isApprovalLocked && canSaveArriva
         it.submittedByEmployee.staffMemberId.equals(currentStaffMemberId, ignoreCase = true)
     })
 
-/** Corrections preserve attribution; station-wide categories share assigned employees' operational authority. */
+/** A targeted correction preserves the original submitter. */
 fun FlightDetail.canUpdateArrivalSubmission(submissionId: String): Boolean =
     !isApprovalLocked && canSaveArrival && validArrivalId(currentStaffMemberId) && !hasOwnCancellation() &&
-        arrivalSubmissions.any { it.id.equals(submissionId, true) &&
-            (it.submittedByEmployee.staffMemberId.equals(currentStaffMemberId, true) || isPerLanding || isAdHocFlight ||
-                assignedEmployees.any { employee -> employee.staffMemberId.equals(currentStaffMemberId, true) }) }
+        arrivalSubmissions.any { it.id.equals(submissionId, true) }

@@ -76,6 +76,34 @@ public sealed class FlightInvitationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Unassigned_staff_can_invite_a_colleague_without_joining_the_roster(bool mobileOnly)
+    {
+        await using var db = NewDb();
+        var reader = new SchedulingMasterDataReader();
+        var inviter = Staff(reader.StationId, "Inviter");
+        var invited = Staff(reader.StationId, "Invited");
+        var assigned = Staff(reader.StationId, "Assigned");
+        foreach (var staff in new[] { inviter, invited, assigned })
+            reader.StaffMembers.Add(staff.Id, staff);
+        var scope = new StaticScope(new OperationsScopeContext(UserType.StationStaff, reader.StationId, inviter.Id));
+        var flight = FlightFor(reader.StationId, [Snapshot(assigned)]);
+        db.Flights.Add(flight);
+        await db.SaveChangesAsync();
+
+        var options = await new GetFlightInvitationOptionsQueryHandler(db, scope, reader, MobileScope(scope))
+            .Handle(new(flight.Id, mobileOnly), CancellationToken.None);
+        options.Value.ShouldContain(employee => employee.StaffMemberId == invited.Id);
+        options.Value.ShouldNotContain(employee => employee.StaffMemberId == assigned.Id);
+        var invitation = await Handler(db, reader, scope).Handle(new(flight.Id, [invited.Id], flight.RowVersion, mobileOnly), CancellationToken.None);
+
+        invitation.IsSuccess.ShouldBeTrue();
+        flight.AssignedEmployees.Select(item => item.Employee.StaffMemberId).ShouldBe([assigned.Id, invited.Id], ignoreOrder: true);
+        (await db.OutboxMessages.CountAsync()).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task InvalidInvitationTarget_DoesNotChangeRosterOrQueueEvents(bool wrongStation)
     {
         await using var db = NewDb();

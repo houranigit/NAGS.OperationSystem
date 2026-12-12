@@ -49,6 +49,4 @@ fun FlightDetail.departureEditable(): Boolean = !isApprovalLocked && canSaveDepa
 /** A targeted correction never creates a report on behalf of the signed-in employee. */
 fun FlightDetail.canUpdateDepartureSubmission(submissionId: String): Boolean =
     !isApprovalLocked && canSaveDeparture && validArrivalId(currentStaffMemberId) && !hasOwnCancellation() &&
-        departureSubmissions.any { it.id.equals(submissionId, true) &&
-            (it.submittedByEmployee.staffMemberId.equals(currentStaffMemberId, true) || isPerLanding || isAdHocFlight ||
-                assignedEmployees.any { employee -> employee.staffMemberId.equals(currentStaffMemberId, true) }) }
+        departureSubmissions.any { it.id.equals(submissionId, true) }

@@ -153,11 +153,13 @@ public sealed class FlightSubmissionCorrectionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Per_landing_colleague_can_correct_foreign_actuals_and_read_signatures_without_assignment(bool departure)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Unassigned_colleague_can_correct_foreign_actuals_and_read_signatures(bool departure, bool perLanding)
     {
-        await using var fixture = await Fixture.CreateAsync(assigned: false, anotherDeparture: true);
+        await using var fixture = await Fixture.CreateAsync(assigned: false, anotherDeparture: true, perLanding: perLanding);
 
         var result = await fixture.CorrectAsync(departure);
 
@@ -169,11 +171,13 @@ public sealed class FlightSubmissionCorrectionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Untargeted_per_landing_peer_correction_uses_station_authority(bool departure)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Untargeted_peer_correction_uses_station_authority(bool departure, bool perLanding)
     {
-        await using var fixture = await Fixture.CreateAsync(assigned: false);
+        await using var fixture = await Fixture.CreateAsync(assigned: false, perLanding: perLanding);
 
         var result = await fixture.CorrectAsync(departure, target: false);
 
@@ -375,10 +379,10 @@ public sealed class FlightSubmissionCorrectionTests
         public async Task<Flight> ReadAsync()
         {
             Db.ChangeTracker.Clear();
-            return await Db.Flights.Include(f => f.ArrivalSubmissions).Include(f => f.DepartureSubmissions).SingleAsync();
+            return await Db.Flights.Include(f => f.ArrivalSubmissions).Include(f => f.DepartureSubmissions).Include(f => f.AssignedEmployees).SingleAsync();
         }
 
-        public static async Task<Fixture> CreateAsync(bool assigned = true, bool anotherDeparture = false, bool anotherArrival = false)
+        public static async Task<Fixture> CreateAsync(bool assigned = true, bool anotherDeparture = false, bool anotherArrival = false, bool perLanding = false)
         {
             var db = new OperationsDbContext(new DbContextOptionsBuilder<OperationsDbContext>()
                 .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -396,11 +400,11 @@ public sealed class FlightSubmissionCorrectionTests
             var flight = Flight.ScheduleNew(new CustomerSnapshot(Guid.NewGuid(), "SV", "Customer"),
                 new StationSnapshot(reader.StationId, "RUH", "Riyadh"), new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
                 FlightNumber.Create("SV100", "SV").Value, ScheduledTime.Create(Now.AddHours(-1), Now.AddHours(1)).Value,
-                aircraft, [new ServiceSnapshot(assigned ? reader.ServiceId : WellKnownMasterDataIds.AircraftPerLandingService, "Service")],
+                aircraft, [new ServiceSnapshot(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : reader.ServiceId, "Service")],
                 assigned ? [editor, author] : [], authorUserId, Now.AddHours(-2)).Value;
             var arrival = flight.SubmitArrival(author, ArrivalDetails.Create("REF", Now.AddHours(-1), aircraft, "HZ-TEST", receiver, "Arrival").Value,
                 authorUserId, Now.AddMinutes(-10)).Value;
-            if (assigned)
+            if (!perLanding)
             {
                 var window = TimeWindow.Create(Now.AddMinutes(-40), Now.AddMinutes(-20)).Value;
                 flight.AddService(new(reader.ServiceId, "Service"), null, window, null, authorUserId, Now,

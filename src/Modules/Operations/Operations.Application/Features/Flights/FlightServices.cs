@@ -68,27 +68,13 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
         }
         var mediaMatches = existing is not null && await FlightServiceFiles.MatchesAsync(storage, existing, input.Attachments, cancellationToken);
         var coreMatches = existing is not null && CoreMatches(existing, input);
-        var assignedCorrection = flight.CanCorrectOperationalWork(actor.StaffMemberId);
         var names = await FlightWorkAttribution.NamesAsync(userNames,
             new Guid?[] { existing?.CreatedByUserId, existing?.EndedByUserId, existing?.UpdatedByUserId, actor.UserId }, cancellationToken);
-        var matches = existing is not null && coreMatches && existing.Window.ToUtc == input.EndUtc && mediaMatches;
-        var closureOnly = existing is not null && FlightSearchPolicy.IsUnassignedRegular(flight, actor.StaffMemberId) &&
-            FlightSearchPolicy.ServiceClosure(existing, input, mediaMatches);
-        if (!matches && existing is not null && FlightSearchPolicy.IsUnassignedRegular(flight, actor.StaffMemberId) &&
-            existing.CreatedByUserId != actor.UserId && !closureOnly) return FlightSearchPolicy.ClosureReadOnly();
-        var allowedServices = await resolver.AllowedServiceIdsForStaffAsync(actor.StaffMemberId, flight.Station.StationId, cancellationToken);
-        if (allowedServices.IsFailure) return allowedServices.Error;
-        var serviceAllowed = allowedServices.Value.Contains(input.ServiceId);
-        if (!serviceAllowed && !FlightSearchPolicy.BypassServiceAllowance(flight, actor, existing, input, matches, mediaMatches))
-            return Error.Validation("This service is not allowed for your manpower type.", "Operations.WorkOrder.ServiceNotAllowed");
+        var eligibility = await resolver.EnsurePerformedServiceAllowedAsync(input.ServiceId, actor.StaffMemberId, flight.Station.StationId, cancellationToken);
+        if (eligibility.IsFailure) return eligibility.Error;
         if (existing is not null && coreMatches && existing.Window.ToUtc == input.EndUtc && mediaMatches)
-            return Saved(flight, existing, actor.UserId, assignedCorrection, names, !serviceAllowed);
+            return Saved(flight, existing, actor.UserId, names);
 
-        if (existing is null)
-        {
-            var newWork = FlightSearchPolicy.NewWork(flight, actor.StaffMemberId);
-            if (newWork.IsFailure) return newWork.Error;
-        }
         var arrivalRequired = FlightActualRules.RequireArrival(flight, actor.StaffMemberId);
         if (arrivalRequired.IsFailure) return arrivalRequired.Error;
         var chronology = FlightActualRules.Chronology(flight, actor.StaffMemberId);
@@ -101,15 +87,6 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
         if (completed.IsFailure) return completed.Error;
         var closedPerformers = FlightServiceBounds.RequireClosedPerformers(input);
         if (closedPerformers.IsFailure) return closedPerformers.Error;
-        if (existing is not null)
-        {
-            if ((!coreMatches || !mediaMatches) && existing.CreatedByUserId != actor.UserId && !assignedCorrection && !closureOnly)
-                return Error.Forbidden("Only its creator or an assigned employee can change this service.", "Operations.FlightService.ReadOnly");
-            if (existing.Window.ToUtc != input.EndUtc && existing.Window.ToUtc is not null && existing.EndedByUserId != actor.UserId && !assignedCorrection)
-                return Error.Forbidden("Only its recorded closer or an assigned employee can change or clear End.", "Operations.FlightService.EndReadOnly");
-            if (existing.Service.ServiceId != input.ServiceId && existing.HasOtherUserEnd && !assignedCorrection)
-                return Error.Forbidden("The selected service cannot change after another employee has entered its end time.", "Operations.FlightService.SelectionReadOnly");
-        }
         if (!flight.RowVersion.SequenceEqual(request.RowVersion)) return ConcurrencyErrors.Stale;
         var approvalLock = flight.EnsureApprovalAllowsEdit();
         if (approvalLock.IsFailure) return approvalLock.Error;
@@ -121,8 +98,7 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
                 (s.Performers.Any(p => performerIds.Contains(p.Id)) || s.Attachments.Any(a => attachmentIds.Contains(a.Id)))), cancellationToken);
         if (foreignIds)
             return Error.Conflict("A service or child record ID is already in use.", "Operations.FlightService.IdConflict");
-        var services = closureOnly ? Result.Success<IReadOnlyList<ServiceSnapshot>>([existing!.Service])
-            : await resolver.ServicesAsync([input.ServiceId], cancellationToken);
+        var services = await resolver.ServicesAsync([input.ServiceId], cancellationToken);
         if (services.IsFailure) return services.Error;
         // Retained stable performer selections preserve their historical snapshots after a move
         // or deactivation. New/replaced selections must still be active at the flight's station.
@@ -144,7 +120,7 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
         }
         var serviceSnapshot = existing is not null && existing.CreatedByUserId != actor.UserId && existing.Service.ServiceId == input.ServiceId ? existing.Service : services.Value.Single();
         var saved = flight.SaveService(request.RecordId, serviceSnapshot, input.CustomerReferenceNumber, window.Value, input.Notes,
-            performers, actor.UserId, clock.GetUtcNow(), assignedCorrection ? actor.StaffMemberId : null);
+            performers, actor.UserId, clock.GetUtcNow(), actor.StaffMemberId);
         if (saved.IsFailure) return saved.Error;
         var record = saved.Value;
         var createdKeys = new List<string>();
@@ -213,7 +189,7 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
         }
         await FlightServiceFiles.DeleteUnreferencedAsync(db, storage, removedKeys);
         FlightServiceWrites.Notify(mobileSync, clock);
-        return Saved(flight, record, actor.UserId, assignedCorrection, names, !serviceAllowed);
+        return Saved(flight, record, actor.UserId, names);
     }
 
     internal static Result ValidateInput(SaveFlightServiceRequest input, FlightService? existing)
@@ -261,13 +237,12 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
         service.Performers.Count == input.Performers.Count && service.Performers.All(p => input.Performers.Any(i =>
             i.Id == p.Id && i.StaffMemberId == p.Employee.StaffMemberId && i.StartUtc == p.Window.FromUtc && i.EndUtc == p.Window.ToUtc));
 
-    private static FlightServiceSavedDto Saved(Flight flight, FlightService service, Guid actor, bool assignedCorrection, IReadOnlyDictionary<Guid, string> names, bool forceCloseOnly = false)
+    private static FlightServiceSavedDto Saved(Flight flight, FlightService service, Guid actor, IReadOnlyDictionary<Guid, string> names)
     {
         var counts = FlightServiceWrites.Counts(flight);
-        return new(FlightServiceDto.Map(service, actor, true, assignedCorrection, names.GetValueOrDefault(service.CreatedByUserId),
+        return new(FlightServiceDto.Map(service, actor, true, names.GetValueOrDefault(service.CreatedByUserId),
             service.EndedByUserId is { } closer ? names.GetValueOrDefault(closer) : null,
-            service.UpdatedByUserId is { } updater ? names.GetValueOrDefault(updater) : null,
-            closeOnly: !assignedCorrection && (service.CreatedByUserId != actor || forceCloseOnly)), Convert.ToBase64String(flight.RowVersion), counts.Active, counts.Completed);
+            service.UpdatedByUserId is { } updater ? names.GetValueOrDefault(updater) : null), Convert.ToBase64String(flight.RowVersion), counts.Active, counts.Completed);
     }
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static string NormalizeFileName(string value)
@@ -296,15 +271,12 @@ public sealed class DeleteFlightServiceCommandHandler(IOperationsDbContext db, I
         {
             var eligibility = await resolver.EnsurePerformedServiceAllowedAsync(record.Service.ServiceId, resolved.Value.StaffMemberId, flight.Station.StationId, cancellationToken);
             if (eligibility.IsFailure) return eligibility.Error;
-            var assignedCorrection = flight.CanCorrectOperationalWork(resolved.Value.StaffMemberId);
-            if (!assignedCorrection && (record.CreatedByUserId != resolved.Value.UserId || record.Window.ToUtc is not null && record.EndedByUserId != resolved.Value.UserId))
-                return Error.Forbidden("Only its creator can delete a service, and another employee's end time must be retained.", "Operations.FlightService.DeleteReadOnly");
             if (!flight.RowVersion.SequenceEqual(request.RowVersion)) return ConcurrencyErrors.Stale;
             var approvalLock = flight.EnsureApprovalAllowsEdit();
             if (approvalLock.IsFailure) return approvalLock.Error;
             var keys = record.Attachments.Select(a => a.Details.StorageKey).ToArray();
             var removed = flight.RemoveService(record.Id, resolved.Value.UserId, clock.GetUtcNow(),
-                assignedEditorStaffMemberId: assignedCorrection ? resolved.Value.StaffMemberId : null);
+                editorStaffMemberId: resolved.Value.StaffMemberId);
             if (removed.IsFailure) return removed.Error;
             if (record.CreatedByUserId != resolved.Value.UserId)
             {

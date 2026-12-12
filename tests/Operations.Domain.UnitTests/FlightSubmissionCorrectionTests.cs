@@ -6,10 +6,12 @@ namespace Operations.Domain.UnitTests;
 
 public sealed class FlightSubmissionCorrectionTests
 {
-    [Fact]
-    public void Assigned_employee_corrects_exact_targets_without_replacing_original_attribution_or_acceptance()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Colleague_corrects_exact_targets_without_replacing_original_attribution_or_acceptance(bool assigned)
     {
-        var fixture = new Fixture(assigned: true);
+        var fixture = new Fixture(assigned);
         var correctedAt = TestData.Now.AddMinutes(10);
         var arrivalDetails = fixture.ArrivalDetails("HZ-CORRECTED");
         var departureDetails = fixture.DepartureDetails("Corrected departure");
@@ -42,7 +44,7 @@ public sealed class FlightSubmissionCorrectionTests
     }
 
     [Fact]
-    public void Foreign_target_requires_assignment_even_for_identical_details()
+    public void Unassigned_colleague_replaying_identical_details_does_not_create_an_update()
     {
         var fixture = new Fixture(assigned: false);
 
@@ -51,8 +53,9 @@ public sealed class FlightSubmissionCorrectionTests
         var departure = fixture.Flight.SubmitDeparture(fixture.Editor, fixture.Departure.Details,
             fixture.EditorUserId, TestData.Now.AddMinutes(10), fixture.Departure.Id);
 
-        arrival.Error.Code.ShouldBe("Operations.ArrivalSubmission.AssignmentRequired");
-        departure.Error.Code.ShouldBe("Operations.DepartureSubmission.AssignmentRequired");
+        arrival.Value.ShouldBeSameAs(fixture.Arrival);
+        departure.Value.ShouldBeSameAs(fixture.Departure);
+        fixture.Flight.AssignedEmployees.ShouldBeEmpty();
         fixture.Arrival.UpdatedAtUtc.ShouldBeNull();
         fixture.Departure.UpdatedAtUtc.ShouldBeNull();
         fixture.Flight.ArrivalSubmissions.ShouldHaveSingleItem();

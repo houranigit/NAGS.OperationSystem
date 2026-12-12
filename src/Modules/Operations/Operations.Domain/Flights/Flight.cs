@@ -128,10 +128,8 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         };
     }
 
-    /// <summary>The application resolves a station-scoped staff actor before allowing these normal-work corrections.</summary>
-    public bool CanCorrectOperationalWork(Guid? staffMemberId) => staffMemberId is { } id && id != Guid.Empty &&
-        (!IsFlight || IsPerLanding || IsAdHoc ||
-         _assignedEmployees.Any(employee => employee.Employee.StaffMemberId == id));
+    // Staff identity comes from the station-scoped work request, independently of the roster.
+    private static bool HasStaffEditor(Guid? staffMemberId) => staffMemberId is { } id && id != Guid.Empty;
 
     public bool CanEditAdHocDetails(Guid userId) => !IsApprovalLocked && IsAdHoc &&
         CreatedByUserId == userId && !HasOperationalRecords();
@@ -422,9 +420,6 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             return Error.NotFound("Arrival submission not found.", "Operations.ArrivalSubmission.NotFound");
         if (submission is null && staffId is null && _arrivalSubmissions.Count > 0)
             return Error.Conflict("Select the arrival submission to update.", "Operations.ArrivalSubmission.TargetRequired");
-        if (submission is not null && staffId is not null && submission.SubmittedByEmployee?.StaffMemberId != staffId &&
-            !CanCorrectOperationalWork(staffId))
-            return Error.Forbidden("Only assigned employees can update another employee's arrival.", "Operations.ArrivalSubmission.AssignmentRequired");
         if (submission is not null)
         {
             if (submission.Details == details)
@@ -477,9 +472,6 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             return Error.NotFound("Departure submission not found.", "Operations.DepartureSubmission.NotFound");
         if (submission is null && staffId is null && _departureSubmissions.Count > 0)
             return Error.Conflict("Select the departure submission to update.", "Operations.DepartureSubmission.TargetRequired");
-        if (submission is not null && staffId is not null && submission.SubmittedByEmployee?.StaffMemberId != staffId &&
-            !CanCorrectOperationalWork(staffId))
-            return Error.Forbidden("Only assigned employees can update another employee's departure.", "Operations.DepartureSubmission.AssignmentRequired");
         if (submission?.Details.Atd != details.Atd)
         {
             var timeline = ValidateDepartureBeforeReturnToRamp(details.Atd);
@@ -550,7 +542,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     /// <summary>Atomically saves one normal service and its complete performer list under stable client IDs.</summary>
     public Result<FlightService> SaveService(Guid recordId, ServiceSnapshot? service, string? customerReferenceNumber,
         TimeWindow? window, string? notes, IReadOnlyList<FlightServicePerformerInput> performers, Guid userId, DateTimeOffset now,
-        Guid? assignedEditorStaffMemberId = null, bool administrator = false)
+        Guid? editorStaffMemberId = null, bool administrator = false)
     {
         var check = ValidateServiceWrite(userId, null);
         if (check.IsFailure) return check.Error;
@@ -558,7 +550,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         if (existing?.ReturnToRampId is not null)
             return Error.NotFound("Performed service was not found on this flight.", "Operations.FlightService.NotFound");
         if (existing is not null && service is not null && existing.Service.ServiceId != service.ServiceId && existing.HasOtherUserEnd &&
-            !administrator && !CanCorrectOperationalWork(assignedEditorStaffMemberId))
+            !administrator && !HasStaffEditor(editorStaffMemberId))
             return FlightService.SelectionReadOnly();
         var created = FlightService.Create(Id, service, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), id: recordId);
         if (created.IsFailure) return created.Error;
@@ -1139,13 +1131,13 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     }
 
     public Result<FlightService> RemoveService(Guid serviceId, Guid userId, DateTimeOffset now, Guid? returnToRampId = null,
-        Guid? assignedEditorStaffMemberId = null, bool administrator = false)
+        Guid? editorStaffMemberId = null, bool administrator = false)
     {
         var found = FindServiceForWrite(serviceId, userId, returnToRampId);
         if (found.IsFailure)
             return found.Error;
         if (found.Value.HasOtherUserEnd &&
-            !(returnToRampId is null && (administrator || CanCorrectOperationalWork(assignedEditorStaffMemberId))))
+            !(returnToRampId is null && (administrator || HasStaffEditor(editorStaffMemberId))))
             return Error.Forbidden("A service with another employee's end time cannot be deleted.", "Operations.FlightService.DeleteReadOnly");
         if (returnToRampId is { } occurrenceId)
         {
@@ -1162,13 +1154,13 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     }
 
     public Result<FlightTask> RemoveTask(Guid taskId, Guid userId, DateTimeOffset now, Guid? returnToRampId = null,
-        Guid? assignedEditorStaffMemberId = null, bool administrator = false)
+        Guid? editorStaffMemberId = null, bool administrator = false)
     {
         var found = FindTaskForWrite(taskId, userId, returnToRampId);
         if (found.IsFailure)
             return found.Error;
         if (found.Value.ReturnToRampId is null && found.Value.HasOtherUserEnd &&
-            !(returnToRampId is null && (administrator || CanCorrectOperationalWork(assignedEditorStaffMemberId))))
+            !(returnToRampId is null && (administrator || HasStaffEditor(editorStaffMemberId))))
             return Error.Forbidden("A task with another employee's end time cannot be deleted.", "Operations.FlightTask.DeleteReadOnly");
         if (returnToRampId is { } occurrenceId)
         {

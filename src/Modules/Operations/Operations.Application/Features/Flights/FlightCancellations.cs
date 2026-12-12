@@ -71,8 +71,6 @@ public sealed class SaveFlightCancellationCommandHandler(
         if ((actor is not null || existing is null) && flight.HasSubmittedActuals(actor?.StaffMemberId, access.UserId))
             return Error.Conflict("You already submitted work details for this flight and cannot submit cancellation.",
                 "Operations.Flight.OwnWorkSubmitted");
-        if (actor is not null && existing is null && FlightSearchPolicy.IsUnassignedRegular(flight, actor.StaffMemberId))
-            return Error.Forbidden("Cancellation is read-only on this unassigned flight.", "Operations.Search.CancellationReadOnly");
         var input = request.Cancellation;
         var type = input.CancellationType ?? existing?.Details.Type ?? CancellationType.Unplanned;
         var details = CancellationDetails.Create(input.CanceledAtUtc, input.Remarks, type);

@@ -123,17 +123,17 @@ public sealed class FlightReturnToRampSaveTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Unassigned_searcher_can_create_start_and_close_rtr_without_gaining_normal_work_rights(bool foreignOccurrence)
+    public async Task Unassigned_searcher_can_create_start_and_close_rtr_while_approved_work_stays_locked(bool foreignOccurrence)
     {
         await using var f = await Fixture.Create(assigned: false, approve: false);
         await f.SeedNormalWorkClosedByOther();
         var before = await f.Detail(); before.IsSuccess.ShouldBeTrue();
-        AssertUnassignedPermissions(before.Value);
+        AssertApprovedWorkLocked(before.Value);
         var id = Guid.NewGuid();
         var created = await f.Save(id, f.Empty, other: foreignOccurrence);
         created.IsSuccess.ShouldBeTrue(); created.Value.ReturnToRamps!.Single().IsOpen.ShouldBeTrue();
         var reloaded = await f.Detail(); reloaded.IsSuccess.ShouldBeTrue();
-        reloaded.Value.ReturnToRamps!.Single().CanEdit.ShouldBeTrue(); AssertUnassignedPermissions(reloaded.Value);
+        reloaded.Value.ReturnToRamps!.Single().CanEdit.ShouldBeTrue(); AssertApprovedWorkLocked(reloaded.Value);
         (await f.Save(Guid.NewGuid(), f.Empty)).Error.Code.ShouldBe("Operations.ReturnToRamp.OpenExists");
 
         var full = f.Full;
@@ -155,7 +155,7 @@ public sealed class FlightReturnToRampSaveTests
         var active = started.Value.ReturnToRamps!.Single();
         active.IsOpen.ShouldBeTrue(); active.CanEdit.ShouldBeTrue();
         active.Services.Single().EndUtc.ShouldBeNull(); active.Tasks.Single().EndUtc.ShouldBeNull();
-        AssertUnassignedPermissions(started.Value);
+        AssertApprovedWorkLocked(started.Value);
 
         var closed = await f.Save(id, full); closed.IsSuccess.ShouldBeTrue();
         var occurrence = closed.Value.ReturnToRamps!.Single();
@@ -163,8 +163,8 @@ public sealed class FlightReturnToRampSaveTests
         occurrence.CreatedByUserId.ShouldBe(foreignOccurrence ? f.Other : f.Owner);
         occurrence.HandledByStaffMemberId.ShouldBe(f.OwnerStaff);
         occurrence.Services.Single().EndUtc.ShouldNotBeNull(); occurrence.Tasks.Single().EndUtc.ShouldNotBeNull();
-        AssertUnassignedPermissions(closed.Value);
-        var final = await f.Detail(); final.IsSuccess.ShouldBeTrue(); AssertUnassignedPermissions(final.Value);
+        AssertApprovedWorkLocked(closed.Value);
+        var final = await f.Detail(); final.IsSuccess.ShouldBeTrue(); AssertApprovedWorkLocked(final.Value);
         final.Value.ReturnToRamps!.Single().IsOpen.ShouldBeFalse();
 
         var readOnly = await f.Detail(canOperate: false); readOnly.IsSuccess.ShouldBeTrue();
@@ -194,8 +194,9 @@ public sealed class FlightReturnToRampSaveTests
         result.IsSuccess.ShouldBeTrue(); result.Value.ReturnToRamps!.Single().IsOpen.ShouldBeFalse();
     }
 
-    private static void AssertUnassignedPermissions(FlightDetailDto detail)
+    private static void AssertApprovedWorkLocked(FlightDetailDto detail)
     {
+        detail.ApprovalStatus.ShouldBeOneOf(FlightApprovalStatus.Approved, FlightApprovalStatus.PendingRtr);
         detail.IsUnassignedSearchFlight.ShouldBeTrue(); detail.CanSaveReturnsToRamp.ShouldBeTrue();
         detail.AssignedEmployees.ShouldNotContain(employee => employee.StaffMemberId == detail.CurrentStaffMemberId);
         detail.CanAddServices.ShouldBe(false); detail.CanAddTasks.ShouldBe(false);

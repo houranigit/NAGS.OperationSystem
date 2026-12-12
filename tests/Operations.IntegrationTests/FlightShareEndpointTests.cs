@@ -48,7 +48,7 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
-    public async Task Share_posts_use_sql_paging_targeted_and_public_audiences_without_granting_assignment_or_work_rights()
+    public async Task Share_posts_use_sql_paging_targeted_and_public_audiences_without_changing_assignment_or_work_rights()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync(); var refs = await SetupMasterDataAsync(admin);
         var author = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
@@ -60,7 +60,7 @@ public sealed partial class FlightVisibilityScopeTests
         var detailUrl = $"{Base}/flights/mobile/{flightId}";
         var authorBefore = (await publisher.GetFromJsonAsync<FlightDetailDto>(detailUrl))!;
         var recipientBefore = (await reader.GetFromJsonAsync<FlightDetailDto>(detailUrl))!;
-        authorBefore.CanShare.ShouldBeTrue(); recipientBefore.CanShare.ShouldBeFalse();
+        authorBefore.CanShare.ShouldBeTrue(); recipientBefore.CanShare.ShouldBeTrue();
         var id = Guid.NewGuid(); var path = $"{detailUrl}/shares/{id}";
         var body = new PublishFlightShareRequest("  Please continue the work  ", [recipient.StaffId]);
         // Concurrent duplicate HTTP attempts must recover one immutable post, not create two.
@@ -96,7 +96,7 @@ public sealed partial class FlightVisibilityScopeTests
         recipientAfter.RowVersion.ShouldBe(recipientBefore.RowVersion);
         recipientAfter.CanSaveArrival.ShouldBe(recipientBefore.CanSaveArrival);
         recipientAfter.CanAddServices.ShouldBe(recipientBefore.CanAddServices); recipientAfter.CanAddTasks.ShouldBe(recipientBefore.CanAddTasks);
-        recipientAfter.CanSaveReturnsToRamp.ShouldBe(recipientBefore.CanSaveReturnsToRamp); recipientAfter.CanShare.ShouldBeFalse();
+        recipientAfter.CanSaveReturnsToRamp.ShouldBe(recipientBefore.CanSaveReturnsToRamp); recipientAfter.CanShare.ShouldBeTrue();
         var assigned = (await reader.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile?category=MyFlights"))!;
         assigned.Items.ShouldBeEmpty();
         await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
@@ -123,7 +123,9 @@ public sealed partial class FlightVisibilityScopeTests
         var flightId = await ScheduleFlightAsync(admin, refs.StationId, refs, "9801", [author.StaffId, viewOnly.StaffId]);
         var detailUrl = $"{Base}/flights/mobile/{flightId}"; var id = Guid.NewGuid(); var path = $"{detailUrl}/shares/{id}";
         var input = new PublishFlightShareRequest(null, [recipient.StaffId]);
-        using var denied = await receiver.PutAsJsonAsync(path, input); denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var forwarded = await receiver.PutAsJsonAsync($"{detailUrl}/shares/{Guid.NewGuid()}", new PublishFlightShareRequest(null, [author.StaffId]));
+        forwarded.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await forwarded.Content.ReadFromJsonAsync<FlightSharePostDto>())!.AuthorStaffMemberId.ShouldBe(recipient.StaffId);
         using var permissionDenied = await viewer.PutAsJsonAsync(path, input); permissionDenied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using var wrongStation = await outsider.PutAsJsonAsync(path, input); wrongStation.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using var wrongRecipients = await publisher.PutAsJsonAsync(path, new PublishFlightShareRequest(null, [elsewhere.StaffId]));

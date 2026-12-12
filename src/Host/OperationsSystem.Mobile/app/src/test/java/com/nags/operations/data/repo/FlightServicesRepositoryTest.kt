@@ -299,7 +299,7 @@ class FlightServicesRepositoryTest {
         assertTrue(dao.rows(owner.value!!).isEmpty())
     }
 
-    @Test fun immutableCloseOnlyServiceDoesNotRequireAllowanceToAddThatService() = runBlocking {
+    @Test fun legacyCloseOnlyServiceRequiresTheSameAllowanceAsOtherServiceEdits() = runBlocking {
         val baseline = saved(record, input).service.copy(canEdit = false, canSetEnd = true, canChangeService = false, canDelete = false, canCloseOnly = true)
         live = flight.copy(services = listOf(baseline), isUnassignedSearchFlight = true, allowedServiceIds = emptyList(), canAddServices = false)
         val desired = baseline.input().copy(endUtc = now.plusSeconds(120).toString(),
@@ -308,13 +308,8 @@ class FlightServicesRepositoryTest {
         assertTrue(runCatching { repo.save(live, second, input) }.isFailure)
         assertTrue(dao.rows(owner.value!!).isEmpty())
 
-        repo.save(live, record, desired)
-        val queued = dao.rows(owner.value!!).single()
-        assertTrue(runCatching { repo.save(live, record, desired.copy(serviceId = second)) }.isFailure)
-        assertEquals(queued, dao.rows(owner.value!!).single())
-        online = true
-        assertFalse(repo.syncPending())
-        assertEquals(desired, sent.single().second)
+        assertTrue(runCatching { repo.save(live, record, desired) }.isFailure)
+        assertTrue(dao.rows(owner.value!!).isEmpty())
     }
 
     @Test fun serviceCannotCloseWhileAnyStaffPeriodIsOpenAndPendingInputSurvivesRejectedEdit() = runBlocking {

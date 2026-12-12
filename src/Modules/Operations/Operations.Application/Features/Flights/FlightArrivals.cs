@@ -82,11 +82,6 @@ public sealed class SaveFlightArrivalCommandHandler(
         if (existing is null && flight.ArrivalSubmissions.Count > 1)
             return Error.Conflict("Select the arrival submission to update.", "Operations.ArrivalSubmission.TargetRequired");
         var foreign = existing is not null && existing.SubmittedByEmployee?.StaffMemberId != actor.StaffMemberId;
-        if (foreign && !flight.CanCorrectOperationalWork(actor.StaffMemberId))
-            return Error.Forbidden("Only assigned employees can update another employee's arrival.", "Operations.ArrivalSubmission.AssignmentRequired");
-
-        var searchAccess = FlightSearchPolicy.Arrival(flight, actor.StaffMemberId, existing);
-        if (searchAccess.IsFailure) return searchAccess.Error;
 
         // A lost success response may be replayed with the previous rowversion. Identical
         // input is acknowledged without a write, even if unrelated flight data has changed.

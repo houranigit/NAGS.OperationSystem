@@ -65,7 +65,7 @@ public sealed class SaveFlightReturnToRampCommandHandler(IOperationsDbContext db
             return request.PortalOnly
                 ? FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedServiceIds, names, portalOnly: true, canReview: access.CanReview(user, flight))
                 : FlightDetails.Map(flight, station.TimeZoneId, actor.StaffMemberId, true, true, false, allowedServiceIds.Count > 0,
-                    userId, allowedServiceIds, true, flight.CanCorrectOperationalWork(actor.StaffMemberId), names, true, legacyStaffAttribution: true);
+                    userId, allowedServiceIds, true, names, true, legacyStaffAttribution: true);
         }
         var signatureCheck = ValidateSignature(input.Departure);
         if (signatureCheck.IsFailure) return signatureCheck.Error;

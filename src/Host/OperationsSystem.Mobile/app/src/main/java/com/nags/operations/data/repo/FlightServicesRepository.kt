@@ -338,8 +338,7 @@ class FlightServicesRepository(
         }
         val arrival = if (localActuals == null) flight?.visibleArrival()?.ata else localActuals.arrivalUtc
         val departure = if (localActuals == null) flight?.visibleDeparture()?.atd else localActuals.departureUtc
-        val completionOnly = baseline?.let { it.canCloseOnly && it.canSetEnd && input.withoutBytes().closesOnlyMissingEnds(it.input()) } == true
-        check(input.validationErrors(version, arrival, departure, if (completionOnly) null else eligible, requireClosedPerformers = !replayingFrozenAttempt).isEmpty()) {
+        check(input.validationErrors(version, arrival, departure, eligible, requireClosedPerformers = !replayingFrozenAttempt).isEmpty()) {
             "Complete the required service fields and review employee periods."
         }
         if (baseline != null) {
@@ -349,7 +348,8 @@ class FlightServicesRepository(
                 "The selected service cannot change after another employee has entered its End time."
             }
             if (input.endUtc != old.endUtc) check(baseline.canSetEnd) { "Only the employee who entered the service end can change it." }
-            if (!baseline.canEdit) check(baseline.canSetEnd && (input.withoutBytes().copy(endUtc = old.endUtc) == old || completionOnly)) {
+            if (!baseline.canEdit) check(baseline.canSetEnd && (input.withoutBytes().copy(endUtc = old.endUtc) == old ||
+                    baseline.canCloseOnly && input.withoutBytes().closesOnlyMissingEnds(old))) {
                 "Only the service creator can change its details. Other employees may record the end."
             }
             input.attachments.orEmpty().forEach { attachment ->

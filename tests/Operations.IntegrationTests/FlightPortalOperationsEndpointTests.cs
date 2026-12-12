@@ -367,9 +367,7 @@ public sealed partial class FlightVisibilityScopeTests
         var dispatcherEditor = await PortalOperationsDetailAsync(dispatcherClient, id);
         dispatcherEditor.IsUnassignedSearchFlight.ShouldBeTrue();
         dispatcherEditor.CanSaveArrival.ShouldBeTrue();
-        dispatcherEditor.CanSaveCancellation.ShouldBeFalse();
-        using var dispatcherCancel = await WritePortalOperationsAsync(dispatcherClient, id, HttpMethod.Put, "cancellation", input, detail.RowVersion);
-        dispatcherCancel.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        dispatcherEditor.CanSaveCancellation.ShouldBeTrue();
         using var crossStationEditor = await workerClient.GetAsync($"{Base}/flights/{otherFlight}/operations");
         crossStationEditor.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         var adminView = await PortalOperationsDetailAsync(admin, id);
@@ -391,6 +389,10 @@ public sealed partial class FlightVisibilityScopeTests
         adminMobileRead.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await PortalOperationsDetailAsync(workerClient, id)).RowVersion.ShouldBe(detail.RowVersion);
         (await PortalOperationsDetailAsync(admin, otherFlight)).RowVersion.ShouldBe(adminCrossStationView.RowVersion);
+        using var dispatcherCancel = await WritePortalOperationsAsync(dispatcherClient, id, HttpMethod.Put, "cancellation", input, detail.RowVersion);
+        dispatcherCancel.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var canceled = (await dispatcherCancel.Content.ReadFromJsonAsync<FlightCancellationSavedDto>())!;
+        canceled.Submission.SubmittedByEmployee!.StaffMemberId.ShouldBe(dispatcher.StaffId);
     }
 
     [Fact]

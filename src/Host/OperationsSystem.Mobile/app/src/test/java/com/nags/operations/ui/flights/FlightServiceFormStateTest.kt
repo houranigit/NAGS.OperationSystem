@@ -112,13 +112,15 @@ class FlightServiceFormStateTest {
         assertEquals(2, state.services.map { it.employees.single().id }.distinct().size)
         assertTrue(serviceEditorChanges(state.services, emptySet(), emptyMap(), emptyList(), emptySet(), emptySet(), zone).isEmpty())
         assertTrue(initialServiceEditorDraft(flight.copy(isPerLanding = true), catalog, emptyList(), null, zone).services.isEmpty())
-        assertTrue(initialServiceEditorDraft(flight.copy(isUnassignedSearchFlight = true, canAddServices = false),
-            catalog, emptyList(), null, zone).services.isEmpty())
+        val searched = flight.copy(isUnassignedSearchFlight = true, canAddServices = true, services = listOf(record))
+        assertEquals(listOf(secondServiceId), initialServiceEditorDraft(searched, catalog, emptyList(), null, zone)
+            .services.filter { it.id != recordId }.map { it.serviceId })
+        assertTrue(initialServiceEditorDraft(flight.copy(canAddServices = false), catalog, emptyList(), null, zone).services.isEmpty())
         assertEquals(listOf(serviceId), initialServiceEditorDraft(flight.copy(allowedServiceIds = listOf(serviceId)), catalog,
             emptyList(), null, zone).services.map { it.serviceId })
     }
 
-    @Test fun searchCompletionRetainsAnExistingServiceOutsideTheActorsCatalogAndRequiresAllEnds() {
+    @Test fun legacyCloseOnlyServiceStillRequiresAnEligibleServiceAndAllEnds() {
         val baseline = record.copy(canCloseOnly = true)
         val searched = flight.copy(services = listOf(baseline), allowedServiceIds = emptyList(),
             isUnassignedSearchFlight = true, canAddServices = false)
@@ -126,7 +128,7 @@ class FlightServiceFormStateTest {
         val openErrors = serviceEditorValidation(item, item.serviceInput(zone), searched,
             catalog.copy(services = emptyList()), flight.rowVersion, actualArrival, null)
         assertEquals(R.string.flight_complete_work_end_required, openErrors["endUtc"])
-        assertFalse(openErrors.containsKey("serviceId"))
+        assertEquals(R.string.service_validation_service, openErrors["serviceId"])
         val parentClosed = item.copy(period = item.period.copy(end = "2026-11-11T12:00"))
         val childErrors = serviceEditorValidation(parentClosed, parentClosed.serviceInput(zone), searched,
             catalog.copy(services = emptyList()), flight.rowVersion, actualArrival, null)
@@ -134,8 +136,10 @@ class FlightServiceFormStateTest {
         val closed = parentClosed.copy(employees = parentClosed.employees.map {
             it.copy(period = it.period.copy(end = "2026-11-11T12:00"))
         })
-        assertTrue(serviceEditorValidation(closed, closed.serviceInput(zone), searched,
-            catalog.copy(services = emptyList()), flight.rowVersion, actualArrival, null).isEmpty())
+        assertEquals(R.string.service_validation_service, serviceEditorValidation(closed, closed.serviceInput(zone), searched,
+            catalog, flight.rowVersion, actualArrival, null)["serviceId"])
+        assertTrue(serviceEditorValidation(closed, closed.serviceInput(zone), searched.copy(allowedServiceIds = listOf(serviceId)),
+            catalog, flight.rowVersion, actualArrival, null).isEmpty())
     }
 
     @Test fun savedAndPendingServicesKeepTheirOriginalPerformersAndDoNotCreateAnotherPlannedOccurrence() {

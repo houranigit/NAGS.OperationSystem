@@ -30,11 +30,11 @@ public sealed record FlightReturnToRampDto(Guid Id, int Sequence, DateTimeOffset
         names?.GetValueOrDefault(occurrence.CreatedByUserId), occurrence.UpdatedByUserId is { } updater ? names?.GetValueOrDefault(updater) : null,
         canOperate, occurrence.IsOpen,
         flight.ServiceRecords.Where(s => s.ReturnToRampId == occurrence.Id).OrderBy(s => s.CreatedAtUtc).ThenBy(s => s.Id)
-            .Select(s => FlightServiceDto.Map(s, userId, canOperate && (unrestrictedServices || allowedServices?.Contains(s.Service.ServiceId) == true), canOperate,
+            .Select(s => FlightServiceDto.Map(s, userId, canOperate && (unrestrictedServices || allowedServices?.Contains(s.Service.ServiceId) == true),
                 names?.GetValueOrDefault(s.CreatedByUserId), s.EndedByUserId is { } closer ? names?.GetValueOrDefault(closer) : null,
                 s.UpdatedByUserId is { } updated ? names?.GetValueOrDefault(updated) : null, creatorOnlyDelete: creatorOnlyWorkDelete)).ToList(),
         flight.TaskRecords.Where(t => t.ReturnToRampId == occurrence.Id).OrderBy(t => t.CreatedAtUtc).ThenBy(t => t.Id)
-            .Select(t => FlightTaskDto.Map(t, userId, canOperate, canOperate, names?.GetValueOrDefault(t.CreatedByUserId),
+            .Select(t => FlightTaskDto.Map(t, userId, canOperate, names?.GetValueOrDefault(t.CreatedByUserId),
                 t.EndedByUserId is { } closer ? names?.GetValueOrDefault(closer) : null,
                 t.UpdatedByUserId is { } updated ? names?.GetValueOrDefault(updated) : null, creatorOnlyDelete: creatorOnlyWorkDelete)).ToList());
 }

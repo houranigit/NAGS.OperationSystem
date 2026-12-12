@@ -115,7 +115,7 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
-    public async Task Task_end_closing_respects_open_staff_creator_closer_and_selection_ownership()
+    public async Task Unassigned_task_editors_can_close_change_type_and_delete_after_roster_removal()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync(); var refs = await SetupMasterDataAsync(admin);
         var owner = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
@@ -133,14 +133,19 @@ public sealed partial class FlightVisibilityScopeTests
         using var create = await SendTaskAsync(client, id, recordId, input, detail.RowVersion); create.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await create.Content.ReadFromJsonAsync<FlightTaskSavedDto>())!;
         saved = saved with { RowVersion = (await RemoveRecordedFlightAssignmentsAsync(client, id)).RowVersion };
-        input = input with { EndUtc = DateTimeOffset.UtcNow };
-        using (var tamper = await SendTaskAsync(other, id, recordId, input with { Notes = "Foreign notes" }, saved.RowVersion)) tamper.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        input = input with { EndUtc = DateTimeOffset.UtcNow, Notes = "Colleague correction" };
         using var close = await SendTaskAsync(other, id, recordId, input, saved.RowVersion); close.StatusCode.ShouldBe(HttpStatusCode.OK);
         var closed = (await close.Content.ReadFromJsonAsync<FlightTaskSavedDto>())!;
         var mine = (await client.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/mobile/{id}"))!.Tasks!.Single();
-        mine.CanEdit.ShouldBeTrue(); mine.CanSetEnd.ShouldBeFalse(); mine.CanChangeType.ShouldBeTrue(); mine.CanDelete.ShouldBeFalse();
-        using (var typeChange = await SendTaskAsync(client, id, recordId, input with { TaskType = 1 }, closed.RowVersion)) typeChange.StatusCode.ShouldBe(HttpStatusCode.OK);
-        using (var deletion = await DeleteTaskAsync(client, id, recordId, closed.RowVersion)) deletion.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        mine.Notes.ShouldBe(input.Notes);
+        mine.CanEdit.ShouldBeTrue(); mine.CanSetEnd.ShouldBeTrue(); mine.CanChangeType.ShouldBeTrue(); mine.CanDelete.ShouldBeTrue();
+        using var typeChange = await SendTaskAsync(client, id, recordId, input with { TaskType = 1 }, closed.RowVersion);
+        typeChange.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var changed = (await typeChange.Content.ReadFromJsonAsync<FlightTaskSavedDto>())!;
+        changed.Task.EndedByUserId.ShouldBe(closed.Task.EndedByUserId);
+        using var deletion = await DeleteTaskAsync(other, id, recordId, changed.RowVersion);
+        deletion.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OperationsBatchDetailAsync(client, id)).Tasks!.ShouldBeEmpty();
     }
 
     [Fact]

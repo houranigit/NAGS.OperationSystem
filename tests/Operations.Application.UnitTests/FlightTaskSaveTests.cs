@@ -157,21 +157,25 @@ public sealed class FlightTaskSaveTests
     }
 
     [Fact]
-    public async Task Unassigned_searcher_can_close_foreign_work_while_creator_keeps_ordinary_core_rights()
+    public async Task Unassigned_colleagues_can_edit_close_reopen_and_delete_the_same_task()
     {
-        await using var f = await Fixture.CreateAsync(assigned: false); var id = Guid.NewGuid(); var input = f.ClosedPerformerInput;
+        await using var f = await Fixture.CreateAsync(assigned: false);
+        var id = Guid.NewGuid();
+        var input = f.ClosedPerformerInput;
         (await f.SaveAsync(id, input)).IsSuccess.ShouldBeTrue();
-        (await f.SaveAsync(id, input with { Notes = "Foreign edit" }, f.Other)).Error.Code.ShouldBe("Operations.Search.ClosureReadOnly");
-        input = input with { EndUtc = Now.AddMinutes(30) };
-        var closed = await f.SaveAsync(id, input, f.Other);
-        closed.IsSuccess.ShouldBeTrue(); closed.Value.Task.CanEdit.ShouldBeFalse(); closed.Value.Task.CanSetEnd.ShouldBeFalse();
-        var mine = await f.SaveAsync(id, input with { Notes = "Owner correction" });
-        mine.IsSuccess.ShouldBeTrue(); mine.Value.Task.CanEdit.ShouldBeTrue(); mine.Value.Task.CanSetEnd.ShouldBeFalse(); mine.Value.Task.CanChangeType.ShouldBeTrue();
-        (await f.SaveAsync(id, input with { TaskType = 1, Notes = "Owner correction" })).IsSuccess.ShouldBeTrue();
-        (await f.SaveAsync(id, input with { EndUtc = null })).Error.Code.ShouldBe("Operations.FlightTask.EndReadOnly");
-        (await f.DeleteAsync(id)).Error.Code.ShouldBe("Operations.FlightTask.DeleteReadOnly");
-        (await f.SaveAsync(id, input with { EndUtc = null, TaskType = 1, Notes = "Owner correction" }, f.Other)).Error.Code.ShouldBe("Operations.Search.ClosureReadOnly");
-        (await f.ReadAsync()).Tasks.Single().Window.ToUtc.ShouldBe(input.EndUtc);
+        var closed = await f.SaveAsync(id, input with { EndUtc = Now.AddMinutes(30), Notes = "Colleague correction" }, f.Other);
+        closed.IsSuccess.ShouldBeTrue();
+        closed.Value.Task.CanEdit.ShouldBeTrue();
+        closed.Value.Task.CanSetEnd.ShouldBeTrue();
+        closed.Value.Task.CanDelete.ShouldBeTrue();
+        closed.Value.Task.EndedByUserId.ShouldBe(f.Other.UserId);
+        var reopened = await f.SaveAsync(id, input with { TaskType = 1, Notes = "Owner correction" });
+        reopened.IsSuccess.ShouldBeTrue();
+        reopened.Value.Task.CanChangeType.ShouldBeTrue();
+        reopened.Value.Task.EndedByUserId.ShouldBeNull();
+        reopened.Value.Task.EndUtc.ShouldBeNull();
+        (await f.DeleteAsync(id, f.Other)).IsSuccess.ShouldBeTrue();
+        (await f.ReadAsync()).Tasks.ShouldBeEmpty();
     }
 
     [Fact]
@@ -359,7 +363,6 @@ public sealed class FlightTaskSaveTests
         public required Guid FlightId { get; init; }
         public required Actor Owner { get; init; }
         public required Actor Other { get; init; }
-        private bool RemoveCreatorAssignmentAfterFirstSave { get; set; }
         public required SaveFlightTaskRequest Input { get; init; }
         public SaveFlightTaskRequest ClosedPerformerInput => Input with
         {
@@ -374,16 +377,7 @@ public sealed class FlightTaskSaveTests
             var handler = new SaveFlightTaskCommandHandler(Writes,
                 new Scope(new(Reader.StationId, acting.StaffMemberId, acting.UserId, Now)),
                 new MasterDataResolver(Reader), Reader, new Clock(), NoopMobileSyncBroadcaster.Instance, Storage, NoopFlightWorkOrderEmailQueue.Instance, Names);
-            var result = await handler.Handle(new SaveFlightTaskCommand(FlightId, recordId, input ?? Input, current), CancellationToken.None);
-            if (result.IsSuccess && RemoveCreatorAssignmentAfterFirstSave)
-            {
-                // Exercise retained own-record rights after a real scheduling assignment is removed.
-                RemoveCreatorAssignmentAfterFirstSave = false;
-                var flight = await Db.Flights.Include(item => item.AssignedEmployees).SingleAsync(item => item.Id == FlightId);
-                flight.ReplaceAssignedEmployees([], Now).IsSuccess.ShouldBeTrue();
-                await Db.SaveChangesAsync();
-            }
-            return result;
+            return await handler.Handle(new SaveFlightTaskCommand(FlightId, recordId, input ?? Input, current), CancellationToken.None);
         }
 
         public async Task<Result<FlightTaskRemovedDto>> DeleteAsync(Guid recordId, Actor? actor = null, byte[]? version = null)
@@ -442,7 +436,7 @@ public sealed class FlightTaskSaveTests
                 [new ServiceSnapshot(reader.ServiceId, "Planned service")],
                 assigned ? [new StaffMemberSnapshot(owner.StaffMemberId, "Task creator", "E1"),
                     new StaffMemberSnapshot(other.StaffMemberId, "Other operator", "E2")]
-                    : [new StaffMemberSnapshot(owner.StaffMemberId, "Task creator", "E1")], owner.UserId, Now).Value;
+                    : [], owner.UserId, Now).Value;
             if (withArrival)
             {
                 var employee = new StaffMemberSnapshot(owner.StaffMemberId, "Receiving employee", "E1");
@@ -456,7 +450,7 @@ public sealed class FlightTaskSaveTests
             return new Fixture
             {
                 Db = db, Writes = new WriteBoundary(db), Storage = new MemoryStorage(), Reader = reader,
-                FlightId = flight.Id, Owner = owner, Other = other, RemoveCreatorAssignmentAfterFirstSave = !assigned,
+                FlightId = flight.Id, Owner = owner, Other = other,
                 Names = new(new Dictionary<Guid, string> { [owner.UserId] = "Original creator account", [other.UserId] = "Assigned editor account" }),
                 Input = new(0, null, Now.AddMinutes(-30), null, "REF-1", "Task notes",
                     [new(Guid.NewGuid(), owner.StaffMemberId, Now.AddMinutes(-20))], [], [], [])

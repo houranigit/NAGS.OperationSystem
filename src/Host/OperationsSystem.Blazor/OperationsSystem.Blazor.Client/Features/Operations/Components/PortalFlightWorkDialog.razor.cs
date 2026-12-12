@@ -106,11 +106,8 @@ public partial class PortalFlightWorkDialog
 
     private bool NormalWorkReadOnly => WorkReadOnly || IsCancellationReview || flight?.IsApprovalLocked == true;
     private bool RequiresArrivalRemarks => flight is { IsFlight: true, IsAdHocFlight: true } data && data.CustomerId == UnknownCustomer;
-    private bool CanEditArrival => !NormalWorkReadOnly && flight is { CanSaveArrival: true } data &&
-        (!data.IsUnassignedSearchFlight || arrivalSource is null || IsStaffSubmitter(arrivalSource.SubmittedByEmployee, data.CurrentStaffMemberId));
-
-    private bool CanEditDeparture => !NormalWorkReadOnly && flight is { CanSaveDeparture: true } data &&
-        (!data.IsUnassignedSearchFlight || departureSource is null || IsStaffSubmitter(departureSource.SubmittedByEmployee, data.CurrentStaffMemberId));
+    private bool CanEditArrival => !NormalWorkReadOnly && flight?.CanSaveArrival == true;
+    private bool CanEditDeparture => !NormalWorkReadOnly && flight?.CanSaveDeparture == true;
 
     private bool CanEditNormalWork => !NormalWorkReadOnly && flight is { } data && (data.CanSaveArrival || data.CanSaveDeparture ||
         data.CanSaveServices || data.CanSaveTasks || data.CanSaveFlightResources || services.Concat(tasks).Any(row => row.CanEdit || row.CanSetEnd || row.CanDelete));

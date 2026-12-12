@@ -85,8 +85,6 @@ public sealed class SaveFlightDepartureCommandHandler(
         if (existing is null && flight.DepartureSubmissions.Count > 1)
             return Error.Conflict("Select the departure submission to update.", "Operations.DepartureSubmission.TargetRequired");
         var foreign = existing is not null && existing.SubmittedByEmployee?.StaffMemberId != actor.StaffMemberId;
-        if (foreign && !flight.CanCorrectOperationalWork(actor.StaffMemberId))
-            return Error.Forbidden("Only assigned employees can update another employee's departure.", "Operations.DepartureSubmission.AssignmentRequired");
         if (input.Atd == default)
             return Error.Validation("Actual departure time is required.", "Operations.DepartureDetails.AtdRequired");
         if (input.SignatureContent is { } content)

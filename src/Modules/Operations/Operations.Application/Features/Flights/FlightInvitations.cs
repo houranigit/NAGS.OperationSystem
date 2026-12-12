@@ -22,43 +22,18 @@ public sealed class GetFlightInvitationOptionsQueryHandler(
     IOperationsDbContext db,
     IOperationsScope scope,
     IMasterDataReader masterData,
-    IMobileFlightScope mobileScope)
+    IMobileFlightScope mobileScope,
+    TimeProvider? timeProvider = null)
     : IQueryHandler<GetFlightInvitationOptionsQuery, IReadOnlyList<AssignedEmployeeDto>>
 {
     public async Task<Result<IReadOnlyList<AssignedEmployeeDto>>> Handle(
         GetFlightInvitationOptionsQuery request,
         CancellationToken cancellationToken)
     {
-        var query = db.Flights.AsNoTracking();
-        if (request.MobileOnly)
-        {
-            var mobile = await mobileScope.ResolveAsync(cancellationToken);
-            if (mobile.IsFailure)
-                return mobile.Error;
-            query = MobileFlightQuery.ApplyScope(query, mobile.Value);
-        }
-
-        var flight = await query
-            .Include(flight => flight.PlannedServices)
-            .Include(flight => flight.AssignedEmployees)
-            .FirstOrDefaultAsync(flight => flight.Id == request.FlightId, cancellationToken);
-        if (flight is null)
-            return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
-
-        if (!request.MobileOnly)
-        {
-            var resolvedScope = await scope.ResolveForWriteAsync(cancellationToken);
-            if (resolvedScope.IsFailure)
-                return resolvedScope.Error;
-            var access = resolvedScope.Value.EnsureFlightAccess(flight);
-            if (access.IsFailure)
-                return access.Error;
-        }
-        if (flight.IsFlight && flight.IsAdHoc)
-            return FlightAssignmentGuard.AdHocError();
-        if (flight.IsFlight && flight.IsPerLanding)
-            return FlightAssignmentGuard.PerLandingError();
-
+        var loaded = await FlightInvitationAccess.LoadAsync(db.Flights.AsNoTracking(), request.FlightId,
+            request.MobileOnly, scope, mobileScope, timeProvider ?? TimeProvider.System, cancellationToken);
+        if (loaded.IsFailure) return loaded.Error;
+        var flight = loaded.Value;
         var assigned = flight.AssignedEmployees.Select(employee => employee.Employee.StaffMemberId).ToHashSet();
         var staff = await masterData.GetActiveStaffMembersForStationAsync(flight.Station.StationId, cancellationToken);
         return staff
@@ -97,36 +72,10 @@ public sealed class InviteEmployeesToFlightCommandHandler(
 {
     public async Task<Result> Handle(InviteEmployeesToFlightCommand request, CancellationToken cancellationToken)
     {
-        IQueryable<Flight> query = db.Flights;
-        if (request.MobileOnly)
-        {
-            var mobile = await mobileScope.ResolveAsync(cancellationToken);
-            if (mobile.IsFailure)
-                return mobile.Error;
-            query = MobileFlightQuery.ApplyScope(query, mobile.Value);
-        }
-
-        var flight = await query
-            .Include(flight => flight.PlannedServices)
-            .Include(flight => flight.AssignedEmployees)
-            .FirstOrDefaultAsync(flight => flight.Id == request.FlightId, cancellationToken);
-        if (flight is null)
-            return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
-
-        if (!request.MobileOnly)
-        {
-            var resolvedScope = await scope.ResolveForWriteAsync(cancellationToken);
-            if (resolvedScope.IsFailure)
-                return resolvedScope.Error;
-            var access = resolvedScope.Value.EnsureFlightAccess(flight);
-            if (access.IsFailure)
-                return access.Error;
-        }
-        if (flight.IsFlight && flight.IsAdHoc)
-            return FlightAssignmentGuard.AdHocError();
-        if (flight.IsFlight && flight.IsPerLanding)
-            return FlightAssignmentGuard.PerLandingError();
-
+        var loaded = await FlightInvitationAccess.LoadAsync(db.Flights, request.FlightId,
+            request.MobileOnly, scope, mobileScope, timeProvider, cancellationToken);
+        if (loaded.IsFailure) return loaded.Error;
+        var flight = loaded.Value;
         var assigned = flight.AssignedEmployees.Select(employee => employee.Employee.StaffMemberId).ToHashSet();
         var requested = request.StaffMemberIds.Distinct().Where(id => !assigned.Contains(id)).ToList();
         if (requested.Count == 0)
@@ -156,5 +105,44 @@ public sealed class InviteEmployeesToFlightCommandHandler(
         }
 
         return Result.Success();
+    }
+}
+
+internal static class FlightInvitationAccess
+{
+    internal static async Task<Result<Flight>> LoadAsync(IQueryable<Flight> query, Guid flightId, bool mobileOnly,
+        IOperationsScope scope, IMobileFlightScope mobileScope, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        if (mobileOnly)
+        {
+            var mobile = await mobileScope.ResolveAsync(cancellationToken);
+            if (mobile.IsFailure)
+                return mobile.Error;
+            query = MobileFlightQuery.ApplyReadScope(query, mobile.Value).Where(f => f.IsFlight);
+        }
+
+        var flight = await query
+            .Include(flight => flight.PlannedServices)
+            .Include(flight => flight.AssignedEmployees)
+            .FirstOrDefaultAsync(flight => flight.Id == flightId, cancellationToken);
+        if (flight is null)
+            return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
+
+        if (!mobileOnly)
+        {
+            var resolvedScope = await scope.ResolveForWriteAsync(cancellationToken);
+            if (resolvedScope.IsFailure)
+                return resolvedScope.Error;
+            var access = resolvedScope.Value.EnsureFlightAccess(flight);
+            if (access.IsFailure && !await FlightSearchPolicy.ApplyPortalScope(query, resolvedScope.Value, clock.GetUtcNow())
+                    .AnyAsync(f => f.Id == flightId, cancellationToken))
+                return access.Error;
+        }
+        if (flight.IsFlight && flight.IsAdHoc)
+            return FlightAssignmentGuard.AdHocError();
+        if (flight.IsFlight && flight.IsPerLanding)
+            return FlightAssignmentGuard.PerLandingError();
+
+        return flight;
     }
 }

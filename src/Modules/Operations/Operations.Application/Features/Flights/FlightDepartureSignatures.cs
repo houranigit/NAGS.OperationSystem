@@ -23,20 +23,12 @@ public sealed class GetMobileFlightDepartureSignatureQueryHandler(
     {
         var resolved = await FlightOperationAccess.ResolveReadAsync(scope, portalScope, request.PortalOnly, cancellationToken);
         if (resolved.IsFailure) return resolved.Error;
-        var staffId = resolved.Value.StaffActor?.StaffMemberId;
         var flight = await resolved.Value.ApplyForWork(db.Flights.AsNoTracking())
-            .Include(f => f.DepartureSubmissions).Include(f => f.AssignedEmployees).Include(f => f.PlannedServices)
+            .Include(f => f.DepartureSubmissions)
             .SingleOrDefaultAsync(f => f.Id == request.FlightId, cancellationToken);
         if (flight is null) return NotFound();
-        var submissions = flight.DepartureSubmissions.OrderBy(d => d.CreatedAtUtc).ThenBy(d => d.Id).ToArray();
-        var visible = submissions.FirstOrDefault(d => staffId is not null && d.SubmittedByEmployee?.StaffMemberId == staffId)
-            ?? submissions.FirstOrDefault(d => d.IsAccepted) ?? submissions.FirstOrDefault();
-        var requested = submissions.SingleOrDefault(d => d.Id == request.SubmissionId);
-        if (requested is null || !resolved.Value.IsAdministratorView && requested.Id != visible?.Id &&
-            requested.SubmittedByEmployee?.StaffMemberId != staffId &&
-            !flight.CanCorrectOperationalWork(staffId))
-            return NotFound();
-        if (requested.Details.CustomerSignature is not { } signature) return NotFound();
+        var requested = flight.DepartureSubmissions.SingleOrDefault(d => d.Id == request.SubmissionId);
+        if (requested?.Details.CustomerSignature is not { } signature) return NotFound();
         if ((requested.UpdatedAtUtc ?? requested.CreatedAtUtc) != request.ExpectedUpdatedAt)
             return Error.PreconditionFailed("The departure signature changed. Reload the flight and retry.",
                 "Operations.Flight.DepartureSignatureChanged");

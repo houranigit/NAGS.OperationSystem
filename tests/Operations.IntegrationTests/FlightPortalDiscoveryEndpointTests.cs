@@ -70,7 +70,7 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
-    public async Task Portal_search_only_flight_allows_first_combined_work_and_foreign_closure_with_no_planning_access()
+    public async Task Portal_search_only_flight_allows_full_work_corrections_but_keeps_planning_and_deletion_boundaries()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
         var refs = await SetupMasterDataAsync(admin);
@@ -86,7 +86,7 @@ public sealed partial class FlightVisibilityScopeTests
         var initial = await PortalOperationsDetailAsync(authorClient, id);
         initial.IsUnassignedSearchFlight.ShouldBeTrue();
         initial.CanSaveArrival.ShouldBeTrue();
-        initial.CanSaveCancellation.ShouldBeFalse();
+        initial.CanSaveCancellation.ShouldBeTrue();
         initial.CanAddServices.ShouldBe(true);
         initial.CanAddTasks.ShouldBe(true);
         initial.AssignedEmployees.ShouldBeEmpty();
@@ -113,7 +113,13 @@ public sealed partial class FlightVisibilityScopeTests
         approval.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using var cancellation = await WritePortalOperationsAsync(authorClient, id, HttpMethod.Put, "cancellation",
             new SaveFlightCancellationRequest(now, null), initial.RowVersion);
-        cancellation.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        cancellation.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var canceled = (await cancellation.Content.ReadFromJsonAsync<FlightCancellationSavedDto>())!;
+        using var revert = await WritePortalOperationsAsync(authorClient, id, HttpMethod.Delete,
+            $"cancellation/{canceled.Submission.Id}", null, canceled.RowVersion);
+        revert.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var reverted = (await revert.Content.ReadFromJsonAsync<FlightCancellationRevertedDto>())!;
+        reverted.CancellationSubmissions.ShouldBeEmpty();
 
         var serviceId = Guid.NewGuid();
         var taskId = Guid.NewGuid();
@@ -121,7 +127,7 @@ public sealed partial class FlightVisibilityScopeTests
         var task = TaskInput(author.StaffId);
         var firstWork = OperationsBatchInput(new SaveFlightArrivalRequest(now.AddHours(-1), aircraft, "HZ-SEARCH", null, null),
             services: [new(serviceId, service)], tasks: [new(taskId, task)]);
-        using var first = await WritePortalOperationsAsync(authorClient, id, HttpMethod.Put, "batch", firstWork, initial.RowVersion);
+        using var first = await WritePortalOperationsAsync(authorClient, id, HttpMethod.Put, "batch", firstWork, reverted.RowVersion);
         first.StatusCode.ShouldBe(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
         var saved = (await first.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         saved.ArrivalSubmissions!.ShouldHaveSingleItem().SubmittedByEmployee!.StaffMemberId.ShouldBe(author.StaffId);
@@ -133,36 +139,52 @@ public sealed partial class FlightVisibilityScopeTests
         order.IsDiscoveryOnly.ShouldBeTrue();
         order.HasWorkOrderRecords.ShouldBeTrue();
         order.CanDelete.ShouldBeFalse();
-        var limited = await PortalOperationsDetailAsync(colleagueClient, id);
-        limited.CanSaveArrival.ShouldBeFalse();
-        limited.CanAddServices.ShouldBe(false);
-        limited.CanAddTasks.ShouldBe(false);
-        limited.Services!.ShouldHaveSingleItem().CanCloseOnly.ShouldBeTrue();
-        limited.Tasks!.ShouldHaveSingleItem().CanCloseOnly.ShouldBeTrue();
+        var editor = await PortalOperationsDetailAsync(colleagueClient, id);
+        editor.CanSaveArrival.ShouldBeTrue();
+        editor.CanAddServices.ShouldBe(true);
+        editor.CanAddTasks.ShouldBe(true);
+        var originalService = editor.Services!.ShouldHaveSingleItem();
+        var originalTask = editor.Tasks!.ShouldHaveSingleItem();
+        originalService.CanEdit.ShouldBeTrue();
+        originalService.CanDelete.ShouldBeFalse();
+        originalTask.CanEdit.ShouldBeTrue();
+        originalTask.CanDelete.ShouldBeFalse();
+
+        using var removeService = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Put, "batch",
+            OperationsBatchInput(services: [new(serviceId, null)]), editor.RowVersion);
+        removeService.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await removeService.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("Operations.FlightService.DeleteReadOnly");
+        using var removeTask = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Put, "batch",
+            OperationsBatchInput(tasks: [new(taskId, null)]), editor.RowVersion);
+        removeTask.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await removeTask.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("Operations.FlightTask.DeleteReadOnly");
+        using var deletion = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Delete, "work-order", null, editor.RowVersion);
+        deletion.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await PortalOperationsDetailAsync(colleagueClient, id)).RowVersion.ShouldBe(editor.RowVersion);
 
         var end = DateTimeOffset.UtcNow;
-        var closedService = service with { EndUtc = end, Performers = [service.Performers.Single() with { EndUtc = end }] };
-        using var rewrite = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(services: [new(serviceId, closedService with { Notes = "Rewritten" })]), limited.RowVersion);
-        rewrite.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await rewrite.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().ShouldBe("Operations.Search.ClosureReadOnly");
-        using var addition = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(tasks: [new(Guid.NewGuid(), TaskInput(colleague.StaffId))]), limited.RowVersion);
-        addition.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await addition.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().ShouldBe("Operations.Search.NewWorkReadOnly");
-        using var deletion = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Delete, "work-order", null, limited.RowVersion);
-        deletion.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await PortalOperationsDetailAsync(colleagueClient, id)).RowVersion.ShouldBe(limited.RowVersion);
-
-        var closedTask = task with { EndUtc = end, Performers = [task.Performers.Single() with { EndUtc = end }] };
-        using (var close = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Put, "batch",
-            OperationsBatchInput(services: [new(serviceId, closedService)], tasks: [new(taskId, closedTask)]), limited.RowVersion))
-            close.StatusCode.ShouldBe(HttpStatusCode.OK, await close.Content.ReadAsStringAsync());
+        var closedService = service with { EndUtc = end, Notes = "Edited service", Performers = [service.Performers.Single() with { EndUtc = end }] };
+        var closedTask = task with { EndUtc = end, Notes = "Edited task", Performers = [task.Performers.Single() with { EndUtc = end }] };
+        var newTaskId = Guid.NewGuid();
+        var changes = OperationsBatchInput(firstWork.Arrival! with { Remarks = "Edited arrival" },
+            services: [new(serviceId, closedService)], tasks: [new(taskId, closedTask), new(newTaskId, TaskInput(colleague.StaffId))]);
+        using var correction = await WritePortalOperationsAsync(colleagueClient, id, HttpMethod.Put, "batch", changes, editor.RowVersion);
+        correction.StatusCode.ShouldBe(HttpStatusCode.OK, await correction.Content.ReadAsStringAsync());
         var final = await PortalOperationsDetailAsync(colleagueClient, id);
-        final.Services!.ShouldHaveSingleItem().EndUtc.ShouldBe(end);
-        final.Services!.Single().Notes.ShouldBe(service.Notes);
-        final.Tasks!.ShouldHaveSingleItem().EndUtc.ShouldBe(end);
-        final.Tasks!.Single().Notes.ShouldBe(task.Notes);
+        var arrival = final.ArrivalSubmissions!.ShouldHaveSingleItem();
+        arrival.Remarks.ShouldBe(changes.Arrival!.Remarks);
+        arrival.SubmittedByEmployee!.StaffMemberId.ShouldBe(author.StaffId);
+        var updatedService = final.Services!.ShouldHaveSingleItem();
+        updatedService.Notes.ShouldBe(closedService.Notes);
+        updatedService.EndUtc.ShouldBe(end);
+        updatedService.CreatedByUserId.ShouldBe(originalService.CreatedByUserId);
+        var updatedTask = final.Tasks!.Single(item => item.Id == taskId);
+        updatedTask.Notes.ShouldBe(closedTask.Notes);
+        updatedTask.EndUtc.ShouldBe(end);
+        updatedTask.CreatedByUserId.ShouldBe(originalTask.CreatedByUserId);
+        final.Tasks!.Single(item => item.Id == newTaskId).CanDelete.ShouldBeTrue();
         final.AssignedEmployees.ShouldBeEmpty();
     }
 }

@@ -3,7 +3,6 @@ using BuildingBlocks.Application.Pagination;
 using BuildingBlocks.Domain.Results;
 using Identity.Contracts;
 using MasterData.Contracts.Readers;
-using MasterData.Contracts.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
@@ -33,7 +32,7 @@ public sealed class PublishFlightShareCommandHandler(IOperationsDbContext db, IM
         if (resolved.IsFailure) return resolved.Error;
         var actor = resolved.Value;
         var visibleFlights = MobileFlightShares.VisibleFlights(db, actor);
-        var flight = await visibleFlights.Include(item => item.AssignedEmployees)
+        var flight = await visibleFlights
             .Include(item => item.CancellationSubmissions).FirstOrDefaultAsync(item => item.Id == request.FlightId, ct);
         if (flight is null) return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
 
@@ -41,8 +40,6 @@ public sealed class PublishFlightShareCommandHandler(IOperationsDbContext db, IM
             .SingleOrDefaultAsync(item => item.Id == request.ShareId, ct);
         if (existing is not null)
             return await Existing(existing);
-        if (!flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == actor.StaffMemberId))
-            return Error.Forbidden("Only assigned employees can share this flight.", "Operations.FlightShare.AssignmentRequired");
         if (flight.CancellationSubmissions.Count > 0)
             return Error.Conflict("Canceled flights cannot be shared.", "Operations.FlightShare.Canceled");
 
@@ -152,9 +149,7 @@ public sealed class GetMobileFlightSharesQueryHandler(IOperationsDbContext db, I
 internal static class MobileFlightShares
 {
     internal static IQueryable<Flight> VisibleFlights(IOperationsDbContext db, MobileFlightScopeContext actor) =>
-        MobileFlightQuery.ApplyReadScope(db.Flights.AsNoTracking(), actor).Where(flight =>
-            flight.IsFlight && flight.OperationType!.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType &&
-            !flight.PlannedServices.Any(item => item.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService));
+        FlightSearchPolicy.ApplyRegularVisibility(db.Flights.AsNoTracking(), actor.StationId, actor.AsOfUtc);
 
     internal static async Task<Result<IReadOnlyList<FlightSharePostDto>>> MapAsync(IReadOnlyList<FlightShare> posts,
         IQueryable<Flight> visibleFlights, MobileFlightScopeContext actor, IMasterDataReader masterData,

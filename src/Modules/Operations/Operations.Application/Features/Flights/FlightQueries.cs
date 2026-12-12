@@ -241,7 +241,6 @@ internal static class FlightDetails
             canSaveServices: canSaveWork,
             currentUserId: currentUserId,
             canSaveTasks: canSaveWork,
-            assignedWorkCorrection: canSaveWork,
             userDisplayNames: names, canEditFlightDetails: canCorrect && flight.AdHocCreationFingerprint is not null,
             creatorOnlyWorkDelete: true, unrestrictedServices: true, canReview: canReview);
     }
@@ -258,17 +257,16 @@ internal static class FlightDetails
             !flight.HasFlightResources && !flight.NonFlightWorkOrderSubmittedAtUtc.HasValue && (!portalOnly || flight.ReturnToRamps.Count == 0);
         return Map(flight, stationTimeZoneId, staffId, canOperate && !ownCancellation, canOperate && !ownCancellation,
             canSaveCancellation, canSaveWork && allowedServiceIds.Count > 0, actor.UserId, allowedServiceIds,
-            canSaveWork, flight.CanCorrectOperationalWork(staffId), names,
+            canSaveWork, names,
             canEditFlightDetails: canOperate && (!portalOnly || flight.AdHocCreationFingerprint is not null),
             creatorOnlyWorkDelete: portalOnly, legacyStaffAttribution: !portalOnly, canReview: canReview);
     }
 
-    public static FlightDetailDto Map(Flight flight, string stationTimeZoneId, Guid? currentStaffMemberId = null, bool canSaveArrival = false, bool canSaveDeparture = false, bool canSaveCancellation = false, bool canSaveServices = false, Guid? currentUserId = null, IReadOnlyList<Guid>? allowedServiceIds = null, bool canSaveTasks = false, bool assignedWorkCorrection = false, IReadOnlyDictionary<Guid, string>? userDisplayNames = null, bool canEditFlightDetails = false, bool creatorOnlyWorkDelete = false, bool unrestrictedServices = false, bool legacyStaffAttribution = false, bool canReview = false)
+    public static FlightDetailDto Map(Flight flight, string stationTimeZoneId, Guid? currentStaffMemberId = null, bool canSaveArrival = false, bool canSaveDeparture = false, bool canSaveCancellation = false, bool canSaveServices = false, Guid? currentUserId = null, IReadOnlyList<Guid>? allowedServiceIds = null, bool canSaveTasks = false, IReadOnlyDictionary<Guid, string>? userDisplayNames = null, bool canEditFlightDetails = false, bool creatorOnlyWorkDelete = false, bool unrestrictedServices = false, bool legacyStaffAttribution = false, bool canReview = false)
     {
         var canSaveReturnsToRamp = flight.IsFlight && canSaveTasks && flight.CancellationSubmissions.Count == 0 && flight.DepartureSubmissions.Count > 0;
-        var canShare = canSaveTasks && flight.CancellationSubmissions.Count == 0 && currentStaffMemberId is { } sharingStaffId &&
-            flight.IsFlight && !flight.IsAdHoc && !flight.IsPerLanding &&
-            flight.AssignedEmployees.Any(employee => employee.Employee.StaffMemberId == sharingStaffId);
+        var canShare = canSaveTasks && flight.CancellationSubmissions.Count == 0 && currentStaffMemberId.HasValue &&
+            flight.IsFlight && !flight.IsAdHoc && !flight.IsPerLanding;
         if (flight.IsApprovalLocked)
         {
             canSaveArrival = false;
@@ -279,19 +277,7 @@ internal static class FlightDetails
             canEditFlightDetails = false;
         }
 
-        var search = currentStaffMemberId is { } staffId && FlightSearchPolicy.IsUnassignedRegular(flight, staffId);
-        var canAdd = !search || !flight.HasOperationalRecords();
-        var serviceWrites = canSaveServices;
-        var taskWrites = canSaveTasks;
-        if (search)
-        {
-            canSaveArrival &= canAdd || flight.ArrivalSubmissions.Any(item => item.SubmittedByEmployee?.StaffMemberId == currentStaffMemberId);
-            canSaveDeparture &= flight.DepartureSubmissions.Count == 0 || flight.DepartureSubmissions.Any(item => item.SubmittedByEmployee?.StaffMemberId == currentStaffMemberId);
-            canSaveCancellation &= flight.CancellationSubmissions.Any(item => item.SubmittedByEmployee?.StaffMemberId == currentStaffMemberId);
-            serviceWrites = canSaveTasks && (canAdd && canSaveServices || flight.Services.Any(item => item.Window.ToUtc is null ||
-                item.CreatedByUserId == currentUserId && allowedServiceIds?.Contains(item.Service.ServiceId) == true));
-            taskWrites &= canAdd || flight.Tasks.Any(item => item.Window.ToUtc is null || item.CreatedByUserId == currentUserId);
-        }
+        var unassigned = currentStaffMemberId is { } staffId && FlightSearchPolicy.IsUnassignedRegular(flight, staffId);
         return new(flight.Id, flight.FlightNumber?.Value,
             flight.Customer.CustomerId, flight.Customer.IataCode, flight.Customer.Name,
             flight.Station.StationId, flight.Station.IataCode, flight.Station.Name,
@@ -308,18 +294,17 @@ internal static class FlightDetails
             flight.DepartureSubmissions.OrderBy(d => d.CreatedAtUtc).ThenBy(d => d.Id).Select(item => FlightDepartureSubmissionDto.Map(item, userDisplayNames, legacyStaffAttribution)).ToList(), canSaveDeparture,
             flight.CancellationSubmissions.OrderBy(c => c.CreatedAtUtc).ThenBy(c => c.Id)
                 .Select(c => FlightCancellationSubmissionDto.Map(c, userDisplayNames, legacyStaffAttribution)).ToList(), canSaveCancellation,
-            flight.Services.OrderBy(s => s.CreatedAtUtc).ThenBy(s => s.Id).Select(s => FlightServiceDto.Map(s, currentUserId, serviceWrites && (unrestrictedServices || allowedServiceIds?.Contains(s.Service.ServiceId) == true || search && s.Window.ToUtc is null), assignedWorkCorrection,
+            flight.Services.OrderBy(s => s.CreatedAtUtc).ThenBy(s => s.Id).Select(s => FlightServiceDto.Map(s, currentUserId, canSaveServices && (unrestrictedServices || allowedServiceIds?.Contains(s.Service.ServiceId) == true),
                 userDisplayNames?.GetValueOrDefault(s.CreatedByUserId), s.EndedByUserId is { } closer ? userDisplayNames?.GetValueOrDefault(closer) : null,
                 s.UpdatedByUserId is { } updater ? userDisplayNames?.GetValueOrDefault(updater) : null,
-                closeOnly: search && (s.CreatedByUserId != currentUserId || allowedServiceIds?.Contains(s.Service.ServiceId) != true),
                 creatorOnlyDelete: creatorOnlyWorkDelete)).ToList(),
-            serviceWrites, allowedServiceIds, flight.Tasks.OrderBy(t => t.CreatedAtUtc).ThenBy(t => t.Id).Select(t => FlightTaskDto.Map(t, currentUserId, taskWrites, assignedWorkCorrection,
+            canSaveServices, allowedServiceIds, flight.Tasks.OrderBy(t => t.CreatedAtUtc).ThenBy(t => t.Id).Select(t => FlightTaskDto.Map(t, currentUserId, canSaveTasks,
                 userDisplayNames?.GetValueOrDefault(t.CreatedByUserId), t.EndedByUserId is { } closer ? userDisplayNames?.GetValueOrDefault(closer) : null,
                 t.UpdatedByUserId is { } updater ? userDisplayNames?.GetValueOrDefault(updater) : null,
-                closeOnly: search && t.CreatedByUserId != currentUserId, creatorOnlyDelete: creatorOnlyWorkDelete)).ToList(), taskWrites,
+                creatorOnlyDelete: creatorOnlyWorkDelete)).ToList(), canSaveTasks,
             flight.CreatedByUserId, userDisplayNames?.GetValueOrDefault(flight.CreatedByUserId),
             canEditFlightDetails && currentUserId is { } userId && flight.CanEditAdHocDetails(userId),
-            flight.IsAdHoc, search, canSaveServices && canAdd, canSaveTasks && canAdd,
+            flight.IsAdHoc, unassigned, canSaveServices, canSaveTasks,
             flight.ReturnToRamps.OrderBy(r => r.Sequence).Select(r => FlightReturnToRampDto.Map(flight, r, currentUserId,
                 canSaveReturnsToRamp && flight.EnsureApprovalAllowsReturnToRamp(r.Id).IsSuccess,
                 allowedServiceIds, userDisplayNames, creatorOnlyWorkDelete, unrestrictedServices)).ToList(),

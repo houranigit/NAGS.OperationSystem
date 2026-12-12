@@ -101,7 +101,7 @@ else
         (current.CanSaveArrival || current.CanSaveDeparture || current.CanSaveServices || current.CanSaveTasks || current.CanSaveReturnsToRamp || current.CanSaveFlightResources);
     private bool CanOfferPrimary => ShowWorkActions && (HasWorkOrder ||
         (!WorkOrdersOnly || Flight.IsAdHocFlight || !Flight.IsFlight) && !HasOrders && !ViewOnly && !Flight.IsApprovalLocked);
-    private bool CanStartCancellation => !WorkOrdersOnly && !Flight.IsDiscoveryOnly && !HasOrders && !ViewOnly &&
+    private bool CanStartCancellation => !WorkOrdersOnly && !HasOrders && !ViewOnly &&
         details is { IsApprovalLocked: false, CanSaveCancellation: true };
     private bool CanViewCancellation => details is { CancellationSubmissions.Count: > 0 } current &&
         (Auth.IsSystemAdministrator || current.CanApprove || current.CanUnlock ||

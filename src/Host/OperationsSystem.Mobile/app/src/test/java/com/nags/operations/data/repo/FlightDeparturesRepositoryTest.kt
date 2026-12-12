@@ -82,7 +82,7 @@ class FlightDeparturesRepositoryTest {
         assertTrue(files.files.isEmpty())
     }
 
-    @Test fun targetedAssignedCorrectionReusesOnlyTheRecordedTargetsSignature() = runBlocking {
+    @Test fun targetedSearchCorrectionReusesOnlyTheRecordedTargetsSignature() = runBlocking {
         val author = employee.copy(staffMemberId = "22222222-2222-2222-2222-222222222222", fullName = "Original author")
         val original = submitted.copy(id = "66666666-6666-6666-6666-666666666666", submittedByEmployee = author,
             handledByEmployee = author, signatureVersion = "original-signature")
@@ -90,9 +90,10 @@ class FlightDeparturesRepositoryTest {
         val correction = input.copy(signatureContent = null, signatureSignedAtUtc = null, targetSubmissionId = original.id)
         assertFalse(assigned.departureEditable())
         assertTrue(assigned.canUpdateDepartureSubmission(original.id))
-        assertTrue(runCatching { repository().save(assigned.copy(assignedEmployees = emptyList()), correction) }.isFailure)
-        assertTrue(runCatching { repository().save(assigned, correction.copy(targetSubmissionId = null)) }.isFailure)
-        repository().save(assigned, correction)
+        val searched = assigned.copy(assignedEmployees = emptyList(), isUnassignedSearchFlight = true)
+        assertTrue(searched.canUpdateDepartureSubmission(original.id))
+        assertTrue(runCatching { repository().save(searched, correction.copy(targetSubmissionId = null)) }.isFailure)
+        repository().save(searched, correction)
         val queued = dao.rows(owner.value!!).single()
         assertEquals(listOf(original), Json.decodeFromString<List<FlightDepartureSubmission>>(queued.reviewedDepartureJson))
         assertNull(queued.signatureFile)
@@ -133,14 +134,14 @@ class FlightDeparturesRepositoryTest {
         assertTrue(files.files.isEmpty())
     }
 
-    @Test fun targetedComparisonRejectsLostAssignmentBeforeUpload() = runBlocking {
+    @Test fun targetedComparisonRejectsLostDeparturePermissionBeforeUpload() = runBlocking {
         val original = submitted.copy(id = "66666666-6666-6666-6666-666666666666",
             submittedByEmployee = employee.copy(staffMemberId = "22222222-2222-2222-2222-222222222222"))
         val assigned = flight.copy(departureSubmissions = listOf(original), assignedEmployees = listOf(employee))
         val repo = repository()
         repo.save(assigned, input.copy(signatureContent = null, signatureSignedAtUtc = null, targetSubmissionId = original.id))
         repo.onPriorWriteAcknowledged(flight.id, flight.rowVersion, "AAAAAAAAAAI=")
-        live = assigned.copy(assignedEmployees = emptyList())
+        live = assigned.copy(canSaveDeparture = false)
         online = true
         assertFalse(repo.syncPending())
         assertEquals("conflict", dao.rows(owner.value!!).single().status)

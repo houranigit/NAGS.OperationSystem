@@ -1104,8 +1104,6 @@ internal fun FlightOperationsForm(
             }
         }
         if (!workArrivalReady) InlineNotice(stringResource(R.string.flight_arrival_before_work), kind = InlineNoticeKind.Info)
-        if (flight.isUnassignedSearchFlight && (flight.canAddServices == false || flight.canAddTasks == false))
-            InlineNotice(stringResource(R.string.flight_search_work_limits))
         CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
             val submittedMedia = rememberFlightComposerMedia(workDrafts.services.flatMap { it.attachments } + workDrafts.tasks.flatMap { it.attachments }) { }
             submittedMedia.error?.let { ArrivalFormMessage(it, error = true) }

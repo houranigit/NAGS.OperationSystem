@@ -338,14 +338,35 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Invite_permission_does_not_bypass_flight_scope(bool otherStation)
+    public async Task Unassigned_employee_can_invite_other_staff_without_becoming_assigned(bool mobile)
     {
-        var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var roleId = await CreateInviteRoleAsync(admin);
+        var (inviter, _) = await CreateStaffLoginAsync(admin, refs, roleId);
+        var flightId = await ScheduleFlightAsync(admin, refs, "2300");
+        var flight = await GetFlightAsync(admin, flightId);
+        var path = mobile ? $"{Base}/flights/mobile/{flightId}" : $"{Base}/flights/{flightId}";
+        var options = await inviter.GetFromJsonAsync<List<AssignedEmployee>>($"{path}/invitation-options");
+        options!.ShouldContain(item => item.StaffMemberId == refs.StaffMemberId);
+        using var request = InvitationRequest(flightId, [refs.StaffMemberId], flight.RowVersion, mobile);
+        using var response = await inviter.SendAsync(request);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await GetFlightAsync(admin, flightId)).AssignedEmployees.ShouldHaveSingleItem().StaffMemberId.ShouldBe(refs.StaffMemberId);
+        (await inviter.GetAsync($"{Base}/flights/{flightId}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Invite_permission_does_not_bypass_discovery_station_or_window(bool otherStation)
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
         var refs = await SetupMasterDataAsync(admin);
         var roleId = await CreateInviteRoleAsync(admin);
         var (inviter, _) = await CreateStaffLoginAsync(admin, refs, roleId);
         var flightRefs = otherStation ? await SetupMasterDataAsync(admin) : refs;
-        var flightId = await ScheduleFlightAsync(admin, flightRefs, "2300");
+        var flightId = await ScheduleFlightAsync(admin, flightRefs, "2301", arrivalHours: otherStation ? 2 : 14);
         var flight = await GetFlightAsync(admin, flightId);
 
         (await inviter.GetAsync($"{Base}/flights/{flightId}/invitation-options")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -1220,9 +1241,10 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         return await client.SendAsync(request);
     }
 
-    private static HttpRequestMessage InvitationRequest(Guid flightId, IReadOnlyList<Guid> staffIds, string? rowVersion = null)
+    private static HttpRequestMessage InvitationRequest(Guid flightId, IReadOnlyList<Guid> staffIds, string? rowVersion = null, bool mobile = false)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, $"{Base}/flights/{flightId}/invite")
+        var path = mobile ? $"{Base}/flights/mobile/{flightId}" : $"{Base}/flights/{flightId}";
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{path}/invite")
         {
             Content = JsonContent.Create(new { staffMemberIds = staffIds })
         };
@@ -1346,7 +1368,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
 
     private static async Task<Guid> ScheduleFlightAsync(
         HttpClient client, MasterDataRefs refs, string flightNumber,
-        IReadOnlyList<Guid>? plannedServiceIds = null, IReadOnlyList<Guid>? assignedStaffIds = null)
+        IReadOnlyList<Guid>? plannedServiceIds = null, IReadOnlyList<Guid>? assignedStaffIds = null, int arrivalHours = 2)
     {
         var response = await client.PostAsJsonAsync($"{Base}/flights", new
         {
@@ -1354,8 +1376,8 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             stationId = refs.StationId,
             operationTypeId = refs.OperationTypeId,
             flightNumber,
-            scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
-            scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
+            scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours),
+            scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours + 2),
             aircraftTypeId = (Guid?)null,
             plannedServiceIds = plannedServiceIds ?? [refs.ServiceId],
             assignedStaffMemberIds = assignedStaffIds ?? []

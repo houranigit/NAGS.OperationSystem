@@ -56,17 +56,17 @@ class FlightArrivalsRepositoryTest {
         schedule = { scheduled++ }, json = Json, now = { at }, onAcknowledgedBeforeDelete = { id, before, after -> durableAcknowledgment(id, before, after) },
         fetchFlight = { live ?: flight }, hasUnacknowledgedOtherWork = { unknownOtherWork }, hasSavedServices = { savedServices })
 
-    @Test fun assignedEmployeeCanQueueAnExplicitCorrectionWithoutChangingRecordedAttribution() = runBlocking {
+    @Test fun searchEmployeeCanQueueAnExplicitCorrectionWithoutChangingRecordedAttribution() = runBlocking {
         val original = submitted.copy(id = "66666666-6666-6666-6666-666666666666",
             submittedByEmployee = employee.copy(staffMemberId = otherStaff, fullName = "Original author"))
         val assigned = flight.copy(arrivalSubmissions = listOf(original), assignedEmployees = listOf(employee))
         val correction = input.copy(targetSubmissionId = original.id)
         assertFalse(assigned.arrivalEditable())
         assertTrue(assigned.canUpdateArrivalSubmission(original.id))
-        assertFalse(assigned.copy(assignedEmployees = emptyList()).canUpdateArrivalSubmission(original.id))
-        assertTrue(runCatching { repository().save(assigned.copy(assignedEmployees = emptyList()), correction) }.isFailure)
-        assertTrue(runCatching { repository().save(assigned, input) }.isFailure)
-        repository().save(assigned, correction)
+        val searched = assigned.copy(assignedEmployees = emptyList(), isUnassignedSearchFlight = true)
+        assertTrue(searched.canUpdateArrivalSubmission(original.id))
+        assertTrue(runCatching { repository().save(searched, input) }.isFailure)
+        repository().save(searched, correction)
         val row = dao.rows(owner.value!!).single()
         assertEquals(original, Json.decodeFromString<FlightArrivalSubmission>(row.reviewedArrivalJson!!))
         val sent = mutableListOf<SaveFlightArrivalRequest>()
@@ -105,14 +105,14 @@ class FlightArrivalsRepositoryTest {
             latest.normalized() to "AAAAAAAAAAI="), requests)
     }
 
-    @Test fun targetedComparisonRequiresTheSameReviewedTargetAndAssignment() = runBlocking {
+    @Test fun targetedComparisonRequiresCurrentArrivalPermission() = runBlocking {
         val original = submitted.copy(id = "66666666-6666-6666-6666-666666666666",
             submittedByEmployee = employee.copy(staffMemberId = otherStaff))
         val assigned = flight.copy(arrivalSubmissions = listOf(original), assignedEmployees = listOf(employee))
         val repo = repository()
         repo.save(assigned, input.copy(targetSubmissionId = original.id))
         repo.onPriorWriteAcknowledged(flight.id, flight.rowVersion, "AAAAAAAAAAI=")
-        live = assigned.copy(assignedEmployees = emptyList())
+        live = assigned.copy(canSaveArrival = false)
         online = true
         assertFalse(repo.syncPending())
         assertEquals("conflict", dao.rows(owner.value!!).single().status)
