@@ -4,12 +4,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Notifications.Application.Abstractions;
 using Notifications.Contracts;
+using Notifications.Domain.Devices;
 using Notifications.Domain.Notifications;
 using Notifications.Infrastructure.Persistence;
 
 namespace Notifications.Infrastructure.Push;
 
-/// <summary>Sends high-priority, data-only FCM messages so Android validates account ownership before display.</summary>
+/// <summary>Sends data-only FCM messages so the mobile app can validate the current account before display.</summary>
 public sealed class FcmNotificationPusher(
     FirebaseAppFactory firebaseApps,
     NotificationsDbContext db,
@@ -38,12 +39,13 @@ public sealed class FcmNotificationPusher(
         var transientFailures = new List<Exception>();
         foreach (var batch in tokens.Chunk(FcmBatchSize))
         {
-            var timeToLive = ResolveTimeToLive(notification, timeProvider.GetUtcNow());
+            var now = timeProvider.GetUtcNow();
+            var timeToLive = ResolveTimeToLive(notification, now);
             if (timeToLive is null)
                 break;
 
             var messages = batch
-                .Select(token => BuildMessage(token.Token, recipientUserId, notification, timeToLive.Value))
+                .Select(token => BuildMessage(token.Token, token.Platform, recipientUserId, notification, now, timeToLive.Value))
                 .ToList();
             var response = await messaging.SendEachAsync(messages, cancellationToken);
             for (var index = 0; index < response.Responses.Count; index++)
@@ -101,12 +103,49 @@ public sealed class FcmNotificationPusher(
         return remaining < DefaultTimeToLive ? remaining : DefaultTimeToLive;
     }
 
-    private static Message BuildMessage(
+    internal static Message BuildMessage(
         string firebaseInstallationId,
+        DevicePlatform platform,
         Guid recipientUserId,
         NotificationDto notification,
+        DateTimeOffset now,
         TimeSpan timeToLive)
     {
+        if (platform == DevicePlatform.Ios)
+        {
+            var hint = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["notificationId"] = notification.Id.ToString(),
+                ["kind"] = notification.Kind,
+                ["recipientUserId"] = recipientUserId.ToString(),
+                ["createdAtUtc"] = notification.CreatedAtUtc.ToString("O")
+            };
+            if (notification.Kind == NotificationKind.FlightReminder)
+            {
+                foreach (var field in new[] { "scheduledArrivalUtc", "leadTimeMinutes" })
+                {
+                    if (notification.Payload.TryGetValue(field, out var value))
+                        hint[field] = value;
+                }
+            }
+
+            return new Message
+            {
+                Fid = firebaseInstallationId,
+                Data = hint,
+                Apns = new ApnsConfig
+                {
+                    Headers = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["apns-push-type"] = "background",
+                        ["apns-priority"] = "5",
+                        ["apns-expiration"] = now.Add(timeToLive).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)
+                    },
+                    Aps = new Aps { ContentAvailable = true }
+                }
+            };
+        }
+
         var data = new Dictionary<string, string>(notification.Payload, StringComparer.Ordinal)
         {
             ["notificationId"] = notification.Id.ToString(),

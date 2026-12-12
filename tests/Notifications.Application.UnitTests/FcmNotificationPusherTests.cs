@@ -1,4 +1,6 @@
+using FirebaseAdmin.Messaging;
 using Notifications.Contracts;
+using Notifications.Domain.Devices;
 using Notifications.Domain.Notifications;
 using Notifications.Infrastructure.Push;
 using Shouldly;
@@ -58,6 +60,62 @@ public sealed class FcmNotificationPusherTests
             });
 
         FcmNotificationPusher.ResolveTimeToLive(notification, Now).ShouldBe(TimeSpan.FromDays(1));
+    }
+
+    [Fact]
+    public void Apple_reminder_is_a_silent_hint_with_an_absolute_expiration()
+    {
+        var arrival = Now.AddMinutes(15);
+        var recipient = Guid.NewGuid();
+        var notification = Notification(NotificationKind.FlightReminder, new Dictionary<string, string>
+        {
+            ["scheduledArrivalUtc"] = arrival.ToString("O"),
+            ["leadTimeMinutes"] = "15",
+            ["flightNumber"] = "NG123",
+            ["titleEn"] = "Private display text"
+        });
+        var ttl = FcmNotificationPusher.ResolveTimeToLive(notification, Now)!.Value;
+        var message = FcmNotificationPusher.BuildMessage("installation", DevicePlatform.Ios, recipient, notification, Now, ttl);
+
+        message.Fid.ShouldBe("installation");
+        message.Android.ShouldBeNull();
+        message.Notification.ShouldBeNull();
+        var apns = message.Apns.ShouldNotBeNull();
+        apns.Headers["apns-push-type"].ShouldBe("background");
+        apns.Headers["apns-priority"].ShouldBe("5");
+        apns.Headers["apns-expiration"].ShouldBe(arrival.ToUnixTimeSeconds().ToString());
+        apns.Aps.ContentAvailable.ShouldBeTrue();
+        apns.Aps.Alert.ShouldBeNull();
+        var hint = message.Data.ShouldNotBeNull();
+        hint.Count.ShouldBe(6);
+        hint["notificationId"].ShouldBe(notification.Id.ToString());
+        hint["recipientUserId"].ShouldBe(recipient.ToString());
+        hint["scheduledArrivalUtc"].ShouldBe(arrival.ToString("O"));
+        hint["leadTimeMinutes"].ShouldBe("15");
+        hint.ShouldNotContainKey("flightNumber");
+        hint.ShouldNotContainKey("titleEn");
+    }
+
+    [Fact]
+    public void Android_retains_high_priority_data_and_reminder_ttl()
+    {
+        var ttl = TimeSpan.FromMinutes(15);
+        var notification = Notification(NotificationKind.FlightReminder, new Dictionary<string, string>
+        {
+            ["scheduledArrivalUtc"] = Now.Add(ttl).ToString("O"),
+            ["flightNumber"] = "NG123"
+        });
+        var message = FcmNotificationPusher.BuildMessage("installation", DevicePlatform.Android, Guid.NewGuid(), notification, Now, ttl);
+
+        message.Fid.ShouldBe("installation");
+        message.Apns.ShouldBeNull();
+        message.Notification.ShouldBeNull();
+        var android = message.Android.ShouldNotBeNull();
+        android.Priority.ShouldBe(Priority.High);
+        android.TimeToLive.ShouldBe(ttl);
+        var data = message.Data.ShouldNotBeNull();
+        data["titleEn"].ShouldBe(notification.TitleEn);
+        data["flightNumber"].ShouldBe("NG123");
     }
 
     private static NotificationDto Notification(string kind, IReadOnlyDictionary<string, string> payload) =>
