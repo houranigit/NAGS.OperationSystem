@@ -374,7 +374,6 @@
                               OnRetry="@ReloadFlightsAsync" LoadData="@LoadFlightsAsync"
                               PageSize="@currentPageSize" PageSizeChanged="@OnPageSizeChangedAsync"
                               ShowSearch="false" CountLabel="@UiStrings.OperationsDashboard.Flights"
-                              ShowActionsColumn="@CanPrintWorkOrders"
                               EmptyText="@UiStrings.OperationsDashboard.NoFlights">
                     <Toolbar>
                         @if (CanExport)
@@ -449,19 +448,6 @@
                             </Template>
                         </RadzenDataGridColumn>
                     </Columns>
-                    <RowActions Context="flight">
-                        @if (CanPrintWorkOrder(flight))
-                        {
-                            <RowActionMenu Busy="@(printingWorkOrderFlightId == flight.Id)"
-                                           BusyLabel="@UiStrings.Flights.PrintWorkOrder"
-                                           Disabled="@(printingWorkOrderFlightId.HasValue && printingWorkOrderFlightId != flight.Id)">
-                                <RowAction Text="@UiStrings.Flights.PrintWorkOrder"
-                                           Icon="print"
-                                           Permission="@OperationsPermissions.FlightsView"
-                                           OnClick="@(() => PrintWorkOrderAsync(flight))" />
-                            </RowActionMenu>
-                        }
-                    </RowActions>
                 </DataListCard>
             </section>
         }

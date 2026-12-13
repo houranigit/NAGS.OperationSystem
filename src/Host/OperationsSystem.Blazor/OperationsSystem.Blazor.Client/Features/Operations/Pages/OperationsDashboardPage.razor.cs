@@ -69,7 +69,6 @@ public partial class OperationsDashboardPage : IAsyncDisposable
     private bool isFilterRefreshActive;
     private bool isTableLoading;
     private bool isExporting;
-    private Guid? printingWorkOrderFlightId;
     private bool dashboardLoadError;
     private bool tableLoadError;
     private bool isRealtimeConnected;
@@ -87,7 +86,6 @@ public partial class OperationsDashboardPage : IAsyncDisposable
 
     private int FlightTotalCount => flightTotalCount > int.MaxValue ? int.MaxValue : (int)flightTotalCount;
     private bool CanExport => Auth.HasPermission(OperationsPermissions.DashboardExport);
-    private bool CanPrintWorkOrders => CanExport && Auth.HasPermission(OperationsPermissions.FlightsView);
     private bool IsFilterBusy => isFilterApplyPending || isFilterRefreshActive;
     private string FilterBarClass => IsFilterBusy
         ? "od-filter-bar is-updating"
@@ -547,45 +545,6 @@ public partial class OperationsDashboardPage : IAsyncDisposable
         }
     }
 
-    private async Task PrintWorkOrderAsync(DashboardFlightRow flight)
-    {
-        if (printingWorkOrderFlightId.HasValue || !CanPrintWorkOrder(flight))
-            return;
-
-        printingWorkOrderFlightId = flight.Id;
-        try
-        {
-            await Operations.DownloadPortalWorkOrderAsync(flight.Id, lifetimeCts.Token);
-            Notifications.Notify(
-                NotificationSeverity.Success,
-                UiStrings.Flights.WorkOrderDownloadReady,
-                UiStrings.Flights.WorkOrderDownloadReadyDetail);
-        }
-        catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested)
-        {
-            // The page was left while the download was starting.
-        }
-        catch (ApiException ex)
-        {
-            Notifications.Notify(
-                NotificationSeverity.Error,
-                UiStrings.Flights.WorkOrderDownloadFailed,
-                ex.ToDisplayMessage(UiStrings.Flights.WorkOrderDownloadFailedDetail));
-        }
-        catch (JSException)
-        {
-            Notifications.Notify(
-                NotificationSeverity.Error,
-                UiStrings.Flights.WorkOrderDownloadFailed,
-                UiStrings.Flights.WorkOrderDownloadFailedDetail);
-        }
-        finally
-        {
-            if (printingWorkOrderFlightId == flight.Id)
-                printingWorkOrderFlightId = null;
-        }
-    }
-
     private async void OnRealtimeDashboardChanged()
     {
         try
@@ -803,8 +762,6 @@ public partial class OperationsDashboardPage : IAsyncDisposable
         string.IsNullOrWhiteSpace(value) ? "—" : value.Trim().ToUpperInvariant();
     private string DateTimeDisplay(DateTimeOffset value) =>
         UserTimeZone.Format(value, "dd MMM yyyy · HH:mm");
-    private bool CanPrintWorkOrder(DashboardFlightRow flight) =>
-        CanPrintWorkOrders && flight.WorkOrderStatus == FlightApprovalStatuses.Approved;
 
     private static string FormatRangeSummary(DashboardFilter filter)
     {
