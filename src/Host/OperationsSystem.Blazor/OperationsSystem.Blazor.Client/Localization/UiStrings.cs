@@ -113,6 +113,7 @@ public static class UiStrings
             string.Format(UiText.Get("Flights.WorkOrderStep", "Step {0} of {1}"), step, total);
         public static string AwaitingAta => UiText.Get("Flights.AwaitingAta", "Awaiting ATA");
         public static string AutoClosed => UiText.Get("Flights.AutoClosed", "Auto Closed");
+        public static string AutoClosedSummary => UiText.Get("Flights.AutoClosedSummary", "This flight was closed and approved automatically.");
         public static string StaNow => UiText.Get("Flights.StaNow", "STA now");
         public static string StaIn(string duration) => string.Format(UiText.Get("Flights.StaIn", "STA in {0}"), duration);
         public static string StaAgo(string duration) => string.Format(UiText.Get("Flights.StaAgo", "STA {0} ago"), duration);

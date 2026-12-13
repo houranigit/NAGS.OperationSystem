@@ -30,7 +30,8 @@ public enum WorkOrderStatusFilter
     NotApproved,
     Approved,
     Unlocked,
-    Conflict
+    Conflict,
+    AutoClosed
 }
 
 public sealed record GetFlightsQuery(
@@ -357,13 +358,14 @@ internal static class FlightListQuery
         if (!workOrdersOnly)
             return matches;
 
-        matches = matches.Where(item => item.HasOperationalRecords ||
-            item.Flight.AdHocCreationFingerprint != null && !item.Flight.IsAutoClosed);
+        matches = matches.Where(item => item.HasOperationalRecords || item.Flight.IsAutoClosed ||
+            item.Flight.AdHocCreationFingerprint != null);
         if (!string.IsNullOrWhiteSpace(sort))
             return matches;
 
-        return matches.OrderBy(item => item.HasOperationalRecords)
-            .ThenByDescending(item => item.HasOperationalRecords ? (DateTimeOffset?)null : item.Flight.CreatedAtUtc)
+        // Only unworked ad hoc drafts sort ahead of issued and recorded orders.
+        return matches.OrderByDescending(item => !item.HasOperationalRecords && !item.Flight.IsAutoClosed
+                ? (DateTimeOffset?)item.Flight.CreatedAtUtc : null)
             .ThenByDescending(item => item.Flight.Schedule.Sta).ThenBy(item => item.Flight.Id);
     }
 
@@ -436,6 +438,7 @@ internal static class FlightListQuery
                 WorkOrderStatusFilter.NotApproved => query.Where(item => item.Flight.ApprovalStatus == FlightApprovalStatus.NotApproved),
                 WorkOrderStatusFilter.Approved => query.Where(item => item.Flight.ApprovalStatus == FlightApprovalStatus.Approved),
                 WorkOrderStatusFilter.Unlocked => query.Where(item => item.Flight.ApprovalStatus == FlightApprovalStatus.Unlocked),
+                WorkOrderStatusFilter.AutoClosed => query.Where(item => item.Flight.IsAutoClosed),
                 _ => query
             };
         }

@@ -858,6 +858,7 @@
   <data name="Flights.WorkOrderStep" xml:space="preserve"><value>Step {0} of {1}</value></data>
   <data name="Flights.AwaitingAta" xml:space="preserve"><value>Awaiting ATA</value></data>
   <data name="Flights.AutoClosed" xml:space="preserve"><value>Auto Closed</value></data>
+  <data name="Flights.AutoClosedSummary" xml:space="preserve"><value>This flight was closed and approved automatically.</value></data>
   <data name="Flights.StaNow" xml:space="preserve"><value>STA now</value></data>
   <data name="Flights.StaIn" xml:space="preserve"><value>STA in {0}</value></data>
   <data name="Flights.StaAgo" xml:space="preserve"><value>STA {0} ago</value></data>

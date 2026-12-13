@@ -495,7 +495,7 @@ internal static class FlightEndpoints
     }
 
     private static Error WorkOrderStatusInvalid() =>
-        Error.Validation("Choose Not Approved, Approved, Unlocked, or Conflict.", "Operations.Flight.WorkOrderStatusInvalid");
+        Error.Validation("Choose Not Approved, Approved, Unlocked, Conflict, or Auto Closed.", "Operations.Flight.WorkOrderStatusInvalid");
 
     private static IReadOnlyList<FlightReportStatus>? ParseStatuses(string? value)
     {

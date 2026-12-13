@@ -111,13 +111,13 @@
                                 <li class="ofl-phone-flight" @key="flight.Id">
                                     <div class="ofl-phone-flight-heading">
                                         <h2>@(flight.FlightNumber ?? UiStrings.Flights.NonFlight)</h2>
-                                        @if (WorkOrdersOnly && !IsConflict(flight))
-                                        {
-                                            <FlightApprovalBadge Status="@flight.ApprovalStatus" Compact="true" />
-                                        }
-                                        else
+                                        @if (!WorkOrdersOnly || IsConflict(flight))
                                         {
                                             @FlightStatus(flight)
+                                        }
+                                        else if (!flight.IsAutoClosed)
+                                        {
+                                            <FlightApprovalBadge Status="@flight.ApprovalStatus" Compact="true" />
                                         }
                                     </div>
                                     <div class="ofl-phone-flight-meta">
@@ -131,9 +131,9 @@
                                             <span>@flight.WorkOrderNumber</span>
                                         }
                                     </div>
-                                    @if (WorkOrdersOnly && ShowsOrderAlert(flight))
+                                    @if (WorkOrdersOnly && ShowsCancellationOrConflict(flight))
                                     {
-                                        @OrderAlert(flight)
+                                        @OrderSummary(flight)
                                     }
                                     else if (!flight.IsFlight)
                                     {
@@ -146,7 +146,11 @@
                                             @PhoneTime("STA", flight.ScheduledArrivalUtc, zone)
                                             @PhoneTime("STD", flight.ScheduledDepartureUtc, zone)
                                         </div>
-                                        @if (WorkOrdersOnly && flight.HasWorkOrderRecords)
+                                        @if (WorkOrdersOnly && flight.IsAutoClosed)
+                                        {
+                                            @OrderSummary(flight)
+                                        }
+                                        else if (WorkOrdersOnly && flight.HasWorkOrderRecords)
                                         {
                                             <div class="ofl-phone-flight-times">
                                                 @PhoneTime("ATA", flight.ActualArrivalUtc, zone)
@@ -235,9 +239,9 @@
                         {
                             @NonFlightSummary(flight)
                         }
-                        else if (WorkOrdersOnly && ShowsOrderAlert(flight))
+                        else if (WorkOrdersOnly && ShowsCancellationOrConflict(flight))
                         {
-                            @OrderAlert(flight)
+                            @OrderSummary(flight)
                         }
                         else
                         {
@@ -254,34 +258,48 @@
                     <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@ActualTimesColumnId" Title="A. Times"
                                           Sortable="false" Width="260px" MinWidth="240px">
                         <Template Context="flight">
-                            @{ var zone = StationTimeZone.FromId(flight.StationTimeZoneId); }
-                            <div class="ofl-order-times">
-                                @OrderTime("ATA", flight.ActualArrivalUtc, zone, flight.ScheduledArrivalUtc)
-                                @OrderTime("ATD", flight.ActualDepartureUtc, zone, flight.ScheduledDepartureUtc, showOngoing: flight.HasOperationalRecords)
-                            </div>
+                            @if (flight.IsAutoClosed)
+                            {
+                                @OrderSummary(flight)
+                            }
+                            else
+                            {
+                                var zone = StationTimeZone.FromId(flight.StationTimeZoneId);
+                                <div class="ofl-order-times">
+                                    @OrderTime("ATA", flight.ActualArrivalUtc, zone, flight.ScheduledArrivalUtc)
+                                    @OrderTime("ATD", flight.ActualDepartureUtc, zone, flight.ScheduledDepartureUtc, showOngoing: flight.HasOperationalRecords)
+                                </div>
+                            }
                         </Template>
                     </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@RecordedWorkColumnId" Title="Work" Sortable="false" Width="100px">
                         <Template Context="flight">
-                            <div class="ofl-order-work">
-                                @if (flight.HasOperationalRecords)
-                                {
-                                    <span class="@(flight.HasOpenServiceRecords ? "ofl-order-open-work" : null)"
-                                          title="@(flight.HasOpenServiceRecords ? "Includes open services" : null)">@flight.ServiceRecordCount @(flight.ServiceRecordCount == 1 ? "service" : "services")</span>
-                                    <span class="@(flight.HasOpenTaskRecords ? "ofl-order-open-work" : null)"
-                                          title="@(flight.HasOpenTaskRecords ? "Includes open tasks" : null)">@flight.TaskRecordCount @(flight.TaskRecordCount == 1 ? "task" : "tasks")</span>
-                                }
-                                else
-                                {
-                                    <span>No work recorded</span>
-                                }
-                            </div>
+                            @if (flight.IsAutoClosed)
+                            {
+                                @OrderSummary(flight)
+                            }
+                            else
+                            {
+                                <div class="ofl-order-work">
+                                    @if (flight.HasOperationalRecords)
+                                    {
+                                        <span class="@(flight.HasOpenServiceRecords ? "ofl-order-open-work" : null)"
+                                              title="@(flight.HasOpenServiceRecords ? "Includes open services" : null)">@flight.ServiceRecordCount @(flight.ServiceRecordCount == 1 ? "service" : "services")</span>
+                                        <span class="@(flight.HasOpenTaskRecords ? "ofl-order-open-work" : null)"
+                                              title="@(flight.HasOpenTaskRecords ? "Includes open tasks" : null)">@flight.TaskRecordCount @(flight.TaskRecordCount == 1 ? "task" : "tasks")</span>
+                                    }
+                                    else
+                                    {
+                                        <span>No work recorded</span>
+                                    }
+                                </div>
+                            }
                         </Template>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="FlightListItem" Property="@nameof(FlightListItem.ApprovalStatus)" UniqueID="approval-status"
+                    <RadzenDataGridColumn TItem="FlightListItem" Property="@nameof(FlightListItem.ApprovalStatus)" UniqueID="@ApprovalStatusColumnId"
                                           Title="Status" Reorderable="false" Width="160px">
                         <Template Context="flight">
-                            @if (!IsConflict(flight))
+                            @if (!flight.IsAutoClosed && !IsConflict(flight))
                             {
                                 <FlightApprovalBadge Status="@flight.ApprovalStatus" />
                             }
@@ -325,11 +343,12 @@
     private const string ScheduledTimesColumnId = "scheduled-times";
     private const string ActualTimesColumnId = "recorded-times";
     private const string RecordedWorkColumnId = "recorded-work";
+    private const string ApprovalStatusColumnId = "approval-status";
     private static readonly int[] PageSizes = [10, 25, 50, 100];
     private readonly FlightStatusOption[] statusOptions = FlightStatusOption.CreateOptions();
 
     private enum FlightType { All, Scheduled, PerLanding, OnCall, AdHoc, NonFlights }
-    private enum WorkOrderStatus { All, NotApproved, Approved, Unlocked, Conflict }
+    private enum WorkOrderStatus { All, NotApproved, Approved, AutoClosed, Unlocked, Conflict }
 
     private DataListCard<FlightListItem>? list;
     private IReadOnlyList<FlightListItem> items = [];
@@ -425,6 +444,7 @@
                         <RadzenSelectBarItem Value="@WorkOrderStatus.All" Text="@UiStrings.Flights.TypeAll" />
                         <RadzenSelectBarItem Value="@WorkOrderStatus.NotApproved" Text="Not Approved" />
                         <RadzenSelectBarItem Value="@WorkOrderStatus.Approved" Text="Approved" />
+                        <RadzenSelectBarItem Value="@WorkOrderStatus.AutoClosed" Text="@UiStrings.Flights.AutoClosed" />
                         <RadzenSelectBarItem Value="@WorkOrderStatus.Unlocked" Text="Unlocked" />
                         <RadzenSelectBarItem Value="@WorkOrderStatus.Conflict" Text="Conflict" />
                     </Items>
@@ -496,8 +516,8 @@
     private static bool IsConflict(FlightListItem flight) =>
         flight.Status == "Conflict" || (flight.HasCancellationSubmission && flight.HasWorkOrderRecords);
 
-    private static bool ShowsOrderAlert(FlightListItem flight) =>
-        IsConflict(flight) || (flight.HasCancellationSubmission && !flight.HasWorkOrderRecords);
+    private static bool ShowsCancellationOrConflict(FlightListItem flight) =>
+        flight.HasCancellationSubmission || IsConflict(flight);
 
     private static void RenderFlightRow(RowRenderEventArgs<FlightListItem> args)
     {
@@ -519,16 +539,26 @@
             return;
         }
 
-        if (!WorkOrdersOnly || !ShowsOrderAlert(flight))
+        if (!WorkOrdersOnly || (!flight.IsAutoClosed && !ShowsCancellationOrConflict(flight)))
             return;
 
-        if (column.UniqueID == ScheduledTimesColumnId)
+        bool IsSummaryColumn(string? id) =>
+            id is ActualTimesColumnId or RecordedWorkColumnId ||
+            id == (flight.IsAutoClosed ? ApprovalStatusColumnId : ScheduledTimesColumnId);
+
+        if (!IsSummaryColumn(column.UniqueID))
+            return;
+
+        // A saved layout can put Work before A. Times.
+        var merged = column.Grid.ColumnsCollection.Where(item => item.GetVisible() && IsSummaryColumn(item.UniqueID))
+            .OrderBy(item => item.GetOrderIndex()).ToList();
+        if (merged.FirstOrDefault() == column)
         {
-            args.Attributes["colspan"] = column.Grid.ColumnsCollection.Count(item => item.GetVisible()
-                && item.UniqueID is ScheduledTimesColumnId or ActualTimesColumnId or RecordedWorkColumnId);
-            args.Attributes["class"] = IsConflict(flight) ? "ofl-cancellation-cell ofl-conflict-cell" : "ofl-cancellation-cell";
+            args.Attributes["colspan"] = merged.Count;
+            args.Attributes["class"] = flight.IsAutoClosed ? "ofl-auto-closed-cell"
+                : IsConflict(flight) ? "ofl-cancellation-cell ofl-conflict-cell" : "ofl-cancellation-cell";
         }
-        else if (column.UniqueID is ActualTimesColumnId or RecordedWorkColumnId)
+        else
         {
             args.Attributes["style"] = "display:none";
         }
@@ -591,19 +621,25 @@
         _ => "Cancellation order"
     };
 
-    private static RenderFragment OrderAlert(FlightListItem flight)
+    private static RenderFragment OrderSummary(FlightListItem flight)
     {
-        var conflict = IsConflict(flight);
-        var label = conflict
-            ? (flight.HasCancellationSubmission ? "Work and cancellation conflict" : "Conflicting reports")
-            : CancellationLabel(flight.CancellationType);
+        var (label, icon, summaryClass) = flight switch
+        {
+            { IsAutoClosed: true } => (UiStrings.Flights.AutoClosedSummary, "lock_clock", "ofl-auto-closed-summary"),
+            _ when IsConflict(flight) => (flight.HasCancellationSubmission ? "Work and cancellation conflict" : "Conflicting reports",
+                "error_outline", "ofl-conflict-summary"),
+            _ => (CancellationLabel(flight.CancellationType), "event_busy", "ofl-cancellation-summary")
+        };
+        var timestamp = flight.IsAutoClosed ? flight.ApprovedAtUtc : flight.CanceledAtUtc;
 
-        return @<div class="ofl-cancellation-summary @(conflict ? "ofl-conflict-summary" : null)">
-            <RadzenIcon Icon="@(conflict ? "error_outline" : "event_busy")" aria-hidden="true" />
+        return @<div class="ofl-order-summary @summaryClass">
+            <RadzenIcon Icon="@icon" aria-hidden="true" />
             <strong title="@label">@label</strong>
-            @if (flight.CanceledAtUtc is { } canceledAt)
+            @if (timestamp is { } time)
             {
-                <time datetime="@canceledAt.ToString("O")" title="Cancellation time">@StationTimeZone.FromId(flight.StationTimeZoneId).Format(canceledAt, "dd MMM yyyy HH:mm")</time>
+                <time datetime="@time.ToString("O")" title="@(flight.IsAutoClosed ? UiStrings.Flights.AutoClosed : "Cancellation time")">
+                    @StationTimeZone.FromId(flight.StationTimeZoneId).Format(time, "dd MMM yyyy HH:mm")
+                </time>
             }
         </div>;
     }

@@ -1575,7 +1575,7 @@ internal static class FlightExportDocumentFactory
     }
 
     private static string WorkOrderStatusFilterLabel(WorkOrderStatusFilter status) =>
-        $"Work order status: {(status == WorkOrderStatusFilter.NotApproved ? "Not Approved" : status.ToString())}";
+        $"Work order status: {(status == WorkOrderStatusFilter.NotApproved ? "Not Approved" : StatusLabel(status.ToString()))}";
 
     private static string GetLogoDataUri()
     {

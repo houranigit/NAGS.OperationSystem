@@ -90,8 +90,19 @@ public sealed partial class FlightVisibilityScopeTests
         recordedOrders.Items.Select(item => item.Id).ShouldBe(
             [withArrival.Id, withService.Id, withTask.Id, withMaterial.Id, canceled.Id, manuallyApproved.Id], ignoreOrder: true);
 
-        var workOrders = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{portalPath}&workOrdersOnly=true"))!;
-        workOrders.Items.Select(item => item.Id).ShouldBe(recordedOrders.Items.Select(item => item.Id));
+        var ordersPath = $"{portalPath}&workOrdersOnly=true";
+        var workOrders = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>(ordersPath))!;
+        workOrders.Items.Select(item => item.Id).ShouldBe(recordedOrders.Items.Select(item => item.Id).Concat(hiddenIds), ignoreOrder: true);
+        workOrders.Items.Last().Id.ShouldBe(backlog.Id);
+        var approved = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{ordersPath}&workOrderStatus=Approved"))!;
+        approved.Items.Select(item => item.Id).ShouldBe([backlog.Id, due.Id, manuallyApproved.Id], ignoreOrder: true);
+        var autoClosed = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{ordersPath}&workOrderStatus=AutoClosed"))!;
+        autoClosed.Items.Select(item => item.Id).ShouldBe(hiddenIds, ignoreOrder: true);
+        var csv = await admin.GetStringAsync(
+            $"{Base}/flights/export?stationId={refs.StationId}&workOrdersOnly=true&workOrderStatus=AutoClosed&format=csv");
+        csv.ShouldContain("TST-0002");
+        csv.ShouldContain("TST-0003");
+        csv.ShouldNotContain("TST-0001");
 
         var mobileAfter = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{mobilePath}?category=PerLanding"))!;
         mobileAfter.Items.Select(item => item.Id).ShouldBe(
@@ -118,6 +129,8 @@ public sealed partial class FlightVisibilityScopeTests
         var unlocked = await PortalOperationsDetailAsync(admin, backlog.Id);
         unlocked.ApprovalStatus.ShouldBe(FlightApprovalStatus.Unlocked);
         unlocked.WorkOrderNumber.ShouldBeNull();
+        var afterUnlock = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>(ordersPath))!;
+        afterUnlock.Items.ShouldNotContain(item => item.Id == backlog.Id);
         using var restored = await client.GetAsync($"{mobilePath}/{backlog.Id}");
         restored.StatusCode.ShouldBe(HttpStatusCode.OK);
 

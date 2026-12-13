@@ -255,38 +255,54 @@
     background: color-mix(in srgb, var(--os-color-danger-bg) 78%, var(--os-color-surface));
 }
 
-.ofl-work-orders ::deep .rz-grid-table .ofl-cancellation-cell,
-.ofl-work-orders ::deep .ofl-cancellation-cell .rz-cell-data {
+.ofl-work-orders ::deep .rz-grid-table :is(.ofl-cancellation-cell, .ofl-auto-closed-cell),
+.ofl-work-orders ::deep :is(.ofl-cancellation-cell, .ofl-auto-closed-cell) .rz-cell-data {
     overflow: visible;
     white-space: normal;
 }
 
-.ofl-cancellation-summary {
+.ofl-order-summary {
     display: flex;
     align-items: center;
     gap: var(--os-space-2);
     inline-size: max-content;
     max-inline-size: 100%;
     padding-block: var(--os-space-1);
-    color: var(--os-color-danger);
     white-space: nowrap;
+}
+
+.ofl-auto-closed-summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+    white-space: normal;
+    color: var(--os-color-slate);
+}
+
+.ofl-auto-closed-summary > time {
+    grid-column: 2;
+    color: var(--os-color-text-muted);
+}
+
+.ofl-cancellation-summary {
+    color: var(--os-color-danger);
 }
 
 .ofl-conflict-summary {
     color: var(--os-color-danger-strong);
 }
 
-.ofl-cancellation-summary ::deep .rzi {
+.ofl-order-summary ::deep .rzi {
     flex-shrink: 0;
     font-size: 1rem;
 }
 
-.ofl-cancellation-summary > strong {
+.ofl-order-summary > strong {
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.ofl-cancellation-summary > time {
+.ofl-order-summary > time {
     flex-shrink: 0;
     font-size: var(--os-text-xs);
     font-variant-numeric: tabular-nums;
