@@ -49,6 +49,7 @@ public sealed class FlightNumberDialogTests
     [InlineData("CustomerId")]
     [InlineData("StationId")]
     [InlineData("OperationTypeId")]
+    [InlineData("AircraftTypeId")]
     public async Task First_next_blocks_missing_required_selections(string field)
     {
         var (dialog, runtime) = CreateDialog("XY", "123");
@@ -60,6 +61,21 @@ public sealed class FlightNumberDialogTests
         ReadField<string?>(dialog, "errorMessage").ShouldNotBeNull();
         runtime.Requests.ShouldBe(0);
         runtime.Writes.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Flight_details_require_an_aircraft_type_before_continuing(bool bulkMode)
+    {
+        var (dialog, runtime) = CreateDialog("XY", "123", bulkMode);
+        SetModel(dialog, "AircraftTypeId", null);
+
+        await InvokeAsync(dialog, "NextAsync");
+
+        ReadField<int>(dialog, "step").ShouldBe(0);
+        ReadField<string?>(dialog, "errorMessage").ShouldBe("Aircraft type is required.");
+        runtime.Requests.ShouldBe(0);
     }
 
     [Theory]
@@ -197,6 +213,7 @@ public sealed class FlightNumberDialogTests
         var (dialog, runtime) = CreateDialog("XY", "", bulkMode);
         SetModel(dialog, "IsFlight", false);
         SetModel(dialog, "OperationTypeId", null);
+        SetModel(dialog, "AircraftTypeId", null);
         typeof(ScheduleFlightDialog).GetMethod("OnFlightTypeChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(dialog, null);
 
@@ -323,6 +340,7 @@ public sealed class FlightNumberDialogTests
         SetModel("StationId", stationId);
         SetField(dialog, "stations", new StationOption[] { new(stationId, "MED", "Medina", "Asia/Riyadh") });
         SetModel("OperationTypeId", Guid.NewGuid());
+        SetModel("AircraftTypeId", Guid.NewGuid());
         SetModel("FlightNumber", flightNumber);
         var date = new DateTime(2026, 11, 5, 10, 0, 0, DateTimeKind.Unspecified);
         SetModel("ScheduledArrivalUtc", date);

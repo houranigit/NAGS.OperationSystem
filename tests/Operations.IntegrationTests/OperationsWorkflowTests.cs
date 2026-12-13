@@ -33,6 +33,39 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
     ];
 
     [Fact]
+    public async Task Single_and_bulk_scheduling_and_schedule_edits_require_aircraft_type()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var arrival = DateTimeOffset.UtcNow.AddHours(2);
+        var details = new
+        {
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, FlightNumber = "1103",
+            ScheduledArrivalUtc = arrival, ScheduledDepartureUtc = arrival.AddHours(1),
+            PlannedServiceIds = new[] { refs.ServiceId }
+        };
+
+        using var single = await admin.PostAsJsonAsync($"{Base}/flights", details);
+        using var bulk = await admin.PostAsJsonAsync($"{Base}/flights/bulk", new
+        {
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, details.FlightNumber, details.PlannedServiceIds,
+            ScheduledArrivalTimeUtc = new TimeOnly(10, 0), ScheduledDepartureTimeUtc = new TimeOnly(11, 0),
+            SelectedDates = new[] { DateOnly.FromDateTime(arrival.UtcDateTime) }, AircraftTypeId = Guid.Empty
+        });
+        var id = await ScheduleFlightAsync(admin, refs, "1104");
+        var original = await GetFlightAsync(admin, id);
+        using var edit = await FlightMutationAsync(admin, HttpMethod.Put, id, null, details, original.RowVersion);
+
+        foreach (var response in new[] { single, bulk, edit })
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+                .ShouldBe("Operations.Flight.AircraftTypeRequired");
+        }
+        (await GetFlightAsync(admin, id)).RowVersion.ShouldBe(original.RowVersion);
+    }
+
+    [Fact]
     public async Task Schedule_without_planned_services_is_rejected()
     {
         var admin = await factory.CreateAuthenticatedAdminClientAsync();
@@ -46,7 +79,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             flightNumber = "1100",
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
-            aircraftTypeId = (Guid?)null,
+            aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = Array.Empty<Guid>(),
             assignedStaffMemberIds = Array.Empty<Guid>()
         });
@@ -68,7 +101,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             flightNumber = "1101",
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
-            aircraftTypeId = (Guid?)null,
+            aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = new[] { WellKnownMasterDataIds.AircraftPerLandingService, refs.ServiceId },
             assignedStaffMemberIds = Array.Empty<Guid>()
         });
@@ -90,7 +123,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             flightNumber = "1102",
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
-            aircraftTypeId = (Guid?)null,
+            aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = new[] { WellKnownMasterDataIds.AircraftPerLandingService },
             assignedStaffMemberIds = new[] { refs.StaffMemberId }
         });
@@ -271,7 +304,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
                 operationTypeId = refs.OperationTypeId,
                 scheduledArrivalUtc = flight.ScheduledArrivalUtc,
                 scheduledDepartureUtc = flight.ScheduledDepartureUtc,
-                aircraftTypeId = (Guid?)null,
+                aircraftTypeId = refs.AircraftTypeId,
                 plannedServiceIds = new[] { WellKnownMasterDataIds.AircraftPerLandingService },
                 assignedStaffMemberIds = Array.Empty<Guid>()
             })
@@ -469,7 +502,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         {
             customerId = refs.CustomerId, stationId = refs.StationId, operationTypeId = refs.OperationTypeId,
             flightNumber = "3902", scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
-            scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4), aircraftTypeId = (Guid?)null,
+            scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4), aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = Array.Empty<Guid>(), assignedStaffMemberIds = Array.Empty<Guid>()
         });
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -481,7 +514,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             customerId = refs.CustomerId, stationId = refs.StationId, operationTypeId = refs.OperationTypeId,
             flightNumber = "3903", scheduledArrivalTimeUtc = new TimeOnly(10, 0),
             scheduledDepartureTimeUtc = new TimeOnly(12, 0), selectedDates = dates,
-            aircraftTypeId = (Guid?)null, plannedServiceIds = new[] { refs.ServiceId },
+            aircraftTypeId = refs.AircraftTypeId, plannedServiceIds = new[] { refs.ServiceId },
             assignedStaffMemberIds = new[] { ownStaffId }
         });
         bulk.StatusCode.ShouldBe(HttpStatusCode.OK, await bulk.Content.ReadAsStringAsync());
@@ -1378,7 +1411,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             flightNumber,
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours + 2),
-            aircraftTypeId = (Guid?)null,
+            aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = plannedServiceIds ?? [refs.ServiceId],
             assignedStaffMemberIds = assignedStaffIds ?? []
         });

@@ -216,7 +216,7 @@
     </text>;
 
     private RenderFragment AircraftTypeField() => @<div class="os-operation-field">
-        <label class="os-operation-label">Aircraft type</label>
+        <label class="os-operation-label">Aircraft type @RequiredFlightField()</label>
         <div class="os-operation-input-wrap">
             <RadzenIcon Icon="flight" class="os-operation-field-icon" />
             @if (ScheduleReadOnly)
@@ -226,7 +226,8 @@
             else
             {
                 <RadzenDropDown @bind-Value="model.AircraftTypeId" Data="@aircraftTypes" TextProperty="Model" ValueProperty="Id"
-                                AllowClear="true" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control os-operation-control-icon" Placeholder="Optional aircraft type" />
+                                AllowClear="@(!model.IsFlight)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                class="opf-control os-operation-control-icon" Placeholder="@(model.IsFlight ? "Select aircraft type" : "Optional aircraft type")" />
             }
         </div>
     </div>;
@@ -1071,6 +1072,8 @@
             return "Station is required.";
         if (model.IsFlight && (model.OperationTypeId is null || model.OperationTypeId == Guid.Empty))
             return "Operation type is required.";
+        if (model.IsFlight && (model.AircraftTypeId is null || model.AircraftTypeId == Guid.Empty))
+            return "Aircraft type is required.";
         var zone = SelectedTimeZone;
         if (IsBulkCreate)
         {

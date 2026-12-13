@@ -32,7 +32,7 @@ public sealed class FlightSchedulingTests
             .Handle(new ScheduleFlightsCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), "123",
                 new TimeOnly(10, 0), new TimeOnly(11, 0),
                 [new DateOnly(2026, 1, 15), new DateOnly(2026, 7, 15)],
-                null, [reader.ServiceId], [], "Asia/Riyadh"), CancellationToken.None);
+                AddAircraftType(reader), [reader.ServiceId], [], "Asia/Riyadh"), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         var arrivals = await db.Flights.OrderBy(f => f.Schedule.Sta).Select(f => f.Schedule.Sta).ToListAsync();
@@ -54,7 +54,7 @@ public sealed class FlightSchedulingTests
             new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new ScheduleFlightsCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), "123",
                 new TimeOnly(10, 0), new TimeOnly(11, 0), [new DateOnly(2026, 7, 15)],
-                null, [reader.ServiceId], [], "Asia/Riyadh"), CancellationToken.None);
+                AddAircraftType(reader), [reader.ServiceId], [], "Asia/Riyadh"), CancellationToken.None);
 
         result.Error.Code.ShouldBe(errorCode);
         (await db.Flights.CountAsync()).ShouldBe(0);
@@ -161,7 +161,7 @@ public sealed class FlightSchedulingTests
         var now = new DateTimeOffset(2026, 7, 3, 10, 0, 0, TimeSpan.Zero);
         var result = await new ScheduleFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new ScheduleFlightCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), flightNumber,
-                now, now.AddHours(1), null, [reader.ServiceId], []), CancellationToken.None);
+                now, now.AddHours(1), AddAircraftType(reader), [reader.ServiceId], []), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         db.ChangeTracker.Clear();
@@ -260,7 +260,7 @@ public sealed class FlightSchedulingTests
         var result = await new ScheduleFlightsCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new ScheduleFlightsCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), flightNumber,
                 new TimeOnly(23, 30), new TimeOnly(1, 30), [firstDate.AddDays(1), firstDate, firstDate],
-                null, [reader.ServiceId], [], "Asia/Riyadh"), CancellationToken.None);
+                AddAircraftType(reader), [reader.ServiceId], [], "Asia/Riyadh"), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Count.ShouldBe(2);
@@ -288,7 +288,7 @@ public sealed class FlightSchedulingTests
 
         var result = await new ScheduleFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new ScheduleFlightCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), flightNumber,
-                now, now.AddHours(1), null, [reader.ServiceId], []), CancellationToken.None);
+                now, now.AddHours(1), AddAircraftType(reader), [reader.ServiceId], []), CancellationToken.None);
 
         result.Error.Code.ShouldBe(expectedErrorCode);
         (await db.Flights.CountAsync()).ShouldBe(0);
@@ -306,7 +306,7 @@ public sealed class FlightSchedulingTests
         var result = await new ScheduleFlightsCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new ScheduleFlightsCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), flightNumber,
                 new TimeOnly(10, 0), new TimeOnly(11, 0), [date, date.AddDays(1)],
-                null, [reader.ServiceId], []), CancellationToken.None);
+                AddAircraftType(reader), [reader.ServiceId], []), CancellationToken.None);
 
         result.Error.Code.ShouldBe(expectedErrorCode);
         (await db.Flights.CountAsync()).ShouldBe(0);
@@ -378,7 +378,7 @@ public sealed class FlightSchedulingTests
         var reader = new SchedulingMasterDataReader();
         var result = await new ScheduleFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(false), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new ScheduleFlightCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), "SV123",
-                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1), null, [reader.ServiceId], [Guid.NewGuid()]), CancellationToken.None);
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1), AddAircraftType(reader), [reader.ServiceId], [Guid.NewGuid()]), CancellationToken.None);
 
         result.Error.Code.ShouldBe("Operations.Flight.AssignForbidden");
         (await db.Flights.CountAsync()).ShouldBe(0);
@@ -400,6 +400,7 @@ public sealed class FlightSchedulingTests
         var audit = new AuditActor();
         var customerId = Guid.NewGuid();
         var operationTypeId = WellKnownMasterDataIds.AdHocOperationType;
+        var aircraftTypeId = AddAircraftType(reader);
         Guid[] plannedServiceIds = withPlannedServices ? [reader.ServiceId] : [];
         var date = new DateOnly(2026, 7, 3);
         var arrival = new DateTimeOffset(2026, 7, 3, 10, 0, 0, TimeSpan.Zero);
@@ -411,14 +412,14 @@ public sealed class FlightSchedulingTests
                 return await new ScheduleFlightsCommandHandler(db, AdminScope(), resolver, user, audit,
                     TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
                     .Handle(new(customerId, reader.StationId, operationTypeId, "123a", new TimeOnly(10, 0),
-                        new TimeOnly(11, 0), [date, date.AddDays(1)], null, plannedServiceIds, staffIds),
+                        new TimeOnly(11, 0), [date, date.AddDays(1)], aircraftTypeId, plannedServiceIds, staffIds),
                         CancellationToken.None);
             }
 
             return await new ScheduleFlightCommandHandler(db, AdminScope(), resolver, user, audit,
                 TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
                 .Handle(new(customerId, reader.StationId, operationTypeId, "123a", arrival, arrival.AddHours(1),
-                    null, plannedServiceIds, staffIds), CancellationToken.None);
+                    aircraftTypeId, plannedServiceIds, staffIds), CancellationToken.None);
         }
 
         (await ScheduleAsync([employeeId])).Error.Code.ShouldBe("Operations.AdHoc.AssignmentsNotAllowed");
@@ -448,7 +449,7 @@ public sealed class FlightSchedulingTests
         var reader = new SchedulingMasterDataReader();
         var result = await new ScheduleFlightCommandHandler(db, scope, new MasterDataResolver(reader), new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new ScheduleFlightCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), "SV123",
-                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1), null, [reader.ServiceId], []), CancellationToken.None);
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1), AddAircraftType(reader), [reader.ServiceId], []), CancellationToken.None);
 
         result.Error.Code.ShouldBe("Operations.Scope.Forbidden");
         (await db.Flights.CountAsync()).ShouldBe(0);
@@ -504,7 +505,7 @@ public sealed class FlightSchedulingTests
 
         var result = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new UpdateScheduledFlightCommand(flight.Id, flight.Customer.CustomerId, reader.StationId,
-                flight.OperationType.OperationTypeId, arrival, arrival.AddHours(1), null,
+                flight.OperationType.OperationTypeId, arrival, arrival.AddHours(1), AddAircraftType(reader),
                 [WellKnownMasterDataIds.AircraftPerLandingService], flight.RowVersion, []), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -542,7 +543,7 @@ public sealed class FlightSchedulingTests
         var resolver = new MasterDataResolver(reader);
         var update = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), resolver, new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new(flight.Id, flight.Customer.CustomerId, reader.StationId, flight.OperationType.OperationTypeId,
-                flight.Schedule.Sta!.Value.AddHours(2), flight.Schedule.Std!.Value.AddHours(2), null, [reader.ServiceId], flight.RowVersion, []), CancellationToken.None);
+                flight.Schedule.Sta!.Value.AddHours(2), flight.Schedule.Std!.Value.AddHours(2), AddAircraftType(reader), [reader.ServiceId], flight.RowVersion, []), CancellationToken.None);
         update.Error.Code.ShouldBe(expectedError);
         var rename = await new ChangeFlightNumberCommandHandler(db, AdminScope(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new(flight.Id, "5678", flight.RowVersion), CancellationToken.None);
@@ -583,7 +584,7 @@ public sealed class FlightSchedulingTests
 
         var result = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(false), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new UpdateScheduledFlightCommand(flight.Id, flight.Customer.CustomerId, reader.StationId,
-                flight.OperationType.OperationTypeId, arrival, arrival.AddHours(1), null,
+                flight.OperationType.OperationTypeId, arrival, arrival.AddHours(1), AddAircraftType(reader),
                 [reader.ServiceId], flight.RowVersion, includeRoster ? [staff.StaffMemberId] : null), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -607,7 +608,7 @@ public sealed class FlightSchedulingTests
 
         var result = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader), new TestUser(false), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
             .Handle(new UpdateScheduledFlightCommand(flight.Id, flight.Customer.CustomerId, reader.StationId,
-                flight.OperationType.OperationTypeId, arrival.AddHours(2), arrival.AddHours(3), null,
+                flight.OperationType.OperationTypeId, arrival.AddHours(2), arrival.AddHours(3), AddAircraftType(reader),
                 [WellKnownMasterDataIds.AircraftPerLandingService], flight.RowVersion, []), CancellationToken.None);
 
         result.Error.Code.ShouldBe("Operations.Flight.AssignForbidden");
@@ -637,7 +638,7 @@ public sealed class FlightSchedulingTests
             var result = await new ScheduleFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader),
                 user, new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
                 .Handle(new ScheduleFlightCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), "123",
-                    arrival, arrival.AddHours(1), null, [reader.ServiceId], selectedStaff), CancellationToken.None);
+                    arrival, arrival.AddHours(1), AddAircraftType(reader), [reader.ServiceId], selectedStaff), CancellationToken.None);
             result.IsSuccess.ShouldBeTrue();
         }
         else
@@ -647,7 +648,7 @@ public sealed class FlightSchedulingTests
             var result = await new ScheduleFlightsCommandHandler(db, AdminScope(), new MasterDataResolver(reader),
                 user, new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
                 .Handle(new ScheduleFlightsCommand(Guid.NewGuid(), reader.StationId, Guid.NewGuid(), "123",
-                    new TimeOnly(10, 0), new TimeOnly(11, 0), dates, null, [reader.ServiceId], selectedStaff), CancellationToken.None);
+                    new TimeOnly(10, 0), new TimeOnly(11, 0), dates, AddAircraftType(reader), [reader.ServiceId], selectedStaff), CancellationToken.None);
             result.IsSuccess.ShouldBeTrue();
         }
 
@@ -690,7 +691,7 @@ public sealed class FlightSchedulingTests
             user, new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance);
         var shift = changeTimes ? TimeSpan.FromDays(1) : TimeSpan.Zero;
         var command = new UpdateScheduledFlightCommand(flight.Id, flight.Customer.CustomerId, reader.StationId,
-            flight.OperationType.OperationTypeId, flight.Schedule.Sta + shift, flight.Schedule.Std + shift, null,
+            flight.OperationType.OperationTypeId, flight.Schedule.Sta + shift, flight.Schedule.Std + shift, AddAircraftType(reader),
             [reader.ServiceId], flight.RowVersion, [retained.StaffMemberId, added.StaffMemberId, added.StaffMemberId]);
 
         (await handler.Handle(command, default)).IsSuccess.ShouldBeTrue();
@@ -727,6 +728,7 @@ public sealed class FlightSchedulingTests
         db.Flights.Add(flight);
         await db.SaveChangesAsync();
 
+        var aircraftTypeId = AddAircraftType(reader);
         async Task ChangeRoster(IReadOnlyList<Guid> staffIds)
         {
             if (throughPlanningEdit)
@@ -734,7 +736,7 @@ public sealed class FlightSchedulingTests
                 var result = await new UpdateScheduledFlightCommandHandler(db, AdminScope(), new MasterDataResolver(reader),
                     new TestUser(), new AuditActor(), TimeProvider.System, NoopMobileSyncBroadcaster.Instance)
                     .Handle(new UpdateScheduledFlightCommand(flight.Id, flight.Customer.CustomerId, reader.StationId,
-                        flight.OperationType.OperationTypeId, flight.Schedule.Sta, flight.Schedule.Std, null,
+                        flight.OperationType.OperationTypeId, flight.Schedule.Sta, flight.Schedule.Std, aircraftTypeId,
                         [reader.ServiceId], flight.RowVersion, staffIds), CancellationToken.None);
                 result.IsSuccess.ShouldBeTrue();
             }
@@ -757,6 +759,13 @@ public sealed class FlightSchedulingTests
         assignment.Source.ShouldBe(FlightAssignmentSource.Roster);
         assignment.AssignedByDisplayName.ShouldBe("Scheduler");
         flight.AssignedEmployees.ShouldBeEmpty();
+    }
+
+    private static Guid AddAircraftType(SchedulingMasterDataReader reader)
+    {
+        var id = Guid.NewGuid();
+        reader.AircraftTypes.Add(id, new(id, "Airbus", "A320", true));
+        return id;
     }
 
     private static Flight NewFlight(Guid stationId, IReadOnlyList<StaffMemberSnapshot> staff, bool perLanding = false,

@@ -96,14 +96,14 @@ public sealed partial class FlightVisibilityScopeTests
         {
             customerId = refs.CustomerId, stationId = refs.StationId, operationTypeId = refs.OperationTypeId,
             flightNumber = "FERRY/X", scheduledArrivalUtc = valid.ScheduledArrivalUtc, scheduledDepartureUtc = valid.ScheduledDepartureUtc,
-            plannedServiceIds = new[] { refs.ServiceId }, assignedStaffMemberIds = new[] { creator.StaffId }
+            aircraftTypeId = refs.AircraftTypeId, plannedServiceIds = new[] { refs.ServiceId }, assignedStaffMemberIds = new[] { creator.StaffId }
         });
         strictNumber.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var portalSchedule = new
         {
             customerId = refs.CustomerId, stationId = refs.StationId, operationTypeId = WellKnownMasterDataIds.AdHocOperationType,
             flightNumber = "1234", scheduledArrivalUtc = valid.ScheduledArrivalUtc, scheduledDepartureUtc = valid.ScheduledDepartureUtc,
-            plannedServiceIds = Array.Empty<Guid>(), assignedStaffMemberIds = Array.Empty<Guid>()
+            aircraftTypeId = refs.AircraftTypeId, plannedServiceIds = Array.Empty<Guid>(), assignedStaffMemberIds = Array.Empty<Guid>()
         };
         using var assignedAdHoc = await admin.PostAsJsonAsync($"{Base}/flights", portalSchedule with { assignedStaffMemberIds = [creator.StaffId] });
         assignedAdHoc.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -125,7 +125,7 @@ public sealed partial class FlightVisibilityScopeTests
             portalSchedule.customerId, portalSchedule.stationId, portalSchedule.operationTypeId, flightNumber = "1235",
             scheduledArrivalTimeUtc = new TimeOnly(10, 0), scheduledDepartureTimeUtc = new TimeOnly(12, 0),
             selectedDates = new[] { DateOnly.FromDateTime(valid.ScheduledArrivalUtc!.Value.UtcDateTime) },
-            portalSchedule.plannedServiceIds, portalSchedule.assignedStaffMemberIds
+            portalSchedule.aircraftTypeId, portalSchedule.plannedServiceIds, portalSchedule.assignedStaffMemberIds
         };
         using var regularBulkWithoutServices = await admin.PostAsJsonAsync($"{Base}/flights/bulk", bulkSchedule with { operationTypeId = refs.OperationTypeId });
         regularBulkWithoutServices.StatusCode.ShouldBe(HttpStatusCode.BadRequest);

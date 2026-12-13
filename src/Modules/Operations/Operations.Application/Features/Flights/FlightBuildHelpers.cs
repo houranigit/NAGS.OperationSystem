@@ -66,7 +66,7 @@ internal static class FlightBuildHelpers
         if (operationType.IsFailure)
             return operationType.Error;
 
-        var aircraft = await resolver.AircraftTypeAsync(aircraftTypeId, cancellationToken);
+        var aircraft = await ResolveAircraftTypeAsync(resolver, aircraftTypeId, isFlight, cancellationToken);
         if (aircraft.IsFailure)
             return aircraft.Error;
 
@@ -108,6 +108,15 @@ internal static class FlightBuildHelpers
                 Result.Success<OperationTypeSnapshot?>(null);
         var operation = await resolver.OperationTypeAsync(operationTypeId.Value, ct);
         return operation.IsFailure ? operation.Error : operation.Value;
+    }
+
+    internal static async Task<Result<AircraftTypeSnapshot?>> ResolveAircraftTypeAsync(MasterDataResolver resolver,
+        Guid? aircraftTypeId, bool isFlight, CancellationToken ct)
+    {
+        if (isFlight && (aircraftTypeId is null || aircraftTypeId == Guid.Empty))
+            return Error.Validation("Aircraft type is required.", "Operations.Flight.AircraftTypeRequired");
+
+        return await resolver.AircraftTypeAsync(aircraftTypeId, ct);
     }
 
     internal static Result<FlightNumber?> ResolveNumber(string? number, string? prefix, bool isFlight)

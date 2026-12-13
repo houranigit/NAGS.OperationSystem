@@ -298,7 +298,7 @@ export const manualArticles = [
       {
         "id": "details",
         "title": "Enter flight details",
-        "body": "Select customer, station, operation type, and optional aircraft type. Enter the flight number and scheduled arrival and departure using the selected station’s configured time zone. Departure must be after arrival. Ad Hoc is not available for scheduled flights."
+        "body": "Select the customer, station, operation type, and aircraft type. All four are required. Enter the flight number and scheduled arrival and departure using the selected station’s configured time zone. Departure must be after arrival. Ad Hoc is not available for scheduled flights."
       },
       {
         "id": "services",
@@ -344,7 +344,7 @@ export const manualArticles = [
       {
         "id": "common",
         "title": "Set the shared details",
-        "body": "Choose customer, station, operation type, optional aircraft type, and flight number. Select the date period, weekdays, and arrival and departure clock times."
+        "body": "Choose the customer, station, operation type, and aircraft type for the batch. All four are required. Enter the flight number. Select the date period, weekdays, and arrival and departure clock times."
       },
       {
         "id": "dates",
@@ -396,7 +396,7 @@ export const manualArticles = [
       {
         "id": "save",
         "title": "Save the planned changes",
-        "body": "Review the flight number, schedule, aircraft type, planned services, and staff assignments and save. Customer, station, and operation type are fixed after creation. If another user changed the flight, reload its current version before retrying."
+        "body": "Review the flight number, schedule, aircraft type, planned services, and staff assignments. If the aircraft type is blank, select one before saving schedule changes. Customer, station, and operation type are fixed after creation. If another user changed the flight, reload its current version before retrying."
       }
     ],
     "callouts": [

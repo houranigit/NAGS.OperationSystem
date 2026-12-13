@@ -663,7 +663,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
     // --- Helpers ---------------------------------------------------------------
 
     private sealed record MasterDataRefs(
-        Guid CountryId, Guid StationId, Guid CustomerId, Guid OperationTypeId, Guid ServiceId, Guid ManpowerTypeId);
+        Guid CountryId, Guid StationId, Guid CustomerId, Guid OperationTypeId, Guid ServiceId, Guid AircraftTypeId, Guid ManpowerTypeId);
 
     [Fact]
     public async Task Arrival_save_attributes_the_actor_replays_lost_success_and_preserves_exact_foreign_acknowledgments()
@@ -713,7 +713,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         otherWrite.StatusCode.ShouldBe(HttpStatusCode.OK);
         var afterOther = (await firstClient.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/mobile/{id}"))!;
         afterOther.RowVersion.ShouldBe(saved.RowVersion);
-        afterOther.AircraftTypeId.ShouldBeNull(); // Actual aircraft never replaces the plan.
+        afterOther.AircraftTypeId.ShouldBe(refs.AircraftTypeId); // Actual aircraft never replaces the plan.
 
         using var correction = await Save(firstClient, input with { AircraftTailNumber = "HZ-NEW" }, saved.RowVersion);
         correction.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -1080,11 +1080,12 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             new { name = $"Transit {suffix}", description = (string?)null });
         var serviceId = await PostForIdAsync(admin, $"{MasterDataBase}/services",
             new { name = $"Marshalling {suffix}", description = (string?)null });
+        var aircraftTypeId = await OperationsBatchAircraftAsync(admin);
         var manpowerTypeId = await PostForIdAsync(admin, $"{MasterDataBase}/manpower-types",
             new { name = $"Manpower {suffix}", description = (string?)null });
         await AllowServiceAsync(admin, manpowerTypeId, serviceId);
 
-        return new MasterDataRefs(countryId, stationId, customerId, operationTypeId, serviceId, manpowerTypeId);
+        return new MasterDataRefs(countryId, stationId, customerId, operationTypeId, serviceId, aircraftTypeId, manpowerTypeId);
     }
 
     private static async Task AllowServiceAsync(HttpClient admin, Guid manpowerTypeId, Guid serviceId)
@@ -1158,7 +1159,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             flightNumber,
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
-            aircraftTypeId = (Guid?)null,
+            aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = new[] { perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId },
             assignedStaffMemberIds = assignedStaffIds ?? []
         });

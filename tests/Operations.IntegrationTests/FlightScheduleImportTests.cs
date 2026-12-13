@@ -236,7 +236,7 @@ public sealed partial class FlightVisibilityScopeTests
         // A flight becomes a duplicate between the read-only preview and the save.
         using var concurrentFlight = await admin.PostAsJsonAsync($"{Base}/flights", new
         {
-            refs.CustomerId, refs.StationId, refs.OperationTypeId, FlightNumber = "0016",
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "0016",
             ScheduledArrivalUtc = new DateTimeOffset(2030, 4, 2, 10, 0, 0, TimeSpan.Zero),
             ScheduledDepartureUtc = new DateTimeOffset(2030, 4, 2, 12, 0, 0, TimeSpan.Zero),
             PlannedServiceIds = new[] { refs.ServiceId }

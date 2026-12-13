@@ -37,7 +37,7 @@ public sealed partial class FlightVisibilityScopeTests
         var scheduledAdHoc = await PostForIdAsync(admin, $"{Base}/flights", new
         {
             refs.CustomerId, refs.StationId, OperationTypeId = WellKnownMasterDataIds.AdHocOperationType, FlightNumber = "8809",
-            scratchInput.ScheduledArrivalUtc, scratchInput.ScheduledDepartureUtc
+            scratchInput.ScheduledArrivalUtc, scratchInput.ScheduledDepartureUtc, refs.AircraftTypeId
         });
 
         var register = $"{Base}/flights?search=880&sort=flightnumber:asc&pageSize=2";
@@ -101,7 +101,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             Content = JsonContent.Create(new
             {
-                initial.CustomerId, initial.StationId, initial.OperationTypeId, initial.ScheduledArrivalUtc,
+                initial.CustomerId, initial.StationId, initial.OperationTypeId, initial.AircraftTypeId, initial.ScheduledArrivalUtc,
                 ScheduledDepartureUtc = initial.ScheduledDepartureUtc!.Value.AddHours(1), PlannedServiceIds = new[] { refs.ServiceId }
             })
         };

@@ -47,7 +47,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             customerId = refs.CustomerId, refs.StationId,
             operationTypeId = WellKnownMasterDataIds.AdHocOperationType, flightNumber = "8714",
-            input.ScheduledArrivalUtc, input.ScheduledDepartureUtc
+            input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, refs.AircraftTypeId
         });
         var flightsPath = $"{Base}/flights?pageSize=100";
         var register = (await colleagueClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(flightsPath))!;
@@ -1375,7 +1375,7 @@ public sealed partial class FlightVisibilityScopeTests
         DateTimeOffset arrival, IReadOnlyList<Guid> assignedStaff) =>
         PostForIdAsync(admin, $"{Base}/flights", new
         {
-            customerId = refs.CustomerId, refs.StationId, refs.OperationTypeId, flightNumber = number,
+            customerId = refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, flightNumber = number,
             scheduledArrivalUtc = arrival, scheduledDepartureUtc = arrival.AddHours(1),
             plannedServiceIds = new[] { refs.ServiceId }, assignedStaffMemberIds = assignedStaff
         });

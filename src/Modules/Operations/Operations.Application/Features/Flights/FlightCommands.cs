@@ -343,7 +343,7 @@ public sealed class UpdateScheduledFlightCommandHandler(
         if (schedulePermission.IsFailure)
             return schedulePermission.Error;
 
-        var aircraft = await resolver.AircraftTypeAsync(request.AircraftTypeId, cancellationToken);
+        var aircraft = await FlightBuildHelpers.ResolveAircraftTypeAsync(resolver, request.AircraftTypeId, flight.IsFlight, cancellationToken);
         if (aircraft.IsFailure)
             return aircraft.Error;
 

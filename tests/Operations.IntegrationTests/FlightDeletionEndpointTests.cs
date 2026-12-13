@@ -209,7 +209,7 @@ public sealed partial class FlightVisibilityScopeTests
         var now = DateTimeOffset.UtcNow;
         var id = await PostForIdAsync(creator, $"{Base}/flights", new
         {
-            customerId = refs.CustomerId, refs.StationId, refs.OperationTypeId, flightNumber = "8948",
+            customerId = refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, flightNumber = "8948",
             scheduledArrivalUtc = now.AddHours(-4), scheduledDepartureUtc = now.AddHours(-3),
             plannedServiceIds = new[] { WellKnownMasterDataIds.AircraftPerLandingService },
             assignedStaffMemberIds = Array.Empty<Guid>()
