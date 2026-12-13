@@ -267,7 +267,7 @@ public sealed class MobileFlightTests
                     CancellationDetails.Create(Now.AddHours(-48), null).Value, Guid.NewGuid(), Now).IsSuccess.ShouldBeTrue();
         }
         if (!scenario.StartsWith("canceled", StringComparison.Ordinal) && scenario != "multiple-cancellations")
-            flight.SubmitArrival(employee, ArrivalDetails.Create(null, Now.AddHours(-250),
+            flight.SubmitArrival(employee, ArrivalDetails.Create(null, flight.Schedule.Sta!.Value,
                 new(Guid.NewGuid(), "Airbus", "A320"), "HZ-TEST", employee, null).Value, UserId, Now).IsSuccess.ShouldBeTrue();
         if (scenario.StartsWith("departed", StringComparison.Ordinal) || scenario.EndsWith("rtr", StringComparison.Ordinal) || scenario == "multiple-departures")
             flight.SubmitDeparture(employee, DepartureDetails.Create(Now.AddHours(scenario.EndsWith("rtr", StringComparison.Ordinal) ? -72 : terminalHours),
@@ -289,6 +289,9 @@ public sealed class MobileFlightTests
             }
         }
         db.Flights.Add(flight);
+        // Older arrivals can predate the six-hour window and still determine visibility.
+        if (futureSchedule && flight.ArrivalSubmissions.Count > 0)
+            db.Entry(flight.ArrivalSubmissions.Single().Details).Property(item => item.Ata).CurrentValue = Now.AddHours(-2);
         db.FlightUserActivities.Add(FlightUserActivity.Create(UserId, flight.Id, Now, usedSearch: true));
         await db.SaveChangesAsync(); db.ChangeTracker.Clear();
         var reader = new SchedulingMasterDataReader();

@@ -53,8 +53,6 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
         flight.CloseReturnToRamp(rtr.Id, RtrDepartureDetails.Create(Now.AddHours(7), null, receiving, null).Value, rtrEditor, Now.AddHours(-1))
             .IsSuccess.ShouldBeTrue();
         var canceled = FlightFor(planningCreator);
-        canceled.SubmitCancellation(receiving, CancellationDetails.Create(Now, "Original").Value, cancelCreator, Now.AddHours(-2)).IsSuccess.ShouldBeTrue();
-        canceled.SubmitCancellation(receiving, CancellationDetails.Create(Now, "Latest").Value, cancelEditor, Now.AddMinutes(-30)).IsSuccess.ShouldBeTrue();
         var adHoc = Flight.CreateAdHoc(new(flight.Customer.CustomerId, flight.Customer.IataCode, flight.Customer.Name),
             new(flight.Station.StationId, flight.Station.IataCode, flight.Station.Name),
             new(MasterData.Contracts.Seeding.WellKnownMasterDataIds.AdHocOperationType, "AdHoc"),
@@ -66,7 +64,14 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
             await PreRtrMigrationSeed.InsertFlightOwnerAsync(db, item, includesReturnToRampSequence: true);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE [operations].[flights] SET [AdHocCreationFingerprint] = {adHoc.AdHocCreationFingerprint}
-            WHERE [Id] = {adHoc.Id}
+            WHERE [Id] = {adHoc.Id};
+
+            -- This schema predates CancellationType.
+            INSERT INTO [operations].[flight_cancellation_submissions]
+                ([Id], [FlightId], [IsAccepted], [CreatedByUserId], [CreatedAtUtc], [UpdatedByUserId], [UpdatedAtUtc],
+                 [CanceledAtUtc], [Remarks], [SubmittedByStaffMemberId], [SubmittedByStaffFullName], [SubmittedByStaffEmployeeId])
+            VALUES ({Guid.NewGuid()}, {canceled.Id}, {true}, {cancelCreator}, {Now.AddHours(-2)}, {cancelEditor}, {Now.AddMinutes(-30)},
+                    {Now}, N'Latest', {receiving.StaffMemberId}, {receiving.FullName}, {receiving.EmployeeId})
             """);
         await db.SaveChangesAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE [operations].[flight_services] SET [EndedByUserId] = {closerWithoutRecordingTime} WHERE [Id] = {service.Id}");
@@ -162,7 +167,7 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
 
     private static Flight FlightFor(Guid creator, IReadOnlyList<StaffMemberSnapshot>? assigned = null, Guid? id = null) =>
         Flight.ScheduleNew(new(Guid.NewGuid(), "SV", "Customer"), new(Guid.NewGuid(), "RUH", "Station"), new(Guid.NewGuid(), "Transit"),
-            FlightNumber.Create("100", "SV").Value, ScheduledTime.Create(Now.AddHours(-1), Now.AddHours(1)).Value,
+            FlightNumber.Create("100", "SV").Value, ScheduledTime.Create(Now.AddHours(-10), Now.AddHours(1)).Value,
             null, [new(Guid.NewGuid(), "Service")], assigned ?? [], creator, Now.AddHours(-11), id).Value;
     private static StaffMemberSnapshot Employee() => new(Guid.NewGuid(), "Employee", "E1");
     private static FlightEmployeeAssigned Assignment(Flight flight, Guid staffId) => new()

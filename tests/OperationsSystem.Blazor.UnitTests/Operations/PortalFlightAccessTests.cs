@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -8,6 +9,7 @@ using OperationsSystem.Blazor.Client;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Features.Operations.Components;
+using OperationsSystem.Blazor.Client.State;
 using Shouldly;
 
 namespace OperationsSystem.Blazor.UnitTests.Operations;
@@ -44,6 +46,32 @@ public sealed class PortalFlightAccessTests
             html.ShouldContain(colleague.FullName);
             html.Contains("Unlock to update").ShouldBe(allowed);
         }
+    }
+
+    [Theory]
+    [InlineData(-361, false)]
+    [InlineData(-360, true)]
+    [InlineData(360, true)]
+    [InlineData(361, false)]
+    public async Task Arrival_step_allows_six_elapsed_hours_either_side_of_sta_even_across_dst(int minutes, bool allowed)
+    {
+        var sta = new DateTimeOffset(2026, 3, 8, 6, 0, 0, TimeSpan.Zero);
+        var details = Flight(unassigned: false) with { ScheduledArrivalUtc = sta, StationTimeZoneId = "America/Chicago" };
+        var zone = StationTimeZone.FromId(details.StationTimeZoneId);
+        var time = new PortalOperationTime(zone) { Local = zone.ToLocalDateTime(sta.AddMinutes(minutes)) };
+        await using var dialog = new PortalFlightWorkDialog();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(PortalFlightWorkDialog);
+        type.GetField("flight", flags)!.SetValue(dialog, details);
+        type.GetField("arrivalTime", flags)!.SetValue(dialog, time);
+        type.GetField("aircraftTypeId", flags)!.SetValue(dialog, Guid.NewGuid());
+        type.GetField("tailNumber", flags)!.SetValue(dialog, "HZ-100");
+
+        type.GetMethod("NextStep", flags)!.Invoke(dialog, null);
+
+        type.GetField("step", flags)!.GetValue(dialog).ShouldBe(allowed ? 1 : 0);
+        var validation = (PortalFlightValidation)type.GetField("validation", flags)!.GetValue(dialog)!;
+        validation.HasError("arrival-time").ShouldBe(!allowed);
     }
 
     [Fact]

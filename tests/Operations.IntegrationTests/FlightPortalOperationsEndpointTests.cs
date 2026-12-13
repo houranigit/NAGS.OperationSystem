@@ -760,7 +760,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var adminUndo = await WritePortalOperationsAsync(admin, id, HttpMethod.Delete, revertPath, null, saved.RowVersion);
         adminUndo.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
-        var arrival = new SaveFlightArrivalRequest(now.AddMinutes(-30), aircraftId, "HZ-PORTAL", null, null);
+        var arrival = new SaveFlightArrivalRequest(initial.ScheduledArrivalUtc!.Value.AddMinutes(-30), aircraftId, "HZ-PORTAL", null, null);
         var work = OperationsBatchInput(arrival);
         await AssertPortalOperationsConflictAsync(
             await WritePortalOperationsAsync(reporterClient, id, HttpMethod.Put, "batch", work, saved.RowVersion),

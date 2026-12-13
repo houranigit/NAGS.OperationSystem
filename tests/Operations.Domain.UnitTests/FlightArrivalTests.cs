@@ -233,12 +233,14 @@ public sealed class FlightArrivalTests
     }
 
     [Theory]
+    [InlineData(-6)]
     [InlineData(-3)]
     [InlineData(3)]
-    public void SubmitArrival_AllowsActualArrivalOutsideTheScheduledWindow(int hoursFromSta)
+    [InlineData(6)]
+    public void SubmitArrival_AllowsUpToSixHoursBeforeOrAfterSta(int hoursFromSta)
     {
         var flight = ScheduleFlight();
-        var ata = flight.Schedule.Sta!.Value.AddHours(hoursFromSta);
+        var ata = flight.Schedule.Sta!.Value.AddHours(hoursFromSta).ToOffset(TimeSpan.FromHours(3));
         var details = ArrivalDetails.Create(null, ata, TestData.AircraftType(), "HZ-ABC", TestData.Staff(), null).Value;
 
         var result = flight.SubmitArrival(TestData.Staff(), details, Guid.NewGuid(), ata.AddMinutes(1));
@@ -246,6 +248,34 @@ public sealed class FlightArrivalTests
         result.IsSuccess.ShouldBeTrue();
         result.Value.Details.Ata.ShouldBe(ata);
         flight.Schedule.ShouldBe(TestData.Schedule());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void SubmitArrival_RejectsEvenOneTickBeyondSixHoursWithoutChangingTheFlight(int direction)
+    {
+        var flight = ScheduleFlight();
+        var ata = flight.Schedule.Sta!.Value.AddHours(6 * direction).AddTicks(direction);
+        var details = ArrivalDetails.Create(null, ata, TestData.AircraftType(), "HZ-ABC", TestData.Staff(), null).Value;
+
+        var result = flight.SubmitArrival(TestData.Staff(), details, Guid.NewGuid(), TestData.Now);
+
+        result.Error.Code.ShouldBe("Operations.ArrivalDetails.AtaOutsideScheduleWindow");
+        flight.ArrivalSubmissions.ShouldBeEmpty();
+        flight.UpdatedAtUtc.ShouldBeNull();
+    }
+
+    [Fact]
+    public void SubmitArrival_WithoutStaAllowsAnUnscheduledNonFlight()
+    {
+        var flight = Flight.ScheduleNew(TestData.Customer(), TestData.Station(), null, null,
+            ScheduledTime.Create(null, null, isFlight: false).Value, null, [], [], Guid.NewGuid(), TestData.Now,
+            isFlight: false).Value;
+
+        var result = flight.SubmitArrival(TestData.Staff(), Details(), Guid.NewGuid(), TestData.Now);
+
+        result.IsSuccess.ShouldBeTrue();
     }
 
     [Fact]

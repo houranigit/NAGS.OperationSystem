@@ -317,6 +317,38 @@ class FlightArrivalsRepositoryTest {
         assertEquals(0, sends)
     }
 
+    @Test fun arrivalWindowIncludesBothSixHourLimitsAcrossOffsets() {
+        val sta = "2026-11-09T15:00:00+03:00"
+        for (ata in listOf("2026-11-09T06:00:00Z", "2026-11-09T13:00:00-05:00")) {
+            assertTrue(input.copy(ata = ata).validationErrors(flight.rowVersion, sta).isEmpty())
+        }
+        for (ata in listOf("2026-11-09T05:59:59.999Z", "2026-11-09T18:00:00.001Z")) {
+            assertEquals(setOf(ArrivalInputError.AtaOutsideSchedule), input.copy(ata = ata).validationErrors(flight.rowVersion, sta))
+        }
+    }
+
+    @Test fun offlineArrivalAndCorrectionsOutsideTheWindowNeverReplaceQueuedWork() = runBlocking {
+        val repo = repository()
+        val early = input.copy(ata = at.minusSeconds(21601).toString())
+        assertTrue(runCatching { repo.save(flight, early) }.isFailure)
+        assertTrue(dao.rows(owner.value!!).isEmpty())
+
+        val original = submitted.copy(id = "66666666-6666-6666-6666-666666666666")
+        val recorded = flight.copy(arrivalSubmissions = listOf(original))
+        val correction = input.copy(targetSubmissionId = original.id, ata = at.plusSeconds(21600).toString())
+        repo.save(recorded, correction)
+        val queued = dao.rows(owner.value!!).single()
+        assertTrue(runCatching { repo.save(recorded, correction.copy(ata = at.plusSeconds(21601).toString())) }.isFailure)
+        assertEquals(queued, dao.rows(owner.value!!).single())
+        assertEquals(1, scheduled)
+    }
+
+    @Test fun anUnscheduledNonFlightCanStillSaveArrival() = runBlocking {
+        val unscheduled = flight.copy(isFlight = false, scheduledArrivalUtc = null, scheduledDepartureUtc = null)
+        repository().save(unscheduled, input)
+        assertEquals(flight.id, dao.rows(owner.value!!).single().flightId)
+    }
+
     @Test fun repeatedOfflineEditsUploadOnlyTheLatestInput() = runBlocking {
         val repo = repository()
         repo.save(flight, input)

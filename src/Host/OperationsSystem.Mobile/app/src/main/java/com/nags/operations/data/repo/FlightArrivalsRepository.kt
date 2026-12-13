@@ -1,6 +1,7 @@
 package com.nags.operations.data.repo
 
 import com.nags.operations.data.ApiException
+import com.nags.operations.data.ArrivalInputError
 import com.nags.operations.data.FlightArrivalSaved
 import com.nags.operations.data.FlightArrivalSubmission
 import com.nags.operations.data.FlightDetail
@@ -76,7 +77,9 @@ class FlightArrivalsRepository(
         val owner = checkNotNull(currentOwner()) { "Sign in to save arrival details." }
         val observed = generation
         val normalized = input.normalized()
-        check(normalized.validationErrors(flight.rowVersion).isEmpty()) { "Complete the required arrival fields." }
+        val errors = normalized.validationErrors(flight.rowVersion, flight.scheduledArrivalUtc)
+        check(ArrivalInputError.AtaOutsideSchedule !in errors) { "ATA must be within 6 hours before or after STA." }
+        check(errors.isEmpty()) { "Complete the required arrival fields." }
         check(if (normalized.targetSubmissionId == null) flight.arrivalEditable()
             else validArrivalId(normalized.targetSubmissionId) && flight.canUpdateArrivalSubmission(normalized.targetSubmissionId)) {
             "You are not eligible to update this arrival submission."

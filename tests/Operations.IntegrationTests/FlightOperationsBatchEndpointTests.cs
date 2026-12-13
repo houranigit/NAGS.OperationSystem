@@ -359,6 +359,42 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
+    public async Task Arrival_outside_the_six_hour_window_rejects_initial_submission_and_batch_correction_without_writes()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var actor = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
+        using var client = actor.Client;
+        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "8710", [actor.StaffId]);
+        var initial = await OperationsBatchSnapshotAsync(client, id);
+        var sta = initial.Detail.ScheduledArrivalUtc!.Value;
+        var early = new SaveFlightArrivalRequest(sta.AddHours(-6).AddSeconds(-1), refs.AircraftTypeId, "HZ-EARLY", null, null);
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/{id}/arrival") { Content = JsonContent.Create(early) };
+        request.Headers.TryAddWithoutValidation("If-Match", initial.Detail.RowVersion);
+        using var rejected = await client.SendAsync(request);
+        await AssertWindowViolationAsync(rejected);
+        await AssertOperationsBatchUnchangedAsync(client, id, initial);
+
+        await SeedWorkArrivalAsync(admin, client, id);
+        var saved = await OperationsBatchSnapshotAsync(client, id);
+        var arrival = saved.Detail.ArrivalSubmissions!.ShouldHaveSingleItem();
+        arrival.Ata.ShouldBe(sta.AddHours(-6));
+        var late = new SaveFlightArrivalRequest(sta.AddHours(6).AddSeconds(1), arrival.AircraftTypeId, arrival.AircraftTailNumber,
+            null, arrival.Remarks, TargetSubmissionId: arrival.Id);
+        using var correction = await SendOperationsBatchAsync(client, id,
+            OperationsBatchInput(late, new(sta.AddHours(7), null, null, null)), saved.Detail.RowVersion);
+        await AssertWindowViolationAsync(correction);
+        await AssertOperationsBatchUnchangedAsync(client, id, saved);
+
+        static async Task AssertWindowViolationAsync(HttpResponseMessage response)
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+                .ShouldBe("Operations.ArrivalDetails.AtaOutsideScheduleWindow");
+        }
+    }
+
+    [Fact]
     public async Task Operations_batch_boundary_requires_operate_current_version_and_mobile_visibility()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
@@ -413,7 +449,7 @@ public sealed partial class FlightVisibilityScopeTests
         var detail = await OperationsBatchDetailAsync(client, flightId);
         using var request = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/{flightId}/arrival")
         {
-            Content = JsonContent.Create(new SaveFlightArrivalRequest(DateTimeOffset.UtcNow.AddHours(-6), aircraft,
+            Content = JsonContent.Create(new SaveFlightArrivalRequest(detail.ScheduledArrivalUtc!.Value.AddHours(-6), aircraft,
                 "HZ-WORK", null, "Arrival prerequisite"))
         };
         request.Headers.TryAddWithoutValidation("If-Match", detail.RowVersion);

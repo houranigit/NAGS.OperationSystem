@@ -420,11 +420,13 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             return Error.NotFound("Arrival submission not found.", "Operations.ArrivalSubmission.NotFound");
         if (submission is null && staffId is null && _arrivalSubmissions.Count > 0)
             return Error.Conflict("Select the arrival submission to update.", "Operations.ArrivalSubmission.TargetRequired");
+        if (submission is not null && submission.Details == details)
+            return submission;
+        if (Schedule.Sta is { } sta && (details.Ata - sta).Duration() > TimeSpan.FromHours(6))
+            return Error.Validation("ATA must be within 6 hours before or after STA.", "Operations.ArrivalDetails.AtaOutsideScheduleWindow");
+
         if (submission is not null)
         {
-            if (submission.Details == details)
-                return submission;
-
             submission.UpdateDetails(details, submittedByUserId, now.ToUniversalTime());
         }
         else

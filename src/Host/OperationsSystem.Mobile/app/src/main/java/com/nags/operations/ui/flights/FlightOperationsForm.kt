@@ -365,7 +365,7 @@ internal fun FlightOperationsForm(
     val workArrivalReady = !flight.isFlight || arrival != null || pending?.status == "pending" && pendingInput?.validationErrors(arrivalVersion)?.isEmpty() == true &&
         (!flight.requiresArrivalRemarks() || !pendingInput.remarks.isNullOrBlank()) ||
         flight.arrivalEditable() && !(pending != null && pending.status != "pending" && reviewedChangeId != pending.changeId) &&
-            aircraftAvailable && input().validationErrors(arrivalVersion).isEmpty() && arrivalRemarksValid
+            aircraftAvailable && input().validationErrors(arrivalVersion, flight.scheduledArrivalUtc).isEmpty() && arrivalRemarksValid
     val departureEnabled = flight.departureEditable() && !departureNeedsReview && !saving && workArrivalReady
     val departureTime = arrivalInputTime(atd, originalAtd, entryZone)
     val requiresReview = pending != null && pending.status != "pending" && reviewedChangeId != pending.changeId
@@ -375,7 +375,8 @@ internal fun FlightOperationsForm(
             pendingInput.targetSubmissionId == null && savedArrival?.submittedByEmployee?.staffMemberId.equals(flight.currentStaffMemberId, true)))
         pendingInput.targetSubmissionId.orEmpty() else savedArrival?.id.orEmpty()
     val arrivalEnabled = flight.arrivalEditable() && !requiresReview && !saving
-    val errors = if (validationAttempted && arrivalEnabled && (arrivalChanged || reviewedChangeId != null)) input().validationErrors(arrivalVersion) else emptySet()
+    val errors = if (validationAttempted && arrivalEnabled && (arrivalChanged || reviewedChangeId != null))
+        input().validationErrors(arrivalVersion, flight.scheduledArrivalUtc) else emptySet()
     fun restoreOnlineArrival() {
         aircraftId = arrival?.aircraftTypeId ?: flight.aircraftTypeId.orEmpty()
         originalAta = arrival?.ata
@@ -696,7 +697,8 @@ internal fun FlightOperationsForm(
         val saveServiceInput = !flight.isApprovalLocked && (servicesChanged || forcedServiceIds.isNotEmpty())
         val saveTaskInput = !flight.isApprovalLocked && (tasksChanged || forcedTaskIds.isNotEmpty())
         val saveFormDraft = saveServiceInput || saveTaskInput
-        val arrivalValid = !saveArrivalInput || aircraftAvailable && arrivalValue.validationErrors(arrivalVersion).isEmpty() && arrivalRemarksValid && parentBoundsErrors.isEmpty() && taskParentBoundsErrors.isEmpty()
+        val arrivalValid = !saveArrivalInput || aircraftAvailable && arrivalValue.validationErrors(arrivalVersion, flight.scheduledArrivalUtc).isEmpty() &&
+            arrivalRemarksValid && parentBoundsErrors.isEmpty() && taskParentBoundsErrors.isEmpty()
         val departureValid = !saveDepartureInput || departureTime.isNotBlank() && !departureBeforeArrival && !departureBeforeFirstReturn && !departureNeedsReview &&
             missingPlannedServices.isEmpty() && parentBoundsErrors.isEmpty() && taskParentBoundsErrors.isEmpty() &&
             serviceCompletionErrors.isEmpty() && taskCompletionErrors.isEmpty()
@@ -1068,7 +1070,11 @@ internal fun FlightOperationsForm(
                     time = ata,
                     description = stringResource(R.string.arrival_choose_ata), enabled = arrivalEnabled,
                     removable = arrival == null && pending == null,
-                    errorMessage = if (ArrivalInputError.AtaRequired in errors) stringResource(R.string.arrival_ata_required) else null,
+                    errorMessage = when {
+                        ArrivalInputError.AtaRequired in errors -> stringResource(R.string.arrival_ata_required)
+                        ArrivalInputError.AtaOutsideSchedule in errors -> stringResource(R.string.arrival_ata_outside_schedule)
+                        else -> null
+                    },
                     onOpen = { openPicker("ata") }, onRemove = {
                         val baseline = Json.decodeFromString<SaveFlightArrivalRequest>(arrivalBaseline)
                         ata = ""; originalAta = null

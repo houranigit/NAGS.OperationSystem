@@ -168,7 +168,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
         await db.Database.MigrateAsync();
-        var flight = CreateFlight();
+        var flight = CreateFlight(hoursUntilArrival: 0);
         var editor = flight.AssignedEmployees.Single().Employee;
         var author = new StaffMemberSnapshot(Guid.NewGuid(), "Original submitter", "E2");
         var authorUserId = Guid.NewGuid();
@@ -308,12 +308,12 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         OccurredOnUtc = Now
     };
 
-    private static Flight CreateFlight() => Flight.ScheduleNew(
+    private static Flight CreateFlight(int hoursUntilArrival = 12) => Flight.ScheduleNew(
         new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"),
         new StationSnapshot(Guid.NewGuid(), "RUH", "Riyadh"),
         new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
         FlightNumber.Create("720", "SV").Value,
-        ScheduledTime.Create(Now.AddHours(12), Now.AddHours(14)).Value,
+        ScheduledTime.Create(Now.AddHours(hoursUntilArrival), Now.AddHours(hoursUntilArrival + 2)).Value,
         null, [new ServiceSnapshot(Guid.NewGuid(), "Marshalling")],
         [new StaffMemberSnapshot(Guid.NewGuid(), "Assigned employee", "E1")], Guid.NewGuid(), Now).Value;
 

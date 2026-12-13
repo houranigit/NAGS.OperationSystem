@@ -1,5 +1,6 @@
 package com.nags.operations.data
 
+import java.time.Duration
 import java.time.OffsetDateTime
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -60,13 +61,17 @@ internal fun FlightDetail.withAcknowledgedArrival(saved: FlightArrivalSaved): Fl
     return copy(arrivalSubmissions = submissions, rowVersion = saved.rowVersion)
 }
 
-enum class ArrivalInputError { AtaRequired, AircraftRequired, TailRequired, VersionRequired }
+enum class ArrivalInputError { AtaRequired, AtaOutsideSchedule, AircraftRequired, TailRequired, VersionRequired }
 
-/** Mirrors the arrival boundary, without imposing schedule bounds or invented text limits. */
-fun SaveFlightArrivalRequest.validationErrors(rowVersion: String): Set<ArrivalInputError> = buildSet {
+fun SaveFlightArrivalRequest.validationErrors(rowVersion: String, scheduledArrivalUtc: String? = null): Set<ArrivalInputError> = buildSet {
     val time = runCatching { OffsetDateTime.parse(ata) }.getOrNull()
-    if (time == null || time.year !in 1..9999 || time.toInstant() == OffsetDateTime.parse("0001-01-01T00:00:00Z").toInstant())
+    if (time == null || time.year !in 1..9999 || time.toInstant() == OffsetDateTime.parse("0001-01-01T00:00:00Z").toInstant()) {
         add(ArrivalInputError.AtaRequired)
+    } else if (scheduledArrivalUtc != null) {
+        val sta = runCatching { parseFlightInstant(scheduledArrivalUtc) }.getOrNull()
+        if (sta != null && Duration.between(sta, time.toInstant()).abs() > Duration.ofHours(6))
+            add(ArrivalInputError.AtaOutsideSchedule)
+    }
     if (!validArrivalId(aircraftTypeId)) add(ArrivalInputError.AircraftRequired)
     if (aircraftTailNumber.isBlank()) add(ArrivalInputError.TailRequired)
     if (runCatching { Base64.getDecoder().decode(rowVersion).size }.getOrDefault(0) != 8)

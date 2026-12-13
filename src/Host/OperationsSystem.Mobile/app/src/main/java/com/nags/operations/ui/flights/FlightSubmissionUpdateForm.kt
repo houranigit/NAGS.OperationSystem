@@ -264,7 +264,7 @@ internal fun FlightSubmissionUpdateForm(
             if (!validationState.revealFirstError()) validationState.revealTarget("submission-save-error")
         }
     }
-    val errors = if (attempted && isArrival) arrivalValue().validationErrors(reviewed.rowVersion) else emptySet()
+    val errors = if (attempted && isArrival) arrivalValue().validationErrors(reviewed.rowVersion, reviewed.scheduledArrivalUtc) else emptySet()
     val aircraftAvailable = aircraftTypes.any { it.id.equals(aircraftId, true) }
     val requiredRemarksMissing = isArrival && reviewed.requiresArrivalRemarks() && remarks.isBlank()
     var savedPreview by remember { mutableStateOf<ByteArray?>(null) }
@@ -302,7 +302,7 @@ internal fun FlightSubmissionUpdateForm(
         attempted = true
         if (!enabled) return
         if (inputTime.isBlank() || departureBeforeArrival || departureBeforeFirstReturn || departureMissingArrival || requiredRemarksMissing ||
-            isArrival && (errors.isNotEmpty() || !aircraftAvailable || arrivalValue().validationErrors(reviewed.rowVersion).isNotEmpty())) {
+            isArrival && (errors.isNotEmpty() || !aircraftAvailable || arrivalValue().validationErrors(reviewed.rowVersion, reviewed.scheduledArrivalUtc).isNotEmpty())) {
             validationRequest++
             return
         }
@@ -389,7 +389,8 @@ internal fun FlightSubmissionUpdateForm(
                 FlightFormDateTimeField(time, stringResource(if (isArrival) R.string.operations_actual_arrival else R.string.operations_actual_departure),
                     stringResource(if (isArrival) R.string.arrival_choose_ata else R.string.operations_choose_atd), enabled = enabled,
                     errorMessage = if (attempted) when {
-                        inputTime.isBlank() -> stringResource(if (isArrival) R.string.arrival_ata_required else R.string.departure_atd_required)
+                        inputTime.isBlank() || ArrivalInputError.AtaRequired in errors -> stringResource(if (isArrival) R.string.arrival_ata_required else R.string.departure_atd_required)
+                        ArrivalInputError.AtaOutsideSchedule in errors -> stringResource(R.string.arrival_ata_outside_schedule)
                         departureMissingArrival -> stringResource(R.string.flight_arrival_before_work)
                         departureBeforeArrival -> stringResource(R.string.flight_departure_before_arrival)
                         departureBeforeFirstReturn -> stringResource(R.string.rtr_form_flight_departure_before_first)

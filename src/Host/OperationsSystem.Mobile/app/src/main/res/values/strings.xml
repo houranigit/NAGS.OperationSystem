@@ -367,6 +367,7 @@
     <string name="arrival_reload_review">Reload and review arrival</string>
     <string name="arrival_synced">Arrival saved online.</string>
     <string name="arrival_ata_required">Choose a valid actual arrival date and time.</string>
+    <string name="arrival_ata_outside_schedule">ATA must be within 6 hours before or after STA.</string>
     <string name="arrival_aircraft_required">Select the actual aircraft type.</string>
     <string name="arrival_tail_required">Enter the aircraft tail number.</string>
     <string name="arrival_reload_required">Connect and reload the flight before saving arrival.</string>

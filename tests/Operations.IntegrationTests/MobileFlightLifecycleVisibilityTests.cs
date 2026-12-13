@@ -39,7 +39,7 @@ public sealed partial class FlightVisibilityScopeTests
                 new(refs.OperationTypeId, "Transit"), FlightNumber.Create(number).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
                 null, [new(refs.ServiceId, "Service")], assigned ? [new(employee.StaffMemberId, employee.FullName, employee.EmployeeId)] : [], userId, now).Value;
             if (kind is "ground" or "early-arrived" or "ground-canceled" || kind.StartsWith("departed") || kind.StartsWith("rtr"))
-                flight.SubmitArrival(employee, ArrivalDetails.Create(null, now.AddDays(-5), new(Guid.NewGuid(), "Airbus", "A320"), "HZ-TEST", employee, null).Value,
+                flight.SubmitArrival(employee, ArrivalDetails.Create(null, sta.AddHours(-1), new(Guid.NewGuid(), "Airbus", "A320"), "HZ-TEST", employee, null).Value,
                     userId, now).IsSuccess.ShouldBeTrue();
             if (kind.StartsWith("canceled") || kind == "ground-canceled")
             {
