@@ -3,7 +3,7 @@ using BuildingBlocks.Application.Abstractions;
 
 namespace BuildingBlocks.Application.Email;
 
-/// <summary>Renders the shared NAGS Operations layout for account actions and work-order receipts.</summary>
+/// <summary>Renders the shared NAGS Operations layout for account actions and PDF emails.</summary>
 public static class NagsOperationsEmailTemplate
 {
     public const string BrandName = "NAGS Operations";
@@ -57,11 +57,22 @@ public static class NagsOperationsEmailTemplate
         string toName,
         string subject,
         string description,
-        EmailAttachment attachment)
+        EmailAttachment attachment) =>
+        PdfAttachment(toEmail, toName, subject, "Work order updated", "Your updated work order is attached as a PDF.",
+            description, attachment, "In Notification Settings, find “Email me submitted work orders.”");
+
+    public static EmailMessage FlightReport(
+        string toEmail,
+        string toName,
+        string subject,
+        string description,
+        EmailAttachment attachment) =>
+        PdfAttachment(toEmail, toName, subject, "Station flight report", "Your station flight report is attached as a PDF.",
+            description, attachment, "You received this report because you’re on the station’s flight report recipient list.");
+
+    private static EmailMessage PdfAttachment(string toEmail, string toName, string subject, string heading,
+        string preview, string description, EmailAttachment attachment, string preferences)
     {
-        const string heading = "Work order updated";
-        const string preview = "Your updated work order is attached as a PDF.";
-        const string preferences = "In Notification Settings, find “Email me submitted work orders.”";
         var details = $"""
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
               <tr>

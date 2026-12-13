@@ -1,6 +1,7 @@
 using BuildingBlocks.Contracts.Authorization;
 using BuildingBlocks.Infrastructure.Auditing;
 using BuildingBlocks.Infrastructure.Messaging;
+using MasterData.Contracts.Readers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ using Operations.Contracts.Readers;
 using Operations.Infrastructure.BackgroundJobs;
 using Operations.Infrastructure.Persistence;
 using Operations.Infrastructure.Readers;
+using Quartz;
 
 namespace Operations.Infrastructure;
 
@@ -40,8 +42,19 @@ public static class OperationsInfrastructureExtensions
         services.AddScoped<PortalFlightScope>();
         services.AddScoped<FlightWorkOrderPrintSource>();
         services.AddScoped<IFlightWorkOrderEmailQueue, FlightWorkOrderEmailQueue>();
+        services.AddScoped<IStationFlightReportAccess, StationFlightReportAccess>();
+        services.AddScoped<StationFlightReportEmailQueue>();
         services.AddScoped<MasterDataResolver>();
         services.AddScoped<IFlightReminderEligibilityReader, FlightReminderEligibilityReader>();
+
+        // The host runs Quartz when outbox dispatch is enabled.
+        services.Configure<QuartzOptions>(options =>
+        {
+            options.AddJob<StationFlightReportJob>(job => job.WithIdentity(StationFlightReportJob.Key));
+            options.AddTrigger(trigger => trigger.ForJob(StationFlightReportJob.Key)
+                .WithIdentity("station-flight-reports-trigger")
+                .WithCronSchedule("0 * * * * ?"));
+        });
 
         services.Configure<FlightReminderOptions>(configuration.GetSection(FlightReminderOptions.SectionName));
         services.AddHostedService<FlightReminderBackgroundService>();

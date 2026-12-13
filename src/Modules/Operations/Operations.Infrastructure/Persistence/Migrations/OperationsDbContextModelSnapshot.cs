@@ -861,6 +861,20 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.ToTable("flight_reminder_schedules", "operations");
                 });
 
+            modelBuilder.Entity("Operations.Infrastructure.BackgroundJobs.StationFlightReportDispatch", b =>
+                {
+                    b.Property<Guid>("StationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("LastReportAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("StationId");
+
+                    b.ToTable("station_flight_report_dispatches", "operations");
+                });
+
             modelBuilder.Entity("Operations.Infrastructure.Persistence.OperationsDbContext+FlightIdReservation", b =>
                 {
                     b.Property<Guid>("FlightId")

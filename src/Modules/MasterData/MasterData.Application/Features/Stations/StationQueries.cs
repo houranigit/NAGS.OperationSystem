@@ -1,9 +1,12 @@
+using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Application.Pagination;
 using BuildingBlocks.Domain.Results;
 using MasterData.Application.Abstractions;
 using MasterData.Application.Authorization;
 using MasterData.Application.Contracts;
+using MasterData.Contracts.Readers;
+using MasterData.Domain.Authorization;
 using MasterData.Domain.Stations;
 using Microsoft.EntityFrameworkCore;
 
@@ -89,7 +92,8 @@ public sealed class GetStationsQueryHandler(IMasterDataDbContext db, IMasterData
 
 public sealed record GetStationByIdQuery(Guid Id) : IQuery<StationDto>;
 
-public sealed class GetStationByIdQueryHandler(IMasterDataDbContext db, IMasterDataScope scope)
+public sealed class GetStationByIdQueryHandler(IMasterDataDbContext db, IMasterDataScope scope,
+    IUserContext user, IStationFlightReportAccess reportAccess)
     : IQueryHandler<GetStationByIdQuery, StationDto>
 {
     public async Task<Result<StationDto>> Handle(GetStationByIdQuery request, CancellationToken cancellationToken)
@@ -111,7 +115,8 @@ public sealed class GetStationByIdQueryHandler(IMasterDataDbContext db, IMasterD
             station.Id, station.IataCode, station.IcaoCode, station.Name, station.City,
             station.CountryId, countryName, station.IsActive,
             station.CreatedAtUtc, station.UpdatedAtUtc, Convert.ToBase64String(station.RowVersion), station.TimeZoneId, station.LegacySystemId,
-            station.GeoCoordinates is { } coordinates ? new GeoCoordinatesDto(coordinates.Latitude, coordinates.Longitude) : null);
+            station.GeoCoordinates is { } coordinates ? new GeoCoordinatesDto(coordinates.Latitude, coordinates.Longitude) : null,
+            user.HasPermission(MasterDataPermissions.Stations.Update) && reportAccess.CanManage ? station.FlightReport : null);
     }
 }
 

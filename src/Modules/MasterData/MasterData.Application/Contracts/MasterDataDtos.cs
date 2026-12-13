@@ -1,4 +1,5 @@
 using MasterData.Domain.AircraftTypes;
+using MasterData.Contracts;
 using MasterData.Contracts.Resources;
 
 namespace MasterData.Application.Contracts;
@@ -234,7 +235,8 @@ public sealed record StationDto(
     string RowVersion,
     string TimeZoneId,
     string? LegacySystemId = null,
-    GeoCoordinatesDto? GeoCoordinates = null);
+    GeoCoordinatesDto? GeoCoordinates = null,
+    StationFlightReportSettings? FlightReport = null);
 
 public sealed record StationOptionDto(Guid Id, string IataCode, string Name, string TimeZoneId);
 public sealed record StationTimeZoneOptionDto(string Id, string DisplayName);

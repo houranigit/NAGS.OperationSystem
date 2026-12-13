@@ -566,6 +566,23 @@
   <data name="Stations.ConfirmDeactivate" xml:space="preserve"><value>Deactivate this station? Linked staff lose portal access.</value></data>
   <data name="Stations.StaffMembers" xml:space="preserve"><value>Staff members</value></data>
   <data name="Stations.StepDetails" xml:space="preserve"><value>Station details</value></data>
+  <data name="Stations.StepReport" xml:space="preserve"><value>Flight report</value></data>
+  <data name="Stations.ReportEnabled" xml:space="preserve"><value>Email a PDF report of this station’s flights</value></data>
+  <data name="Stations.ReportOff" xml:space="preserve"><value>Email reporting is off.</value></data>
+  <data name="Stations.ReportOffHint" xml:space="preserve"><value>Turn on reporting to set the schedule, recipients and flight statuses. Turning it off keeps the last saved settings.</value></data>
+  <data name="Stations.ReportSchedule" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Stations.ReportStartTime" xml:space="preserve"><value>First send time</value></data>
+  <data name="Stations.ReportInterval" xml:space="preserve"><value>Repeat every (hours)</value></data>
+  <data name="Stations.ReportTimeHint" xml:space="preserve"><value>The first send uses {0} time. The interval stays fixed even when clocks change.</value></data>
+  <data name="Stations.ReportRecipients" xml:space="preserve"><value>Recipients</value></data>
+  <data name="Stations.AddRecipient" xml:space="preserve"><value>Add recipient</value></data>
+  <data name="Stations.RemoveRecipient" xml:space="preserve"><value>Remove recipient</value></data>
+  <data name="Stations.ReportStatuses" xml:space="preserve"><value>Flight statuses</value></data>
+  <data name="Stations.ReportWindowHint" xml:space="preserve"><value>Scheduled covers arrivals due in the next interval. Departed, Auto Closed and Canceled cover the previous interval. Other selected statuses include all matching flights.</value></data>
+  <data name="Stations.ReportScheduleRequired" xml:space="preserve"><value>Select a start time and an interval of 1 to 8,760 whole hours.</value></data>
+  <data name="Stations.ReportRecipientRequired" xml:space="preserve"><value>Add at least one recipient and enter a name and valid email for each recipient.</value></data>
+  <data name="Stations.ReportDuplicateEmail" xml:space="preserve"><value>Enter each recipient email only once.</value></data>
+  <data name="Stations.ReportStatusRequired" xml:space="preserve"><value>Select at least one flight status.</value></data>
   <data name="Stations.StepStaff" xml:space="preserve"><value>Add staff (optional)</value></data>
   <data name="Stations.StepReview" xml:space="preserve"><value>Review &amp; create</value></data>
   <data name="Stations.SelectCountry" xml:space="preserve"><value>Select country</value></data>

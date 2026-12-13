@@ -10,6 +10,7 @@ using MasterData.Application.Authorization;
 using MasterData.Application.Contracts;
 using MasterData.Application.Features.StaffMembers;
 using MasterData.Contracts;
+using MasterData.Contracts.Readers;
 using MasterData.Domain.Authorization;
 using MasterData.Domain.StaffMembers;
 using MasterData.Domain.Stations;
@@ -43,7 +44,8 @@ public sealed record CreateStationCommand(
     IReadOnlyList<NewStationStaffInput> Staff,
     string TimeZoneId,
     string? LegacySystemId = null,
-    GeoCoordinatesInput? GeoCoordinates = null) : ICommand<Guid>;
+    GeoCoordinatesInput? GeoCoordinates = null,
+    StationFlightReportSettings? FlightReport = null) : ICommand<Guid>;
 
 public sealed class CreateStationCommandValidator : AbstractValidator<CreateStationCommand>
 {
@@ -59,11 +61,15 @@ public sealed class CreateStationCommandValidator : AbstractValidator<CreateStat
     }
 }
 
-public sealed class CreateStationCommandHandler(IMasterDataDbContext db, IUserContext userContext, TimeProvider timeProvider, IMobileSyncBroadcaster mobileSync)
+public sealed class CreateStationCommandHandler(IMasterDataDbContext db, IUserContext userContext, TimeProvider timeProvider,
+    IMobileSyncBroadcaster mobileSync, IStationFlightReportAccess reportAccess)
     : ICommandHandler<CreateStationCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateStationCommand request, CancellationToken cancellationToken)
     {
+        if (request.FlightReport is not null && !reportAccess.CanManage)
+            return StationGuards.ReportForbidden();
+
         if (request.Staff is { Count: > 0 } &&
             !userContext.HasPermission(MasterDataPermissions.StaffMembers.Create))
         {
@@ -97,7 +103,14 @@ public sealed class CreateStationCommandHandler(IMasterDataDbContext db, IUserCo
             return result.Error;
 
         var station = result.Value;
-        var legacyIdResult = station.SetLegacySystemId(request.LegacySystemId, timeProvider.GetUtcNow());
+        if (request.FlightReport is { } settings)
+        {
+            var report = station.SetFlightReport(settings, now);
+            if (report.IsFailure)
+                return report.Error;
+        }
+
+        var legacyIdResult = station.SetLegacySystemId(request.LegacySystemId, now);
         if (legacyIdResult.IsFailure)
             return legacyIdResult.Error;
 
@@ -205,7 +218,8 @@ public sealed class CreateStationCommandHandler(IMasterDataDbContext db, IUserCo
 
 // --- Update ---------------------------------------------------------------
 
-public sealed record UpdateStationCommand(Guid Id, string IataCode, string? IcaoCode, string Name, string? City, Guid CountryId, byte[] RowVersion, string TimeZoneId, string? LegacySystemId = null, GeoCoordinatesInput? GeoCoordinates = null) : ICommand;
+public sealed record UpdateStationCommand(Guid Id, string IataCode, string? IcaoCode, string Name, string? City, Guid CountryId, byte[] RowVersion, string TimeZoneId,
+    string? LegacySystemId = null, GeoCoordinatesInput? GeoCoordinates = null, StationFlightReportSettings? FlightReport = null) : ICommand;
 
 public sealed class UpdateStationCommandValidator : AbstractValidator<UpdateStationCommand>
 {
@@ -223,11 +237,15 @@ public sealed class UpdateStationCommandValidator : AbstractValidator<UpdateStat
     }
 }
 
-public sealed class UpdateStationCommandHandler(IMasterDataDbContext db, IMasterDataScope scope, TimeProvider timeProvider, IMobileSyncBroadcaster mobileSync)
+public sealed class UpdateStationCommandHandler(IMasterDataDbContext db, IMasterDataScope scope, TimeProvider timeProvider,
+    IMobileSyncBroadcaster mobileSync, IStationFlightReportAccess reportAccess)
     : ICommandHandler<UpdateStationCommand>
 {
     public async Task<Result> Handle(UpdateStationCommand request, CancellationToken cancellationToken)
     {
+        if (request.FlightReport is not null && !reportAccess.CanManage)
+            return StationGuards.ReportForbidden();
+
         var scopeCheck = await scope.CheckStationForWriteAsync(request.Id, cancellationToken);
         if (scopeCheck.IsFailure)
             return scopeCheck.Error;
@@ -253,12 +271,20 @@ public sealed class UpdateStationCommandHandler(IMasterDataDbContext db, IMaster
             coordinates = coordinateResult.Value;
         }
 
+        var now = timeProvider.GetUtcNow();
         var previousIataCode = station.IataCode;
         var previousTimeZoneId = station.TimeZoneId;
         var result = station.Update(request.IataCode, request.IcaoCode, request.Name, request.City,
-            request.CountryId, timeProvider.GetUtcNow(), coordinates, request.TimeZoneId);
+            request.CountryId, now, coordinates, request.TimeZoneId);
         if (result.IsFailure)
             return result.Error;
+
+        if (request.FlightReport is { } settings)
+        {
+            var report = station.SetFlightReport(settings, now);
+            if (report.IsFailure)
+                return report.Error;
+        }
 
         var conflict = await StationGuards.EnsureCodesAvailableAsync(db, station.IataCode, station.IcaoCode, station.Id, cancellationToken);
         if (conflict.IsFailure)
@@ -267,7 +293,7 @@ public sealed class UpdateStationCommandHandler(IMasterDataDbContext db, IMaster
         // Preserve mappings for older callers that omit this optional field; an empty string clears it.
         if (request.LegacySystemId is not null)
         {
-            var legacyIdResult = station.SetLegacySystemId(request.LegacySystemId, timeProvider.GetUtcNow());
+            var legacyIdResult = station.SetLegacySystemId(request.LegacySystemId, now);
             if (legacyIdResult.IsFailure)
                 return legacyIdResult.Error;
         }
@@ -391,6 +417,10 @@ public sealed class DeactivateStationCommandHandler(IMasterDataDbContext db, IMa
 
 internal static class StationGuards
 {
+    public static Error ReportForbidden() =>
+        Error.Forbidden("Configuring flight reports requires permission to view and export all flights at the station.",
+            "MasterData.Station.FlightReport.Forbidden");
+
     public static async Task<Result> EnsureActiveCountryAsync(IMasterDataDbContext db, Guid countryId, CancellationToken cancellationToken)
     {
         var country = await db.Countries.FirstOrDefaultAsync(c => c.Id == countryId, cancellationToken);

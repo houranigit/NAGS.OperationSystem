@@ -3,6 +3,7 @@ using BuildingBlocks.Contracts.Authorization;
 using MasterData.Application.Features.Customers;
 using MasterData.Application.Features.StaffMembers;
 using MasterData.Application.Features.Stations;
+using MasterData.Contracts.Readers;
 using MasterData.Domain.Authorization;
 using Shouldly;
 
@@ -17,7 +18,8 @@ public sealed class EmbeddedCreateAuthorizationTests
             db: null!,
             userContext: UserWithoutEmbeddedCreatePermissions(),
             timeProvider: TimeProvider.System,
-            mobileSync: NoopMobileSyncBroadcaster.Instance);
+            mobileSync: NoopMobileSyncBroadcaster.Instance,
+            reportAccess: new NoReportAccess());
 
         var result = await handler.Handle(
             new CreateStationCommand(
@@ -40,6 +42,27 @@ public sealed class EmbeddedCreateAuthorizationTests
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("MasterData.StaffMember.CreateForbidden");
+    }
+
+    [Fact]
+    public async Task Station_write_permissions_do_not_allow_configuring_reports_without_station_wide_export_access()
+    {
+        var access = new NoReportAccess();
+        var create = new CreateStationCommandHandler(null!, UserWithoutEmbeddedCreatePermissions(), TimeProvider.System,
+            NoopMobileSyncBroadcaster.Instance, access);
+        var command = new CreateStationCommand("JED", null, "Jeddah", null, Guid.NewGuid(), [], "Asia/Riyadh",
+            FlightReport: new(true, new(12, 0), 8, [new("Ops", "ops@example.com")], ["OnGround"]));
+        (await create.Handle(command, CancellationToken.None)).Error.Code.ShouldBe("MasterData.Station.FlightReport.Forbidden");
+
+        var update = new UpdateStationCommandHandler(null!, null!, TimeProvider.System, NoopMobileSyncBroadcaster.Instance, access);
+        var change = new UpdateStationCommand(Guid.NewGuid(), "JED", null, "Jeddah", null, command.CountryId, [1], "Asia/Riyadh",
+            FlightReport: command.FlightReport);
+        (await update.Handle(change, CancellationToken.None)).Error.Code.ShouldBe("MasterData.Station.FlightReport.Forbidden");
+    }
+
+    private sealed class NoReportAccess : IStationFlightReportAccess
+    {
+        public bool CanManage => false;
     }
 
     [Fact]

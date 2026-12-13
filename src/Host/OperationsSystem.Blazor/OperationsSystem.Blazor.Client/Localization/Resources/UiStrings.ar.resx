@@ -570,6 +570,23 @@
   <data name="Stations.ConfirmDeactivate" xml:space="preserve"><value>هل تريد إلغاء تنشيط هذه المحطة؟ يفقد الموظفون المرتبطون إمكانية الوصول إلى البوابة الإلكترونية.</value></data>
   <data name="Stations.StaffMembers" xml:space="preserve"><value>أعضاء هيئة التدريس</value></data>
   <data name="Stations.StepDetails" xml:space="preserve"><value>تفاصيل المحطة</value></data>
+  <data name="Stations.StepReport" xml:space="preserve"><value>تقرير الرحلات</value></data>
+  <data name="Stations.ReportEnabled" xml:space="preserve"><value>إرسال تقرير رحلات هذه المحطة بالبريد الإلكتروني بصيغة PDF</value></data>
+  <data name="Stations.ReportOff" xml:space="preserve"><value>إرسال التقارير متوقف.</value></data>
+  <data name="Stations.ReportOffHint" xml:space="preserve"><value>فعّل إرسال التقارير لتحديد الجدول والمستلمين وحالات الرحلات. يحتفظ النظام بآخر إعدادات محفوظة عند إيقاف الإرسال.</value></data>
+  <data name="Stations.ReportSchedule" xml:space="preserve"><value>جدول الإرسال</value></data>
+  <data name="Stations.ReportStartTime" xml:space="preserve"><value>وقت الإرسال الأول</value></data>
+  <data name="Stations.ReportInterval" xml:space="preserve"><value>التكرار كل (ساعة)</value></data>
+  <data name="Stations.ReportTimeHint" xml:space="preserve"><value>يُرسل التقرير الأول بتوقيت {0}. تبقى الفترة بين التقارير ثابتة حتى عند تغيير الساعة.</value></data>
+  <data name="Stations.ReportRecipients" xml:space="preserve"><value>المستلمون</value></data>
+  <data name="Stations.AddRecipient" xml:space="preserve"><value>إضافة مستلم</value></data>
+  <data name="Stations.RemoveRecipient" xml:space="preserve"><value>إزالة المستلم</value></data>
+  <data name="Stations.ReportStatuses" xml:space="preserve"><value>حالات الرحلات</value></data>
+  <data name="Stations.ReportWindowHint" xml:space="preserve"><value>تشمل الرحلات المجدولة ما يُتوقع وصوله في الفترة القادمة. وتشمل الرحلات المغادرة والمغلقة تلقائيًا والملغاة ما حدث في الفترة السابقة. وتضم الحالات الأخرى المحددة كل الرحلات المطابقة.</value></data>
+  <data name="Stations.ReportScheduleRequired" xml:space="preserve"><value>حدد وقت البدء وفترة من 1 إلى 8,760 ساعة كاملة.</value></data>
+  <data name="Stations.ReportRecipientRequired" xml:space="preserve"><value>أضف مستلمًا واحدًا على الأقل وأدخل اسمًا وبريدًا إلكترونيًا صالحًا لكل مستلم.</value></data>
+  <data name="Stations.ReportDuplicateEmail" xml:space="preserve"><value>أدخل كل بريد إلكتروني مرة واحدة فقط.</value></data>
+  <data name="Stations.ReportStatusRequired" xml:space="preserve"><value>اختر حالة رحلة واحدة على الأقل.</value></data>
   <data name="Stations.StepStaff" xml:space="preserve"><value>إضافة موظفين (اختياري)</value></data>
   <data name="Stations.StepReview" xml:space="preserve"><value>المراجعة والإنشاء</value></data>
   <data name="Stations.SelectCountry" xml:space="preserve"><value>اختر الدولة</value></data>

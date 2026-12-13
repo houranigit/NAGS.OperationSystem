@@ -1,3 +1,4 @@
+using MasterData.Contracts;
 using MasterData.Domain.LegacySystem;
 using BuildingBlocks.Domain.Aggregates;
 using BuildingBlocks.Domain.Auditing;
@@ -24,6 +25,8 @@ public sealed class Station : AggregateRoot<Guid>, ILegacySystemIdentified, IAud
     public Guid CountryId { get; private set; }
     public GeoCoordinates? GeoCoordinates { get; private set; }
     public string TimeZoneId { get; private set; } = "Etc/UTC";
+    public StationFlightReportSettings? FlightReport { get; private set; }
+    public DateTimeOffset? FirstFlightReportUtc { get; private set; }
     public bool IsActive { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset? UpdatedAtUtc { get; private set; }
@@ -134,10 +137,41 @@ public sealed class Station : AggregateRoot<Guid>, ILegacySystemIdentified, IAud
         City = cityCheck.Value;
         CountryId = countryId;
         GeoCoordinates = geoCoordinates;
-        TimeZoneId = zoneCheck.Value;
+        if (TimeZoneId != zoneCheck.Value)
+        {
+            TimeZoneId = zoneCheck.Value;
+            ResetReportSchedule(now);
+        }
         UpdatedAtUtc = now;
         return Result.Success();
     }
+
+    public Result SetFlightReport(StationFlightReportSettings settings, DateTimeOffset now)
+    {
+        var normalized = StationFlightReportRules.Normalize(settings);
+        if (normalized.IsFailure)
+            return normalized.Error;
+
+        var report = normalized.Value;
+        var scheduleChanged = FlightReport is null || FlightReport.Enabled != report.Enabled
+            || FlightReport.StartTime != report.StartTime || FlightReport.IntervalHours != report.IntervalHours;
+
+        if (!scheduleChanged && FlightReport!.Recipients.SequenceEqual(report.Recipients)
+            && FlightReport.Statuses.SequenceEqual(report.Statuses))
+            return Result.Success();
+
+        FlightReport = report;
+        if (scheduleChanged)
+            ResetReportSchedule(now);
+
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    private void ResetReportSchedule(DateTimeOffset now) =>
+        FirstFlightReportUtc = IsActive && FlightReport is { Enabled: true } report
+            ? StationFlightReportRules.FirstSendUtc(report.StartTime, TimeZoneId, now)
+            : null;
 
     public Result Activate(DateTimeOffset now)
     {
@@ -145,6 +179,7 @@ public sealed class Station : AggregateRoot<Guid>, ILegacySystemIdentified, IAud
             return Result.Success();
 
         IsActive = true;
+        ResetReportSchedule(now);
         UpdatedAtUtc = now;
         return Result.Success();
     }
@@ -155,6 +190,7 @@ public sealed class Station : AggregateRoot<Guid>, ILegacySystemIdentified, IAud
             return Result.Success();
 
         IsActive = false;
+        FirstFlightReportUtc = null;
         UpdatedAtUtc = now;
         return Result.Success();
     }

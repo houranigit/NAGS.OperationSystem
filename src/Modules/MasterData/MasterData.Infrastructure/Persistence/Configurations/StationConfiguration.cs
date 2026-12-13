@@ -1,3 +1,5 @@
+using System.Text.Json;
+using MasterData.Contracts;
 using MasterData.Domain.Stations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -30,6 +32,10 @@ public sealed class StationConfiguration : IEntityTypeConfiguration<Station>
 
         builder.Property(s => s.CountryId).IsRequired();
         builder.HasIndex(s => s.CountryId);
+
+        builder.Property(s => s.FlightReport).HasConversion(
+            settings => JsonSerializer.Serialize(settings, (JsonSerializerOptions?)null),
+            json => JsonSerializer.Deserialize<StationFlightReportSettings>(json, (JsonSerializerOptions?)null));
 
         builder.Property(s => s.IsActive).IsRequired();
         builder.Property(s => s.CreatedAtUtc).IsRequired();

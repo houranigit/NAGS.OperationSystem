@@ -103,6 +103,97 @@ public sealed class StationTimeZoneDialogTests
         html.ShouldNotContain("Scheduled arrival (");
     }
 
+    [Fact]
+    public async Task Creating_validates_the_report_before_staff_and_submits_the_chosen_schedule_and_statuses()
+    {
+        var runtime = new StationRuntime();
+        await using var services = CreateServices(runtime);
+        SetUser(services, UserTypes.SystemAdministrator, MasterDataPermissions.StationsCreate, MasterDataPermissions.StaffMembersCreate,
+            OperationsPermissions.FlightsView, OperationsPermissions.FlightsExport);
+        var dialog = CreateDialog(services);
+        await InvokeAsync(dialog, "OnInitializedAsync");
+        SetRequiredFields(dialog, runtime.Id);
+        SetModel(dialog, "TimeZoneId", "Asia/Riyadh");
+        Next();
+
+        var report = ReadField<StationFlightReportDraft>(dialog, "report");
+        report.Enabled.ShouldBeFalse();
+        report.Enabled = true;
+        report.StartTime = new TimeOnly(19, 15);
+        report.IntervalHours = 6;
+        report.Recipients[0].Name = " Dispatch ";
+        report.Recipients[0].Email = " team@example.org ";
+        report.Recipients.Add(new() { Name = "Supervisor", Email = "TEAM@example.org" });
+        report.SetStatus("DueSoon", true);
+        report.SetStatus("ReturnedToRamp", true);
+
+        Next();
+        ReadField<int>(dialog, "step").ShouldBe(1);
+        ReadField<string?>(dialog, "errorMessage").ShouldNotBeNullOrWhiteSpace();
+
+        report.Recipients.RemoveAt(1);
+        Next();
+        ReadField<int>(dialog, "step").ShouldBe(2);
+        Next();
+        ReadField<int>(dialog, "step").ShouldBe(3);
+        await InvokeAsync(dialog, "SubmitAsync");
+
+        var request = runtime.SavedFlightReport.ShouldNotBeNull();
+        request.Enabled.ShouldBeTrue();
+        request.StartTime.ShouldBe(new TimeOnly(19, 15));
+        request.IntervalHours.ShouldBe(6);
+        request.Recipients.Single().ShouldBe(new StationFlightReportRecipient("Dispatch", "team@example.org"));
+        request.Statuses.ShouldBe(["DueSoon", "ReturnedToRamp"]);
+
+        void Next() => typeof(StationFormDialog).GetMethod("Next", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(dialog, null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Station_staff_need_station_wide_flight_access_to_change_reporting(bool stationWide)
+    {
+        var runtime = new StationRuntime
+        {
+            FlightReport = new StationFlightReport(true, new TimeOnly(12, 30), 8,
+                [new("Dispatch", "team@example.org")], ["Scheduled", "AutoClosed"])
+        };
+        await using var services = CreateServices(runtime);
+        var permissions = new List<string> { MasterDataPermissions.StationsUpdate, OperationsPermissions.FlightsView, OperationsPermissions.FlightsExport };
+        if (stationWide)
+            permissions.Add(OperationsPermissions.FlightsViewStation);
+        SetUser(services, UserTypes.StationStaff, permissions.ToArray());
+        var dialog = CreateDialog(services, runtime.Id);
+        await InvokeAsync(dialog, "OnInitializedAsync");
+
+        var report = ReadField<StationFlightReportDraft>(dialog, "report");
+        report.Enabled.ShouldBe(stationWide);
+        report.Enabled = false;
+        await InvokeAsync(dialog, "SubmitAsync");
+
+        runtime.SavedTimeZoneId.ShouldBe(runtime.SavedZone);
+        if (stationWide)
+        {
+            var disabled = runtime.SavedFlightReport.ShouldNotBeNull();
+            disabled.Enabled.ShouldBeFalse();
+            disabled.Recipients.ShouldBe(runtime.FlightReport.Recipients);
+            disabled.Statuses.ShouldBe(runtime.FlightReport.Statuses);
+            disabled.StartTime.ShouldBe(runtime.FlightReport.StartTime);
+        }
+        else
+        {
+            runtime.SavedFlightReport.ShouldBeNull();
+        }
+    }
+
+    private static void SetUser(IServiceProvider services, string userType, params string[] permissions)
+    {
+        var auth = services.GetRequiredService<AuthSession>();
+        typeof(AuthSession).GetProperty(nameof(AuthSession.User))!.SetValue(auth, new AuthenticatedUser(
+            Guid.NewGuid(), "dispatcher@example.org", "Dispatcher", Guid.NewGuid(), "Dispatcher", userType, null,
+            "Portal", false, false, permissions));
+    }
+
     private static ServiceProvider CreateServices(StationRuntime runtime) => new ServiceCollection()
         .AddLogging()
         .AddSingleton<IJSRuntime>(runtime)
@@ -150,6 +241,8 @@ public sealed class StationTimeZoneDialogTests
         public string SavedZone { get; init; } = "Asia/Riyadh";
         public int TimeZoneRequests { get; private set; }
         public string? SavedTimeZoneId { get; private set; }
+        public StationFlightReport? FlightReport { get; init; }
+        public StationFlightReport? SavedFlightReport { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -162,7 +255,12 @@ public sealed class StationTimeZoneDialogTests
             string response;
             if (method != "GET")
             {
-                SavedTimeZoneId = (string)args[2]!.GetType().GetProperty("TimeZoneId")!.GetValue(args[2])!;
+                (SavedTimeZoneId, SavedFlightReport) = args[2] switch
+                {
+                    CreateStationRequest create => (create.TimeZoneId, create.FlightReport),
+                    UpdateStationRequest update => (update.TimeZoneId, update.FlightReport),
+                    _ => throw new InvalidOperationException("Expected a station request.")
+                };
                 response = method == "POST" ? JsonSerializer.Serialize(Id) : string.Empty;
             }
             else if (path == "/masterdata/stations/time-zones")
@@ -177,7 +275,7 @@ public sealed class StationTimeZoneDialogTests
             else if (path == $"/masterdata/stations/{Id}")
             {
                 response = JsonSerializer.Serialize(new StationDetail(Id, "MED", null, "Medina", "Medina", Id,
-                    "Saudi Arabia", true, DateTimeOffset.UtcNow, null, "saved-version", SavedZone), JsonOptions);
+                    "Saudi Arabia", true, DateTimeOffset.UtcNow, null, "saved-version", SavedZone, FlightReport: FlightReport), JsonOptions);
             }
             else if (path == "/masterdata/stations/options")
             {

@@ -1109,10 +1109,24 @@ internal static class FlightExportDocumentFactory
         DateTimeOffset generatedAtUtc,
         TimeZoneInfo timeZone)
     {
+        var document = CreatePdfDocument(ReportTitle);
+        var section = document.LastSection;
+        AddPdfFooter(section, $"Generated {FormatReportTimestamp(generatedAtUtc, timeZone)}",
+            [(PerLandingRowColor, "Per Landing"), (CanceledRowColor, "Canceled")]);
+        AddPdfFirstPageHeader(section, ReportTitle, PdfDateScope(criteria, timeZone), BuildPdfScopeLines(rows, criteria));
+        AddPdfTable(section, rows, BuildPdfColumns(criteria), (flight, index) =>
+            flight.Status is "Canceled" or "Conflict" ? CanceledRowColor :
+            flight.IsPerLanding ? PerLandingRowColor :
+            index % 2 == 1 ? AlternateRowColor : null);
+        return RenderPdf(document);
+    }
+
+    internal static Document CreatePdfDocument(string title)
+    {
         PdfDocumentAssets.EnsureFontResolver();
 
         var document = new Document();
-        document.Info.Title = ReportTitle;
+        document.Info.Title = title;
         document.Info.Subject = "Filtered flight operations data";
         document.Info.Author = "Operations System";
 
@@ -1131,22 +1145,11 @@ internal static class FlightExportDocumentFactory
         section.PageSetup.HeaderDistance = Unit.FromCentimeter(0.45);
         section.PageSetup.FooterDistance = Unit.FromCentimeter(0.45);
 
-        AddPdfFooter(section, generatedAtUtc, timeZone);
-        AddPdfFirstPageHeader(section, rows, criteria, timeZone);
+        return document;
+    }
 
-        if (rows.Count == 0)
-        {
-            var empty = section.AddParagraph("No flights match the selected filters.");
-            empty.Format.Font.Size = Unit.FromPoint(11);
-            empty.Format.Font.Color = Color.Parse(MutedTextColor);
-            empty.Format.SpaceBefore = Unit.FromCentimeter(1.2);
-            empty.Format.Alignment = ParagraphAlignment.Center;
-        }
-        else
-        {
-            AddPdfTable(section, rows, criteria);
-        }
-
+    internal static byte[] RenderPdf(Document document)
+    {
         var renderer = new PdfDocumentRenderer { Document = document };
         renderer.RenderDocument();
 
@@ -1155,11 +1158,8 @@ internal static class FlightExportDocumentFactory
         return stream.ToArray();
     }
 
-    private static void AddPdfFirstPageHeader(
-        Section section,
-        IReadOnlyList<FlightExportRowDto> rows,
-        FlightExportCriteria criteria,
-        TimeZoneInfo timeZone)
+    internal static void AddPdfFirstPageHeader(
+        Section section, string title, string dateScope, IReadOnlyList<string> scopeLines)
     {
         var masthead = section.AddTable();
         masthead.Borders.Bottom.Color = Color.Parse(BrandColor);
@@ -1181,19 +1181,18 @@ internal static class FlightExportDocumentFactory
         company.Format.Font.Bold = true;
         company.Format.Font.Color = Color.Parse(BrandDarkColor);
         company.AddText(CompanyName);
-        var report = mastheadRow.Cells[1].AddParagraph(ReportTitle);
+        var report = mastheadRow.Cells[1].AddParagraph(PdfSafeText(title));
         report.Format.Alignment = ParagraphAlignment.Center;
         report.Format.Font.Size = Unit.FromPoint(11);
         report.Format.Font.Color = Color.Parse(BrandColor);
         report.Format.SpaceBefore = Unit.FromPoint(2);
 
-        var date = mastheadRow.Cells[2].AddParagraph(PdfSafeText(PdfDateScope(criteria, timeZone)));
+        var date = mastheadRow.Cells[2].AddParagraph(PdfSafeText(dateScope));
         date.Format.Alignment = ParagraphAlignment.Right;
         date.Format.Font.Size = Unit.FromPoint(8);
         date.Format.Font.Bold = true;
         date.Format.Font.Color = Color.Parse(TextColor);
 
-        var scopeLines = BuildPdfScopeLines(rows, criteria);
         if (scopeLines.Count > 0)
         {
             var scopeTable = section.AddTable();
@@ -1220,24 +1219,25 @@ internal static class FlightExportDocumentFactory
         section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(2);
     }
 
-    private static void AddPdfFooter(
-        Section section,
-        DateTimeOffset generatedAtUtc,
-        TimeZoneInfo timeZone)
+    internal static void AddPdfFooter(
+        Section section, string timestamp, IReadOnlyList<(string Color, string Label)> entries,
+        double labelWidth = 2.0, double fontSize = 5.5)
     {
         var legend = section.Footers.Primary.AddTable();
         legend.Rows.LeftIndent = Unit.Zero;
-        AddPdfColumn(legend, 0.35, ParagraphAlignment.Center);
-        AddPdfColumn(legend, 2.0, ParagraphAlignment.Left);
-        AddPdfColumn(legend, 0.35, ParagraphAlignment.Center);
-        AddPdfColumn(legend, 2.0, ParagraphAlignment.Left);
+        foreach (var _ in entries)
+        {
+            AddPdfColumn(legend, 0.35, ParagraphAlignment.Center);
+            AddPdfColumn(legend, labelWidth, ParagraphAlignment.Left);
+        }
         var legendRow = legend.AddRow();
-        legendRow.Cells[0].Shading.Color = Color.Parse(PerLandingRowColor);
-        legendRow.Cells[1].AddParagraph("Per Landing");
-        legendRow.Cells[2].Shading.Color = Color.Parse(CanceledRowColor);
-        legendRow.Cells[3].AddParagraph("Canceled");
+        for (var index = 0; index < entries.Count; index++)
+        {
+            legendRow.Cells[2 * index].Shading.Color = Color.Parse(entries[index].Color);
+            legendRow.Cells[2 * index + 1].AddParagraph(entries[index].Label);
+        }
         legend.Format.Font.Name = FontFamily;
-        legend.Format.Font.Size = Unit.FromPoint(5.5);
+        legend.Format.Font.Size = Unit.FromPoint(fontSize);
         legendRow.TopPadding = Unit.FromPoint(1);
         legendRow.BottomPadding = Unit.FromPoint(2);
 
@@ -1249,15 +1249,25 @@ internal static class FlightExportDocumentFactory
         footer.Format.Borders.Top.Color = Color.Parse(BorderColor);
         footer.Format.Borders.Top.Width = Unit.FromPoint(0.5);
         footer.Format.SpaceBefore = Unit.FromPoint(4);
-        footer.AddText($"Generated {FormatReportTimestamp(generatedAtUtc, timeZone)}   |   Page ");
+        footer.AddText($"{timestamp}   |   Page ");
         footer.AddPageField();
         footer.AddText(" of ");
         footer.AddNumPagesField();
     }
 
-    private static void AddPdfTable(Section section, IReadOnlyList<FlightExportRowDto> rows, FlightExportCriteria criteria)
+    internal static void AddPdfTable<TRow>(
+        Section section, IReadOnlyList<TRow> rows, IReadOnlyList<PdfColumnSpec<TRow>> columns, Func<TRow, int, string?> rowColor)
     {
-        var columns = BuildPdfColumns(criteria);
+        if (rows.Count == 0)
+        {
+            var empty = section.AddParagraph("No flights match the selected filters.");
+            empty.Format.Font.Size = Unit.FromPoint(11);
+            empty.Format.Font.Color = Color.Parse(MutedTextColor);
+            empty.Format.SpaceBefore = Unit.FromCentimeter(1.2);
+            empty.Format.Alignment = ParagraphAlignment.Center;
+            return;
+        }
+
         var table = section.AddTable();
         table.Rows.LeftIndent = Unit.Zero;
         table.Borders.Color = Color.Parse(BorderColor);
@@ -1289,21 +1299,17 @@ internal static class FlightExportDocumentFactory
             row.TopPadding = Unit.FromPoint(3.5);
             row.BottomPadding = Unit.FromPoint(3.5);
 
-            if (flight.Status is "Canceled" or "Conflict")
-                row.Shading.Color = Color.Parse(CanceledRowColor);
-            else if (flight.IsPerLanding)
-                row.Shading.Color = Color.Parse(PerLandingRowColor);
-            else if (index % 2 == 1)
-                row.Shading.Color = Color.Parse(AlternateRowColor);
+            if (rowColor(flight, index) is { } color)
+                row.Shading.Color = Color.Parse(color);
 
             for (var columnIndex = 0; columnIndex < columns.Count; columnIndex++)
                 AddPdfCell(row.Cells[columnIndex], columns[columnIndex].Value(flight, index + 1), bold: columnIndex <= 2);
         }
     }
 
-    internal static IReadOnlyList<PdfColumnSpec> BuildPdfColumns(FlightExportCriteria criteria)
+    internal static IReadOnlyList<PdfColumnSpec<FlightExportRowDto>> BuildPdfColumns(FlightExportCriteria criteria)
     {
-        var columns = new List<PdfColumnSpec>
+        var columns = new List<PdfColumnSpec<FlightExportRowDto>>
         {
             new("#", 0.8, ParagraphAlignment.Center, (_, sequence) => sequence.ToString(CultureInfo.InvariantCulture)),
             new("WO#", 2.2, ParagraphAlignment.Center, (row, _) => row.ApprovedWorkOrder?.ApprovalNumber ?? "-"),
@@ -1322,11 +1328,11 @@ internal static class FlightExportDocumentFactory
         return columns;
     }
 
-    internal sealed record PdfColumnSpec(
+    internal sealed record PdfColumnSpec<TRow>(
         string Header,
         double WidthCentimeters,
         ParagraphAlignment Alignment,
-        Func<FlightExportRowDto, int, string> Value);
+        Func<TRow, int, string> Value);
 
     private static void AddPdfColumn(Table table, double centimeters, ParagraphAlignment alignment)
     {
@@ -1433,7 +1439,7 @@ internal static class FlightExportDocumentFactory
         return builder.ToString();
     }
 
-    private static string DisplayFlightNumber(FlightExportRowDto row, string flightNumber)
+    internal static string DisplayFlightNumber(FlightExportRowDto row, string flightNumber)
     {
         if (string.IsNullOrWhiteSpace(flightNumber) || string.IsNullOrWhiteSpace(row.CustomerIataCode))
             return flightNumber;
@@ -1581,7 +1587,7 @@ internal static class FlightExportDocumentFactory
         return "base64:" + Convert.ToBase64String(memory.ToArray());
     }
 
-    private static string StatusLabel(string status) => status switch
+    internal static string StatusLabel(string status) => status switch
     {
         "DueSoon" => "Due soon",
         "ArrivalNotRecorded" => "Awaiting ATA",

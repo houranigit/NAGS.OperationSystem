@@ -90,7 +90,7 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
         }).ToArray();
     }
 
-    private static FlightExportRowDto MapRow(Flight flight, string stationZone, FlightReportStatus status, bool isPerLanding,
+    internal static FlightExportRowDto MapRow(Flight flight, string stationZone, FlightReportStatus status, bool isPerLanding,
         IReadOnlyDictionary<Guid, string>? manpower) =>
         new(flight.Id, flight.FlightNumber?.Value ?? string.Empty, flight.Customer.IataCode, flight.Customer.Name, flight.Station.IataCode,
             flight.Station.Name, flight.OperationType?.Name ?? string.Empty, flight.Schedule.Sta, flight.Schedule.Std, stationZone,

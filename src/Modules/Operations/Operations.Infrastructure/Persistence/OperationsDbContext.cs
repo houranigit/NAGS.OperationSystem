@@ -22,6 +22,7 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
     public DbSet<Flight> Flights => Set<Flight>();
     public DbSet<FlightUserActivity> FlightUserActivities => Set<FlightUserActivity>();
     public DbSet<FlightShare> FlightShares => Set<FlightShare>();
+    internal DbSet<StationFlightReportDispatch> StationFlightReportDispatches => Set<StationFlightReportDispatch>();
     public DbSet<FlightReminderSchedule> FlightReminderSchedules => Set<FlightReminderSchedule>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -185,6 +186,13 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
             reservation.ToTable("flight_id_reservations");
             reservation.HasKey(item => item.FlightId);
             reservation.Property(item => item.FlightId).ValueGeneratedNever();
+        });
+        modelBuilder.Entity<StationFlightReportDispatch>(dispatch =>
+        {
+            dispatch.ToTable("station_flight_report_dispatches");
+            dispatch.HasKey(item => item.StationId);
+            dispatch.Property(item => item.StationId).ValueGeneratedNever();
+            dispatch.Property(item => item.LastReportAtUtc).IsConcurrencyToken();
         });
         modelBuilder.ApplyOutboxInbox();
         base.OnModelCreating(modelBuilder);

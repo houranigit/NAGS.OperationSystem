@@ -45,6 +45,7 @@ public static class MasterDataInfrastructureExtensions
         services.AddScoped<ILegacySystemIdReader, LegacySystemIdReader>();
         services.AddScoped<IStaffNotificationReader, StaffNotificationReader>();
         services.AddScoped<IStationStaffAccessReader, StationStaffAccessReader>();
+        services.AddScoped<IStationFlightReportReader, StationFlightReportReader>();
 
         services.TryAddSingleton(TimeProvider.System);
 

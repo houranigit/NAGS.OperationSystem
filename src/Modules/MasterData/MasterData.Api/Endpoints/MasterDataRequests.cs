@@ -1,5 +1,6 @@
 using MasterData.Domain.AircraftTypes;
 using MasterData.Application.Contracts;
+using MasterData.Contracts;
 using MasterData.Contracts.Resources;
 
 namespace MasterData.Api.Endpoints;
@@ -79,8 +80,10 @@ public sealed record CreateStationRequest(
     IReadOnlyList<NewStationStaffRequest>? Staff,
     string TimeZoneId,
     string? LegacySystemId = null,
-    GeoCoordinatesInput? GeoCoordinates = null);
-public sealed record UpdateStationRequest(string IataCode, string? IcaoCode, string Name, string? City, Guid CountryId, string TimeZoneId, string? LegacySystemId = null, GeoCoordinatesInput? GeoCoordinates = null);
+    GeoCoordinatesInput? GeoCoordinates = null,
+    StationFlightReportSettings? FlightReport = null);
+public sealed record UpdateStationRequest(string IataCode, string? IcaoCode, string Name, string? City, Guid CountryId, string TimeZoneId,
+    string? LegacySystemId = null, GeoCoordinatesInput? GeoCoordinates = null, StationFlightReportSettings? FlightReport = null);
 
 public sealed record NewStationStaffRequest(
     string FullName,

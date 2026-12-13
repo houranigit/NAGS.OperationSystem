@@ -804,6 +804,12 @@ namespace MasterData.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("FirstFlightReportUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FlightReport")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("IataCode")
                         .IsRequired()
                         .HasMaxLength(3)

@@ -235,7 +235,17 @@ public sealed record StationDetail(
     string RowVersion,
     string TimeZoneId,
     string? LegacySystemId = null,
-    GeoCoordinatesModel? GeoCoordinates = null);
+    GeoCoordinatesModel? GeoCoordinates = null,
+    StationFlightReport? FlightReport = null);
+
+public sealed record StationFlightReport(
+    bool Enabled,
+    TimeOnly StartTime,
+    int IntervalHours,
+    IReadOnlyList<StationFlightReportRecipient> Recipients,
+    IReadOnlyList<string> Statuses);
+
+public sealed record StationFlightReportRecipient(string Name, string Email);
 
 public sealed record GeoCoordinatesModel(decimal Latitude, decimal Longitude);
 
@@ -262,9 +272,11 @@ public sealed record CreateStationRequest(
     IReadOnlyList<NewStationStaffRequest>? Staff,
     string TimeZoneId,
     string? LegacySystemId = null,
-    GeoCoordinatesModel? GeoCoordinates = null);
+    GeoCoordinatesModel? GeoCoordinates = null,
+    StationFlightReport? FlightReport = null);
 public sealed record UpdateStationRequest(string IataCode, string? IcaoCode, string Name, string? City, Guid CountryId,
-    string TimeZoneId, string? LegacySystemId = null, GeoCoordinatesModel? GeoCoordinates = null);
+    string TimeZoneId, string? LegacySystemId = null, GeoCoordinatesModel? GeoCoordinates = null,
+    StationFlightReport? FlightReport = null);
 
 // --- Customers -------------------------------------------------------------
 

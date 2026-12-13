@@ -255,6 +255,25 @@ The scheduling input shows the customer code as a separate prefix. Flight number
 
 Aircraft Per Landing remains an exclusive planned designation and cannot be combined with other planned services or assigned staff. Ad Hoc is available for single-flight and recurring portal scheduling. Ad Hoc flights cannot have assigned staff. All operational date/time inputs in web and Android use the station’s configured IANA `TimeZoneId`, including scheduling and service/task/resource periods. Flight schedules and operational times are displayed in that same station zone without time-zone captions. UTC instants remain the storage and API contract. Recurring scheduling resolves the current station zone on the server for each selected date and preserves overnight departures; any legacy request `TimeZoneId` is ignored. Invalid or ambiguous local times fail validation rather than silently shifting the schedule. Station time zones are mandatory. The migration supplies `Etc/UTC` as a generic value for existing rows; administrators must replace that placeholder with the airport’s correct zone before entering local operational times. Station and flight contracts require valid zone metadata; clients use the station clock directly without configuration prompts. Older cached flight details missing required metadata follow the existing refresh policy. Flight read responses expose the current station zone, and mobile caches it with the flight for offline operation; a station-zone change refreshes flight metadata. Audit and notification metadata retain their existing presentation rules.
 
+## Scheduled station flight reports
+
+[Station settings](master-data-foundation.md#station-flight-report-settings) supply the first send, interval and recipients. The API checks active, enabled stations every minute through Quartz. Each send follows the first by a whole number of elapsed intervals, including across midnight and clock changes. For example, 12:00 every eight hours gives 12:00, 20:00, 04:00, then 12:00 when the UTC offset stays constant. After downtime only the most recent due report is prepared.
+
+The report uses the station’s flights and current portal status rules at the scheduled send time. Only selected statuses appear.
+
+| Status | Inclusion | Status column in station time |
+| --- | --- | --- |
+| Scheduled | STA through the next send, inclusive | STA |
+| Due Soon, Awaiting ATA, On Ground | All matching flights | STA |
+| RTR | All open returns | RTR arrival |
+| Departed | ATD after the previous send through this send, inclusive of this send | ATD, or RTRD from the last return |
+| Auto Closed, Canceled | Closure or cancellation after the previous send through this send | Closure or cancellation time |
+| Conflict | All conflicts | A dash |
+
+Each recipient gets an individual email with the same PDF, including when no flights match. The station appears in the header and the rows use a status color legend. Aircraft and services fall back to planning data when actuals are missing. Manual exports retain their existing layout.
+
+The MasterData and Operations migrations are required. Enable `Messaging:OutboxDispatchEnabled` and configure SMTP with `EmailSettings:EnableEmailNotifications`. Operations saves the last queued report time and encrypted email content in one database save. Failed preparation can retry on the next scan. Already queued messages follow the existing outbox retry policy, even after settings change.
+
 ## User notifications
 
 Notification preferences belong to Notifications and are scoped to the authenticated account across Android and the portal. `GET /api/v1/notifications/me/preferences` returns the master `enabled` switch and `flightAssignments`, `flightInvitations`, `scheduleChanges`, `colleagueEdits`, `syncIssues`, `directShares`, `stationShares`, and `flightReminders`; every choice defaults to enabled. `PATCH` at the same route accepts one `{ key, enabled }` choice so another device's unrelated choices are preserved. Disabled kinds are consumed without creating new inbox entries, and delivery rechecks current choices before transport fan-out. Existing inbox history is retained. The additive `20261118061626_Notifications_AccountPreferences` migration creates only Notifications-owned account preference rows; it does not change Identity, Operations, reminders, or device-token ownership.

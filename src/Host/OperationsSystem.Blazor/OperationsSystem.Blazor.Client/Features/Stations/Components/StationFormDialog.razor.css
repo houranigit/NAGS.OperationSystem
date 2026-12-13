@@ -22,14 +22,11 @@
 
 .stf-stepper {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     padding-inline: var(--os-space-5);
     border-bottom: solid 1px #80808036;
     padding-bottom: 0.75rem;
-}
-
-.stf-stepper-2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .stf-step {
@@ -201,7 +198,7 @@
     min-width: 0;
 }
 
-.stf-label {
+.stf-form ::deep .stf-label {
     display: inline-flex;
     align-items: center;
     gap: var(--os-space-1);
@@ -349,6 +346,33 @@
 
 .stf-error-panel li {
     padding-inline-start: var(--os-space-1);
+}
+
+.stf-recipient {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+    gap: var(--os-space-2);
+    align-items: end;
+}
+
+.stf-form ::deep .stf-add-recipient {
+    width: 100%;
+    border: 1px dashed var(--os-color-border);
+}
+
+.stf-report-statuses {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--os-space-3);
+}
+
+.stf-report-statuses label {
+    cursor: pointer;
+}
+
+.stf-report-summary {
+    font-size: var(--os-text-sm);
+    overflow-wrap: anywhere;
 }
 
 .stf-staff-list {
@@ -550,6 +574,22 @@
     .stf-review-staff-head,
     .stf-review-staff-row {
         grid-template-columns: 1fr;
+    }
+
+    .stf-recipient {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .stf-recipient label:first-child {
+        grid-column: 1 / -1;
+    }
+
+    .stf-stepper {
+        padding-inline: 0;
+    }
+
+    .stf-report-statuses {
+        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
     }
 
     .stf-step-label {

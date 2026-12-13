@@ -1,5 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using MasterData.Contracts;
+using MasterData.Contracts.Readers;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace MasterData.IntegrationTests;
@@ -12,7 +15,7 @@ public class StationApiTests(MasterDataApiFactory factory) : IClassFixture<Maste
     private sealed record StationItem(Guid Id, string IataCode, string? IcaoCode, string Name, string? City, Guid CountryId, string CountryName, bool IsActive);
     private sealed record StationDetail(Guid Id, string IataCode, string? IcaoCode, string Name, string? City, Guid CountryId, string CountryName, bool IsActive,
         DateTimeOffset CreatedAtUtc, DateTimeOffset? UpdatedAtUtc, string RowVersion,
-        GeoCoordinatesDetail? GeoCoordinates, string? TimeZoneId);
+        GeoCoordinatesDetail? GeoCoordinates, string? TimeZoneId, StationFlightReportSettings? FlightReport);
     private sealed record GeoCoordinatesDetail(decimal Latitude, decimal Longitude);
     private sealed record CountryDetail(Guid Id, string Name, string IsoCode, bool IsActive, DateTimeOffset CreatedAtUtc, DateTimeOffset? UpdatedAtUtc, string RowVersion);
 
@@ -44,6 +47,51 @@ public class StationApiTests(MasterDataApiFactory factory) : IClassFixture<Maste
         detail.IsActive.ShouldBeTrue();
         detail.TimeZoneId.ShouldBe("Asia/Riyadh");
         detail.GeoCoordinates.ShouldBe(new GeoCoordinatesDetail(21.679564m, 39.156536m));
+    }
+
+    [Fact]
+    public async Task Station_flight_reports_round_trip_preserve_the_schedule_on_legacy_updates_and_stop_on_disable()
+    {
+        var client = await factory.CreateAuthenticatedAdminClientAsync();
+        var countryId = await EnsureActiveCountryAsync(client);
+        var iata = await UnusedIataAsync(client);
+        var report = new StationFlightReportSettings(true, new(12, 0), 8,
+            [new(" Duty Manager ", " Duty@Example.com ")], ["Scheduled", "OnGround", "Scheduled"]);
+        var create = await client.PostAsJsonAsync($"{Base}/stations",
+            new { iataCode = iata, name = "Airport", countryId, timeZoneId = "Asia/Riyadh", flightReport = report });
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var id = await create.Content.ReadFromJsonAsync<Guid>();
+        var path = $"{Base}/stations/{id}";
+        var detail = await client.GetFromJsonAsync<StationDetail>(path);
+        detail!.FlightReport!.StartTime.ShouldBe(report.StartTime);
+        detail.FlightReport.Recipients.ShouldHaveSingleItem().ShouldBe(new("Duty Manager", "duty@example.com"));
+        detail.FlightReport.Statuses.ShouldBe(["Scheduled", "OnGround"]);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var reader = scope.ServiceProvider.GetRequiredService<IStationFlightReportReader>();
+        var schedule = (await reader.GetEnabledAsync(CancellationToken.None)).Single(s => s.StationId == id);
+        schedule.IntervalHours.ShouldBe(8);
+        schedule.FirstSendUtc.UtcDateTime.TimeOfDay.ShouldBe(TimeSpan.FromHours(9));
+
+        var legacy = new HttpRequestMessage(HttpMethod.Put, path)
+        {
+            Content = JsonContent.Create(new { iataCode = iata, name = "New name", countryId, timeZoneId = "Asia/Riyadh" })
+        };
+        legacy.Headers.TryAddWithoutValidation("If-Match", detail.RowVersion);
+        (await client.SendAsync(legacy)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var updated = (await reader.GetEnabledAsync(CancellationToken.None)).Single(s => s.StationId == id);
+        updated.Name.ShouldBe("New name");
+        updated.FirstSendUtc.ShouldBe(schedule.FirstSendUtc);
+
+        detail = await client.GetFromJsonAsync<StationDetail>(path);
+        var disable = new HttpRequestMessage(HttpMethod.Put, path)
+        {
+            Content = JsonContent.Create(new { iataCode = iata, name = "New name", countryId, timeZoneId = "Asia/Riyadh",
+                flightReport = report with { Enabled = false } })
+        };
+        disable.Headers.TryAddWithoutValidation("If-Match", detail!.RowVersion);
+        (await client.SendAsync(disable)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await reader.GetEnabledAsync(CancellationToken.None)).ShouldNotContain(s => s.StationId == id);
     }
 
     [Fact]

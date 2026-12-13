@@ -252,6 +252,14 @@ Initial legacy rules to preserve unless later changed:
 
 All instants use `DateTimeOffset`/`TimeProvider` according to the project architecture. The new model must not copy direct `DateTime.UtcNow` calls from the legacy domain.
 
+### Station flight report settings
+
+Step 2 of station creation and editing configures the [scheduled flight report](operations-foundation.md#scheduled-station-flight-reports). Reporting starts off. The optional `flightReport` field holds `enabled`, station-local `startTime` (minute precision), `intervalHours` (1–8,760 whole hours), named recipients with unique email addresses, and selected flight statuses. Enabling requires at least one recipient and status. Omitting the field preserves existing settings.
+
+The station editor also needs Flight View and Flight Export. Station staff need View Station Flights for station-wide access. Only authorized editors receive the settings in station details. The station list and options omit them.
+
+MasterData stores the first send instant when reporting starts, the start time, interval or zone changes, or the station reactivates. The first send uses the next occurrence of the local time. A skipped time moves to the first valid minute and a repeated time uses the next occurrence. Changing recipients or statuses keeps the schedule. Disabling or deactivating stops new reports and retains the configuration.
+
 ### Current airport reference points
 
 The real airport stations use the official SANS AIP AD 2.2 airport reference points, converted from degrees/minutes/seconds to WGS 84 decimal degrees. These identify the airport rather than the city or a terminal entrance.
