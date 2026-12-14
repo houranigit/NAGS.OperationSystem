@@ -131,8 +131,8 @@ android {
         applicationId = "com.nags.operations"
         minSdk = 26
         targetSdk = 37
-        versionCode = 21
-        versionName = "2.0.11"
+        versionCode = 22
+        versionName = "2.0.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
