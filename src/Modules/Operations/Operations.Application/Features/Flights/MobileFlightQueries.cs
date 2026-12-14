@@ -60,7 +60,7 @@ public sealed class GetMobileFlightsQueryHandler(
         List<MobileFlightListItemDto> items = [];
         if (!paging.IsOutOfRange(total))
         {
-            var station = await masterData.GetStationAsync(context.StationId, cancellationToken);
+            var station = context.Station ?? await masterData.GetStationAsync(context.StationId, cancellationToken);
             if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
                 return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
             var stationTimeZoneId = station.TimeZoneId;
@@ -105,11 +105,11 @@ public sealed class GetMobileFlightByIdQueryHandler(IOperationsDbContext db, IMo
         if (resolved.IsFailure)
             return resolved.Error;
 
-        var flight = await FlightServiceWrites.Load(resolved.Value.ApplyForWork(db.Flights.AsNoTracking()))
-            .FirstOrDefaultAsync(f => f.Id == id, cancellationToken);
+        var visible = resolved.Value.ApplyForWork(db.Flights.AsNoTracking());
+        var flight = (await FlightDetailReads.LoadAsync(visible.Where(f => f.Id == id), cancellationToken)).SingleOrDefault();
         if (flight is null)
             return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
-        var station = await masterData.GetStationAsync(flight.Station.StationId, cancellationToken);
+        var station = resolved.Value.StaffActor?.Station ?? await masterData.GetStationAsync(flight.Station.StationId, cancellationToken);
         if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
         var names = await FlightWorkAttribution.NamesAsync(userNames,
@@ -150,12 +150,11 @@ public sealed class GetMobileFlightDetailsBatchQueryHandler(IOperationsDbContext
         var actor = resolved.Value;
         var ids = request.FlightIds.ToArray();
         var scoped = MobileFlightQuery.ApplyReadScope(db.Flights.AsNoTracking(), actor);
-        var flights = await FlightServiceWrites.Load(scoped.Where(flight => ids.Contains(flight.Id)))
-            .ToListAsync(cancellationToken);
+        var flights = await FlightDetailReads.LoadAsync(scoped.Where(flight => ids.Contains(flight.Id)), cancellationToken);
         if (flights.Count == 0)
             return new MobileFlightDetailsBatchDto([], ids);
 
-        var station = await masterData.GetStationAsync(actor.StationId, cancellationToken);
+        var station = actor.Station ?? await masterData.GetStationAsync(actor.StationId, cancellationToken);
         if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
 

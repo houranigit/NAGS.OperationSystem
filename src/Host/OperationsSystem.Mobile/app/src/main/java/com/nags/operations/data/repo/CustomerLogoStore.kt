@@ -133,7 +133,7 @@ class CustomerLogoStore internal constructor(
     }
 
     /** Shared by observers; failures retain the last good file and are retried on later metadata/connectivity checks. */
-    internal suspend fun load(customerId: String): ByteArray? {
+    internal suspend fun load(customerId: String, prefetch: Boolean = false): ByteArray? {
         val request = withContext(dispatcher) { mutex.withLock {
             val owner = currentOwner() ?: return@withLock null
             activateLocked(owner)
@@ -144,7 +144,12 @@ class CustomerLogoStore internal constructor(
             catch (_: Exception) { null }
         if (!needsDownload(request, cached)) return cached
         try {
-            download(request)
+            val task = downloadTask(request)
+            if (prefetch) {
+                task.start()
+                return cached
+            }
+            task.await()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -156,21 +161,17 @@ class CustomerLogoStore internal constructor(
         } }
     }
 
-    /** Full preparation requires the exact advertised asset to be durably readable, never an older fallback. */
+    /** Start optional logo downloads without making the flight cache wait for them. */
     internal suspend fun prefetch(customerIds: Set<String>) {
         val owner = currentOwner() ?: return
         for (id in customerIds) {
-            try { load(id) }
-            catch (changed: CancellationException) {
+            try { load(id, prefetch = true) }
+            catch (_: CancellationException) {
+                // Superseded logo metadata can cancel one request independently of the sync.
                 currentCoroutineContext().ensureActive()
-                throw IOException("Customer logo metadata changed during offline preparation.", changed)
             }
             withContext(dispatcher) { mutex.withLock {
                 check(currentOwner() == owner && activeOwner == owner) { "Customer logo access changed during synchronization." }
-                val entry = entries[id] ?: return@withLock
-                if (entry.version != null && entry.version != NONE) check(entry.savedVersion == entry.version && readSavedLocked(id, entry) != null) {
-                    "A customer logo could not be prepared offline."
-                }
             } }
         }
     }
@@ -243,8 +244,8 @@ class CustomerLogoStore internal constructor(
         return bytes
     }
 
-    private suspend fun download(request: LogoRequest) {
-        val job = withContext(dispatcher) { mutex.withLock {
+    private suspend fun downloadTask(request: LogoRequest): Deferred<Unit> {
+        return withContext(dispatcher) { mutex.withLock {
             if (!currentLocked(request.owner, request.generation) || !entries.containsKey(request.customerId) ||
                 entries[request.customerId]?.version != request.entry?.version)
                 throw CancellationException("Customer logo metadata changed")
@@ -282,7 +283,6 @@ class CustomerLogoStore internal constructor(
                 task
             }
         } }
-        job.await()
     }
 
     private suspend fun currentLocked(owner: String, expectedGeneration: Long): Boolean =

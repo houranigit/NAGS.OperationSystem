@@ -76,6 +76,16 @@ public interface IMasterDataReader
 
     public Task<StaffMemberReadSnapshot?> GetStaffMemberAsync(Guid id, CancellationToken cancellationToken);
 
+    public async Task<StationReadSnapshot?> GetActiveStaffStationAsync(Guid staffId, CancellationToken cancellationToken)
+    {
+        var staff = await GetStaffMemberAsync(staffId, cancellationToken);
+        if (staff is null || !staff.IsActive)
+            return null;
+
+        var station = await GetStationAsync(staff.StationId, cancellationToken);
+        return station is { IsActive: true } ? station : null;
+    }
+
     public Task<IReadOnlyList<StaffMemberReadSnapshot>> GetStaffMembersAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     public Task<IReadOnlyList<StaffMemberReadSnapshot>> GetActiveStaffMembersForStationAsync(Guid stationId, CancellationToken cancellationToken);

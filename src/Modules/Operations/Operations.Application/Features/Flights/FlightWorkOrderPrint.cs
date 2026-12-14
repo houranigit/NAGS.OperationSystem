@@ -43,7 +43,7 @@ public sealed class GetFlightWorkOrderPrintQueryHandler(IOperationsDbContext db,
             visible = FlightSearchPolicy.ApplyPortalScope(flights, resolved.Value, (clock ?? TimeProvider.System).GetUtcNow());
         }
 
-        var flight = await FlightServiceWrites.Load(visible).SingleOrDefaultAsync(f => f.Id == request.Id, ct);
+        var flight = (await FlightDetailReads.LoadAsync(visible.Where(f => f.Id == request.Id), ct)).SingleOrDefault();
         if (flight is null)
             return Error.NotFound("Flight not found.", "Operations.Flight.NotFound");
 
@@ -141,12 +141,8 @@ public sealed class FlightWorkOrderPrintSource(IMasterDataReader masterData, IFi
 
         var staff = await masterData.GetStaffMembersAsync(ids, ct);
         var atStation = staff.Where(item => item.StationId == flight.Station.StationId).ToList();
-        var names = new Dictionary<Guid, string>();
-        foreach (var id in atStation.Select(item => item.ManpowerTypeId).Distinct())
-        {
-            if (await masterData.GetManpowerTypeAsync(id, ct) is { } type)
-                names[id] = type.Name;
-        }
+        var typeIds = atStation.Select(item => item.ManpowerTypeId).Distinct().ToArray();
+        var names = (await masterData.GetManpowerTypesAsync(typeIds, ct)).ToDictionary(type => type.Id, type => type.Name);
         return atStation.Select(item => new WorkOrderPrintStaffDto(item.Id, names.GetValueOrDefault(item.ManpowerTypeId))).ToList();
     }
 

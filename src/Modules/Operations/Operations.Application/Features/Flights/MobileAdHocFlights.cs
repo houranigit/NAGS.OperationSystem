@@ -34,10 +34,10 @@ public sealed class GetMobileAdHocFlightContextQueryHandler(IMobileFlightScope s
     {
         var actor = await scope.ResolveAsync(ct);
         if (actor.IsFailure) return actor.Error;
-        var zone = await resolver.StationTimeZoneAsync(actor.Value.StationId, ct);
+        var station = actor.Value.Station ?? await masterData.GetStationAsync(actor.Value.StationId, ct);
+        if (station is null) return Error.Validation("The station was not found.", "Operations.Ref.StationNotFound");
+        var zone = MasterDataResolver.StationTimeZone(station);
         if (zone.IsFailure) return zone.Error;
-        var station = await masterData.GetStationAsync(actor.Value.StationId, ct);
-        if (station is null) return Error.Failure("Station data could not be loaded.", "Operations.Flight.StationDataUnavailable");
         var allowed = await resolver.AllowedServiceIdsForStaffAsync(actor.Value.StaffMemberId, actor.Value.StationId, ct);
         if (allowed.IsFailure) return allowed.Error;
         return new MobileAdHocFlightContextDto(station.Id, station.IataCode, station.Name, station.TimeZoneId,

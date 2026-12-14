@@ -657,6 +657,43 @@ class FlightsRepositoryCacheTest {
     }
 
     @Test
+    fun missingCustomerLogoDoesNotBlockFirstSyncOrOtherLogosAndCanRecoverLater() = runBlocking {
+        val folder = Files.createTempDirectory("missing-flight-logo").toFile()
+        val connected = MutableStateFlow(true)
+        var missing = true
+        val logos = CustomerLogoStore(folder, { id, version ->
+            if (id == "customer" && missing) null else CustomerLogoDownload(version!!, id.toByteArray())
+        }, owner, { owner.value }, connected, this, Dispatchers.Unconfined)
+        logoStore = logos
+        try {
+            serverItems = listOf(
+                item("one").copy(customerId = "customer", customerLogoVersion = "v1"),
+                item("two").copy(customerId = "other", customerLogoVersion = "v1"),
+            )
+            val repository = repository()
+            repository.refreshCache()
+
+            val status = repository.syncStatus.first()
+            assertNull(status.error)
+            assertEquals(clock, status.lastSuccessUtc)
+            assertEquals(2, status.itemCount)
+            online = false
+            connected.value = false
+            assertEquals(listOf("one", "two"), repository.flights().items.map { it.id })
+            assertTrue(repository.flight("one").fromCache)
+            assertNull(logos.load("customer"))
+            assertArrayEquals("other".toByteArray(), logos.load("other"))
+
+            missing = false
+            online = true
+            connected.value = true
+            repository.refreshCache()
+            connected.value = false
+            assertArrayEquals("customer".toByteArray(), logos.load("customer"))
+        } finally { folder.deleteRecursively() }
+    }
+
+    @Test
     fun listSearchAndUnchangedSyncReuseLogosWhileLostFlightAccessPurgesThem() = runBlocking {
         val folder = Files.createTempDirectory("flight-logos").toFile()
         var reads = 0

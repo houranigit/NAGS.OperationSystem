@@ -39,7 +39,7 @@ public sealed class GetMobileFlightHistoryQueryHandler(IOperationsDbContext db, 
         List<MobileFlightListItemDto> items = [];
         if (!paging.IsOutOfRange(total))
         {
-            var station = await masterData.GetStationAsync(actor.StationId, cancellationToken);
+            var station = actor.Station ?? await masterData.GetStationAsync(actor.StationId, cancellationToken);
             if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
                 return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
             // Capture one ordered page of identities and interaction times before enriching its existing cards.

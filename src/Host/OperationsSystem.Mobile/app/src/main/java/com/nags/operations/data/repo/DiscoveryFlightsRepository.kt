@@ -43,7 +43,6 @@ class DiscoveryFlightsRepository internal constructor(
     private val onFlightAccessLost: suspend (FlightExternalDetailRead?, String, suspend () -> Unit) -> Unit = { _, _, revoke -> revoke() },
     private val beginLogoRead: suspend () -> LogoMetadataRead? = { null },
     private val reconcileLogos: suspend (List<FlightListItem>, LogoMetadataRead?) -> Unit = { _, _ -> },
-    private val prepareLogos: suspend (Set<String>) -> Unit = {},
     private val now: () -> String = { Instant.now().toString() },
     private val json: Json = HttpClientFactory.json,
     private val fetchOfflinePage: (suspend (Int, Int) -> FlightPage)? = null,
@@ -155,7 +154,6 @@ class DiscoveryFlightsRepository internal constructor(
                 // Membership is complete before downloads; revoke only this source's missing rows immediately.
                 publish(read, snapshot)
                 reconcileLogos(snapshot.items, read.logos)
-                prepareLogos(snapshot.items.mapNotNull { it.customerId }.toSet())
                 val preparedMembership = if (source == Feed.OfflineSearch) snapshot.items.mapTo(mutableSetOf()) { it.id } else null
                 val station = snapshot.scope.stationId
                 val ids = snapshot.items.map { it.id }.filter(seen::add)

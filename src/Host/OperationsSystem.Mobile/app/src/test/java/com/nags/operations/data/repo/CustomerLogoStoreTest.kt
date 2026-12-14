@@ -137,6 +137,25 @@ class CustomerLogoStoreTest {
     }
 
     @Test
+    fun prefetchReturnsWhileTheLogoIsPendingAndAnObserverSharesTheDownload() = runBlocking {
+        val store = store()
+        register(store, "customer" to "v1")
+        val response = CompletableDeferred<CustomerLogoDownload?>()
+        fetch = { _, _ -> response.await() }
+
+        val prefetch = async(start = CoroutineStart.UNDISPATCHED) { store.prefetch(setOf("customer")) }
+        try {
+            assertTrue(prefetch.isCompleted)
+            assertEquals(listOf("customer" to "v1"), reads)
+            val visible = async(start = CoroutineStart.UNDISPATCHED) { store.load("customer") }
+            assertFalse(visible.isCompleted)
+            response.complete(CustomerLogoDownload("v1", byteArrayOf(1)))
+            assertArrayEquals(byteArrayOf(1), visible.await())
+            assertEquals(1, reads.size)
+        } finally { response.complete(null) }
+    }
+
+    @Test
     fun concurrentCustomersShareDownloadsAndChangedMetadataRejectsLateBytes() = runBlocking {
         val response = CompletableDeferred<CustomerLogoDownload?>()
         fetch = { _, version -> if (version == "v1") withContext(NonCancellable) { response.await() }

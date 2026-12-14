@@ -155,7 +155,7 @@ internal static class MobileFlightShares
         IQueryable<Flight> visibleFlights, MobileFlightScopeContext actor, IMasterDataReader masterData,
         ICustomerLogoReader logos, IUserDisplayNameReader? userNames, CancellationToken ct)
     {
-        var station = await masterData.GetStationAsync(actor.StationId, ct);
+        var station = actor.Station ?? await masterData.GetStationAsync(actor.StationId, ct);
         if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
         var ids = posts.Select(item => item.FlightId).Distinct().ToArray();

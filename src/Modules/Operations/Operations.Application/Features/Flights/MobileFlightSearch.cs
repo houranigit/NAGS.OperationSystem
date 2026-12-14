@@ -39,7 +39,7 @@ public sealed class GetMobileFlightSearchQueryHandler(IOperationsDbContext db, I
         List<MobileFlightListItemDto> items = [];
         if (!paging.IsOutOfRange(total))
         {
-            var station = await masterData.GetStationAsync(actor.StationId, ct);
+            var station = actor.Station ?? await masterData.GetStationAsync(actor.StationId, ct);
             if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
                 return Error.Failure("Flight data could not be loaded.", "Operations.Flight.StationDataUnavailable");
             items = await MobileFlightQuery.ProjectListItems(query.OrderByDescending(item => item.Schedule.Sta).ThenBy(item => item.Id)

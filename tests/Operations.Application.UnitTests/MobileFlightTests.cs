@@ -121,7 +121,7 @@ public sealed class MobileFlightTests
         var result = await new MobileFlightScope(new OperationsScope(user, reader), user, new Clock())
             .ResolveAsync(CancellationToken.None);
 
-        result.Value.ShouldBe(Context);
+        result.Value.ShouldBe(Context with { Station = await reader.GetStationAsync(StationId, CancellationToken.None) });
         result.Value.WindowStartUtc.ShouldBe(Now.AddHours(-12));
         result.Value.WindowEndUtc.ShouldBe(Now.AddHours(12));
     }

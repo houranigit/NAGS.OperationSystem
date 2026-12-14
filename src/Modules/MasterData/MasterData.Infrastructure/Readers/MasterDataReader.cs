@@ -74,6 +74,14 @@ public sealed class MasterDataReader(MasterDataDbContext db) : IMasterDataReader
             .Select(s => new StaffMemberReadSnapshot(s.Id, s.FullName, s.EmployeeId, s.StationId, s.ManpowerTypeId, s.IsActive))
             .FirstOrDefaultAsync(cancellationToken);
 
+    public Task<StationReadSnapshot?> GetActiveStaffStationAsync(Guid staffId, CancellationToken cancellationToken) =>
+        (from staff in db.StaffMembers.AsNoTracking()
+         join station in db.Stations.AsNoTracking() on staff.StationId equals station.Id
+         where staff.Id == staffId && staff.IsActive && station.IsActive
+         select new StationReadSnapshot(
+             station.Id, station.IataCode, station.IcaoCode, station.Name, station.IsActive, station.TimeZoneId, station.City))
+        .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<StaffMemberReadSnapshot>> GetStaffMembersAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         if (ids.Count == 0)
@@ -134,13 +142,9 @@ public sealed class MasterDataReader(MasterDataDbContext db) : IMasterDataReader
         Guid manpowerTypeId,
         CancellationToken cancellationToken)
     {
-        var manpowerTypeActive = await db.ManpowerTypes.AsNoTracking()
-            .AnyAsync(type => type.Id == manpowerTypeId && type.IsActive, cancellationToken);
-        if (!manpowerTypeActive)
-            return new HashSet<Guid>();
-
         var serviceIds = await db.Services.AsNoTracking()
             .Where(service => service.IsActive &&
+                db.ManpowerTypes.Any(type => type.Id == manpowerTypeId && type.IsActive) &&
                 service.Id != MasterData.Contracts.Seeding.WellKnownMasterDataIds.AircraftPerLandingService &&
                 (service.Id == MasterData.Contracts.Seeding.WellKnownMasterDataIds.UnknownService ||
                  db.ManpowerTypeAllowedServices.Any(allowance => allowance.ServiceId == service.Id && allowance.ManpowerTypeId == manpowerTypeId)))

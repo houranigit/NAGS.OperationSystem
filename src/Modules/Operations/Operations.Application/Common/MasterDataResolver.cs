@@ -47,9 +47,11 @@ public sealed class MasterDataResolver(IMasterDataReader reader)
         return new StationSnapshot(s.Id, s.IataCode, s.Name);
     }
 
-    public async Task<Result<TimeZoneInfo>> StationTimeZoneAsync(Guid id, CancellationToken ct)
+    public async Task<Result<TimeZoneInfo>> StationTimeZoneAsync(Guid id, CancellationToken ct) =>
+        StationTimeZone(await reader.GetStationAsync(id, ct));
+
+    internal static Result<TimeZoneInfo> StationTimeZone(StationReadSnapshot? station)
     {
-        var station = await reader.GetStationAsync(id, ct);
         if (station is null)
             return Error.Validation("The station was not found.", "Operations.Ref.StationNotFound");
         if (!station.IsActive)

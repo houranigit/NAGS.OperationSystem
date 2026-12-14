@@ -21,6 +21,8 @@ public sealed record OperationsScopeContext(
     Guid? StaffMemberId,
     bool CanViewStationWide = false)
 {
+    internal StationReadSnapshot? Station { get; init; }
+
     public bool IsAdministrator => UserType == UserType.SystemAdministrator;
     public bool HasGlobalReadAccess => UserType is UserType.SystemAdministrator or UserType.ViewerOnly;
     public bool CanWrite => UserType is UserType.SystemAdministrator or UserType.StationStaff;
@@ -95,11 +97,7 @@ public sealed class OperationsScope(IUserContext user, IMasterDataReader masterD
                 if (user.ExternalReferenceId is not { } staffId)
                     return Denied();
 
-                var staff = await masterData.GetStaffMemberAsync(staffId, cancellationToken);
-                if (staff is null || !staff.IsActive)
-                    return Denied();
-
-                var station = await masterData.GetStationAsync(staff.StationId, cancellationToken);
+                var station = await masterData.GetActiveStaffStationAsync(staffId, cancellationToken);
                 if (station is null || !station.IsActive)
                     return Denied();
 
@@ -108,7 +106,10 @@ public sealed class OperationsScope(IUserContext user, IMasterDataReader masterD
                 var canViewStationWide = user.HasPermission(OperationsPermissions.Flights.ViewStation);
 
                 return new OperationsScopeContext(
-                    userType, staff.StationId, staffId, canViewStationWide);
+                    userType, station.Id, staffId, canViewStationWide)
+                {
+                    Station = station
+                };
             }
 
             default:

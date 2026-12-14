@@ -1,5 +1,6 @@
 using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Domain.Results;
+using MasterData.Contracts.Readers;
 
 namespace Operations.Application.Authorization;
 
@@ -11,6 +12,8 @@ public sealed record MobileFlightScopeContext(
 {
     internal const int TerminalFlightRetentionHours = 12;
     internal const int UnrecordedFlightLookaheadHours = 12;
+
+    internal StationReadSnapshot? Station { get; init; }
 
     /// <summary>Departed/canceled flights remain visible through twelve hours after their actual terminal time.</summary>
     public DateTimeOffset WindowStartUtc => AsOfUtc.AddHours(-TerminalFlightRetentionHours);
@@ -41,6 +44,9 @@ public sealed class MobileFlightScope(IOperationsScope scope, IUserContext user,
         if (user.UserId is not { } userId)
             return Error.Forbidden("The request is not authenticated.", "Operations.Scope.Unauthenticated");
 
-        return new MobileFlightScopeContext(stationId, staffMemberId, userId, timeProvider.GetUtcNow());
+        return new MobileFlightScopeContext(stationId, staffMemberId, userId, timeProvider.GetUtcNow())
+        {
+            Station = resolved.Value.Station
+        };
     }
 }

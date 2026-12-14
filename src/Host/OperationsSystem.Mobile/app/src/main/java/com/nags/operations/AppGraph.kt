@@ -487,8 +487,7 @@ class AppGraph private constructor(context: Context) {
             beginFlightDetailRead = flightsRepository::beginExternalDetailRead,
             onFlightAccessLost = flightsRepository::recordExternalAccessLoss,
             beginLogoRead = customerLogos::beginMetadataRead,
-            reconcileLogos = { items, read -> customerLogos.reconcileFlights(items.mapNotNull { item -> item.customerId?.let { it to item.customerLogoVersion } }.toMap(), read, complete = false) },
-            prepareLogos = customerLogos::prefetch)
+            reconcileLogos = { items, read -> customerLogos.reconcileFlights(items.mapNotNull { item -> item.customerId?.let { it to item.customerLogoVersion } }.toMap(), read, complete = false) })
     }
 
     val sharedFlightsRepository: com.nags.operations.data.repo.SharedFlightsRepository by lazy {

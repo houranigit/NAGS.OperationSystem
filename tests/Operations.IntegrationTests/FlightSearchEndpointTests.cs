@@ -67,6 +67,20 @@ public sealed partial class FlightVisibilityScopeTests
             detail.CanAddTasks.ShouldBe(true);
             detail.CanShare.ShouldBeTrue();
         }
+
+        await SeedWorkArrivalAsync(admin, client, assigned);
+        await SeedCompletedPlannedServiceAsync(client, assigned, refs.ServiceId, staff.StaffId);
+        using var mixedResponse = await client.PostAsJsonAsync(path, request);
+        mixedResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var mixed = (await mixedResponse.Content.ReadFromJsonAsync<MobileFlightDetailsBatchDto>())!;
+        mixed.MissingFlightIds.ShouldBe(batch.MissingFlightIds, ignoreOrder: true);
+        mixed.Items.Select(item => item.Id).ShouldBe([assigned, unassigned], ignoreOrder: true);
+        mixed.Items.Single(item => item.Id == assigned).Services!.ShouldHaveSingleItem();
+        foreach (var detail in mixed.Items)
+        {
+            var individual = await OperationsBatchDetailAsync(client, detail.Id);
+            JsonSerializer.Serialize(detail).ShouldBe(JsonSerializer.Serialize(individual));
+        }
     }
 
     [Fact]
