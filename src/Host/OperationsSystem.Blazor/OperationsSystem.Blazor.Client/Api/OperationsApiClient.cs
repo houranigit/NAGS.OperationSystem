@@ -124,7 +124,8 @@ public sealed class OperationsApiClient(BrowserApiClient api)
         var query = new QueryBuilder()
             .Add("fromUtc", fromUtc).Add("toUtc", toUtc)
             .Add("stationId", stationId).Add("customerId", customerId).Build();
-        return api.GetAsync<IReadOnlyList<CalendarFlight>>($"/operations/flights/calendar{query}", ct);
+        return api.GetStreamedAsync<IReadOnlyList<CalendarFlight>>($"/operations/flights/calendar{query}",
+            maximumResponseBytes: 16 * 1024 * 1024, ct);
     }
 
     public Task<FlightDetail> GetFlightAsync(Guid id, CancellationToken ct = default) =>

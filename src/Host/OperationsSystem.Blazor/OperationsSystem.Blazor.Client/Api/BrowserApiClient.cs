@@ -86,23 +86,31 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
         }
     }
 
-    // Import endpoints can return thousands of validation issues. Stream the response so it does
-    // not need to fit in a single Blazor Server interop message.
-    internal async Task<TResponse> UploadFileWithValidationAsync<TResponse>(string path, byte[] content, string fileName,
+    internal Task<TResponse> GetStreamedAsync<TResponse>(string path, long maximumResponseBytes, CancellationToken cancellationToken) =>
+        ReadStreamedJsonAsync<TResponse>(() => jsRuntime.InvokeAsync<IJSStreamReference>("operationsSystem.api.request",
+            cancellationToken, HttpMethod.Get.Method, path, null, tokenStore.AccessToken, locale.Language, null, true),
+            maximumResponseBytes, cancellationToken);
+
+    internal Task<TResponse> UploadFileWithValidationAsync<TResponse>(string path, byte[] content, string fileName,
         string contentType, long maximumResponseBytes, CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, string>? fields = null)
+        IReadOnlyDictionary<string, string>? fields = null) =>
+        ReadStreamedJsonAsync<TResponse>(() => jsRuntime.InvokeAsync<IJSStreamReference>("operationsSystem.api.uploadFile",
+            cancellationToken, path, content, fileName, contentType, tokenStore.AccessToken, locale.Language, null, fields, true),
+            maximumResponseBytes, cancellationToken);
+
+    // Calendar ranges and import results can exceed a single Blazor Server interop message.
+    private async Task<TResponse> ReadStreamedJsonAsync<TResponse>(Func<ValueTask<IJSStreamReference>> request,
+        long maximumResponseBytes, CancellationToken cancellationToken)
     {
         var canRefresh = true;
         while (true)
         {
             try
             {
-                await using var reference = await jsRuntime.InvokeAsync<IJSStreamReference>("operationsSystem.api.uploadFile",
-                    cancellationToken, path, content, fileName, contentType, tokenStore.AccessToken, locale.Language,
-                    null, fields, true);
+                await using var reference = await request();
                 await using var stream = await reference.OpenReadStreamAsync(maximumResponseBytes, cancellationToken);
                 var result = await JsonSerializer.DeserializeAsync<TResponse>(stream, JsonOptions, cancellationToken);
-                return result is null ? throw new JsonException("The upload response did not contain a result.") : result;
+                return result is null ? throw new JsonException("The response did not contain a result.") : result;
             }
             catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
             {

@@ -56,6 +56,24 @@ public sealed class BrowserApiClientTests
     }
 
     [Fact]
+    public async Task Calendar_streams_large_results_after_refreshing_an_expired_session()
+    {
+        var start = DateTimeOffset.Parse("2026-12-14T00:00:00Z");
+        var expected = Enumerable.Range(1, 1200)
+            .Select(i => new CalendarFlight(Guid.NewGuid(), $"AB{i}", "Test airline", "JED", "Jeddah",
+                "Asia/Riyadh", "Scheduled", false, false, false, start.AddMinutes(i), start.AddMinutes(i + 60)))
+            .ToArray();
+        var runtime = new CalendarJsRuntime(JsonSerializer.SerializeToUtf8Bytes(expected, JsonSerializerOptions.Web));
+        runtime.Length.ShouldBeGreaterThan(256 * 1024);
+        var operations = new OperationsApiClient(NewClient(runtime));
+
+        var flights = await operations.GetCalendarAsync(start, start.AddDays(1));
+
+        runtime.RefreshCount.ShouldBe(1);
+        Assert.Equal(expected, flights);
+    }
+
+    [Fact]
     public async Task Change_user_access_forwards_role_and_row_version()
     {
         var runtime = new CapturingDownloadJsRuntime();
@@ -172,6 +190,43 @@ public sealed class BrowserApiClientTests
                 ? (TValue)(object)Response
                 : default!);
         }
+    }
+
+    private sealed class CalendarJsRuntime(byte[] response) : IJSRuntime, IJSStreamReference
+    {
+        public int RefreshCount { get; private set; }
+        public long Length => response.Length;
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            identifier.ShouldBe("operationsSystem.api.request");
+            if (args is ["POST", "/identity/auth/refresh", ..])
+            {
+                RefreshCount++;
+                var token = new AccessTokenResponse("renewed", DateTimeOffset.UtcNow.AddMinutes(15));
+                return ValueTask.FromResult((TValue)(object)JsonSerializer.Serialize(token));
+            }
+
+            if (args is not ["GET", string path, null, var accessToken, _, null, true] ||
+                !path.StartsWith("/operations/flights/calendar?", StringComparison.Ordinal))
+                throw new InvalidOperationException("Expected a streamed calendar request.");
+
+            if (accessToken is not "renewed")
+                throw new JSException("""{"status":401,"body":""}""");
+
+            return ValueTask.FromResult((TValue)(object)this);
+        }
+
+        public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize, CancellationToken cancellationToken)
+        {
+            Length.ShouldBeLessThanOrEqualTo(maxAllowedSize);
+            return ValueTask.FromResult<Stream>(new MemoryStream(response));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class ConsumedThenSuccessJsRuntime : IJSRuntime

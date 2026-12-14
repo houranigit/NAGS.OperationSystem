@@ -1,5 +1,6 @@
 @page "/operations/calendar"
 @using System.Globalization
+@using System.Text.Json
 @using OperationsSystem.Blazor.Client.Features.Operations
 @implements IAsyncDisposable
 @inject OperationsApiClient Operations
@@ -326,7 +327,8 @@
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (ApiException)
+        catch (Exception ex) when (ex is ApiException or JSException or IOException or JsonException
+            or ArgumentOutOfRangeException or OperationCanceledException)
         {
             if (request == loadVersion && !cancellationToken.IsCancellationRequested)
                 loadError = true;

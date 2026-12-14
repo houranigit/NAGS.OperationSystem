@@ -61,7 +61,7 @@ function operationsFileForm(bytes, fileName, contentType, fields) {
 }
 
 window.operationsSystem.api = {
-  async request(method, path, body, accessToken, language, ifMatch) {
+  async request(method, path, body, accessToken, language, ifMatch, streamResponse) {
     const execute = async () => {
       const headers = {
         Accept: "application/json",
@@ -88,16 +88,15 @@ window.operationsSystem.api = {
       }
 
       const response = await fetch(`/api/v1${path}`, options);
-      const text = await response.text();
-
       if (!response.ok) {
+        const text = await response.text();
         throw new Error(JSON.stringify({
           status: response.status,
-          body: text,
+          body: streamResponse ? text.slice(0, 8192) : text,
         }));
       }
 
-      return text;
+      return streamResponse ? response.blob() : response.text();
     };
 
     // Refresh tokens are single-use and the cookie jar is shared by every tab. Serialize refresh
