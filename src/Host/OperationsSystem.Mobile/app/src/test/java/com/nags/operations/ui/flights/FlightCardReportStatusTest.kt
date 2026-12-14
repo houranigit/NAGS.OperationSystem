@@ -4,7 +4,9 @@ import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.db.entities.FlightCancellationPendingEntity
 import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -101,6 +103,21 @@ class FlightCardReportStatusTest {
         assertEquals(0L, reported.cardStaMinutes(sta.plusMillis(59_500)))
         assertEquals(-1L, reported.cardStaMinutes(sta.plusSeconds(60)))
         assertNull(reported.copy(scheduledArrivalUtc = "invalid").cardStaMinutes(now))
+    }
+
+    @Test fun overdueStaUsesDaysAndHoursAfterOneDayAndTheStationDateAfterAWeek() {
+        val row = reported.copy(scheduledArrivalUtc = "2026-12-31T22:30:00Z")
+        val sta = Instant.parse(row.scheduledArrivalUtc)
+        val oneDay = sta.plus(Duration.ofDays(1))
+        val oneWeek = sta.plus(Duration.ofDays(7))
+        assertEquals(CardStaAge.Now, row.cardStaAge(sta.plusSeconds(59)))
+        assertEquals(CardStaAge.HoursAndMinutes(0, 1), row.cardStaAge(sta.plusSeconds(60)))
+        assertEquals(CardStaAge.HoursAndMinutes(23, 59), row.cardStaAge(oneDay.minusMillis(1)))
+        assertEquals(CardStaAge.DaysAndHours(1, 0), row.cardStaAge(oneDay))
+        assertEquals(CardStaAge.DaysAndHours(5, 19), row.cardStaAge(sta.plus(Duration.ofHours(139).plusMinutes(3))))
+        assertEquals(CardStaAge.DaysAndHours(6, 23), row.cardStaAge(oneWeek.minusMillis(1)))
+        assertEquals(CardStaAge.Date(LocalDate.of(2027, 1, 1)), row.cardStaAge(oneWeek))
+        assertNull(row.copy(scheduledArrivalUtc = "invalid").cardStaAge(now))
     }
 
     @Test fun durablePendingAndReviewNoticesKeepTheirExistingPrecedence() {

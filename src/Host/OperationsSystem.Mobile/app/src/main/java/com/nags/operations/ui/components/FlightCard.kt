@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
@@ -59,7 +60,9 @@ import com.nags.operations.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import com.nags.operations.data.FlightListItem
+import com.nags.operations.ui.flights.CardStaAge
 import com.nags.operations.ui.flights.FlightCardReportStatus
+import com.nags.operations.ui.flights.cardStaAge
 import com.nags.operations.ui.flights.cardReportStatus
 import com.nags.operations.ui.flights.cardStaMinutes
 import com.nags.operations.ui.util.formatFlightScheduleForDisplay
@@ -67,6 +70,7 @@ import com.nags.operations.ui.util.stationTimeZone
 import com.nags.operations.ui.util.formatIsoTimeForDisplay
 import com.nags.operations.ui.util.parseOffsetDateTime
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun FlightCard(
@@ -280,15 +284,13 @@ private fun FlightCardSummaryRow(flight: FlightListItem, status: FlightCardRepor
     onActiveWorkClick: (() -> Unit)?, onCompletedWorkClick: (() -> Unit)?, onReviewClick: (() -> Unit)?, onPendingClick: (() -> Unit)?, scale: Float) {
     val active = flight.activeWorkCount?.takeIf { it >= 0 }
     val done = flight.completedWorkCount?.takeIf { it >= 0 }
-    val minutes = flight.cardStaMinutes(now)
     val workVisible = status == FlightCardReportStatus.OnGround || status == FlightCardReportStatus.ReturnedToRamp ||
         status == FlightCardReportStatus.Departed
     val text = when (status) {
-        FlightCardReportStatus.DueSoon -> minutes?.let { stringResource(R.string.flight_card_sta_in, cardDuration(it.coerceAtLeast(1))) }
-        FlightCardReportStatus.ArrivalNotRecorded -> minutes?.let {
-            if (it >= 0) stringResource(R.string.flight_card_sta_now)
-            else stringResource(R.string.flight_card_sta_ago, cardDuration(-it))
+        FlightCardReportStatus.DueSoon -> flight.cardStaMinutes(now)?.let {
+            stringResource(R.string.flight_card_sta_in, stringResource(R.string.flight_card_duration_minutes, it.coerceAtLeast(1)))
         }
+        FlightCardReportStatus.ArrivalNotRecorded -> flight.cardStaAge(now)?.let { cardStaSummary(it) }
         FlightCardReportStatus.Canceled -> cancellationAtUtc?.takeIf {
             runCatching { parseOffsetDateTime(it) }.isSuccess
         }?.let { stringResource(R.string.flight_card_canceled_at, formatIsoTimeForDisplay(it, stationTimeZone(flight.stationTimeZoneId))) }
@@ -356,10 +358,18 @@ private fun FlightCardSummaryRow(flight: FlightListItem, status: FlightCardRepor
 }
 
 @Composable
-private fun cardDuration(minutes: Long): String = when {
-    minutes < 60 -> stringResource(R.string.flight_card_duration_minutes, minutes)
-    minutes % 60 == 0L -> stringResource(R.string.flight_card_duration_hours, minutes / 60)
-    else -> stringResource(R.string.flight_card_duration_hours_minutes, minutes / 60, minutes % 60)
+private fun cardStaSummary(age: CardStaAge): String = when (age) {
+    CardStaAge.Now -> stringResource(R.string.flight_card_sta_now)
+    is CardStaAge.HoursAndMinutes -> stringResource(R.string.flight_card_sta_ago, when {
+        age.hours == 0L -> stringResource(R.string.flight_card_duration_minutes, age.minutes)
+        age.minutes == 0L -> stringResource(R.string.flight_card_duration_hours, age.hours)
+        else -> stringResource(R.string.flight_card_duration_hours_minutes, age.hours, age.minutes)
+    })
+    is CardStaAge.DaysAndHours -> stringResource(R.string.flight_card_sta_ago,
+        if (age.hours == 0L) stringResource(R.string.flight_card_duration_days, age.days)
+        else stringResource(R.string.flight_card_duration_days_hours, age.days, age.hours))
+    is CardStaAge.Date -> stringResource(R.string.flight_card_sta_on,
+        age.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", LocalLocale.current.platformLocale)))
 }
 
 /** Scale layout typography in sp, retaining the current font family and device accessibility scaling. */

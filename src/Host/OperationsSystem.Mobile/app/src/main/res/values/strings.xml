@@ -455,6 +455,7 @@
     <string name="flight_card_sta_in">STA in %1$s</string>
     <string name="flight_card_sta_now">STA now</string>
     <string name="flight_card_sta_ago">STA %1$s ago</string>
+    <string name="flight_card_sta_on">STA %1$s</string>
     <string name="flight_card_canceled_at">Canceled at %1$s</string>
     <string name="flight_card_conflicting_reports">Cancellation + flight activity</string>
     <string name="flight_card_rtr_number">RTR #%1$d</string>
@@ -467,6 +468,8 @@
     <string name="flight_card_duration_minutes">%1$dm</string>
     <string name="flight_card_duration_hours">%1$dh</string>
     <string name="flight_card_duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="flight_card_duration_days">%1$dd</string>
+    <string name="flight_card_duration_days_hours">%1$dd %2$dh</string>
     <string name="flight_card_pending_sync">Pending sync</string>
     <string name="flight_card_needs_review">Needs review</string>
     <string name="flight_card_revert_pending">Revert pending</string>

@@ -435,6 +435,7 @@
     <string name="flight_card_sta_in">STA خلال %1$s</string>
     <string name="flight_card_sta_now">STA الآن</string>
     <string name="flight_card_sta_ago">STA قبل %1$s</string>
+    <string name="flight_card_sta_on">STA %1$s</string>
     <string name="flight_card_canceled_at">أُلغيت عند %1$s</string>
     <string name="flight_card_conflicting_reports">إلغاء مع نشاط للرحلة</string>
     <string name="flight_card_rtr_number">RTR #%1$d</string>
@@ -447,6 +448,8 @@
     <string name="flight_card_duration_minutes">%1$dد</string>
     <string name="flight_card_duration_hours">%1$dس</string>
     <string name="flight_card_duration_hours_minutes">%1$dس %2$dد</string>
+    <string name="flight_card_duration_days">%1$dي</string>
+    <string name="flight_card_duration_days_hours">%1$dي %2$dس</string>
     <string name="flight_card_pending_sync">بانتظار المزامنة</string>
     <string name="flight_card_needs_review">تحتاج مراجعة</string>
     <string name="flight_card_revert_pending">تراجع معلق</string>

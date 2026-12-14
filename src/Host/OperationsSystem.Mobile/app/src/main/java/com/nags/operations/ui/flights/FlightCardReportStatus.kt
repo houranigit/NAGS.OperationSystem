@@ -5,8 +5,10 @@ import com.nags.operations.data.db.entities.FlightCancellationPendingEntity
 import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
 import com.nags.operations.ui.util.parseOffsetDateTime
+import com.nags.operations.ui.util.stationTimeZone
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 /** A display summary of persisted reports and this account's durable local input, not approval. */
 enum class FlightCardReportStatus { Scheduled, NonFlight, DueSoon, ArrivalNotRecorded, OnGround, ReturnedToRamp, Departed, Canceled, Conflict }
@@ -50,6 +52,25 @@ internal fun FlightListItem.cardStaMinutes(now: Instant): Long? = runCatching {
     if (remaining.isNegative) -remaining.negated().toMinutes()
     else remaining.toMinutes() + if (remaining.minusMinutes(remaining.toMinutes()).isZero) 0 else 1
 }.getOrNull()
+
+internal sealed interface CardStaAge {
+    data object Now : CardStaAge
+    data class HoursAndMinutes(val hours: Long, val minutes: Long) : CardStaAge
+    data class DaysAndHours(val days: Long, val hours: Long) : CardStaAge
+    data class Date(val date: LocalDate) : CardStaAge
+}
+
+/** Match the portal's elapsed-time thresholds, then use the arrival station's calendar date. */
+internal fun FlightListItem.cardStaAge(now: Instant): CardStaAge? {
+    val sta = runCatching { parseOffsetDateTime(requireNotNull(scheduledArrivalUtc)) }.getOrNull() ?: return null
+    val elapsed = Duration.between(sta.toInstant(), now)
+    return when {
+        elapsed.toDays() >= 7 -> CardStaAge.Date(sta.atZoneSameInstant(stationTimeZone(stationTimeZoneId)).toLocalDate())
+        elapsed.toDays() > 0 -> CardStaAge.DaysAndHours(elapsed.toDays(), elapsed.toHours() % 24)
+        elapsed.toMinutes() > 0 -> CardStaAge.HoursAndMinutes(elapsed.toHours(), elapsed.toMinutes() % 60)
+        else -> CardStaAge.Now
+    }
+}
 
 internal fun FlightListItem.cardPendingProgress(
     arrival: FlightArrivalPendingEntity? = null,
