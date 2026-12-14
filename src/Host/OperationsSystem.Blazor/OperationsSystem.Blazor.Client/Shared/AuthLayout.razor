@@ -1,33 +1,40 @@
 @inherits LayoutComponentBase
+@inject LocaleState Locale
 
 <RadzenNotification />
 
 <div class="os-auth">
     <aside class="os-auth-brand">
         <div class="os-auth-brand-head">
-            <span class="os-auth-mark"><img src="/branding/portal-icon.png" alt="@UiStrings.App.Name" /></span>
-            <span class="os-auth-brand-name">@UiStrings.App.Name</span>
+            <span class="os-auth-mark"><img src="/branding/portal-icon.png" alt="@Labels.AppName" /></span>
+            <span class="os-auth-brand-name">@Labels.AppName</span>
         </div>
 
         <div class="os-auth-brand-body">
-            <h2>@UiStrings.Auth.BrandHeadline</h2>
-            <p>@UiStrings.Auth.BrandSubtext</p>
+            <h2>@Labels.BrandHeadline</h2>
+            <p>@Labels.BrandSubtext</p>
             <ul class="os-auth-points">
-                <li><RadzenIcon Icon="verified_user" /> <span>@UiStrings.Auth.BrandPointAccess</span></li>
-                <li><RadzenIcon Icon="devices" /> <span>@UiStrings.Auth.BrandPointSessions</span></li>
+                <li><RadzenIcon Icon="verified_user" /> <span>@Labels.BrandPointAccess</span></li>
+                <li><RadzenIcon Icon="devices" /> <span>@Labels.BrandPointSessions</span></li>
             </ul>
         </div>
 
-        <small class="os-auth-copy">@UiStrings.Auth.Copyright</small>
+        <small class="os-auth-copy">@Labels.Copyright</small>
     </aside>
 
     <main class="os-auth-main">
         <div class="os-auth-card">
             <div class="os-auth-mobile-brand">
-                <span class="os-auth-mark"><img src="/branding/portal-icon.png" alt="@UiStrings.App.Name" /></span>
-                <span class="os-auth-brand-name">@UiStrings.App.Name</span>
+                <span class="os-auth-mark"><img src="/branding/portal-icon.png" alt="@Labels.AppName" /></span>
+                <span class="os-auth-brand-name">@Labels.AppName</span>
             </div>
             @Body
         </div>
     </main>
 </div>
+
+@code {
+    private UiStrings.AuthStrings Labels => new(Locale.Language);
+
+    protected override Task OnInitializedAsync() => Locale.InitializeAsync();
+}

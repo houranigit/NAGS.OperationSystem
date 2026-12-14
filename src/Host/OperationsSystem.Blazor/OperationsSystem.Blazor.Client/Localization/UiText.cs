@@ -28,14 +28,17 @@ public static class UiText
         CurrentLanguage = language == Arabic ? Arabic : English;
     }
 
-    public static string Get(string key, string englishFallback)
+    public static string Get(string key, string englishFallback) =>
+        Get(key, englishFallback, CurrentLanguage);
+
+    public static string Get(string key, string englishFallback, string language)
     {
-        var culture = CurrentLanguage == Arabic ? ArabicCulture : EnglishCulture;
+        var culture = language == Arabic ? ArabicCulture : EnglishCulture;
         var localized = Manager.GetString(key, culture);
         if (!string.IsNullOrEmpty(localized))
             return localized;
 
-        if (CurrentLanguage != English)
+        if (language != English)
         {
             var english = Manager.GetString(key, EnglishCulture);
             if (!string.IsNullOrEmpty(english))

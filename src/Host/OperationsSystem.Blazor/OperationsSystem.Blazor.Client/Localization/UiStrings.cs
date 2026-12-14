@@ -264,64 +264,70 @@ public static class UiStrings
         public static string EmailPreferenceSaveUnconfirmed => UiText.Get("Notifications.EmailPreferenceSaveUnconfirmed", "Could not confirm this change. The last confirmed setting is shown. Refresh to check the saved setting.");
     }
 
-    public static class Auth
+    public static AuthStrings Auth => new(UiText.CurrentLanguage);
+
+    // Interactive Server sessions can render in different languages in the same process.
+    public readonly struct AuthStrings(string language)
     {
-        public static string SignInTitle => UiText.Get("Auth.SignInTitle", "Sign in");
-        public static string SignInSubtitle => UiText.Get("Auth.SignInSubtitle", "Use your portal account to continue.");
-        public static string Email => UiText.Get("Auth.Email", "Email");
-        public static string Password => UiText.Get("Auth.Password", "Password");
-        public static string ShowPassword => UiText.Get("Auth.ShowPassword", "Show password");
-        public static string HidePassword => UiText.Get("Auth.HidePassword", "Hide password");
-        public static string SignInButton => UiText.Get("Auth.SignInButton", "Sign in");
-        public static string CredentialsRequired => UiText.Get("Auth.CredentialsRequired", "Email and password are required.");
-        public static string InvalidCredentials => UiText.Get("Auth.InvalidCredentials", "The email or password is incorrect.");
-        public static string AccountLocked => UiText.Get("Auth.AccountLocked", "The account is temporarily locked. Please try again later.");
-        public static string SignInRateLimited => UiText.Get("Auth.SignInRateLimited", "Too many sign-in requests. Please wait a moment and try again.");
-        public static string SignInRetryAfter(int seconds) => string.Format(UiText.Get("Auth.SignInRetryAfter", "Too many sign-in requests. Try again in {0} seconds."), seconds);
-        public static string SignInConnection => UiText.Get("Auth.SignInConnection", "We couldn't reach the sign-in service. Check your connection and try again.");
-        public static string SignInTimeout => UiText.Get("Auth.SignInTimeout", "Sign-in timed out. Please try again.");
-        public static string SignInUnavailable => UiText.Get("Auth.SignInUnavailable", "Sign-in is temporarily unavailable. Please try again later.");
-        public static string SignInFailed => UiText.Get("Auth.SignInFailed", "We couldn't complete sign-in. Please contact your administrator.");
-        public static string SupportReference(string id) => string.Format(UiText.Get("Auth.SupportReference", "Support reference {0}"), id);
-        public static string MfaTitle => UiText.Get("Auth.MfaTitle", "Verification required");
-        public static string MfaSubtitle => UiText.Get("Auth.MfaSubtitle", "Enter an authenticator code or a recovery code to finish signing in.");
-        public static string MfaCode => UiText.Get("Auth.MfaCode", "Authenticator or recovery code");
-        public static string MfaCodeRequired => UiText.Get("Auth.MfaCodeRequired", "Enter the verification code.");
-        public static string VerifyMfaButton => UiText.Get("Auth.VerifyMfaButton", "Verify and sign in");
-        public static string BackToPassword => UiText.Get("Auth.BackToPassword", "Use a different account");
-        public static string InvalidMfaCode => UiText.Get("Auth.InvalidMfaCode", "The verification code is not valid.");
-        public static string ForgotPasswordLink => UiText.Get("Auth.ForgotPasswordLink", "Forgot password?");
-        public static string ForgotPasswordTitle => UiText.Get("Auth.ForgotPasswordTitle", "Reset your password");
-        public static string ForgotPasswordSubtitle => UiText.Get("Auth.ForgotPasswordSubtitle", "Enter your email and we will send reset instructions if the account exists.");
-        public static string ForgotPasswordButton => UiText.Get("Auth.ForgotPasswordButton", "Send reset link");
-        public static string ForgotPasswordSuccess => UiText.Get("Auth.ForgotPasswordSuccess", "If that account exists, a reset link has been sent.");
-        public static string EmailRequired => UiText.Get("Auth.EmailRequired", "Email is required.");
-        public static string ResetPasswordTitle => UiText.Get("Auth.ResetPasswordTitle", "Choose a new password");
-        public static string ResetPasswordSubtitle => UiText.Get("Auth.ResetPasswordSubtitle", "Use the reset link from your email to set a new password.");
-        public static string ResetPasswordButton => UiText.Get("Auth.ResetPasswordButton", "Reset password");
-        public static string ResetPasswordSuccess => UiText.Get("Auth.ResetPasswordSuccess", "Your password has been reset. You can sign in now.");
-        public static string ResetPasswordInvalidLink => UiText.Get("Auth.ResetPasswordInvalidLink", "The reset link is invalid or has expired.");
-        public static string ConfirmEmailChangeTitle => UiText.Get("Auth.ConfirmEmailChangeTitle", "Confirm email change");
-        public static string ConfirmEmailChangeSubtitle => UiText.Get("Auth.ConfirmEmailChangeSubtitle", "Confirm the new sign-in email for your portal account.");
-        public static string ConfirmEmailChangeButton => UiText.Get("Auth.ConfirmEmailChangeButton", "Confirm email");
-        public static string ConfirmEmailChangeSuccess => UiText.Get("Auth.ConfirmEmailChangeSuccess", "Your email address has been confirmed. You can sign in with the new address.");
-        public static string ConfirmEmailChangeInvalidLink => UiText.Get("Auth.ConfirmEmailChangeInvalidLink", "The email confirmation link is invalid or has expired.");
-        public static string ActivateTitle => UiText.Get("Auth.ActivateTitle", "Activate your account");
-        public static string ActivateSubtitle => UiText.Get("Auth.ActivateSubtitle", "Set a password to finish setting up your account.");
-        public static string ActivationToken => UiText.Get("Auth.ActivationToken", "Activation code");
-        public static string ActivationTokenRequired => UiText.Get("Auth.ActivationTokenRequired", "Activation code is required.");
-        public static string NewPassword => UiText.Get("Auth.NewPassword", "New password");
-        public static string ConfirmPassword => UiText.Get("Auth.ConfirmPassword", "Confirm password");
-        public static string ActivateButton => UiText.Get("Auth.ActivateButton", "Activate account");
-        public static string ActivationSuccess => UiText.Get("Auth.ActivationSuccess", "Your account is active. You can sign in now.");
-        public static string PasswordsDoNotMatch => UiText.Get("Auth.PasswordsDoNotMatch", "The passwords do not match.");
-        public static string PasswordTooShort => UiText.Get("Auth.PasswordTooShort", "Use at least 8 characters.");
-        public static string GoToSignIn => UiText.Get("Auth.GoToSignIn", "Go to sign in");
-        public static string BrandHeadline => UiText.Get("Auth.BrandHeadline", "Operations, under control.");
-        public static string BrandSubtext => UiText.Get("Auth.BrandSubtext", "Manage your people, roles, and access in one secure portal.");
-        public static string BrandPointAccess => UiText.Get("Auth.BrandPointAccess", "Granular role-based access control");
-        public static string BrandPointSessions => UiText.Get("Auth.BrandPointSessions", "Live session and device management");
-        public static string Copyright => UiText.Get("Auth.Copyright", "(c) 2026 Operations System. All rights reserved.");
+        private string Get(string key, string fallback) => UiText.Get(key, fallback, language);
+
+        public string AppName => Get("App.Name", "Operations System");
+        public string SignInTitle => Get("Auth.SignInTitle", "Sign in");
+        public string SignInSubtitle => Get("Auth.SignInSubtitle", "Use your portal account to continue.");
+        public string Email => Get("Auth.Email", "Email");
+        public string Password => Get("Auth.Password", "Password");
+        public string ShowPassword => Get("Auth.ShowPassword", "Show password");
+        public string HidePassword => Get("Auth.HidePassword", "Hide password");
+        public string SignInButton => Get("Auth.SignInButton", "Sign in");
+        public string CredentialsRequired => Get("Auth.CredentialsRequired", "Email and password are required.");
+        public string InvalidCredentials => Get("Auth.InvalidCredentials", "The email or password is incorrect.");
+        public string AccountLocked => Get("Auth.AccountLocked", "The account is temporarily locked. Please try again later.");
+        public string SignInRateLimited => Get("Auth.SignInRateLimited", "Too many sign-in requests. Please wait a moment and try again.");
+        public string SignInRetryAfter(int seconds) => string.Format(Get("Auth.SignInRetryAfter", "Too many sign-in requests. Try again in {0} seconds."), seconds);
+        public string SignInConnection => Get("Auth.SignInConnection", "We couldn't reach the sign-in service. Check your connection and try again.");
+        public string SignInTimeout => Get("Auth.SignInTimeout", "Sign-in timed out. Please try again.");
+        public string SignInUnavailable => Get("Auth.SignInUnavailable", "Sign-in is temporarily unavailable. Please try again later.");
+        public string SignInFailed => Get("Auth.SignInFailed", "We couldn't complete sign-in. Please contact your administrator.");
+        public string SupportReference(string id) => string.Format(Get("Auth.SupportReference", "Support reference {0}"), id);
+        public string MfaTitle => Get("Auth.MfaTitle", "Verification required");
+        public string MfaSubtitle => Get("Auth.MfaSubtitle", "Enter an authenticator code or a recovery code to finish signing in.");
+        public string MfaCode => Get("Auth.MfaCode", "Authenticator or recovery code");
+        public string MfaCodeRequired => Get("Auth.MfaCodeRequired", "Enter the verification code.");
+        public string VerifyMfaButton => Get("Auth.VerifyMfaButton", "Verify and sign in");
+        public string BackToPassword => Get("Auth.BackToPassword", "Use a different account");
+        public string InvalidMfaCode => Get("Auth.InvalidMfaCode", "The verification code is not valid.");
+        public string ForgotPasswordLink => Get("Auth.ForgotPasswordLink", "Forgot password?");
+        public string ForgotPasswordTitle => Get("Auth.ForgotPasswordTitle", "Reset your password");
+        public string ForgotPasswordSubtitle => Get("Auth.ForgotPasswordSubtitle", "Enter your email and we will send reset instructions if the account exists.");
+        public string ForgotPasswordButton => Get("Auth.ForgotPasswordButton", "Send reset link");
+        public string ForgotPasswordSuccess => Get("Auth.ForgotPasswordSuccess", "If that account exists, a reset link has been sent.");
+        public string EmailRequired => Get("Auth.EmailRequired", "Email is required.");
+        public string ResetPasswordTitle => Get("Auth.ResetPasswordTitle", "Choose a new password");
+        public string ResetPasswordSubtitle => Get("Auth.ResetPasswordSubtitle", "Use the reset link from your email to set a new password.");
+        public string ResetPasswordButton => Get("Auth.ResetPasswordButton", "Reset password");
+        public string ResetPasswordSuccess => Get("Auth.ResetPasswordSuccess", "Your password has been reset. You can sign in now.");
+        public string ResetPasswordInvalidLink => Get("Auth.ResetPasswordInvalidLink", "The reset link is invalid or has expired.");
+        public string ConfirmEmailChangeTitle => Get("Auth.ConfirmEmailChangeTitle", "Confirm email change");
+        public string ConfirmEmailChangeSubtitle => Get("Auth.ConfirmEmailChangeSubtitle", "Confirm the new sign-in email for your portal account.");
+        public string ConfirmEmailChangeButton => Get("Auth.ConfirmEmailChangeButton", "Confirm email");
+        public string ConfirmEmailChangeSuccess => Get("Auth.ConfirmEmailChangeSuccess", "Your email address has been confirmed. You can sign in with the new address.");
+        public string ConfirmEmailChangeInvalidLink => Get("Auth.ConfirmEmailChangeInvalidLink", "The email confirmation link is invalid or has expired.");
+        public string ActivateTitle => Get("Auth.ActivateTitle", "Activate your account");
+        public string ActivateSubtitle => Get("Auth.ActivateSubtitle", "Set a password to finish setting up your account.");
+        public string ActivationToken => Get("Auth.ActivationToken", "Activation code");
+        public string ActivationTokenRequired => Get("Auth.ActivationTokenRequired", "Activation code is required.");
+        public string NewPassword => Get("Auth.NewPassword", "New password");
+        public string ConfirmPassword => Get("Auth.ConfirmPassword", "Confirm password");
+        public string ActivateButton => Get("Auth.ActivateButton", "Activate account");
+        public string ActivationSuccess => Get("Auth.ActivationSuccess", "Your account is active. You can sign in now.");
+        public string PasswordsDoNotMatch => Get("Auth.PasswordsDoNotMatch", "The passwords do not match.");
+        public string PasswordTooShort => Get("Auth.PasswordTooShort", "Use at least 8 characters.");
+        public string GoToSignIn => Get("Auth.GoToSignIn", "Go to sign in");
+        public string BrandHeadline => Get("Auth.BrandHeadline", "Operations, under control.");
+        public string BrandSubtext => Get("Auth.BrandSubtext", "Manage your people, roles, and access in one secure portal.");
+        public string BrandPointAccess => Get("Auth.BrandPointAccess", "Granular role-based access control");
+        public string BrandPointSessions => Get("Auth.BrandPointSessions", "Live session and device management");
+        public string Copyright => Get("Auth.Copyright", "(c) 2026 Operations System. All rights reserved.");
     }
 
     public static class Nav

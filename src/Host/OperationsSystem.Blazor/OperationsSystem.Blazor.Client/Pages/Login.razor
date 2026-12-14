@@ -2,15 +2,16 @@
 @layout AuthLayout
 @implements IAsyncDisposable
 @inject AuthSession Auth
+@inject LocaleState Locale
 @inject NavigationManager Navigation
 
-<PageTitle>@UiStrings.Auth.SignInTitle</PageTitle>
+<PageTitle>@Labels.SignInTitle</PageTitle>
 
 <RadzenCard>
     <RadzenStack Gap="1.25rem">
         <div>
-            <h1 class="os-page-title">@UiStrings.Auth.SignInTitle</h1>
-            <p class="os-muted">@UiStrings.Auth.SignInSubtitle</p>
+            <h1 class="os-page-title">@Labels.SignInTitle</h1>
+            <p class="os-muted">@Labels.SignInSubtitle</p>
         </div>
 
         @if (Auth.Status is AuthStatus.Loading)
@@ -24,23 +25,23 @@
                     @if (awaitingMfa)
                     {
                         <RadzenAlert AlertStyle="AlertStyle.Info" ShowIcon="true" Variant="Variant.Flat" AllowClose="false">
-                            <strong>@UiStrings.Auth.MfaTitle</strong>
-                            <div>@UiStrings.Auth.MfaSubtitle</div>
+                            <strong>@Labels.MfaTitle</strong>
+                            <div>@Labels.MfaSubtitle</div>
                         </RadzenAlert>
 
-                        <RadzenFormField Text="@UiStrings.Auth.MfaCode" Variant="Variant.Outlined">
+                        <RadzenFormField Text="@Labels.MfaCode" Variant="Variant.Outlined">
                             <RadzenTextBox @bind-Value="model.MfaCode" Name="mfaCode" autofocus Style="width: 100%;"
                                            AutoCompleteType="AutoCompleteType.OneTimeCode" />
                         </RadzenFormField>
                     }
                     else
                     {
-                        <RadzenFormField Text="@UiStrings.Auth.Email" Variant="Variant.Outlined">
+                        <RadzenFormField Text="@Labels.Email" Variant="Variant.Outlined">
                             <RadzenTextBox @bind-Value="model.Email" Name="email" autofocus Style="width: 100%;"
                                            AutoCompleteType="AutoCompleteType.Username" />
                         </RadzenFormField>
 
-                        <RadzenFormField Text="@UiStrings.Auth.Password" Component="password" Variant="Variant.Outlined">
+                        <RadzenFormField Text="@Labels.Password" Component="password" Variant="Variant.Outlined">
                             <ChildContent>
                                 <RadzenTextBox @bind-Value="model.Password"
                                                Name="password"
@@ -73,14 +74,14 @@
                         <RadzenButton ButtonType="ButtonType.Submit"
                                       ButtonStyle="ButtonStyle.Primary"
                                       Disabled="@isSubmitting"
-                                      Text="@(awaitingMfa ? UiStrings.Auth.VerifyMfaButton : UiStrings.Auth.SignInButton)"
+                                      Text="@(awaitingMfa ? Labels.VerifyMfaButton : Labels.SignInButton)"
                                       Style="width: 100%;" />
                         @if (awaitingMfa)
                         {
                             <RadzenButton ButtonType="ButtonType.Button"
                                           ButtonStyle="ButtonStyle.Light"
                                           Disabled="@isSubmitting"
-                                          Text="@UiStrings.Auth.BackToPassword"
+                                          Text="@Labels.BackToPassword"
                                           Click="@ResetMfaChallenge" />
                         }
                         else
@@ -88,7 +89,7 @@
                             <RadzenButton ButtonType="ButtonType.Button"
                                           ButtonStyle="ButtonStyle.Light"
                                           Disabled="@isSubmitting"
-                                          Text="@UiStrings.Auth.ForgotPasswordLink"
+                                          Text="@Labels.ForgotPasswordLink"
                                           Click="@(() => Navigation.NavigateTo("/forgot-password"))" />
                         }
                     </RadzenStack>
@@ -101,6 +102,7 @@
 @code {
     [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
 
+    private UiStrings.AuthStrings Labels => new(Locale.Language);
     private readonly LoginModel model = new();
     private bool isSubmitting;
     private bool awaitingMfa;
@@ -109,8 +111,8 @@
     private string? errorMessage;
 
     private string PasswordVisibilityLabel => passwordVisible
-        ? UiStrings.Auth.HidePassword
-        : UiStrings.Auth.ShowPassword;
+        ? Labels.HidePassword
+        : Labels.ShowPassword;
 
     protected override void OnInitialized() => Auth.StateChanged += OnAuthStateChanged;
 
@@ -138,7 +140,7 @@
             {
                 if (string.IsNullOrWhiteSpace(model.MfaCode) || string.IsNullOrWhiteSpace(mfaToken))
                 {
-                    errorMessage = UiStrings.Auth.MfaCodeRequired;
+                    errorMessage = Labels.MfaCodeRequired;
                     return;
                 }
 
@@ -148,7 +150,7 @@
             {
                 if (string.IsNullOrWhiteSpace(model.Email) || string.IsNullOrWhiteSpace(model.Password))
                 {
-                    errorMessage = UiStrings.Auth.CredentialsRequired;
+                    errorMessage = Labels.CredentialsRequired;
                     return;
                 }
 
@@ -167,15 +169,15 @@
         }
         catch (ApiException ex)
         {
-            errorMessage = SignInError(ex, awaitingMfa);
+            errorMessage = SignInError(ex, awaitingMfa, Labels);
         }
         catch (TaskCanceledException)
         {
-            errorMessage = UiStrings.Auth.SignInTimeout;
+            errorMessage = Labels.SignInTimeout;
         }
         catch (System.Text.Json.JsonException)
         {
-            errorMessage = UiStrings.Auth.SignInUnavailable;
+            errorMessage = Labels.SignInUnavailable;
         }
         finally
         {
@@ -183,28 +185,28 @@
         }
     }
 
-    internal static string SignInError(ApiException error, bool awaitingMfa)
+    internal static string SignInError(ApiException error, bool awaitingMfa, UiStrings.AuthStrings labels)
     {
         if (awaitingMfa && error.StatusCode is 400 or 401)
-            return UiStrings.Auth.InvalidMfaCode;
+            return labels.InvalidMfaCode;
 
         if (error.IsUnauthorized)
             return error.ProblemCode == "Identity.Auth.LockedOut"
-                ? UiStrings.Auth.AccountLocked
-                : UiStrings.Auth.InvalidCredentials;
+                ? labels.AccountLocked
+                : labels.InvalidCredentials;
 
         var message = error.StatusCode switch
         {
-            0 => UiStrings.Auth.SignInConnection,
-            408 or 504 => UiStrings.Auth.SignInTimeout,
-            429 when error.RetryAfterSeconds is int seconds && seconds > 1 => UiStrings.Auth.SignInRetryAfter(seconds),
-            429 => UiStrings.Auth.SignInRateLimited,
-            >= 500 and < 600 => UiStrings.Auth.SignInUnavailable,
-            _ => UiStrings.Auth.SignInFailed
+            0 => labels.SignInConnection,
+            408 or 504 => labels.SignInTimeout,
+            429 when error.RetryAfterSeconds is int seconds && seconds > 1 => labels.SignInRetryAfter(seconds),
+            429 => labels.SignInRateLimited,
+            >= 500 and < 600 => labels.SignInUnavailable,
+            _ => labels.SignInFailed
         };
 
         return error.RequestId is { } id
-            ? $"{message} {UiStrings.Auth.SupportReference(id[..12])}"
+            ? $"{message} {labels.SupportReference(id[..12])}"
             : message;
     }
 

@@ -95,7 +95,7 @@ public sealed class BrowserErrorCompatibilityTests
         var error = await Should.ThrowAsync<ApiException>(() => api.PostAsync(path, new { }));
 
         runtime.Paths.ShouldBe([path]);
-        Login.SignInError(error, mfa).ShouldBe(mfa ? UiStrings.Auth.InvalidMfaCode : UiStrings.Auth.InvalidCredentials);
+        Login.SignInError(error, mfa, UiStrings.Auth).ShouldBe(mfa ? UiStrings.Auth.InvalidMfaCode : UiStrings.Auth.InvalidCredentials);
     }
 
     [Theory]
@@ -113,8 +113,21 @@ public sealed class BrowserErrorCompatibilityTests
         BrowserApiClient.TryReadApiError(message, out var error).ShouldBeTrue();
 
         var expected = UiStrings.Auth.SignInRetryAfter(17) + " " + UiStrings.Auth.SupportReference("ab0123456789");
-        Login.SignInError(error!, false).ShouldBe(expected);
-        Login.SignInError(error!, true).ShouldBe(expected);
+        Login.SignInError(error!, false, UiStrings.Auth).ShouldBe(expected);
+        Login.SignInError(error!, true, UiStrings.Auth).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Sign_in_keeps_the_selected_language_when_another_session_uses_a_different_language()
+    {
+        var english = new UiStrings.AuthStrings(UiText.English);
+        var arabic = new UiStrings.AuthStrings(UiText.Arabic);
+        var error = new ApiException(429, "", retryAfterSeconds: 17);
+
+        english.SignInButton.ShouldBe("Sign in");
+        arabic.SignInButton.ShouldBe("تسجيل الدخول");
+        Login.SignInError(error, true, arabic).ShouldContain("بعد 17 ثانية");
+        Login.SignInError(error, false, english).ShouldContain("in 17 seconds");
     }
 
     [Fact]
@@ -124,18 +137,18 @@ public sealed class BrowserErrorCompatibilityTests
 
         BrowserApiClient.TryReadApiError(message, out var error).ShouldBeTrue();
 
-        Login.SignInError(error!, false).ShouldBe(UiStrings.Auth.SignInRateLimited);
+        Login.SignInError(error!, false, UiStrings.Auth).ShouldBe(UiStrings.Auth.SignInRateLimited);
     }
 
     [Fact]
     public void Sign_in_distinguishes_service_connectivity_timeout_and_account_failures()
     {
         var locked = new ApiException(401, """{"code":"Identity.Auth.LockedOut"}""");
-        Login.SignInError(locked, false).ShouldBe(UiStrings.Auth.AccountLocked);
-        Login.SignInError(new ApiException(400, ""), true).ShouldBe(UiStrings.Auth.InvalidMfaCode);
-        Login.SignInError(new ApiException(0, ""), false).ShouldBe(UiStrings.Auth.SignInConnection);
-        Login.SignInError(new ApiException(504, ""), true).ShouldBe(UiStrings.Auth.SignInTimeout);
-        Login.SignInError(new ApiException(503, "Internal details"), false).ShouldBe(UiStrings.Auth.SignInUnavailable);
+        Login.SignInError(locked, false, UiStrings.Auth).ShouldBe(UiStrings.Auth.AccountLocked);
+        Login.SignInError(new ApiException(400, ""), true, UiStrings.Auth).ShouldBe(UiStrings.Auth.InvalidMfaCode);
+        Login.SignInError(new ApiException(0, ""), false, UiStrings.Auth).ShouldBe(UiStrings.Auth.SignInConnection);
+        Login.SignInError(new ApiException(504, ""), true, UiStrings.Auth).ShouldBe(UiStrings.Auth.SignInTimeout);
+        Login.SignInError(new ApiException(503, "Internal details"), false, UiStrings.Auth).ShouldBe(UiStrings.Auth.SignInUnavailable);
     }
 
     [Fact]
