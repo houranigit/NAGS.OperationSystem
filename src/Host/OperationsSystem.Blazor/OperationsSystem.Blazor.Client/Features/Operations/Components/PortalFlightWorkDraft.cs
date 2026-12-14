@@ -7,10 +7,31 @@ namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
 public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? original = null)
 {
     private readonly DateTime? originalLocal = original is { } time ? zone.ToLocalDateTime(time) : null;
+    private DateTimeOffset? confirmedUtc;
 
     public bool HasOriginal => original.HasValue;
     public bool HasChanged => Local != originalLocal;
     public DateTime? Local { get; set; } = original is { } value ? zone.ToLocalDateTime(value) : null;
+
+    internal DateTime ToLocal(DateTimeOffset utc) => zone.ToLocalDateTime(utc);
+
+    internal DateTimeOffset? PickerDefault(DateTimeOffset? scheduledUtc, DateTimeOffset now)
+    {
+        if (Local.HasValue)
+            return null;
+
+        return scheduledUtc ?? now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
+    }
+
+    internal void Confirm(DateTime? value, DateTimeOffset? suggestion)
+    {
+        if (value == Local)
+            return;
+
+        Local = value;
+        // Preserve the known instant if the suggested station time occurs twice during a clock change.
+        confirmedUtc = suggestion is { } utc && value == ToLocal(utc) ? utc : null;
+    }
 
     public DateTimeOffset? Read(string label, List<string> errors, bool required = false) => Read(label, errors.Add, required);
 
@@ -19,10 +40,13 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
 
     internal bool TryReadUtc(out DateTimeOffset? utc, out string? error)
     {
-        if (Local != originalLocal)
+        if (Local == originalLocal)
+            utc = original;
+        else if (confirmedUtc is { } confirmed && Local == ToLocal(confirmed))
+            utc = confirmed;
+        else
             return zone.TryToUtc(Local, out utc, out error);
 
-        utc = original;
         error = null;
         return true;
     }

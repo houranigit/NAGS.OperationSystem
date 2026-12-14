@@ -65,8 +65,6 @@
     [Parameter] public bool CanEdit { get; set; }
     [Parameter] public bool CanSetEnd { get; set; }
     [Parameter] public bool CanDelete { get; set; } = true;
-    [Parameter] public DateTime? InitialStart { get; set; }
-    [Parameter] public DateTime? InitialEnd { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
 
     private static string Field(Guid id, string name) => PortalFlightValidation.Field(id, name);
@@ -117,11 +115,6 @@
             var resource = new PortalResourceDraft(Guid.NewGuid(), option.Id, option.Label, type, Zone);
             if (type == ResourceCalculationType.Quantity)
                 resource.Quantity = 1;
-            else
-            {
-                resource.Start.Local = InitialStart;
-                resource.End.Local = InitialEnd;
-            }
 
             Rows.Add(resource);
         }
@@ -138,7 +131,7 @@
                     ? ("Done", "success")
                     : ("Active", "info");
         }
-        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" Required="true" Disabled="@(!canEdit)"
+        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" Required="true" Disabled="@(!canEdit)"
                                   Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@Changed">
             <LabelContent>
                 @if (!started)
@@ -147,7 +140,7 @@
                 }
             </LabelContent>
         </PortalOperationDateField>
-        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
+        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
                                   Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@Changed">
             <LabelContent>
                 @if (started)

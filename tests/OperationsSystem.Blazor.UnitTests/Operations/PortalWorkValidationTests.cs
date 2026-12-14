@@ -12,6 +12,36 @@ public sealed class PortalWorkValidationTests
     private static readonly Guid ServiceId = Guid.NewGuid();
 
     [Fact]
+    public void Opening_an_empty_period_uses_the_current_station_minute_each_time_until_confirmed()
+    {
+        var time = new PortalOperationTime(StationTimeZone.FromId("Asia/Riyadh"));
+        var click = Hour.AddHours(12).AddSeconds(45);
+
+        time.PickerDefault(null, click).ShouldBe(Hour.AddHours(12));
+        var later = time.PickerDefault(null, click.AddMinutes(5)).ShouldNotBeNull();
+        time.ToLocal(later).ShouldBe(new DateTime(2026, 11, 23, 1, 5, 0));
+        time.HasChanged.ShouldBeFalse();
+        time.Local.ShouldBeNull();
+
+        time.Confirm(time.ToLocal(later).AddMinutes(1), later);
+        time.PickerDefault(Hour, click).ShouldBeNull();
+        time.Read("Start", new List<string>()).ShouldBe(later.AddMinutes(1));
+    }
+
+    [Fact]
+    public void Accepting_a_scheduled_flight_time_preserves_its_exact_instant_in_a_repeated_station_hour()
+    {
+        var time = new PortalOperationTime(StationTimeZone.FromId("America/Chicago"));
+        var scheduled = new DateTimeOffset(2026, 11, 1, 7, 30, 0, TimeSpan.Zero);
+        var suggested = time.PickerDefault(scheduled, Hour).ShouldNotBeNull();
+
+        time.ToLocal(suggested).ShouldBe(new DateTime(2026, 11, 1, 1, 30, 0));
+        time.HasChanged.ShouldBeFalse();
+        time.Confirm(time.ToLocal(suggested), suggested);
+        time.Read("Arrival", new List<string>()).ShouldBe(scheduled);
+    }
+
+    [Fact]
     public void Same_service_periods_allow_adjacency_and_distinct_zero_duration_but_reject_duplicates_and_overlap()
     {
         var first = Service(Hour, Hour.AddHours(1));

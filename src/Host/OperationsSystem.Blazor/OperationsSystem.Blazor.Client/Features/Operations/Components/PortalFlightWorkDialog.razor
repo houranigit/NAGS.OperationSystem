@@ -107,6 +107,7 @@
                         {
                             <div class="portal-editor-grid">
                                 <PortalOperationDateField Label="Actual time of arrival" Icon="flight_land" Time="@arrivalTime" Required="true"
+                                                          ConfirmOnOk="true" ScheduledUtc="@flight.ScheduledArrivalUtc"
                                                           Disabled="@(!CanEditArrivalFields)" Validation="@validation" ValidationField="@ArrivalTimeField"
                                                           Changed="@RefreshValidation" />
                                 @if (AdministratorEntry)
@@ -217,6 +218,7 @@
                             <div class="portal-departure-form">
                                 <div class="portal-editor-grid portal-departure-fields">
                                     <PortalOperationDateField Label="Actual time of departure" Icon="flight_takeoff" Time="@departureTime" Required="true"
+                                                              ConfirmOnOk="true" ScheduledUtc="@flight.ScheduledDepartureUtc"
                                                               Disabled="@(!canEditDepartureFields)" Validation="@validation" ValidationField="@DepartureTimeField"
                                                               Changed="@RefreshValidation" />
                                     @if (AdministratorEntry)

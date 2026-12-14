@@ -12,3 +12,13 @@
 .portal-operation-date ::deep input[aria-invalid="true"] {
     border-color: var(--os-color-danger);
 }
+
+.portal-operation-date input[type="button"] {
+    cursor: pointer;
+    text-align: start;
+    text-overflow: ellipsis;
+}
+
+.portal-operation-date ::deep .portal-calendar-icon {
+    pointer-events: none;
+}

@@ -34,7 +34,7 @@
                             </h3>
                         </div>
                         <div class="portal-editor-grid">
-                            <PortalOperationDateField Label="Actual time of arrival" Icon="flight_land" Time="@arrivalTime" Required="true" Disabled="@(!editArrival)"
+                            <PortalOperationDateField Label="Actual time of arrival" Icon="flight_land" Time="@arrivalTime" ConfirmOnOk="true" Required="true" Disabled="@(!editArrival)"
                                                       Validation="@validation" ValidationField="@ArrivalTimeField" Changed="@RefreshValidation" />
                             @if (AdministratorEntry)
                             {
@@ -87,7 +87,7 @@
                         </div>
                         <div class="portal-departure-form">
                             <div class="portal-editor-grid portal-departure-fields">
-                                <PortalOperationDateField Label="Actual time of departure" Icon="flight_takeoff" Time="@departureTime" Required="@RequiresDeparture"
+                                <PortalOperationDateField Label="Actual time of departure" Icon="flight_takeoff" Time="@departureTime" ConfirmOnOk="true" Required="@RequiresDeparture"
                                                           Disabled="@(!editDeparture)" Validation="@validation" ValidationField="@DepartureTimeField"
                                                           Changed="@RefreshValidation" />
                                 @if (AdministratorEntry)

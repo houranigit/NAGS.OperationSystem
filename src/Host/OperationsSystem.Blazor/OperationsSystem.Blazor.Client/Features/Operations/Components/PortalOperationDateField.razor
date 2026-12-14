@@ -14,10 +14,33 @@
         {
             <RadzenIcon Icon="@Icon" class="os-operation-field-icon" aria-hidden="true" />
         }
-        <RadzenDatePicker TValue="DateTime?" @bind-Value="Time.Local" @bind-Value:after="Changed.InvokeAsync" DateFormat="yyyy-MM-dd HH:mm"
-                          ShowTime="true" Immediate="true" AllowClear="@(!Required)" Disabled="@Disabled"
-                          class="@(Icon is null ? null : "os-operation-control-icon")"
-                          InputAttributes="@(Validation?.InputAttributes(ValidationField))" />
+        @if (ConfirmOnOk && !Disabled)
+        {
+            <span class="rz-datepicker @(Icon is null ? null : "os-operation-control-icon")">
+                <input type="button" @ref="field" class="rz-inputtext" value="@Time.Local?.ToString("yyyy-MM-dd HH:mm")"
+                       aria-label="@($"{Label} {Time.Local:yyyy-MM-dd HH:mm}".TrimEnd())" aria-haspopup="dialog"
+                       aria-expanded="@(popup?.IsOpen == true ? "true" : "false")" @attributes="@Validation?.InputAttributes(ValidationField)"
+                       @onclick="@(() => popup!.ToggleAsync(field))" />
+                <RadzenIcon Icon="calendar_today" class="rz-datepicker-trigger rz-datepicker-field-button portal-calendar-icon" aria-hidden="true" />
+                @if (!Required && Time.Local.HasValue)
+                {
+                    <button type="button" class="rz-dropdown-clear-icon rzi rzi-times" aria-label="Clear @Label"
+                            @onclick="@(() => ConfirmAsync(null))"></button>
+                }
+            </span>
+            <RadzenPopup @ref="popup" Lazy="true" Open="BeginSelectionAsync" Close="@(() => suggestion = null)"
+                         class="rz-datepicker-popup-container" Style="display:none; width:auto; border:none" role="dialog" aria-label="@Label">
+                <RadzenDatePicker TValue="DateTime?" Inline="true" ShowTime="true" Value="@Time.Local" Style="display:block"
+                                  InitialViewDate="@(suggestion is { } utc ? Time.ToLocal(utc) : null)" OkClick="ConfirmAsync" />
+            </RadzenPopup>
+        }
+        else
+        {
+            <RadzenDatePicker TValue="DateTime?" @bind-Value="Time.Local" @bind-Value:after="Changed.InvokeAsync" DateFormat="yyyy-MM-dd HH:mm"
+                              ShowTime="true" Immediate="true" AllowClear="@(!Required)" Disabled="@Disabled"
+                              class="@(Icon is null ? null : "os-operation-control-icon")"
+                              InputAttributes="@(Validation?.InputAttributes(ValidationField))" />
+        }
     </span>
     <PortalFieldError Validation="@Validation" Field="@ValidationField" />
 </label>
@@ -25,6 +48,8 @@
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
     [Parameter, EditorRequired] public PortalOperationTime Time { get; set; } = default!;
+    [Parameter] public bool ConfirmOnOk { get; set; }
+    [Parameter] public DateTimeOffset? ScheduledUtc { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool Required { get; set; }
     [Parameter] public string? Icon { get; set; }
@@ -32,4 +57,23 @@
     [Parameter] public EventCallback Changed { get; set; }
     [Parameter] public PortalFlightValidation? Validation { get; set; }
     [Parameter] public string? ValidationField { get; set; }
+
+    private ElementReference field;
+    private RadzenPopup? popup;
+    private DateTimeOffset? suggestion;
+
+    private async Task BeginSelectionAsync()
+    {
+        suggestion = Time.PickerDefault(ScheduledUtc, DateTimeOffset.UtcNow);
+        // Render the lazy calendar before Radzen measures the available space.
+        await Task.Yield();
+    }
+
+    private async Task ConfirmAsync(DateTime? value)
+    {
+        Time.Confirm(value, suggestion);
+        if (popup?.IsOpen == true)
+            await popup.CloseAsync();
+        await Changed.InvokeAsync();
+    }
 }
