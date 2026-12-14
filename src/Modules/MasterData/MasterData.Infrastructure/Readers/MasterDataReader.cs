@@ -138,18 +138,30 @@ public sealed class MasterDataReader(MasterDataDbContext db) : IMasterDataReader
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlySet<Guid>> GetAllowedActiveServiceIdsAsync(
-        Guid manpowerTypeId,
-        CancellationToken cancellationToken)
+    public Task<IReadOnlySet<Guid>> GetAllowedActiveServiceIdsAsync(
+        Guid manpowerTypeId, CancellationToken cancellationToken) =>
+        AllowedServiceIdsAsync(db.ManpowerTypes.Where(type => type.Id == manpowerTypeId && type.IsActive)
+            .Select(type => type.Id), cancellationToken);
+
+    public Task<IReadOnlySet<Guid>> GetAllowedActiveServiceIdsForStaffAsync(
+        Guid staffId, Guid stationId, CancellationToken cancellationToken) =>
+        AllowedServiceIdsAsync(
+            from staff in db.StaffMembers
+            join type in db.ManpowerTypes on staff.ManpowerTypeId equals type.Id
+            where staff.Id == staffId && staff.IsActive && staff.StationId == stationId && type.IsActive
+            select type.Id, cancellationToken);
+
+    private async Task<IReadOnlySet<Guid>> AllowedServiceIdsAsync(
+        IQueryable<Guid> activeTypeIds, CancellationToken cancellationToken)
     {
-        var serviceIds = await db.Services.AsNoTracking()
-            .Where(service => service.IsActive &&
-                db.ManpowerTypes.Any(type => type.Id == manpowerTypeId && type.IsActive) &&
+        var serviceIds = await (
+            from typeId in activeTypeIds
+            from service in db.Services.AsNoTracking()
+            where service.IsActive &&
                 service.Id != MasterData.Contracts.Seeding.WellKnownMasterDataIds.AircraftPerLandingService &&
                 (service.Id == MasterData.Contracts.Seeding.WellKnownMasterDataIds.UnknownService ||
-                 db.ManpowerTypeAllowedServices.Any(allowance => allowance.ServiceId == service.Id && allowance.ManpowerTypeId == manpowerTypeId)))
-            .Select(service => service.Id)
-            .ToListAsync(cancellationToken);
+                 db.ManpowerTypeAllowedServices.Any(allowance => allowance.ServiceId == service.Id && allowance.ManpowerTypeId == typeId))
+            select service.Id).ToListAsync(cancellationToken);
 
         return serviceIds.ToHashSet();
     }

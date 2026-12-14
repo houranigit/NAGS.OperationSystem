@@ -9,24 +9,33 @@ internal static class FlightDetailReads
     // Each included collection costs a round trip even when every flight lacks that data.
     internal static async Task<List<Flight>> LoadAsync(IQueryable<Flight> visible, CancellationToken ct)
     {
-        var rows = await visible.Select(f => new
+        // Most offline search batches need only the flight and its planned services.
+        // Load that single collection with the shape checks, avoiding sibling joins.
+        var rows = await visible.AsSingleQuery().Include(f => f.PlannedServices).OrderBy(f => f.Id).Select(f => new
         {
-            f.Id,
-            f.RowVersion,
-            Arrivals = f.ArrivalSubmissions.Any(),
+            Flight = f,
+            Assignments = f.AssignedEmployees.Count,
+            Arrivals = f.ArrivalSubmissions.Count,
             Departures = f.DepartureSubmissions.Any(),
             Cancellations = f.CancellationSubmissions.Any(),
             Ramps = f.ReturnToRamps.Any(),
             Resources = f.Tools.Any() || f.Materials.Any() || f.GeneralSupports.Any(),
             Services = f.ServiceRecords.Any(),
             Tasks = f.TaskRecords.Any()
-        }).ToDictionaryAsync(row => row.Id, ct);
-        if (rows.Count == 0)
-            return [];
+        }).ToDictionaryAsync(row => row.Flight.Id, ct);
+        var hasOtherWork = rows.Values.Any(row => row.Departures || row.Cancellations || row.Ramps ||
+            row.Resources || row.Services || row.Tasks);
+        if (!hasOtherWork && rows.Values.All(row => row.Assignments == 0 && row.Arrivals == 0))
+            return rows.Values.Select(row => row.Flight).ToList();
 
-        IQueryable<Flight> query = visible.AsSplitQuery()
-            .Include(f => f.PlannedServices).Include(f => f.AssignedEmployees);
-        if (rows.Values.Any(row => row.Arrivals))
+        // A single assignment or arrival per flight cannot multiply the planned service rows.
+        var singleQuery = !hasOtherWork && rows.Values.All(row => row.Assignments <= 1 && row.Arrivals <= 1);
+        var query = singleQuery ? visible.AsSingleQuery() : visible.AsSplitQuery();
+        if (rows.Values.Any(row => row.Flight.PlannedServices.Count > 0))
+            query = query.Include(f => f.PlannedServices);
+        if (rows.Values.Any(row => row.Assignments > 0))
+            query = query.Include(f => f.AssignedEmployees);
+        if (rows.Values.Any(row => row.Arrivals > 0))
             query = query.Include(f => f.ArrivalSubmissions);
         if (rows.Values.Any(row => row.Departures))
             query = query.Include(f => f.DepartureSubmissions);
@@ -50,7 +59,7 @@ internal static class FlightDetailReads
         // Child edits advance the parent row version. If the plan became stale, reload
         // with every collection and the original visibility predicate.
         if (flights.Count != rows.Count || flights.Any(f => !rows.TryGetValue(f.Id, out var row) ||
-            !f.RowVersion.AsSpan().SequenceEqual(row.RowVersion)))
+            !f.RowVersion.AsSpan().SequenceEqual(row.Flight.RowVersion)))
             return await FlightServiceWrites.Load(visible).ToListAsync(ct);
 
         return flights;

@@ -106,6 +106,17 @@ public interface IMasterDataReader
     /// </summary>
     public Task<IReadOnlySet<Guid>> GetAllowedActiveServiceIdsAsync(Guid manpowerTypeId, CancellationToken cancellationToken);
 
+    /// <summary>Services visible in flight details. Missing, inactive or out-of-station staff have none.</summary>
+    public async Task<IReadOnlySet<Guid>> GetAllowedActiveServiceIdsForStaffAsync(
+        Guid staffId, Guid stationId, CancellationToken cancellationToken)
+    {
+        var staff = await GetStaffMemberAsync(staffId, cancellationToken);
+        if (staff is null || !staff.IsActive || staff.StationId != stationId)
+            return new HashSet<Guid>();
+
+        return await GetAllowedActiveServiceIdsAsync(staff.ManpowerTypeId, cancellationToken);
+    }
+
     // Active catalog listings for the mobile offline cache (small, low-volatility lists that the
     // mobile client mirrors into its local database on each catalog refresh).
 

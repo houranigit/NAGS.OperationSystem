@@ -68,6 +68,17 @@ public sealed partial class FlightVisibilityScopeTests
             detail.CanShare.ShouldBeTrue();
         }
 
+        // A planning-only batch can be served from the first query, even with missing IDs.
+        using var plannedResponse = await client.PostAsJsonAsync(path,
+            new MobileFlightDetailsBatchRequest([unassigned, otherStation.Id, unknown]));
+        plannedResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var planned = (await plannedResponse.Content.ReadFromJsonAsync<MobileFlightDetailsBatchDto>())!;
+        planned.MissingFlightIds.ShouldBe([otherStation.Id, unknown], ignoreOrder: true);
+        var plannedDetail = planned.Items.ShouldHaveSingleItem();
+        plannedDetail.PlannedServices.ShouldHaveSingleItem().ServiceId.ShouldBe(refs.ServiceId);
+        plannedDetail.AllowedServiceIds!.ShouldContain(refs.ServiceId);
+        JsonSerializer.Serialize(plannedDetail).ShouldBe(JsonSerializer.Serialize(batch.Items.Single(item => item.Id == unassigned)));
+
         await SeedWorkArrivalAsync(admin, client, assigned);
         await SeedCompletedPlannedServiceAsync(client, assigned, refs.ServiceId, staff.StaffId);
         using var mixedResponse = await client.PostAsJsonAsync(path, request);
@@ -329,6 +340,11 @@ public sealed partial class FlightVisibilityScopeTests
         detail.Tasks!.Single().CanEdit.ShouldBeTrue();
         // Removing the allowance for this service leaves the shared Unknown service available.
         detail.AllowedServiceIds!.ShouldNotContain(refs.ServiceId);
+        using var batchResponse = await client.PostAsJsonAsync($"{Base}/flights/mobile/details/batch",
+            new MobileFlightDetailsBatchRequest([id]));
+        batchResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var batch = (await batchResponse.Content.ReadFromJsonAsync<MobileFlightDetailsBatchDto>())!;
+        JsonSerializer.Serialize(batch.Items.ShouldHaveSingleItem()).ShouldBe(JsonSerializer.Serialize(detail));
         detail.CanAddServices.ShouldBe((await OperationsBatchDetailAsync(owner, id)).CanAddServices);
         detail.CanAddTasks.ShouldBe(true);
         detail.CanSaveArrival.ShouldBeTrue();

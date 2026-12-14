@@ -159,10 +159,13 @@ public sealed class GetMobileFlightDetailsBatchQueryHandler(IOperationsDbContext
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
 
         var canOperate = user.HasPermission(OperationsPermissions.Flights.Operate);
-        var allowed = await new MasterDataResolver(masterData).AllowedServiceIdsForStaffAsync(
+        // MasterData and Identity use independent DbContexts.
+        var allowed = masterData.GetAllowedActiveServiceIdsForStaffAsync(
             actor.StaffMemberId, actor.StationId, cancellationToken);
-        var names = await FlightWorkAttribution.NamesAsync(userNames, flights.SelectMany(FlightWorkAttribution.UserIds), cancellationToken);
-        var allowedIds = allowed.IsSuccess ? allowed.Value : [];
+        var attribution = FlightWorkAttribution.NamesAsync(userNames, flights.SelectMany(FlightWorkAttribution.UserIds), cancellationToken);
+        await Task.WhenAll(allowed, attribution);
+        var allowedIds = (await allowed).Order().ToArray();
+        var names = await attribution;
         var items = flights.Select(flight => FlightDetails.MapOperational(
             flight, station.TimeZoneId, actor, canOperate, allowedIds, names, portalOnly: false)).ToArray();
         return new MobileFlightDetailsBatchDto(items, ids.Except(items.Select(item => item.Id)).ToArray());
