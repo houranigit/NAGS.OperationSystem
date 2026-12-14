@@ -127,47 +127,55 @@
 
     private async Task SubmitAsync()
     {
-        if (awaitingMfa)
-            await SubmitMfaAsync();
-        else
-            await SubmitPasswordAsync();
-    }
-
-    private async Task SubmitPasswordAsync()
-    {
-        errorMessage = null;
-
-        if (string.IsNullOrWhiteSpace(model.Email) || string.IsNullOrWhiteSpace(model.Password))
-        {
-            errorMessage = UiStrings.Auth.CredentialsRequired;
+        if (isSubmitting)
             return;
-        }
 
+        errorMessage = null;
         isSubmitting = true;
-
         try
         {
-            var outcome = await Auth.LoginAsync(model.Email, model.Password);
-            if (outcome.MfaRequired)
+            if (awaitingMfa)
             {
-                awaitingMfa = true;
-                passwordVisible = false;
-                mfaToken = outcome.MfaToken;
-                model.Password = string.Empty;
-                return;
+                if (string.IsNullOrWhiteSpace(model.MfaCode) || string.IsNullOrWhiteSpace(mfaToken))
+                {
+                    errorMessage = UiStrings.Auth.MfaCodeRequired;
+                    return;
+                }
+
+                await Auth.CompleteMfaLoginAsync(mfaToken, model.MfaCode.Trim());
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(model.Email) || string.IsNullOrWhiteSpace(model.Password))
+                {
+                    errorMessage = UiStrings.Auth.CredentialsRequired;
+                    return;
+                }
+
+                var outcome = await Auth.LoginAsync(model.Email, model.Password);
+                if (outcome.MfaRequired)
+                {
+                    awaitingMfa = true;
+                    passwordVisible = false;
+                    mfaToken = outcome.MfaToken;
+                    model.Password = string.Empty;
+                    return;
+                }
             }
 
             NavigateAfterLogin();
         }
-        catch (ApiException ex) when (ex.IsUnauthorized)
+        catch (ApiException ex)
         {
-            errorMessage = ex.ProblemCode == "Identity.Auth.LockedOut"
-                ? UiStrings.Auth.AccountLocked
-                : UiStrings.Auth.InvalidCredentials;
+            errorMessage = SignInError(ex, awaitingMfa);
         }
-        catch (ApiException)
+        catch (TaskCanceledException)
         {
-            errorMessage = UiStrings.Common.SomethingWentWrong;
+            errorMessage = UiStrings.Auth.SignInTimeout;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            errorMessage = UiStrings.Auth.SignInUnavailable;
         }
         finally
         {
@@ -175,35 +183,29 @@
         }
     }
 
-    private async Task SubmitMfaAsync()
+    internal static string SignInError(ApiException error, bool awaitingMfa)
     {
-        errorMessage = null;
+        if (awaitingMfa && error.StatusCode is 400 or 401)
+            return UiStrings.Auth.InvalidMfaCode;
 
-        if (string.IsNullOrWhiteSpace(model.MfaCode) || string.IsNullOrWhiteSpace(mfaToken))
-        {
-            errorMessage = UiStrings.Auth.MfaCodeRequired;
-            return;
-        }
+        if (error.IsUnauthorized)
+            return error.ProblemCode == "Identity.Auth.LockedOut"
+                ? UiStrings.Auth.AccountLocked
+                : UiStrings.Auth.InvalidCredentials;
 
-        isSubmitting = true;
+        var message = error.StatusCode switch
+        {
+            0 => UiStrings.Auth.SignInConnection,
+            408 or 504 => UiStrings.Auth.SignInTimeout,
+            429 when error.RetryAfterSeconds is int seconds && seconds > 1 => UiStrings.Auth.SignInRetryAfter(seconds),
+            429 => UiStrings.Auth.SignInRateLimited,
+            >= 500 and < 600 => UiStrings.Auth.SignInUnavailable,
+            _ => UiStrings.Auth.SignInFailed
+        };
 
-        try
-        {
-            await Auth.CompleteMfaLoginAsync(mfaToken, model.MfaCode.Trim());
-            NavigateAfterLogin();
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized || ex.StatusCode == 400)
-        {
-            errorMessage = UiStrings.Auth.InvalidMfaCode;
-        }
-        catch (ApiException)
-        {
-            errorMessage = UiStrings.Common.SomethingWentWrong;
-        }
-        finally
-        {
-            isSubmitting = false;
-        }
+        return error.RequestId is { } id
+            ? $"{message} {UiStrings.Auth.SupportReference(id[..12])}"
+            : message;
     }
 
     private void ResetMfaChallenge()

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -80,9 +82,9 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
             await jsRuntime.InvokeAsync<string>("operationsSystem.api.uploadFile", cancellationToken,
                 path, content, fileName, contentType, tokenStore.AccessToken, locale.Language, ifMatch, fields);
         }
-        catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+        catch (JSException ex) when (TryReadApiError(ex.Message, out var error))
         {
-            throw new ApiException(statusCode, responseBody);
+            throw error;
         }
     }
 
@@ -112,10 +114,10 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
                 var result = await JsonSerializer.DeserializeAsync<TResponse>(stream, JsonOptions, cancellationToken);
                 return result is null ? throw new JsonException("The response did not contain a result.") : result;
             }
-            catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+            catch (JSException ex) when (TryReadApiError(ex.Message, out var error))
             {
-                if (statusCode != 401 || !canRefresh || !await refresher.TryRefreshAsync(cancellationToken))
-                    throw new ApiException(statusCode, responseBody);
+                if (!error.IsUnauthorized || !canRefresh || !await refresher.TryRefreshAsync(cancellationToken))
+                    throw error;
 
                 canRefresh = false;
             }
@@ -135,10 +137,10 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
                     path, content, fileName, contentType, fallbackFileName, tokenStore.AccessToken, locale.Language, fields);
                 return;
             }
-            catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+            catch (JSException ex) when (TryReadApiError(ex.Message, out var error))
             {
-                if (statusCode != 401 || !canRefresh || !await refresher.TryRefreshAsync(cancellationToken))
-                    throw new ApiException(statusCode, responseBody);
+                if (!error.IsUnauthorized || !canRefresh || !await refresher.TryRefreshAsync(cancellationToken))
+                    throw error;
 
                 canRefresh = false;
             }
@@ -152,9 +154,9 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
             return await jsRuntime.InvokeAsync<BrowserFileContent>("operationsSystem.api.requestFile", cancellationToken,
                 path, tokenStore.AccessToken, locale.Language);
         }
-        catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+        catch (JSException ex) when (TryReadApiError(ex.Message, out var error))
         {
-            throw new ApiException(statusCode, responseBody);
+            throw error;
         }
     }
 
@@ -170,10 +172,10 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
                 return await jsRuntime.InvokeAsync<string>(method, cancellationToken,
                     path, tokenStore.AccessToken, locale.Language);
             }
-            catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+            catch (JSException ex) when (TryReadApiError(ex.Message, out var error))
             {
-                if (statusCode != 401 || !canRefresh || !await refresher.TryRefreshAsync(cancellationToken))
-                    throw new ApiException(statusCode, responseBody);
+                if (!error.IsUnauthorized || !canRefresh || !await refresher.TryRefreshAsync(cancellationToken))
+                    throw error;
 
                 canRefresh = false;
             }
@@ -193,23 +195,23 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
         {
             await InvokeDownloadAsync(path, fallbackFileName, cancellationToken);
         }
-        catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+        catch (JSException ex) when (TryReadApiError(ex.Message, out var error))
         {
             var isRefresh = path.Contains("/auth/refresh", StringComparison.Ordinal);
-            if (statusCode == 401 && !isRefresh && await refresher.TryRefreshAsync(cancellationToken))
+            if (error.IsUnauthorized && !isRefresh && await refresher.TryRefreshAsync(cancellationToken))
             {
                 try
                 {
                     await InvokeDownloadAsync(path, fallbackFileName, cancellationToken);
                     return;
                 }
-                catch (JSException retryEx) when (TryReadApiError(retryEx.Message, out var retryStatus, out var retryBody))
+                catch (JSException retryEx) when (TryReadApiError(retryEx.Message, out var retryError))
                 {
-                    throw new ApiException(retryStatus, retryBody);
+                    throw retryError;
                 }
             }
 
-            throw new ApiException(statusCode, responseBody);
+            throw error;
         }
     }
 
@@ -240,50 +242,29 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
         {
             return await InvokeAsync(method, path, body, ifMatch, cancellationToken);
         }
-        catch (JSException ex) when (TryReadApiError(ex.Message, out var statusCode, out var responseBody))
+        catch (JSException ex) when (TryReadApiError(ex.Message, out var error))
         {
-            // Transparently refresh once on a 401 (token expired mid-session) and retry. The refresh
-            // is single-flight, so many concurrent 401s share one refresh. The refresh endpoint
-            // itself is excluded to avoid recursion.
-            var isRefresh = path.Contains("/auth/refresh", StringComparison.Ordinal);
-            if (statusCode == 401 &&
-                isRefresh &&
-                ClientTokenRefresher.IsConsumedRefresh(ex.Message))
-            {
-                try
-                {
-                    // Another tab rotated the shared cookie. Retry once with its successor instead
-                    // of making this tab anonymous during startup or an explicit session reload.
-                    return await InvokeAsync(
-                        method,
-                        path,
-                        body,
-                        ifMatch,
-                        cancellationToken);
-                }
-                catch (JSException retryEx) when (
-                    TryReadApiError(
-                        retryEx.Message,
-                        out var retryStatus,
-                        out var retryBody))
-                {
-                    throw new ApiException(retryStatus, retryBody);
-                }
-            }
+            // A rejected password or MFA code is final. Refreshing an existing session
+            // and replaying the same submission would count a second failed attempt.
+            if (!error.IsUnauthorized || path is "/identity/auth/login" or "/identity/auth/login/mfa")
+                throw error;
 
-            if (statusCode == 401 && !isRefresh && await refresher.TryRefreshAsync(cancellationToken))
-            {
-                try
-                {
-                    return await InvokeAsync(method, path, body, ifMatch, cancellationToken);
-                }
-                catch (JSException retryEx) when (TryReadApiError(retryEx.Message, out var retryStatus, out var retryBody))
-                {
-                    throw new ApiException(retryStatus, retryBody);
-                }
-            }
+            // Retry once after refreshing an expired session, or with the successor
+            // cookie when a different tab already rotated this refresh token.
+            var canRetry = path.Contains("/auth/refresh", StringComparison.Ordinal)
+                ? error.ProblemCode == ClientTokenRefresher.ConsumedRefreshTokenProblemCode
+                : await refresher.TryRefreshAsync(cancellationToken);
+            if (!canRetry)
+                throw error;
 
-            throw new ApiException(statusCode, responseBody);
+            try
+            {
+                return await InvokeAsync(method, path, body, ifMatch, cancellationToken);
+            }
+            catch (JSException retryEx) when (TryReadApiError(retryEx.Message, out var retryError))
+            {
+                throw retryError;
+            }
         }
     }
 
@@ -307,10 +288,9 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
             tokenStore.AccessToken,
             locale.Language);
 
-    internal static bool TryReadApiError(string message, out int statusCode, out string responseBody)
+    internal static bool TryReadApiError(string message, [NotNullWhen(true)] out ApiException? exception)
     {
-        statusCode = 0;
-        responseBody = string.Empty;
+        exception = null;
 
         var jsonStart = message.IndexOf('{', StringComparison.Ordinal);
         if (jsonStart < 0)
@@ -332,8 +312,14 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
                 return false;
             }
 
-            statusCode = parsedStatus;
-            responseBody = body.GetString() ?? string.Empty;
+            var requestId = error.TryGetProperty("requestId", out var id) && id.ValueKind == JsonValueKind.String
+                ? id.GetString()
+                : null;
+            int? retryAfterSeconds = error.TryGetProperty("retryAfter", out var retry) && retry.ValueKind == JsonValueKind.String &&
+                int.TryParse(retry.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+                    ? seconds
+                    : null;
+            exception = new ApiException(parsedStatus, body.GetString() ?? string.Empty, requestId, retryAfterSeconds);
             return true;
         }
         catch (JsonException)

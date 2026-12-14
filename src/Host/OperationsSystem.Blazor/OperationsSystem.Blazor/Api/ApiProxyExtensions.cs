@@ -1,6 +1,7 @@
+using System.Buffers;
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
-using System.Buffers;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 
@@ -83,10 +84,11 @@ public static class ApiProxyExtensions
         return endpoints;
     }
 
-    private static async Task ProxyAsync(
+    internal static async Task ProxyAsync(
         HttpContext context,
         IHttpClientFactory httpClientFactory,
-        IOptions<ApiProxyOptions> options)
+        IOptions<ApiProxyOptions> options,
+        ILoggerFactory loggerFactory)
     {
         var path = context.Request.RouteValues["path"]?.ToString();
         if (HttpMethods.IsPut(context.Request.Method) && IsPortalFlightUploadPath(path))
@@ -104,15 +106,48 @@ public static class ApiProxyExtensions
 
         var targetUri = BuildTargetUri(context, options.Value);
         using var request = CreateProxyRequest(context, targetUri);
-        using var response = await httpClientFactory.CreateClient(ApiProxyHttpClient.Name)
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            using var response = await httpClientFactory.CreateClient(ApiProxyHttpClient.Name)
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
 
-        context.Response.StatusCode = (int)response.StatusCode;
-        CopyHeaders(response.Headers, context.Response.Headers);
-        CopyHeaders(response.Content.Headers, context.Response.Headers);
+            context.Response.StatusCode = (int)response.StatusCode;
+            CopyHeaders(response.Headers, context.Response.Headers);
+            CopyHeaders(response.Content.Headers, context.Response.Headers);
 
-        await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
+            await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or IOException or OperationCanceledException or TimeoutException &&
+            !context.RequestAborted.IsCancellationRequested && !context.Response.HasStarted &&
+            SignInOperation(path) is { } operation)
+        {
+            var status = ex is OperationCanceledException or TimeoutException || ex.InnerException is TimeoutException
+                ? StatusCodes.Status504GatewayTimeout
+                : StatusCodes.Status502BadGateway;
+            var requestId = Guid.NewGuid().ToString("N");
+            loggerFactory.CreateLogger(typeof(ApiProxyExtensions)).LogWarning(
+                "Portal {Operation} returned {StatusCode} after {ElapsedMs:F0} ms ({ExceptionType}). Request {RequestId}",
+                operation, status, Stopwatch.GetElapsedTime(started).TotalMilliseconds, ex.GetType().Name, requestId);
+
+            // An upstream body read may have failed after copying its headers, including Set-Cookie.
+            context.Response.Clear();
+            context.Response.StatusCode = status;
+            context.Response.Headers["X-Request-ID"] = requestId;
+            await context.Response.WriteAsJsonAsync(
+                new { status, title = "Sign-in service temporarily unavailable." }, context.RequestAborted);
+        }
     }
+
+    private static string? SignInOperation(string? path) => path?.TrimEnd('/').ToLowerInvariant() switch
+    {
+        "v1/identity/auth/login" => "Login",
+        "v1/identity/auth/login/mfa" => "MFA",
+        "v1/identity/auth/refresh" => "Refresh",
+        "v1/identity/me" => "Profile",
+        _ => null
+    };
 
     internal static bool IsPortalFlightUploadPath(string? path)
     {
@@ -218,13 +253,25 @@ public static class ApiProxyExtensions
                 request.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
         }
 
+        // Only the peer observed by this portal can supply the address for the API's rate limiter.
+        if (ClientAddress(context) is { } address)
+            request.Headers.Add("X-Forwarded-For", address);
+
         return request;
+    }
+
+    private static string? ClientAddress(HttpContext context)
+    {
+        var address = context.Connection.RemoteIpAddress;
+        return address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4().ToString() : address?.ToString();
     }
 
     private static async Task ProxyWebSocketAsync(HttpContext context, Uri targetHttpUri)
     {
         using var upstream = new ClientWebSocket();
         CopyWebSocketRequestHeaders(context.Request.Headers, upstream.Options);
+        if (ClientAddress(context) is { } address)
+            upstream.Options.SetRequestHeader("X-Forwarded-For", address);
 
         foreach (var protocol in context.WebSockets.WebSocketRequestedProtocols)
             upstream.Options.AddSubProtocol(protocol);
@@ -329,6 +376,11 @@ public static class ApiProxyExtensions
     internal static bool IsProxyManagedRequestHeader(string headerName, IReadOnlySet<string>? connectionHeaders = null) =>
         string.Equals(headerName, "Host", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(headerName, "Content-Length", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(headerName, "Forwarded", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(headerName, "X-Real-IP", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(headerName, "X-Request-ID", StringComparison.OrdinalIgnoreCase) ||
+        headerName.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
+        headerName.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase) ||
         IsHopByHopHeader(headerName, connectionHeaders);
 
     internal static bool IsHopByHopHeader(string headerName, IReadOnlySet<string>? connectionHeaders = null) =>

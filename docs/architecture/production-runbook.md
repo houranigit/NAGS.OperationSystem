@@ -22,7 +22,9 @@ Provide via environment variables or a secrets store (never in source control):
 | `Identity:Admin:Email`, `Identity:Admin:DisplayName` | Bootstrap administrator. **Leave `Identity:Admin:Password` unset in production** — the admin is then created as an emailed invitation (no default password). |
 | `Identity:ActivationUrlBase`, `Identity:PasswordResetUrlBase`, `Identity:EmailChangeConfirmUrlBase` | Public portal URLs for emailed activation, reset-password, and linked-email verification links. |
 | `EmailSettings:*` with `EnableEmailNotifications=true` | SMTP host, port, credentials, and sender. Sends account invitations, password resets, sign-in email confirmations, and opted-in work-order receipts. New messages include branded HTML and a plain-text alternative. |
-| `Security:RateLimit:AnonymousAuthPermitLimit` / `...WindowSeconds` | Defaults 10/60. Tune per environment. |
+| `Security:RateLimit:AnonymousAuthPermitLimit` / `Security:RateLimit:AnonymousAuthWindowSeconds` | Per client IP, per API process. Each of the two limits below uses these settings. Code defaults to 10 requests in 60 seconds. The source production file sets 20 in 60 seconds. Verify the site's separately provisioned values. |
+| `Security:TrustedProxies` | Optional API array of exact portal proxy IPs in addition to `127.0.0.1` and `::1`. The same-host IIS setup needs no entries when the portal uses loopback. |
+| `Logging:SignInLogDirectory` | Production API with Serilog enabled (default). Defaults to `App_Data/logs` under the API content root. Prefer a private directory outside release folders. |
 | `FileStorage:RootPath` | Persistent volume for customer logos (object/file storage, not the served path). |
 | `Notifications:Fcm:Enabled` | Set `true` in environments that deliver Android alerts. The persisted inbox and SignalR remain active when false. |
 | `Notifications:Fcm:Required` | Production defaults this to `true`, making startup fail until FCM is enabled and configured. Keep `false` only in local/test environments. |
@@ -223,6 +225,19 @@ Include Safari in the startup check. A fresh session without a refresh cookie re
 401 and must reach Sign in. JavaScript interop appends a browser-specific stack to API errors;
 the portal transport parses only the JSON envelope so Safari's stack cannot interrupt authorization.
 
+### Sign-in traffic
+
+Deploy the portal and API together. The portal replaces incoming forwarding headers with the
+client address it observes. The API accepts [one forwarded address from a trusted proxy](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0)
+before rate limiting. For a separate portal host, set `Security__TrustedProxies__0` on the API
+to the portal's source IP as seen by the API. Only trust a proxy that replaces client-supplied
+forwarding headers. Leave trust-all forwarding disabled. Verify the portal itself sees the client
+address if another load balancer sits in front of it.
+
+Web and mobile session refreshes use a separate [fixed window](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0)
+from sign-in, MFA and other anonymous account operations. Clients that share a public IP
+still share each limit. A 429 includes `Retry-After` in seconds. Wait for that interval before retrying.
+
 ## Data Protection
 
 MFA secrets, both formats of queued email bodies, and queued file attachments are encrypted with ASP.NET Core Data Protection. In production,
@@ -275,6 +290,25 @@ The current Operations baseline includes [opt-in work-order submission emails](.
 - **OpenTelemetry** (packages pinned at **1.15.3**, patched for CVE-2026-40894): ASP.NET Core + HTTP client tracing and metrics are enabled by default. Configure `OpenTelemetry:OtlpEndpoint` or standard `OTEL_EXPORTER_OTLP_ENDPOINT` to export to a collector. Health endpoints are excluded from trace instrumentation.
 - The transactional outbox retries failed integration events; notification transport fan-out records `DeliveredAtUtc` only after every transport attempt succeeds, so transient SignalR/FCM failures retry with the stable notification id. After `OutboxProcessor.MaxAttempts` (10) a message is **dead-lettered** (logged at Critical, left in the outbox with its `Error` for inspection) and no longer retried.
 - Station Staff account-type changes require enabled outbox dispatch. If the Users workspace still shows a pending change after a dispatch failure, locate the failed `StationStaffAccess*` outbox event by operation ID in Identity or MasterData. After correcting the failure, reset only that unprocessed row's `Attempts` and `Error` so dispatch retries the original event. Preserve the event ID and payload for inbox deduplication. Confirm the change reaches Completed or Failed and the staff link reflects that outcome. The same recovery applies to a failed delete-driven `PortalUserDeactivated` unlink.
+
+### Investigating sign-in failures
+
+1. Give the API app pool Modify access to the sign-in log directory only. Restrict read access to
+   operators. Keep the directory outside `wwwroot`. After deployment, open the portal in a fresh
+   browser and verify a refresh entry in `sign-in-YYYYMMDD.log`. The API rolls files daily or at
+   10 MiB and retains 14 files. Keep Serilog request logging at Information to include all outcomes.
+2. Search by the displayed support reference, the first 12 characters of the server-generated
+   `X-Request-ID`. The sign-in log records the full ID, timestamp with offset, matched auth or
+   profile route, HTTP status, elapsed milliseconds and, when available, retry delay, exception
+   type and SQL error number. It omits bodies, query strings, headers, IPs and exception messages.
+3. For portal-to-API transport failures, search the portal's warning logs for the same reference
+   under `OperationsSystem.Blazor.Api.ApiProxyExtensions` (502 for connection failures, 504 for
+   timeouts). Verify that the portal collects warnings. Requests that never reach the API have no
+   corresponding API entry.
+4. Compare both sites' [IIS W3C logs in UTC](https://learn.microsoft.com/en-us/iis/configuration/system.applicationhost/sites/site/logfile/).
+   Check login, MFA and refresh under `/api/v1/identity/auth/` and the subsequent
+   `GET /api/v1/identity/me`. A 401 on a fresh browser's refresh is expected. For 5xx responses,
+   correlate the time with application and SQL events and check API liveness and readiness.
 
 ## Backup / restore
 

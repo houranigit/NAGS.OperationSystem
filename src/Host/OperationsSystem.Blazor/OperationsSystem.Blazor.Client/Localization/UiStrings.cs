@@ -276,6 +276,13 @@ public static class UiStrings
         public static string CredentialsRequired => UiText.Get("Auth.CredentialsRequired", "Email and password are required.");
         public static string InvalidCredentials => UiText.Get("Auth.InvalidCredentials", "The email or password is incorrect.");
         public static string AccountLocked => UiText.Get("Auth.AccountLocked", "The account is temporarily locked. Please try again later.");
+        public static string SignInRateLimited => UiText.Get("Auth.SignInRateLimited", "Too many sign-in requests. Please wait a moment and try again.");
+        public static string SignInRetryAfter(int seconds) => string.Format(UiText.Get("Auth.SignInRetryAfter", "Too many sign-in requests. Try again in {0} seconds."), seconds);
+        public static string SignInConnection => UiText.Get("Auth.SignInConnection", "We couldn't reach the sign-in service. Check your connection and try again.");
+        public static string SignInTimeout => UiText.Get("Auth.SignInTimeout", "Sign-in timed out. Please try again.");
+        public static string SignInUnavailable => UiText.Get("Auth.SignInUnavailable", "Sign-in is temporarily unavailable. Please try again later.");
+        public static string SignInFailed => UiText.Get("Auth.SignInFailed", "We couldn't complete sign-in. Please contact your administrator.");
+        public static string SupportReference(string id) => string.Format(UiText.Get("Auth.SupportReference", "Support reference {0}"), id);
         public static string MfaTitle => UiText.Get("Auth.MfaTitle", "Verification required");
         public static string MfaSubtitle => UiText.Get("Auth.MfaSubtitle", "Enter an authenticator code or a recovery code to finish signing in.");
         public static string MfaCode => UiText.Get("Auth.MfaCode", "Authenticator or recovery code");

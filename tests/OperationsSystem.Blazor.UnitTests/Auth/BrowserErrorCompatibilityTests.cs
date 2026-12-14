@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
+using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.Pages;
 using OperationsSystem.Blazor.Client.State;
 using Shouldly;
 
@@ -31,11 +33,12 @@ public sealed class BrowserErrorCompatibilityTests
         const string body = "{\"detail\":\"A {brace} and \\\"quoted\\\" value\\nremain intact\",\"code\":\"Identity.Auth.RefreshTokenMissing\"}";
         var message = ApiError(401, body, stack);
 
-        var parsed = BrowserApiClient.TryReadApiError(message, out var status, out var responseBody);
+        var parsed = BrowserApiClient.TryReadApiError(message, out var error);
 
         parsed.ShouldBeTrue();
-        status.ShouldBe(401);
-        responseBody.ShouldBe(body);
+        error.ShouldNotBeNull();
+        error.StatusCode.ShouldBe(401);
+        error.ResponseBody.ShouldBe(body);
     }
 
     [Theory]
@@ -73,11 +76,66 @@ public sealed class BrowserErrorCompatibilityTests
     [InlineData("{\"status\":401,\"body\":\"unterminated")]
     public void Unrelated_or_malformed_js_errors_are_not_mistaken_for_api_errors(string message)
     {
-        var parsed = BrowserApiClient.TryReadApiError(message, out var status, out var body);
+        var parsed = BrowserApiClient.TryReadApiError(message, out var error);
 
         parsed.ShouldBeFalse();
-        status.ShouldBe(0);
-        body.ShouldBeEmpty();
+        error.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("/identity/auth/login", false)]
+    [InlineData("/identity/auth/login/mfa", true)]
+    public async Task Rejected_credentials_are_not_replayed_or_followed_by_refresh(string path, bool mfa)
+    {
+        var runtime = new QueuedJsRuntime(new JSException(ApiError(401, "{}", "")));
+        var tokens = new AuthTokenStore();
+        var locale = new LocaleState(runtime);
+        var api = new BrowserApiClient(runtime, tokens, locale, new ClientTokenRefresher(runtime, tokens, locale));
+
+        var error = await Should.ThrowAsync<ApiException>(() => api.PostAsync(path, new { }));
+
+        runtime.Paths.ShouldBe([path]);
+        Login.SignInError(error, mfa).ShouldBe(mfa ? UiStrings.Auth.InvalidMfaCode : UiStrings.Auth.InvalidCredentials);
+    }
+
+    [Theory]
+    [MemberData(nameof(BrowserStacks))]
+    public void Throttling_includes_server_delay_and_only_a_short_support_reference(string stack)
+    {
+        var message = JsonSerializer.Serialize(new
+        {
+            status = 429,
+            body = "Internal details",
+            requestId = "ab0123456789abcdef0123456789abcd",
+            retryAfter = "17"
+        }) + stack;
+
+        BrowserApiClient.TryReadApiError(message, out var error).ShouldBeTrue();
+
+        var expected = UiStrings.Auth.SignInRetryAfter(17) + " " + UiStrings.Auth.SupportReference("ab0123456789");
+        Login.SignInError(error!, false).ShouldBe(expected);
+        Login.SignInError(error!, true).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Invalid_headers_and_error_details_are_not_displayed_during_sign_in()
+    {
+        const string message = """{"status":429,"body":"Internal details","requestId":"untrusted","retryAfter":"-1"}""";
+
+        BrowserApiClient.TryReadApiError(message, out var error).ShouldBeTrue();
+
+        Login.SignInError(error!, false).ShouldBe(UiStrings.Auth.SignInRateLimited);
+    }
+
+    [Fact]
+    public void Sign_in_distinguishes_service_connectivity_timeout_and_account_failures()
+    {
+        var locked = new ApiException(401, """{"code":"Identity.Auth.LockedOut"}""");
+        Login.SignInError(locked, false).ShouldBe(UiStrings.Auth.AccountLocked);
+        Login.SignInError(new ApiException(400, ""), true).ShouldBe(UiStrings.Auth.InvalidMfaCode);
+        Login.SignInError(new ApiException(0, ""), false).ShouldBe(UiStrings.Auth.SignInConnection);
+        Login.SignInError(new ApiException(504, ""), true).ShouldBe(UiStrings.Auth.SignInTimeout);
+        Login.SignInError(new ApiException(503, "Internal details"), false).ShouldBe(UiStrings.Auth.SignInUnavailable);
     }
 
     [Fact]

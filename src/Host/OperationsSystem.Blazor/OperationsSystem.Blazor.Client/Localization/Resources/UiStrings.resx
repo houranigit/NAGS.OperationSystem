@@ -52,6 +52,13 @@
   <data name="Auth.CredentialsRequired" xml:space="preserve"><value>Email and password are required.</value></data>
   <data name="Auth.InvalidCredentials" xml:space="preserve"><value>The email or password is incorrect.</value></data>
   <data name="Auth.AccountLocked" xml:space="preserve"><value>The account is temporarily locked. Please try again later.</value></data>
+  <data name="Auth.SignInRateLimited" xml:space="preserve"><value>Too many sign-in requests. Please wait a moment and try again.</value></data>
+  <data name="Auth.SignInRetryAfter" xml:space="preserve"><value>Too many sign-in requests. Try again in {0} seconds.</value></data>
+  <data name="Auth.SignInConnection" xml:space="preserve"><value>We couldn't reach the sign-in service. Check your connection and try again.</value></data>
+  <data name="Auth.SignInTimeout" xml:space="preserve"><value>Sign-in timed out. Please try again.</value></data>
+  <data name="Auth.SignInUnavailable" xml:space="preserve"><value>Sign-in is temporarily unavailable. Please try again later.</value></data>
+  <data name="Auth.SignInFailed" xml:space="preserve"><value>We couldn't complete sign-in. Please contact your administrator.</value></data>
+  <data name="Auth.SupportReference" xml:space="preserve"><value>Support reference {0}</value></data>
   <data name="Auth.MfaTitle" xml:space="preserve"><value>Verification required</value></data>
   <data name="Auth.MfaSubtitle" xml:space="preserve"><value>Enter an authenticator code or a recovery code to finish signing in.</value></data>
   <data name="Auth.MfaCode" xml:space="preserve"><value>Authenticator or recovery code</value></data>

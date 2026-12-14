@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -30,9 +31,11 @@ using Operations.Application.Behaviors;
 using OperationsSystem.Api.Mobile;
 using Operations.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using OperationsSystem.Api;
 using OperationsSystem.Api.OpenTelemetry;
 using Scalar.AspNetCore;
 using Serilog;
@@ -43,11 +46,16 @@ AddLocalConfigurationFile(builder);
 var useSerilog = builder.Configuration.GetValue<bool?>("Logging:UseSerilog") ?? true;
 if (useSerilog)
 {
-    builder.Host.UseSerilog((context, services, configuration) => configuration
-        .ReadFrom.Configuration(context.Configuration)
-        .ReadFrom.Services(services)
-        .Enrich.FromLogContext()
-        .WriteTo.Console());
+    builder.Host.UseSerilog((context, services, configuration) =>
+    {
+        configuration.ReadFrom.Configuration(context.Configuration)
+            .ReadFrom.Services(services)
+            .Enrich.FromLogContext()
+            .WriteTo.Console();
+
+        if (context.HostingEnvironment.IsProduction())
+            SignInDiagnostics.AddLogFile(configuration, context);
+    });
 }
 
 builder.Services.AddProblemDetails(options =>
@@ -187,27 +195,57 @@ builder.Services.AddPermissionAuthorization();
 builder.Services.AddHttpUserContext();
 builder.Services.AddHttpAuditContext();
 
-// Rate limit abuse-prone anonymous auth endpoints, partitioned by client IP. Limited callers get a
-// 429 instead of a chance to brute-force credentials or enumerate accounts.
+// Accept one client address from the local IIS portal or an explicitly configured proxy.
+var forwarded = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor,
+    ForwardLimit = 1
+};
+forwarded.KnownIPNetworks.Clear();
+forwarded.KnownProxies.Clear();
+forwarded.KnownProxies.Add(IPAddress.Loopback);
+forwarded.KnownProxies.Add(IPAddress.IPv6Loopback);
+foreach (var address in builder.Configuration.GetSection("Security:TrustedProxies").Get<string[]>() ?? [])
+    forwarded.KnownProxies.Add(IPAddress.Parse(address));
+
 var authPermitLimit = builder.Configuration.GetValue("Security:RateLimit:AnonymousAuthPermitLimit", 10);
 var authWindowSeconds = builder.Configuration.GetValue("Security:RateLimit:AnonymousAuthWindowSeconds", 60);
+RateLimitPartition<string> ByClientIp(HttpContext context)
+{
+    var ip = context.Connection.RemoteIpAddress;
+    if (ip?.IsIPv4MappedToIPv6 == true)
+        ip = ip.MapToIPv4();
+
+    return RateLimitPartition.GetFixedWindowLimiter(ip?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+    {
+        PermitLimit = authPermitLimit,
+        Window = TimeSpan.FromSeconds(authWindowSeconds),
+        QueueLimit = 0
+    });
+}
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy(RateLimitPolicies.AnonymousAuth, httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = authPermitLimit,
-                Window = TimeSpan.FromSeconds(authWindowSeconds),
-                QueueLimit = 0
-            }));
+    options.AddPolicy(RateLimitPolicies.AnonymousAuth, ByClientIp);
+    options.AddPolicy(RateLimitPolicies.SessionRefresh, ByClientIp);
+    options.OnRejected = (rejected, _) =>
+    {
+        if (rejected.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            rejected.HttpContext.Response.Headers.RetryAfter =
+                Math.Max(1, Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return ValueTask.CompletedTask;
+    };
 });
 
 var app = builder.Build();
 
 WarnForSlowSqlConnectionSettings(app.Logger, app.Configuration);
+
+app.UseForwardedHeaders(forwarded);
 
 // Assign/propagate a correlation id per request and enrich logs with it.
 app.Use(async (context, next) =>
@@ -217,13 +255,31 @@ app.Use(async (context, next) =>
         ? existing.ToString()
         : context.TraceIdentifier;
 
-    context.Response.Headers[header] = correlationId;
+    // Exception handling can clear response headers before writing a 500.
+    var requestId = Guid.NewGuid().ToString("N");
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers[header] = correlationId;
+        context.Response.Headers["X-Request-ID"] = requestId;
+        return Task.CompletedTask;
+    });
+    using (Serilog.Context.LogContext.PushProperty("SupportId", requestId))
     using (Serilog.Context.LogContext.PushProperty("CorrelationId", correlationId))
         await next();
 });
 
 if (useSerilog)
-    app.UseSerilogRequestLogging();
+{
+    app.UseSerilogRequestLogging(options =>
+    {
+        options.EnrichDiagnosticContext = SignInDiagnostics.Enrich;
+        var defaultLevel = options.GetLevel;
+        options.GetLevel = (context, elapsed, error) =>
+            error is null && context.Response.StatusCode == StatusCodes.Status429TooManyRequests
+                ? Serilog.Events.LogEventLevel.Warning
+                : defaultLevel(context, elapsed, error);
+    });
+}
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

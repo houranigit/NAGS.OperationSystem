@@ -4,12 +4,14 @@ namespace OperationsSystem.Blazor.Client.Api;
 
 public sealed class ApiException : Exception
 {
-    public ApiException(int statusCode, string responseBody)
+    public ApiException(int statusCode, string responseBody, string? requestId = null, int? retryAfterSeconds = null)
         : base($"API request failed with status code {statusCode}.")
     {
         StatusCode = statusCode;
         ResponseBody = responseBody;
         ProblemCode = ReadProblemCode(responseBody);
+        RequestId = requestId is { Length: 32 } && Guid.TryParseExact(requestId, "N", out _) ? requestId : null;
+        RetryAfterSeconds = retryAfterSeconds > 0 ? retryAfterSeconds : null;
     }
 
     public int StatusCode { get; }
@@ -17,6 +19,10 @@ public sealed class ApiException : Exception
     public string ResponseBody { get; }
 
     public string? ProblemCode { get; }
+
+    public string? RequestId { get; }
+
+    public int? RetryAfterSeconds { get; }
 
     public bool IsForbidden => StatusCode == 403;
 
@@ -32,7 +38,8 @@ public sealed class ApiException : Exception
         try
         {
             using var document = JsonDocument.Parse(responseBody);
-            return document.RootElement.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String
                 ? code.GetString()
                 : null;
         }

@@ -25,6 +25,7 @@ dist/
 !.env.main.example
 appsettings.*.local.json
 src/Host/OperationsSystem.Api/App_Data/firebase-admin.json
+src/Host/OperationsSystem.Api/App_Data/logs/
 *.jks
 *.keystore
 *.p12

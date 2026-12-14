@@ -56,6 +56,13 @@
   <data name="Auth.CredentialsRequired" xml:space="preserve"><value>البريد الإلكتروني وكلمة المرور مطلوبة.</value></data>
   <data name="Auth.InvalidCredentials" xml:space="preserve"><value>البريد الإلكتروني أو كلمة المرور غير صحيحة.</value></data>
   <data name="Auth.AccountLocked" xml:space="preserve"><value>تم قفل الحساب مؤقتًا. يرجى المحاولة مرة أخرى لاحقًا.</value></data>
+  <data name="Auth.SignInRateLimited" xml:space="preserve"><value>طلبات تسجيل الدخول كثيرة. يُرجى الانتظار قليلًا ثم المحاولة مرة أخرى.</value></data>
+  <data name="Auth.SignInRetryAfter" xml:space="preserve"><value>طلبات تسجيل الدخول كثيرة. يُرجى إعادة المحاولة بعد {0} ثانية.</value></data>
+  <data name="Auth.SignInConnection" xml:space="preserve"><value>تعذّر الاتصال بخدمة تسجيل الدخول. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.</value></data>
+  <data name="Auth.SignInTimeout" xml:space="preserve"><value>انتهت مهلة تسجيل الدخول. يُرجى المحاولة مرة أخرى.</value></data>
+  <data name="Auth.SignInUnavailable" xml:space="preserve"><value>خدمة تسجيل الدخول غير متاحة مؤقتًا. يُرجى المحاولة مرة أخرى لاحقًا.</value></data>
+  <data name="Auth.SignInFailed" xml:space="preserve"><value>تعذّر إكمال تسجيل الدخول. يُرجى التواصل مع مسؤول النظام.</value></data>
+  <data name="Auth.SupportReference" xml:space="preserve"><value>الرقم المرجعي للدعم الفني &#x2066;{0}&#x2069;</value></data>
   <data name="Auth.MfaTitle" xml:space="preserve"><value>التحقق مطلوب</value></data>
   <data name="Auth.MfaSubtitle" xml:space="preserve"><value>أدخل رمز تطبيق المصادقة أو رمز استرداد لإكمال تسجيل الدخول.</value></data>
   <data name="Auth.MfaCode" xml:space="preserve"><value>رمز المصادقة أو الاسترداد</value></data>

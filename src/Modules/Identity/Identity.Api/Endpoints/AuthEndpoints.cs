@@ -98,7 +98,7 @@ internal static class AuthEndpoints
 
             AuthCookies.SetRefreshToken(http, result.Value);
             return Results.Ok(new AccessTokenResponse(result.Value.AccessToken, result.Value.AccessTokenExpiresAtUtc));
-        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.AnonymousAuth);
+        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.SessionRefresh);
 
         auth.MapPost("/logout", async (ISender sender, HttpContext http, CancellationToken ct) =>
         {
@@ -155,7 +155,7 @@ internal static class AuthEndpoints
             return result.IsFailure
                 ? ApiResults.Problem(result.Error)
                 : Results.Ok(ToMobileTokens(result.Value));
-        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.AnonymousAuth);
+        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.SessionRefresh);
 
         mobile.MapPost("/logout", async (MobileLogoutRequest request, ISender sender, CancellationToken ct) =>
         {

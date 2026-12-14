@@ -1,6 +1,11 @@
+using System.Net;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using OperationsSystem.Blazor.Api;
 using Shouldly;
-using Microsoft.AspNetCore.Http;
 
 namespace OperationsSystem.Blazor.UnitTests.Api;
 
@@ -48,6 +53,118 @@ public sealed class ApiProxyExtensionsTests
     {
         ApiProxyExtensions.IsProxyManagedRequestHeader("Authorization").ShouldBeFalse();
         ApiProxyExtensions.IsProxyManagedRequestHeader("Content-Type").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("::ffff:192.0.2.20", "192.0.2.20")]
+    [InlineData("2001:db8::7", "2001:db8::7")]
+    [InlineData(null, null)]
+    public async Task Proxy_forwards_only_the_observed_peer_and_preserves_the_api_rate_limit_response(
+        string? peer, string? expected)
+    {
+        var context = PortalRequest("v1/identity/auth/login");
+        context.Connection.RemoteIpAddress = peer is null ? null : IPAddress.Parse(peer);
+        context.Request.Headers["x-FORWARDED-for"] = new[] { "192.0.2.10", "192.0.2.11" };
+        context.Request.Headers.Connection = "X-Forwarded-For";
+        context.Request.Headers["Forwarded"] = "for=192.0.2.12";
+        context.Request.Headers["X-Real-IP"] = "192.0.2.13";
+        context.Request.Headers["X-Request-ID"] = "client-supplied";
+        var reference = Guid.NewGuid().ToString("N");
+        using var upstream = new Upstream(request =>
+        {
+            var actual = request.Headers.TryGetValues("X-Forwarded-For", out var values) ? values.Single() : null;
+            actual.ShouldBe(expected);
+            request.Headers.Contains("Forwarded").ShouldBeFalse();
+            request.Headers.Contains("X-Real-IP").ShouldBeFalse();
+            request.Headers.Contains("X-Request-ID").ShouldBeFalse();
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.Add("X-Request-ID", reference);
+            response.Headers.Add("Retry-After", "17");
+            return response;
+        });
+
+        await SendAsync(context, upstream);
+
+        context.Response.StatusCode.ShouldBe(429);
+        context.Response.Headers.RetryAfter.ToString().ShouldBe("17");
+        context.Response.Headers["X-Request-ID"].ToString().ShouldBe(reference);
+    }
+
+    [Theory]
+    [InlineData("v1/identity/auth/login", 502)]
+    [InlineData("v1/identity/auth/login/mfa", 504)]
+    [InlineData("v1/identity/auth/refresh", 502)]
+    [InlineData("v1/identity/me", 504)]
+    public async Task Sign_in_transport_failures_return_a_safe_reference_that_matches_the_warning(string path, int status)
+    {
+        var context = PortalRequest(path);
+        context.Request.QueryString = new QueryString("?detail=private-query");
+        Exception failure = status == 504
+            ? new TaskCanceledException("private-timeout")
+            : new HttpRequestException("private-transport");
+        using var upstream = new Upstream(_ => throw failure);
+        using var logs = new WarningLog();
+
+        await SendAsync(context, upstream, logs);
+
+        context.Response.StatusCode.ShouldBe(status);
+        var reference = context.Response.Headers["X-Request-ID"].ToString();
+        Guid.TryParseExact(reference, "N", out _).ShouldBeTrue();
+        logs.Warning.ShouldContain(reference);
+        logs.Warning.ShouldNotContain("private-");
+        var body = Encoding.UTF8.GetString(((MemoryStream)context.Response.Body).ToArray());
+        body.ShouldNotBeEmpty();
+        body.ShouldNotContain("private-");
+    }
+
+    [Fact]
+    public async Task Client_cancellation_and_unrelated_routes_do_not_produce_sign_in_gateway_errors()
+    {
+        var login = PortalRequest("v1/identity/auth/login");
+        login.RequestAborted = new CancellationToken(canceled: true);
+        using var cancelled = new Upstream(_ => throw new OperationCanceledException(login.RequestAborted));
+        await Should.ThrowAsync<OperationCanceledException>(() => SendAsync(login, cancelled));
+        login.Response.Headers.ContainsKey("X-Request-ID").ShouldBeFalse();
+
+        using var unavailable = new Upstream(_ => throw new HttpRequestException());
+        await Should.ThrowAsync<HttpRequestException>(() => SendAsync(PortalRequest("v1/operations/flights"), unavailable));
+    }
+
+    private static DefaultHttpContext PortalRequest(string path)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = path == "v1/identity/me" ? HttpMethods.Get : HttpMethods.Post;
+        context.Request.RouteValues["path"] = path;
+        context.Response.Body = new MemoryStream();
+        return context;
+    }
+
+    private static Task SendAsync(HttpContext context, IHttpClientFactory upstream, ILoggerFactory? logs = null) =>
+        ApiProxyExtensions.ProxyAsync(context, upstream, Options.Create(new ApiProxyOptions()), logs ?? NullLoggerFactory.Instance);
+
+    private sealed class Upstream(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(send(request));
+    }
+
+    private sealed class WarningLog : ILoggerFactory, ILogger
+    {
+        public string Warning { get; private set; } = string.Empty;
+        public ILogger CreateLogger(string categoryName) => this;
+        public void AddProvider(ILoggerProvider provider) { }
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            logLevel.ShouldBe(LogLevel.Warning);
+            exception.ShouldBeNull();
+            Warning = formatter(state, exception);
+        }
     }
 
     [Fact]

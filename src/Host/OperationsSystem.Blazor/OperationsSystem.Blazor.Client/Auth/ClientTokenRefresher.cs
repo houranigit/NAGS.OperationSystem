@@ -74,7 +74,9 @@ public sealed class ClientTokenRefresher(IJSRuntime jsRuntime, AuthTokenStore to
                 }
                 catch (JSException ex) when (
                     attempt == 0 &&
-                    IsConsumedRefresh(ex.Message))
+                    BrowserApiClient.TryReadApiError(ex.Message, out var error) &&
+                    error.IsUnauthorized &&
+                    error.ProblemCode == ConsumedRefreshTokenProblemCode)
                 {
                     await Task.Yield();
                 }
@@ -93,21 +95,6 @@ public sealed class ClientTokenRefresher(IJSRuntime jsRuntime, AuthTokenStore to
             lock (_lock)
                 _inFlight = null;
         }
-    }
-
-    internal static bool IsConsumedRefresh(string message)
-    {
-        if (!BrowserApiClient.TryReadApiError(
-                message,
-                out var statusCode,
-                out var responseBody) ||
-            statusCode != 401)
-        {
-            return false;
-        }
-
-        return new ApiException(statusCode, responseBody).ProblemCode ==
-               ConsumedRefreshTokenProblemCode;
     }
 
     private void Fail()

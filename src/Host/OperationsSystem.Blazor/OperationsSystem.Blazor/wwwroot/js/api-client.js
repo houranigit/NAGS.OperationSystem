@@ -87,12 +87,24 @@ window.operationsSystem.api = {
         options.body = JSON.stringify(body);
       }
 
-      const response = await fetch(`/api/v1${path}`, options);
+      let response;
+      try {
+        response = await fetch(`/api/v1${path}`, options);
+      } catch (error) {
+        // A failed fetch has no HTTP response. Keep sign-in and session restoration
+        // usable without sending browser exception details to the login form.
+        if (error instanceof TypeError && (path === "/identity/me" || path.startsWith("/identity/auth/"))) {
+          throw new Error(JSON.stringify({ status: 0, body: "" }));
+        }
+        throw error;
+      }
       if (!response.ok) {
         const text = await response.text();
         throw new Error(JSON.stringify({
           status: response.status,
           body: streamResponse ? text.slice(0, 8192) : text,
+          requestId: response.headers.get("X-Request-ID"),
+          retryAfter: response.headers.get("Retry-After"),
         }));
       }
 
