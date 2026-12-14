@@ -75,8 +75,21 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
         var matches = FlightListQuery.MatchPortalRegister(flights, request.Sort, request.FlightType, request.Statuses, now,
             request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
 
+        var total = await matches.LongCountAsync(cancellationToken);
+        if (paging.IsOutOfRange(total))
+            return paging.Empty<FlightListItemDto>(total);
+
+        var page = matches.Skip(paging.Skip).Take(paging.PageSize);
+        if (!request.WorkOrdersOnly && paging.Skip > 0)
+        {
+            // Keep the page boundary inside the SQL projection so skipped flights don't
+            // pay for detail subqueries. The inner query has already applied every filter.
+            var orderedPage = FlightListQuery.ApplySort(page.Select(match => match.Flight), request.Sort);
+            page = FlightListQuery.MatchReportFilters(orderedPage, FlightListType.All, null, now, null, null);
+        }
+
         var query =
-            from match in matches
+            from match in page
             let flight = match.Flight
             let cancellation = flight.CancellationSubmissions.OrderByDescending(item => item.IsAccepted)
                 .ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id)
@@ -120,7 +133,6 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
                 match.HasDepartureSubmission,
                 match.HasCancellationSubmission,
                 match.HasWorkOrderRecords,
-                match.HasOperationalRecords,
                 ServiceRecordCount = flight.ServiceRecords.Count,
                 TaskRecordCount = flight.TaskRecords.Count,
                 HasOpenServiceRecords = flight.ServiceRecords.Any(service => service.Window.ToUtc == null),
@@ -133,11 +145,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
                 match.Status
             };
 
-        var total = await query.LongCountAsync(cancellationToken);
-        if (paging.IsOutOfRange(total))
-            return paging.Empty<FlightListItemDto>(total);
-
-        var items = await query.Skip(paging.Skip).Take(paging.PageSize).ToListAsync(cancellationToken);
+        var items = await query.ToListAsync(cancellationToken);
         ILookup<Guid, string>? assignedEmployeeNames = null;
         if (!request.WorkOrdersOnly)
         {
@@ -166,11 +174,11 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             item.StationId, item.HasArrivalSubmission, item.HasDepartureSubmission, item.HasCancellationSubmission,
             item.Status.ToString(), item.ApprovalStatus, item.ApprovedByDisplayName, item.ApprovedAtUtc,
             item.ApprovedReturnToRampSequence, item.ApprovalNumber, item.IsAdHocFlight, item.ActualArrivalUtc,
-            item.ReturnedToRampUtc, item.IsOnCall, item.HasOperationalRecords, item.ActualDepartureUtc,
+            item.ReturnedToRampUtc, item.IsOnCall, item.HasWorkOrderRecords || item.HasCancellationSubmission, item.ActualDepartureUtc,
             item.CanceledAtUtc, item.HasWorkOrderRecords, item.CancellationType?.ToString(),
             item.ServiceRecordCount, item.TaskRecordCount, item.HasOpenServiceRecords, item.HasOpenTaskRecords,
             CanDelete: !item.IsDiscoveryOnly && user is not null && FlightDeletionAccess.CanDelete(portalScope, user, item.CreatedByUserId,
-                item.HasBeenEditedByAnotherUser, item.HasOperationalRecords),
+                item.HasBeenEditedByAnotherUser, item.HasWorkOrderRecords || item.HasCancellationSubmission),
             AssignedEmployeeNames: assignedEmployeeNames?[item.Id].ToArray(),
             IsDiscoveryOnly: item.IsDiscoveryOnly, IsFlight: item.IsFlight,
             ToolCount: item.ToolCount, MaterialCount: item.MaterialCount, GeneralSupportCount: item.GeneralSupportCount,

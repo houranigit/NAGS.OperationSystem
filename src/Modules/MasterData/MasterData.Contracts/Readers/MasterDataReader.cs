@@ -88,6 +88,8 @@ public interface IMasterDataReader
 
     public Task<ManpowerTypeReadSnapshot?> GetManpowerTypeAsync(Guid id, CancellationToken cancellationToken);
 
+    public Task<IReadOnlyList<ManpowerTypeReadSnapshot>> GetManpowerTypesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>
     /// Returns active performed-service ids explicitly allowed for an active manpower type.
     /// An unknown or inactive manpower type returns an empty set.

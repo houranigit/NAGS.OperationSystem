@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using ClosedXML.Excel;
+using MasterData.Contracts.Seeding;
 using Operations.Application.Contracts;
 using Shouldly;
 
@@ -56,6 +57,36 @@ public sealed partial class FlightVisibilityScopeTests
         (await pdf.Content.ReadAsByteArrayAsync()).AsSpan().StartsWith("%PDF-"u8).ShouldBeTrue();
         using var invalid = await exportClient.GetAsync($"{Base}/flights/export?format=csv&report=billing&{query}");
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Flight_export_keeps_separate_usages_of_the_same_material_on_a_flight_and_a_task()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var actor = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var client = actor.Client;
+        var arrival = DateTimeOffset.UtcNow.AddHours(-1);
+        var id = await SchedulePortalFlightAtAsync(admin, refs, "9306", arrival, [actor.StaffId]);
+        var flight = await PortalOperationsDetailAsync(client, id);
+        var taskId = Guid.NewGuid();
+        var material = new SaveFlightTaskResourceRequest(Guid.NewGuid(), WellKnownMasterDataIds.UnknownMaterial, 2.5m, Notes: "Stock");
+        var task = OperationsBatchClosedTask(actor.StaffId, arrival.AddMinutes(5), arrival.AddMinutes(25)) with
+        {
+            Materials = [material with { Id = Guid.NewGuid(), Quantity = 3m }]
+        };
+        var input = new SaveFlightOperationsBatchRequest(
+            Arrival: new(arrival, await OperationsBatchAircraftAsync(admin), "HZ-EXPORT", null, null),
+            TaskChanges: [new(taskId, task)], Materials: [material]);
+        using var saved = await WritePortalOperationsAsync(client, id, HttpMethod.Put, "batch", input, flight.RowVersion);
+        saved.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var bytes = await admin.GetByteArrayAsync($"{Base}/flights/export?format=xlsx&workOrdersOnly=true&customerId={refs.CustomerId}");
+        using var workbook = new XLWorkbook(new MemoryStream(bytes));
+        var rows = workbook.Worksheet("Flight Breakdown").RowsUsed().Where(row => row.Cell(29).GetString() == "Material").ToArray();
+        rows.Length.ShouldBe(2);
+        rows.Single(row => row.Cell(43).IsEmpty()).Cell(36).GetValue<decimal>().ShouldBe(2.5m);
+        rows.Single(row => row.Cell(43).GetString() == taskId.ToString()).Cell(36).GetValue<decimal>().ShouldBe(3m);
     }
 
     [Fact]

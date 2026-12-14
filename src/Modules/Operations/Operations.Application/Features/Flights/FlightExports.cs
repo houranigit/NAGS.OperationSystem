@@ -53,29 +53,56 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
     internal async Task<Result<IReadOnlyList<FlightExportRowDto>>> LoadAsync(
         IQueryable<Flight> visible, IQueryable<FlightListQuery.ReportMatch> sortedMatches, bool includeManpower, CancellationToken ct)
     {
-        var matches = await sortedMatches
-            .Select(item => new { item.Flight.Id, item.Status, item.IsPerLanding }).ToListAsync(ct);
+        var matches = await sortedMatches.Select(item => new
+        {
+            item.Flight.Id,
+            item.Status,
+            item.IsPerLanding,
+            item.HasArrivalSubmission,
+            item.HasDepartureSubmission,
+            item.HasCancellationSubmission,
+            HasRamps = item.Flight.ReturnToRamps.Any(),
+            HasServices = item.Flight.ServiceRecords.Any(),
+            HasTasks = item.Flight.TaskRecords.Any(),
+            HasResources = item.Flight.Tools.Any() || item.Flight.Materials.Any() || item.Flight.GeneralSupports.Any()
+        }).ToListAsync(ct);
         if (matches.Count == 0)
             return Array.Empty<FlightExportRowDto>();
 
+        // Keep the original visibility predicate on every read. A single collection parameter
+        // avoids expanding the full export into thousands of SQL parameters per command.
         var ids = matches.Select(match => match.Id).ToArray();
-        // Reapply the same scoped base query when hydrating the operational snapshot.
-        var flights = await visible.Where(flight => ids.Contains(flight.Id)).AsSplitQuery()
-            .Include(flight => flight.PlannedServices)
-            .Include(flight => flight.AssignedEmployees)
-            .Include(flight => flight.ArrivalSubmissions)
-            .Include(flight => flight.DepartureSubmissions)
-            .Include(flight => flight.CancellationSubmissions)
-            .Include(flight => flight.ReturnToRamps)
-            .Include(flight => flight.Tools)
-            .Include(flight => flight.Materials)
-            .Include(flight => flight.GeneralSupports)
-            .Include(flight => flight.ServiceRecords).ThenInclude(service => service.Performers)
-            .Include(flight => flight.TaskRecords).ThenInclude(task => task.Performers)
-            .Include(flight => flight.TaskRecords).ThenInclude(task => task.Tools)
-            .Include(flight => flight.TaskRecords).ThenInclude(task => task.Materials)
-            .Include(flight => flight.TaskRecords).ThenInclude(task => task.GeneralSupports)
-            .ToDictionaryAsync(flight => flight.Id, ct);
+        var selected = visible.Where(flight => EF.Parameter(ids).Contains(flight.Id));
+        var query = selected.AsSplitQuery();
+        if (matches.Any(match => match.HasArrivalSubmission))
+            query = query.Include(flight => flight.ArrivalSubmissions);
+        if (matches.Any(match => match.HasDepartureSubmission))
+            query = query.Include(flight => flight.DepartureSubmissions);
+        if (matches.Any(match => match.HasCancellationSubmission))
+            query = query.Include(flight => flight.CancellationSubmissions);
+        if (matches.Any(match => match.HasRamps))
+            query = query.Include(flight => flight.ReturnToRamps);
+        if (matches.Any(match => match.HasServices))
+            query = query.Include(flight => flight.ServiceRecords).ThenInclude(service => service.Performers);
+        if (matches.Any(match => match.HasTasks))
+            query = query.Include(flight => flight.TaskRecords).ThenInclude(task => task.Performers);
+        var flights = await query.ToDictionaryAsync(flight => flight.Id, ct);
+
+        // Preserve the split query's flight ordering for the two ID lists used by Excel.
+        // Only the IDs and display names are needed, even for large station rosters.
+        var planning = visible.Where(flight => ids.Contains(flight.Id));
+        var services = await planning.SelectMany(flight => flight.PlannedServices)
+            .OrderBy(service => service.FlightId)
+            .Select(service => new { service.FlightId, service.Service.ServiceId, service.Service.Name })
+            .ToListAsync(ct);
+        var employees = await planning.SelectMany(flight => flight.AssignedEmployees)
+            .OrderBy(assignment => assignment.FlightId)
+            .Select(assignment => new { assignment.FlightId, assignment.Employee.StaffMemberId, assignment.Employee.FullName })
+            .ToListAsync(ct);
+        var planned = services.ToLookup(item => item.FlightId, item => (item.ServiceId, item.Name));
+        var assigned = employees.ToLookup(item => item.FlightId, item => (item.StaffMemberId, item.FullName));
+        var resources = matches.Any(match => match.HasResources || match.HasTasks)
+            ? await LoadResourcesAsync(selected, ct) : null;
 
         var stations = await masterData.GetStationsAsync(flights.Values.Select(flight => flight.Station.StationId).Distinct().ToArray(), ct);
         var stationZones = stations.ToDictionary(station => station.Id, station => station.TimeZoneId);
@@ -86,27 +113,74 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
         return matches.Where(match => flights.ContainsKey(match.Id)).Select(match =>
         {
             var flight = flights[match.Id];
-            return MapRow(flight, stationZones[flight.Station.StationId], match.Status, match.IsPerLanding, manpower);
+            return MapRow(flight, stationZones[flight.Station.StationId], match.Status, match.IsPerLanding, manpower,
+                planned[flight.Id], assigned[flight.Id], resources);
         }).ToArray();
+    }
+
+    // A resource ID can occur on multiple tasks and directly on a flight. Keep each
+    // occurrence and its owner, and combine the six matching projections with UNION ALL.
+    private enum ResourceKind { FlightTool, FlightMaterial, FlightSupport, TaskTool, TaskMaterial, TaskSupport }
+
+    private static async Task<ILookup<(Guid, ResourceKind), FlightExportResourceUsageDto>> LoadResourcesAsync(
+        IQueryable<Flight> flights, CancellationToken ct)
+    {
+        var tasks = flights.SelectMany(f => f.TaskRecords);
+        var rows = await flights.SelectMany(f => f.Tools)
+            .Select(t => new { Owner = t.FlightId, Kind = ResourceKind.FlightTool, Id = t.Tool.ToolId,
+                t.Tool.Name, t.Tool.CalculationType, t.Usage.Quantity, t.Usage.FromUtc, t.Usage.ToUtc })
+            .Concat(flights.SelectMany(f => f.Materials)
+                .Select(m => new { Owner = m.FlightId, Kind = ResourceKind.FlightMaterial, Id = m.Material.MaterialId,
+                    m.Material.Name, m.Material.CalculationType, m.Usage.Quantity, m.Usage.FromUtc, m.Usage.ToUtc }))
+            .Concat(flights.SelectMany(f => f.GeneralSupports)
+                .Select(g => new { Owner = g.FlightId, Kind = ResourceKind.FlightSupport, Id = g.GeneralSupport.GeneralSupportId,
+                    g.GeneralSupport.Name, g.GeneralSupport.CalculationType, g.Usage.Quantity, g.Usage.FromUtc, g.Usage.ToUtc }))
+            .Concat(tasks.SelectMany(t => t.Tools)
+                .Select(t => new { Owner = t.FlightTaskId, Kind = ResourceKind.TaskTool, Id = t.Tool.ToolId,
+                    t.Tool.Name, t.Tool.CalculationType, t.Usage.Quantity, t.Usage.FromUtc, t.Usage.ToUtc }))
+            .Concat(tasks.SelectMany(t => t.Materials)
+                .Select(m => new { Owner = m.FlightTaskId, Kind = ResourceKind.TaskMaterial, Id = m.Material.MaterialId,
+                    m.Material.Name, m.Material.CalculationType, m.Usage.Quantity, m.Usage.FromUtc, m.Usage.ToUtc }))
+            .Concat(tasks.SelectMany(t => t.GeneralSupports)
+                .Select(g => new { Owner = g.FlightTaskId, Kind = ResourceKind.TaskSupport, Id = g.GeneralSupport.GeneralSupportId,
+                    g.GeneralSupport.Name, g.GeneralSupport.CalculationType, g.Usage.Quantity, g.Usage.FromUtc, g.Usage.ToUtc }))
+            .ToListAsync(ct);
+        return rows.ToLookup(row => (row.Owner, row.Kind), row =>
+            new FlightExportResourceUsageDto(row.Id, row.Name, row.CalculationType, row.Quantity, row.FromUtc, row.ToUtc));
     }
 
     internal static FlightExportRowDto MapRow(Flight flight, string stationZone, FlightReportStatus status, bool isPerLanding,
         IReadOnlyDictionary<Guid, string>? manpower) =>
+        MapRow(flight, stationZone, status, isPerLanding, manpower,
+            flight.PlannedServices.Select(s => (s.Service.ServiceId, s.Service.Name)),
+            flight.AssignedEmployees.Select(a => (a.Employee.StaffMemberId, a.Employee.FullName)), null);
+
+    private static FlightExportRowDto MapRow(Flight flight, string stationZone, FlightReportStatus status, bool isPerLanding,
+        IReadOnlyDictionary<Guid, string>? manpower, IEnumerable<(Guid Id, string Name)> planned,
+        IEnumerable<(Guid Id, string Name)> assigned, ILookup<(Guid, ResourceKind), FlightExportResourceUsageDto>? resources) =>
         new(flight.Id, flight.FlightNumber?.Value ?? string.Empty, flight.Customer.IataCode, flight.Customer.Name, flight.Station.IataCode,
             flight.Station.Name, flight.OperationType?.Name ?? string.Empty, flight.Schedule.Sta, flight.Schedule.Std, stationZone,
-            status.ToString(), isPerLanding, Names(flight.PlannedServices.Select(service => service.Service.Name)),
-            Names(flight.AssignedEmployees.Select(assignment => assignment.Employee.FullName)), MapWork(flight, manpower))
+            status.ToString(), isPerLanding, Names(planned.Select(item => item.Name)),
+            Names(assigned.Select(item => item.Name)), MapWork(flight, manpower, resources))
         {
             CustomerId = flight.Customer.CustomerId,
             StationId = flight.Station.StationId,
             OperationTypeId = flight.OperationType?.OperationTypeId,
-            PlannedServiceIds = flight.PlannedServices.Select(service => service.Service.ServiceId).Distinct().ToArray(),
-            AssignedStaffMemberIds = flight.AssignedEmployees.Select(assignment => assignment.Employee.StaffMemberId).Distinct().ToArray()
+            PlannedServiceIds = planned.Select(item => item.Id).Distinct().ToArray(),
+            AssignedStaffMemberIds = assigned.Select(item => item.Id).Distinct().ToArray()
         };
 
-    private static ApprovedWorkOrderExportDto? MapWork(Flight flight, IReadOnlyDictionary<Guid, string>? manpower)
+    private static ApprovedWorkOrderExportDto? MapWork(Flight flight, IReadOnlyDictionary<Guid, string>? manpower,
+        ILookup<(Guid, ResourceKind), FlightExportResourceUsageDto>? resources)
     {
-        if (!flight.HasOperationalRecords() && flight.ApprovalNumber is null)
+        var tools = resources?[(flight.Id, ResourceKind.FlightTool)].ToArray()
+            ?? flight.Tools.Select(item => Resource(item.Tool.ToolId, item.Tool.Name, item.Usage)).ToArray();
+        var materials = resources?[(flight.Id, ResourceKind.FlightMaterial)].ToArray()
+            ?? flight.Materials.Select(item => Resource(item.Material.MaterialId, item.Material.Name, item.Usage)).ToArray();
+        var generalSupports = resources?[(flight.Id, ResourceKind.FlightSupport)].ToArray()
+            ?? flight.GeneralSupports.Select(item => Resource(item.GeneralSupport.GeneralSupportId, item.GeneralSupport.Name, item.Usage)).ToArray();
+        if (!flight.HasOperationalRecords() && flight.ApprovalNumber is null &&
+            tools.Length == 0 && materials.Length == 0 && generalSupports.Length == 0)
             return null;
 
         var arrival = flight.ArrivalSubmissions.OrderByDescending(item => item.IsAccepted)
@@ -126,14 +200,13 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
         var tasks = flight.TaskRecords.OrderBy(task => task.Window.FromUtc).ThenBy(task => task.Id)
             .Select(task => new FlightExportTaskDetailDto(task.Id, task.TaskType.ToString(), task.Notes ?? task.AtaChapter?.Title,
                 task.Window.FromUtc, task.Window.ToUtc, Names(task.Performers.Select(person => person.Employee.FullName)),
-                task.Tools.Select(item => Resource(item.Tool.ToolId, item.Tool.Name, item.Usage)).ToArray(),
-                task.Materials.Select(item => Resource(item.Material.MaterialId, item.Material.Name, item.Usage)).ToArray(),
-                task.GeneralSupports.Select(item => Resource(item.GeneralSupport.GeneralSupportId, item.GeneralSupport.Name, item.Usage)).ToArray(),
+                resources?[(task.Id, ResourceKind.TaskTool)].ToArray()
+                    ?? task.Tools.Select(item => Resource(item.Tool.ToolId, item.Tool.Name, item.Usage)).ToArray(),
+                resources?[(task.Id, ResourceKind.TaskMaterial)].ToArray()
+                    ?? task.Materials.Select(item => Resource(item.Material.MaterialId, item.Material.Name, item.Usage)).ToArray(),
+                resources?[(task.Id, ResourceKind.TaskSupport)].ToArray()
+                    ?? task.GeneralSupports.Select(item => Resource(item.GeneralSupport.GeneralSupportId, item.GeneralSupport.Name, item.Usage)).ToArray(),
                 task.ReturnToRampId is { } ramp ? ramps.GetValueOrDefault(ramp) : null)).ToArray();
-
-        var tools = flight.Tools.Select(item => Resource(item.Tool.ToolId, item.Tool.Name, item.Usage)).ToArray();
-        var materials = flight.Materials.Select(item => Resource(item.Material.MaterialId, item.Material.Name, item.Usage)).ToArray();
-        var generalSupports = flight.GeneralSupports.Select(item => Resource(item.GeneralSupport.GeneralSupportId, item.GeneralSupport.Name, item.Usage)).ToArray();
 
         return new(flight.ApprovalNumber, flight.FlightNumber?.Value ?? string.Empty, arrival?.Ata, departure?.Atd,
             arrival?.AircraftType.Manufacturer, arrival?.AircraftType.Model, arrival?.AircraftTailNumber,
@@ -166,12 +239,8 @@ internal sealed class FlightExportRows(IMasterDataReader masterData)
             return new Dictionary<Guid, string>();
 
         var staff = await masterData.GetStaffMembersAsync(ids, ct);
-        var types = new Dictionary<Guid, string>();
-        foreach (var type in staff.Select(person => person.ManpowerTypeId).Distinct())
-        {
-            if (await masterData.GetManpowerTypeAsync(type, ct) is { } found)
-                types[type] = found.Name;
-        }
+        var typeIds = staff.Select(person => person.ManpowerTypeId).Distinct().ToArray();
+        var types = (await masterData.GetManpowerTypesAsync(typeIds, ct)).ToDictionary(type => type.Id, type => type.Name);
         return staff.Where(person => types.ContainsKey(person.ManpowerTypeId))
             .ToDictionary(person => person.Id, person => types[person.ManpowerTypeId]);
     }

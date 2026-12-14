@@ -119,6 +119,17 @@ public sealed class MasterDataReader(MasterDataDbContext db) : IMasterDataReader
             .Select(m => new ManpowerTypeReadSnapshot(m.Id, m.Name, m.IsActive))
             .FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<ManpowerTypeReadSnapshot>> GetManpowerTypesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+            return [];
+
+        return await db.ManpowerTypes.AsNoTracking()
+            .Where(m => ids.Contains(m.Id))
+            .Select(m => new ManpowerTypeReadSnapshot(m.Id, m.Name, m.IsActive))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlySet<Guid>> GetAllowedActiveServiceIdsAsync(
         Guid manpowerTypeId,
         CancellationToken cancellationToken)

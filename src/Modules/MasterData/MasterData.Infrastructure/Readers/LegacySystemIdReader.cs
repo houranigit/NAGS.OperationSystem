@@ -1,4 +1,6 @@
+using BuildingBlocks.Domain.Aggregates;
 using MasterData.Contracts.Readers;
+using MasterData.Domain.LegacySystem;
 using MasterData.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,69 +14,58 @@ public sealed class LegacySystemIdReader(MasterDataDbContext db) : ILegacySystem
         var staffRows = staffIds.Length == 0
             ? []
             : await db.StaffMembers.AsNoTracking()
-                .Where(x => staffIds.Contains(x.Id))
+                .Where(x => EF.Parameter(staffIds).Contains(x.Id))
                 .Select(x => new { x.Id, x.LegacySystemId, x.ManpowerTypeId })
                 .ToListAsync(cancellationToken);
         var staffMembers = staffRows.ToDictionary(x => x.Id, x => x.LegacySystemId);
         var staffMemberManpowerTypeIds = staffRows.ToDictionary(x => x.Id, x => x.ManpowerTypeId);
-        var manpowerTypeIds = (request.ManpowerTypes ?? [])
-            .Concat(staffMemberManpowerTypeIds.Values).Distinct().ToArray();
-        var servicesIds = request.Services?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> services = servicesIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.Services.AsNoTracking()
-                .Where(x => servicesIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        var toolsIds = request.Tools?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> tools = toolsIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.Tools.AsNoTracking()
-                .Where(x => toolsIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        var materialsIds = request.Materials?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> materials = materialsIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.Materials.AsNoTracking()
-                .Where(x => materialsIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        var generalSupportsIds = request.GeneralSupports?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> generalSupports = generalSupportsIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.GeneralSupports.AsNoTracking()
-                .Where(x => generalSupportsIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        var customersIds = request.Customers?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> customers = customersIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.Customers.AsNoTracking()
-                .Where(x => customersIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        var stationsIds = request.Stations?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> stations = stationsIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.Stations.AsNoTracking()
-                .Where(x => stationsIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        IReadOnlyDictionary<Guid, string?> manpowerTypes = manpowerTypeIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.ManpowerTypes.AsNoTracking()
-                .Where(x => manpowerTypeIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        var operationTypesIds = request.OperationTypes?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> operationTypes = operationTypesIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.OperationTypes.AsNoTracking()
-                .Where(x => operationTypesIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
-        var aircraftTypesIds = request.AircraftTypes?.Distinct().ToArray() ?? [];
-        IReadOnlyDictionary<Guid, string?> aircraftTypes = aircraftTypesIds.Length == 0
-            ? new Dictionary<Guid, string?>()
-            : await db.AircraftTypes.AsNoTracking()
-                .Where(x => aircraftTypesIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.LegacySystemId, cancellationToken);
+        var manpowerTypeIds = (request.ManpowerTypes ?? []).Concat(staffMemberManpowerTypeIds.Values);
 
-        return new LegacySystemIdLookup(
-            services, tools, materials, generalSupports, customers, stations, manpowerTypes,
-            operationTypes, aircraftTypes, staffMembers, staffMemberManpowerTypeIds);
+        // Send one UNION ALL for the requested catalogs. The same ID can occur in multiple
+        // catalogs, so each branch carries its own destination in the lookup.
+        var catalogs = new List<Dictionary<Guid, string?>>();
+        IQueryable<Mapping>? mappings = null;
+        Dictionary<Guid, string?> AddCatalog<TEntity>(DbSet<TEntity> entities, IEnumerable<Guid>? requestedIds)
+            where TEntity : AggregateRoot<Guid>, ILegacySystemIdentified
+        {
+            var ids = requestedIds?.Distinct().ToArray() ?? [];
+            if (ids.Length == 0)
+                return [];
+
+            var catalog = catalogs.Count;
+            var result = new Dictionary<Guid, string?>();
+            catalogs.Add(result);
+            var rows = entities.AsNoTracking()
+                .Where(x => EF.Parameter(ids).Contains(x.Id))
+                .Select(x => new Mapping { Catalog = catalog, Id = x.Id, LegacySystemId = x.LegacySystemId });
+            mappings = mappings is null ? rows : mappings.Concat(rows);
+            return result;
+        }
+
+        var lookup = new LegacySystemIdLookup(
+            AddCatalog(db.Services, request.Services),
+            AddCatalog(db.Tools, request.Tools),
+            AddCatalog(db.Materials, request.Materials),
+            AddCatalog(db.GeneralSupports, request.GeneralSupports),
+            AddCatalog(db.Customers, request.Customers),
+            AddCatalog(db.Stations, request.Stations),
+            AddCatalog(db.ManpowerTypes, manpowerTypeIds),
+            AddCatalog(db.OperationTypes, request.OperationTypes),
+            AddCatalog(db.AircraftTypes, request.AircraftTypes),
+            staffMembers, staffMemberManpowerTypeIds);
+
+        if (mappings is not null)
+        {
+            await foreach (var row in mappings.AsAsyncEnumerable().WithCancellation(cancellationToken))
+                catalogs[row.Catalog].Add(row.Id, row.LegacySystemId);
+        }
+        return lookup;
+    }
+
+    private sealed class Mapping
+    {
+        public int Catalog { get; init; }
+        public Guid Id { get; init; }
+        public string? LegacySystemId { get; init; }
     }
 }

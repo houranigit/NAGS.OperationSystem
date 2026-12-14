@@ -95,27 +95,12 @@ public sealed class GetOperationsDashboardQueryHandler(IOperationsDbContext db, 
         var perLanding = summaries.LongCount(item => item.IsPerLanding && !item.IsAdHocFlight);
         var onCall = summaries.LongCount(item => item.IsOnCall);
 
-        var stationGroups = await flights.GroupBy(flight => flight.Station.StationId)
-            .Select(group => new DashboardGroupRow(group.Key, group.Max(flight => flight.Station.Name)!,
-                group.Max(flight => flight.Station.IataCode), group.LongCount()))
-            .ToListAsync(ct);
-        var customerGroups = await flights.GroupBy(flight => flight.Customer.CustomerId)
-            .Select(group => new DashboardGroupRow(group.Key, group.Max(flight => flight.Customer.Name)!,
-                group.Max(flight => flight.Customer.IataCode), group.LongCount()))
-            .ToListAsync(ct);
-        var operationTypeGroups = await flights.GroupBy(flight => flight.OperationType!.OperationTypeId)
-            .Select(group => new DashboardGroupRow(group.Key, group.Max(flight => flight.OperationType!.Name)!, null, group.LongCount()))
-            .ToListAsync(ct);
-
-        // Keep one use per flight and service, including work recorded on a return to ramp.
-        var serviceGroups = await DashboardFlightQuery.PerformedServices(flights)
-            .GroupBy(item => item.Service.ServiceId)
-            .Select(group => new DashboardGroupRow(group.Key, group.Max(item => item.Service.Name)!, null,
-                group.Select(item => item.FlightId).Distinct().LongCount()))
-            .ToListAsync(ct);
-        var (stations, customers, services) = request.IncludeOptions
-            ? await LoadOptionsAsync(scopedFlights, ct)
-            : (Array.Empty<DashboardFilterOptionDto>(), Array.Empty<DashboardFilterOptionDto>(), Array.Empty<DashboardFilterOptionDto>());
+        var groups = await LoadGroupsAsync(flights, optionsOnly: false, ct);
+        var serviceGroups = groups[Dimension.Service].ToArray();
+        // Options always span all visible flights, independent of selections.
+        var options = request.IncludeOptions ? await LoadGroupsAsync(scopedFlights, optionsOnly: true, ct) : null;
+        DashboardFilterOptionDto[] Options(Dimension dimension) => options is null ? [] :
+            DashboardProjection.SortOptions(options[dimension].Select(row => new DashboardFilterOptionDto(row.Id, row.Label, row.Code)).ToArray());
 
         var timeZone = request.TimeZone ?? TimeZoneInfo.Utc;
         var arrivalInstants = summaries.Select(item => item.ArrivalUtc).ToArray();
@@ -126,10 +111,10 @@ public sealed class GetOperationsDashboardQueryHandler(IOperationsDbContext db, 
 
         return new OperationsDashboardDto(
             now, filter.FromUtc, filter.ToUtc, totalFlights, summaries.LongCount(item => item.HasPerformedServices), statuses,
-            DashboardProjection.BuildCompleteBreakdown(stationGroups, totalFlights),
-            DashboardProjection.BuildBreakdown(customerGroups, request.TopCount, totalFlights),
+            DashboardProjection.BuildCompleteBreakdown(groups[Dimension.Station].ToArray(), totalFlights),
+            DashboardProjection.BuildBreakdown(groups[Dimension.Customer].ToArray(), request.TopCount, totalFlights),
             DashboardProjection.BuildBreakdown(serviceGroups, request.TopCount, serviceGroups.Sum(group => group.Count)),
-            DashboardProjection.BuildCompleteBreakdown(operationTypeGroups, totalFlights, WellKnownMasterDataIds.AdHocOperationType),
+            DashboardProjection.BuildCompleteBreakdown(groups[Dimension.OperationType].ToArray(), totalFlights, WellKnownMasterDataIds.AdHocOperationType),
             DashboardProjection.BuildServiceCategories(perLanding, onCall),
             DashboardTimelineProjection.BuildLocal(arrivalInstants, granularity, filter.FromUtc, filter.ToUtc, timeZone),
             granularity.ToString(),
@@ -138,31 +123,46 @@ public sealed class GetOperationsDashboardQueryHandler(IOperationsDbContext db, 
             DashboardProjection.BuildYearly(CountTrends(localArrivals, instant => instant.Year),
                 filter.FromUtc is { } from ? TimeZoneInfo.ConvertTime(from, timeZone) : null,
                 filter.ToUtc is { } to ? TimeZoneInfo.ConvertTime(to, timeZone) : null),
-            stations, customers, services);
+            Options(Dimension.Station), Options(Dimension.Customer), Options(Dimension.Service));
     }
 
     private static DashboardTrendCount[] CountTrends(DateTimeOffset[] instants, Func<DateTimeOffset, int> key) =>
         instants.GroupBy(key).Select(group => new DashboardTrendCount(group.Key, group.LongCount())).ToArray();
 
-    private static async Task<(DashboardFilterOptionDto[] Stations, DashboardFilterOptionDto[] Customers, DashboardFilterOptionDto[] Services)>
-        LoadOptionsAsync(IQueryable<Flight> scopedFlights, CancellationToken ct)
-    {
-        // Options come from the complete visible scope, independently of current selections.
-        var stations = await scopedFlights.GroupBy(flight => flight.Station.StationId)
-            .Select(group => new DashboardFilterOptionDto(group.Key, group.Max(flight => flight.Station.Name)!,
-                group.Max(flight => flight.Station.IataCode)))
-            .ToListAsync(ct);
-        var customers = await scopedFlights.GroupBy(flight => flight.Customer.CustomerId)
-            .Select(group => new DashboardFilterOptionDto(group.Key, group.Max(flight => flight.Customer.Name)!,
-                group.Max(flight => flight.Customer.IataCode)))
-            .ToListAsync(ct);
-        var services = await DashboardFlightQuery.PerformedServices(scopedFlights)
-            .GroupBy(item => item.Service.ServiceId)
-            .Select(group => new DashboardFilterOptionDto(group.Key, group.Max(item => item.Service.Name)!, null))
-            .ToListAsync(ct);
+    private enum Dimension { Station, Customer, Service, OperationType }
 
-        return (DashboardProjection.SortOptions(stations), DashboardProjection.SortOptions(customers),
-            DashboardProjection.SortOptions(services));
+    private static async Task<ILookup<Dimension, DashboardGroupRow>> LoadGroupsAsync(
+        IQueryable<Flight> flights, bool optionsOnly, CancellationToken ct)
+    {
+        // UNION ALL keeps aggregation in SQL with one round trip per scope.
+        var stations = flights.GroupBy(flight => flight.Station.StationId).Select(group => new
+        {
+            Kind = Dimension.Station, Id = group.Key, Label = group.Max(flight => flight.Station.Name)!,
+            Code = (string?)group.Max(flight => flight.Station.IataCode), Count = optionsOnly ? 0L : group.LongCount()
+        });
+        var customers = flights.GroupBy(flight => flight.Customer.CustomerId).Select(group => new
+        {
+            Kind = Dimension.Customer, Id = group.Key, Label = group.Max(flight => flight.Customer.Name)!,
+            Code = group.Max(flight => flight.Customer.IataCode), Count = optionsOnly ? 0L : group.LongCount()
+        });
+        var services = DashboardFlightQuery.PerformedServices(flights).GroupBy(item => item.Service.ServiceId).Select(group => new
+        {
+            Kind = Dimension.Service, Id = group.Key, Label = group.Max(item => item.Service.Name)!, Code = (string?)null,
+            // Keep one use per flight and service, including work recorded on a return to ramp.
+            Count = optionsOnly ? 0L : group.Select(item => item.FlightId).Distinct().LongCount()
+        });
+        var query = stations.Concat(customers).Concat(services);
+        if (!optionsOnly)
+        {
+            query = query.Concat(flights.GroupBy(flight => flight.OperationType!.OperationTypeId).Select(group => new
+            {
+                Kind = Dimension.OperationType, Id = group.Key, Label = group.Max(flight => flight.OperationType!.Name)!,
+                Code = (string?)null, Count = group.LongCount()
+            }));
+        }
+
+        var rows = await query.ToListAsync(ct);
+        return rows.ToLookup(row => row.Kind, row => new DashboardGroupRow(row.Id, row.Label, row.Code, row.Count));
     }
 }
 
@@ -199,20 +199,14 @@ public sealed class GetDashboardFlightsQueryHandler(IOperationsDbContext db, IOp
                 Std = item.Flight.Schedule.Std!.Value,
                 item.Status,
                 item.Flight.ApprovalNumber,
-                item.Flight.ApprovalStatus
+                item.Flight.ApprovalStatus,
+                ServiceNames = item.Flight.ServiceRecords.Select(service => service.Service.Name).Distinct().ToArray()
             })
             .ToListAsync(ct);
-        var ids = rows.Select(row => row.Id).ToArray();
-        var services = await DashboardFlightQuery.PerformedServices(flights.Where(flight => ids.Contains(flight.Id)))
-            .Select(item => new { item.FlightId, ServiceName = item.Service.Name })
-            .Distinct()
-            .ToListAsync(ct);
-        var names = services.GroupBy(item => item.FlightId).ToDictionary(group => group.Key,
-            group => group.Select(item => item.ServiceName).Distinct(StringComparer.OrdinalIgnoreCase)
-                .Order(StringComparer.OrdinalIgnoreCase).ToArray());
         return paging.ToResult(rows.Select(row => new DashboardFlightRowDto(
             row.Id, row.FlightNumber, row.CustomerIataCode, row.CustomerName, row.StationId, row.StationIata, row.StationName,
-            row.OperationTypeName, row.Sta, row.Std, row.Status.ToString(), names.GetValueOrDefault(row.Id, []),
+            row.OperationTypeName, row.Sta, row.Std, row.Status.ToString(),
+            row.ServiceNames.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray(),
             row.ApprovalNumber, row.ApprovalStatus.ToString())).ToArray(), count);
     }
 }

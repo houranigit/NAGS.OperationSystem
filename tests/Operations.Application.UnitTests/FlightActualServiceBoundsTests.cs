@@ -482,6 +482,7 @@ public sealed class FlightActualServiceBoundsTests
         public Task<MaterialReadSnapshot?> GetMaterialAsync(Guid id, CancellationToken ct) => inner.GetMaterialAsync(id, ct);
         public Task<GeneralSupportReadSnapshot?> GetGeneralSupportAsync(Guid id, CancellationToken ct) => inner.GetGeneralSupportAsync(id, ct);
         public Task<ManpowerTypeReadSnapshot?> GetManpowerTypeAsync(Guid id, CancellationToken ct) => inner.GetManpowerTypeAsync(id, ct);
+        public Task<IReadOnlyList<ManpowerTypeReadSnapshot>> GetManpowerTypesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => inner.GetManpowerTypesAsync(ids, ct);
         public Task<IReadOnlySet<Guid>> GetAllowedActiveServiceIdsAsync(Guid id, CancellationToken ct) => inner.GetAllowedActiveServiceIdsAsync(id, ct);
         public Task<IReadOnlyList<ServiceReadSnapshot>> GetActiveServicesAsync(CancellationToken ct) => inner.GetActiveServicesAsync(ct);
         public Task<IReadOnlyList<ToolReadSnapshot>> GetActiveToolsAsync(CancellationToken ct) => inner.GetActiveToolsAsync(ct);
