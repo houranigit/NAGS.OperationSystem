@@ -9,7 +9,8 @@ internal readonly record struct DuplicateFlightMatch(int GroupNumber, TimeSpan N
     public string Label => IsExact ? UiStrings.Flights.ExactSta :
         UiStrings.Flights.ArrivalGap(NearestGap.TotalMinutes < 1 ? "<1" : NearestGap.TotalMinutes.ToString("0.#"));
 
-    public string RowClass => (IsExact ? "ofl-exact" : GroupNumber % 2 == 1 ? "ofl-group-gray" : "ofl-group-white")
+    public string RowClass => (GroupNumber % 2 == 1 ? "ofl-group-odd" : "ofl-group-even")
+        + (IsExact ? " ofl-exact" : "")
         + (StartsGroup ? " ofl-group-start" : "");
 
     public static Dictionary<Guid, DuplicateFlightMatch> ForPage(PagedResult<DuplicateFlightGroup> page)

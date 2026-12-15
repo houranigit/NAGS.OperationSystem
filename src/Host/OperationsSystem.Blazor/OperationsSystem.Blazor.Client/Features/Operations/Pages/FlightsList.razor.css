@@ -336,6 +336,14 @@
     background: var(--os-color-primary-soft);
 }
 
+.ofl-review {
+    --ofl-exact-bg: color-mix(in srgb, var(--os-color-danger-bg) 60%, var(--os-color-surface));
+}
+
+.ofl-review ::deep .ofl-group-even.ofl-exact {
+    --ofl-exact-bg: color-mix(in srgb, var(--os-color-danger-bg) 28%, var(--os-color-surface));
+}
+
 .ofl-review-summary {
     display: flex;
     align-items: center;
@@ -377,7 +385,7 @@
     content: "";
     width: 0.875rem;
     height: 0.875rem;
-    background: var(--os-color-danger-bg);
+    background: var(--ofl-exact-bg);
     border: 1px solid color-mix(in srgb, var(--os-color-danger) 38%, var(--os-color-danger-bg));
     border-radius: var(--os-space-1);
 }
@@ -397,19 +405,19 @@
     color: var(--os-color-text);
 }
 
-.ofl-review ::deep .rz-grid-table tbody > tr.ofl-group-gray > td,
-.ofl-review .ofl-phone-flight.ofl-group-gray {
-    background: var(--os-color-gray-bg);
+.ofl-review ::deep .rz-grid-table tbody > tr.ofl-group-odd > td,
+.ofl-review .ofl-phone-flight.ofl-group-odd {
+    background: color-mix(in srgb, var(--os-color-gray-bg) 52%, var(--os-color-surface));
 }
 
-.ofl-review ::deep .rz-grid-table tbody > tr.ofl-group-white > td,
-.ofl-review .ofl-phone-flight.ofl-group-white {
+.ofl-review ::deep .rz-grid-table tbody > tr.ofl-group-even > td,
+.ofl-review .ofl-phone-flight.ofl-group-even {
     background: var(--os-color-surface);
 }
 
 .ofl-review ::deep .rz-grid-table tbody > tr.ofl-exact > td,
 .ofl-review .ofl-phone-flight.ofl-exact {
-    background: var(--os-color-danger-bg);
+    background: var(--ofl-exact-bg);
 }
 
 .ofl-review ::deep .ofl-exact .ofl-match span {
@@ -418,7 +426,7 @@
 }
 
 .ofl-review ::deep .rz-grid-table tbody > tr.ofl-group-start:not(:first-child) > td {
-    border-block-start: 1px solid var(--os-color-border-strong);
+    border-block-start: 2px solid var(--os-color-border-strong);
 }
 
 .ofl-review ::deep .rz-grid-table tbody > tr.ofl-selected-row > td:first-child,
