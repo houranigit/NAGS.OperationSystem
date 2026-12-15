@@ -86,10 +86,10 @@ class SyncCenterViewModelTest {
     }
 
     @Test
-    fun completedSearchMembershipDoesNotHideAFailedFullFlightMediaRefresh() {
+    fun completedSearchMembershipDoesNotHideAFailedFlightDetailRefresh() {
         val success = "2026-11-03T19:59:00Z"
         val rows = mobileSyncRows(SharedCatalog.entries.map { CatalogSyncStatus(it, lastSuccessUtc = success) },
-            FlightSyncStatus(lastSuccessUtc = success, error = "media download failed"), now)
+            FlightSyncStatus(lastSuccessUtc = success, error = "detail download failed"), now)
         assertFalse(offlineDataPrepared(rows, FlightSyncStatus(lastSuccessUtc = success)))
     }
 

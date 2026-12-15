@@ -75,7 +75,7 @@ class DiscoveryFlightsRepository internal constructor(
         }.distinctUntilChanged().drop(1).map { Unit }
     }
 
-    /** Cached membership coverage only. Full-flight sync success remains the media-readiness gate. */
+    /** Cached membership coverage only. Flight details have their own completion check. */
     val offlineSearchStatus: Flow<FlightSyncStatus> = owners.distinctUntilChanged().flatMapLatest { owner ->
         if (owner == null) flowOf(FlightSyncStatus()) else combine(dao.observeQueries(owner), flow {
             while (true) { emit(Instant.parse(now())); delay(60_000L) }
@@ -341,7 +341,7 @@ class DiscoveryFlightsRepository internal constructor(
             val (denied, liveRead) = synchronized(readGate) { deniedFlightVersions[key] to (confirmedLiveReads[key] ?: 0L) }
             val revision = maxOf(existing?.revision ?: 0L, denied ?: 0L)
             if (revision != resolved.revision || liveRead > expectedLiveRead && existing?.payloadJson != raw)
-                throw IOException("The flight changed while preparing its media. Retry synchronization.")
+                throw IOException("The flight changed during offline preparation. Retry synchronization.")
             if (resolved.restoreLocal) dao.interaction(read.owner, resolved.detail.id)?.let {
                 dao.putInteraction(it.copy(payloadJson = raw, viewRevoked = false))
             }

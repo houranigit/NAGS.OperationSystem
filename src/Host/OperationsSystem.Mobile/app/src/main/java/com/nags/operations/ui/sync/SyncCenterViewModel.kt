@@ -206,7 +206,7 @@ data class SyncRowState(
     val isPreparing: Boolean = false,
 )
 
-/** Old cache metadata alone cannot establish search coverage; the global flight row still gates media. */
+/** Offline readiness requires both search membership and flight details. Previews download separately. */
 internal fun offlineDataPrepared(rows: List<SyncRowState>, offlineSearch: FlightSyncStatus): Boolean =
     offlineSearch.lastSuccessUtc != null && offlineSearch.error == null && !offlineSearch.permissionDenied &&
         rows.isNotEmpty() && rows.all { it.lastSyncedAt != null && it.lastError == null && !it.permissionDenied && !it.isPreparing }

@@ -59,6 +59,8 @@ internal fun FlightDepartureSummary(departure: FlightDepartureSubmission, zone: 
                         contentAlignment = Alignment.CenterStart) {
                         if (signature != null) Image(signature, signatureDescription, Modifier.width(signatureWidth).height(signatureHeight),
                             contentScale = ContentScale.Fit, alignment = Alignment.CenterStart)
+                        else if (departure.hasSignature) Text(stringResource(R.string.operations_signature_saved),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         else Text("-", style = valueStyle, maxLines = 1)
                     }
                 }

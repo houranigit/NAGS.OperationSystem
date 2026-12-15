@@ -260,7 +260,7 @@ class DiscoveryFlightsRepositoryTest {
         assertEquals("Current customer", repo.page(FlightDiscoverySource.History).items.single().customerName)
     }
 
-    @Test fun completeSyncPreparesNeverOpenedFlightsAndKeepsLastReadyDetailsAfterAMediaFailure() = runBlocking {
+    @Test fun completeSyncPreparesNeverOpenedFlightsAndKeepsLastReadyDetailsAfterADetailFailure() = runBlocking {
         val f = Fixture()
         val repo = f.repository()
         f.fetch = { source, _, number, size -> f.page(if (source == FlightDiscoverySource.History)
@@ -268,11 +268,10 @@ class DiscoveryFlightsRepositoryTest {
         repo.refreshKnownAndPrepare()
         assertEquals(setOf("one", "two"), f.prepared.toSet())
         assertEquals("old-version", repo.cachedFlight("one")!!.rowVersion)
-        f.readDetail = { id -> f.detail(id).copy(rowVersion = "new-version") }
-        f.prepare = { detail -> if (detail.id == "one") throw IOException("Media unavailable") }
+        f.readDetail = { throw IOException("Detail unavailable") }
         assertTrue(runCatching { repo.refreshKnownAndPrepare() }.isFailure)
         assertEquals("old-version", repo.cachedFlight("one")!!.rowVersion)
-        f.prepare = {}
+        f.readDetail = { id -> f.detail(id).copy(rowVersion = "new-version") }
         repo.refreshKnownAndPrepare()
         assertEquals("new-version", repo.cachedFlight("one")!!.rowVersion)
     }
@@ -550,7 +549,7 @@ class DiscoveryFlightsRepositoryTest {
         assertNotNull(repo.cachedFlight("two"))
     }
 
-    @Test fun acknowledgmentDuringIndexMediaPreparationKeepsItsNewerDataAndMarksPreparationIncomplete() = runBlocking {
+    @Test fun acknowledgmentDuringIndexDetailPreparationKeepsItsNewerDataAndMarksPreparationIncomplete() = runBlocking {
         val f = Fixture()
         f.fetch = { _, _, number, size -> f.page(emptyList(), number, size) }
         f.offlineFetch = { number, size -> f.page(listOf(f.row("one")), number, size) }
@@ -584,16 +583,16 @@ class DiscoveryFlightsRepositoryTest {
         }
     }
 
-    @Test fun offlineIndexCoverageReportsCachedCountAndErrorsWithoutClaimingMediaReadiness() = runBlocking {
+    @Test fun offlineIndexCoverageReportsCachedCountAndErrorsWithoutClaimingDetailReadiness() = runBlocking {
         val f = Fixture()
         f.fetch = { _, _, number, size -> f.page(emptyList(), number, size) }
         f.offlineFetch = { number, size -> f.page(listOf(f.row("one"), f.row("two")), number, size) }
         val repo = f.repository()
-        f.prepare = { throw IOException("Media unavailable") }
+        f.readDetail = { throw IOException("Detail unavailable") }
         assertTrue(runCatching { repo.refreshKnownAndPrepare() }.isFailure)
         val cached = repo.offlineSearchStatus.first()
         assertEquals(2, cached.itemCount)
-        assertNotNull(cached.lastSuccessUtc) // Membership only: media failure must remain visible.
+        assertNotNull(cached.lastSuccessUtc) // Membership only. Detail failure must remain visible.
         assertNotNull(cached.error)
         assertNull(repo.cachedFlight("one"))
         f.owner.value = "other-api|other-user"

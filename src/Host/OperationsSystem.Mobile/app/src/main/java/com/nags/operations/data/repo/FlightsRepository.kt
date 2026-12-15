@@ -755,7 +755,7 @@ class FlightsRepository internal constructor(
             error = "Offline preparation is incomplete. Saved data is kept; retry when connected."))
     }
 
-    /** A complete manifest revokes missing membership even if later details/media cannot be prepared. */
+    /** A complete manifest revokes missing membership even if later details cannot be prepared. */
     private suspend fun revokeMissingFlightsLocked(session: FlightCacheSession, visibleIds: Set<String>) {
         val (snapshot, payload) = scopedSnapshotLocked(session) ?: return
         val retained = payload.items.filter { it.id in visibleIds }

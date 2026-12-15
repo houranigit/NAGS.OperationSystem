@@ -27,7 +27,7 @@ class CatalogSyncScheduler(
     private val clearCatalogs: suspend () -> Unit,
     private val appScope: CoroutineScope,
     private val pollIntervalMs: Long = 5L * 60L * 1_000L,
-    private val refreshFlightCache: suspend () -> Unit = {},
+    private val refreshFlightCache: suspend CoroutineScope.() -> Unit = {},
 ) {
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val lifecycleLock = Any()

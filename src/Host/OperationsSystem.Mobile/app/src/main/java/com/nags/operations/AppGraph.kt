@@ -36,6 +36,7 @@ import com.nags.operations.data.repo.FlightDeparturesRepository
 import com.nags.operations.data.repo.FlightServicesRepository
 import com.nags.operations.data.repo.FlightTasksRepository
 import com.nags.operations.data.repo.DiskTaskAttachmentStore
+import com.nags.operations.data.repo.FlightMediaSync
 import com.nags.operations.data.repo.TaskAttachmentPreviews
 import com.nags.operations.data.repo.DiskServiceAttachmentStore
 import com.nags.operations.data.repo.ServiceAttachmentPreviews
@@ -109,9 +110,13 @@ class AppGraph private constructor(context: Context) {
         online = networkMonitor.isOnline, scope = appScope,
     )
     private val flightOperationsSyncMutex = FlightOperationsGate()
-    val flightsRepository = FlightsRepository(operationsApi, catalogDatabase, tokenStore, networkMonitor.isOnline, customerLogos,
+    private val flightMediaSync = FlightMediaSync(
+        currentOwner = ::flightCacheOwner, cachedFlight = { flightsRepository.cachedFlight(it) },
+        prefetch = ::prefetchFlightMedia,
+    )
+    val flightsRepository: FlightsRepository = FlightsRepository(operationsApi, catalogDatabase, tokenStore, networkMonitor.isOnline, customerLogos,
         operationGate = flightOperationsSyncMutex, hasPendingWork = { id -> id in pendingFlightOperationIds() },
-        prepareOffline = ::prepareFlightOffline,
+        prepareOffline = flightMediaSync::track,
         localAdHocFlights = { adHocFlights.localFlights() }, unmaterializedAdHoc = { adHocFlights.isUnmaterialized(it) },
         reconcileAdHoc = { ids, complete, observed -> adHocFlights.reconcileManifest(ids, complete, observed) },
         revokeAdHoc = { owner, id -> adHocFlights.revokeForOwner(owner, id) }, recordAdHoc = { adHocFlights.recordAcknowledged(it) },
@@ -481,7 +486,7 @@ class AppGraph private constructor(context: Context) {
             currentOwner = ::flightCacheOwner,
             online = { networkMonitor.isOnline.value }, fetchPage = api::page, fetchDetail = operationsApi::flight, fetchOfflinePage = api::offlinePage,
             fetchDetailBatch = operationsApi::flightDetailsBatch,
-            prepareOffline = ::prepareFlightOffline, transaction = { work -> catalogDatabase.withTransaction { work() } },
+            prepareOffline = flightMediaSync::track, transaction = { work -> catalogDatabase.withTransaction { work() } },
             beginScopeRead = flightsRepository::beginExternalScopeRead, confirmScopeRead = flightsRepository::confirmExternalPage,
             localStationAuthority = { station -> flightsRepository.trustedCachedStation() == station || adHocFlights.cachedContext()?.stationId == station },
             hasPendingWork = { id -> id in pendingFlightOperationIds() }, isUnmaterializedLocalFlight = { adHocFlights.isUnmaterialized(it) },
@@ -532,7 +537,7 @@ class AppGraph private constructor(context: Context) {
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { /* The prior granted context remains usable unless access was denied. */ }
             syncFlightOperations()
-            flightsRepository.refreshCache()
+            flightMediaSync.refresh(this, flightsRepository::refreshCache)
         },
     )
     private val catalogRealtimeChannel = CatalogRealtimeChannel(
@@ -731,17 +736,20 @@ class AppGraph private constructor(context: Context) {
     }
 
     /** Persist replaceable remote media separately from the durable upload queues. */
-    private suspend fun prepareFlightOffline(flight: FlightDetail) {
+    private suspend fun prefetchFlightMedia(flight: FlightDetail): Boolean {
+        var complete = true
         for (service in flight.services + flight.returnToRamps.flatMap { it.services }) {
-            if (service.attachments.isNotEmpty()) serviceAttachmentPreviews.prefetch(flight.id, service.id, service.attachments)
+            if (service.attachments.isNotEmpty() &&
+                !serviceAttachmentPreviews.prefetch(flight.id, service.id, service.attachments)) complete = false
         }
         for (task in flight.tasks + flight.returnToRamps.flatMap { it.tasks }) {
-            if (task.attachments.isNotEmpty()) taskAttachmentPreviews.prefetch(flight.id, task.id, task.attachments)
+            if (task.attachments.isNotEmpty() &&
+                !taskAttachmentPreviews.prefetch(flight.id, task.id, task.attachments)) complete = false
         }
-        if (flight.departureSubmissions.any { it.hasSignature }) departureSignaturePreviews.prefetch(flight)
-        if (flight.returnToRamps.any { it.departedAtUtc != null && it.hasSignature }) {
-            returnToRampSignaturePreviews.prefetch(flight.asReturnToRampSignatureFlight())
-        }
+        if (flight.departureSubmissions.any { it.hasSignature } && !departureSignaturePreviews.prefetch(flight)) complete = false
+        if (flight.returnToRamps.any { it.departedAtUtc != null && it.hasSignature } &&
+            !returnToRampSignaturePreviews.prefetch(flight.asReturnToRampSignatureFlight())) complete = false
+        return complete
     }
 
     suspend fun loadServiceAttachment(flightId: String, serviceId: String, attachmentId: String, uploadedAtUtc: String): String? =

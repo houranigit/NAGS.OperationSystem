@@ -8,6 +8,7 @@ import com.nags.operations.data.AssignedEmployee
 import com.nags.operations.data.FlightCategory
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightDetailsBatch
+import com.nags.operations.data.FlightReturnToRampRecord
 import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.FlightPage
 import com.nags.operations.data.LOCAL_ADHOC_VERSION
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.nio.file.Files
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -1271,7 +1273,60 @@ class FlightsRepositoryCacheTest {
         assertEquals(clock, repository().flights().items.single().latestCancellationAtUtc)
     }
 
-    @Test fun failedMediaPreparationKeepsGoodDataAndDoesNotPublishAnIncompleteManifest() = runBlocking {
+    @Test fun flightSyncCompletesBeforeMediaAndOnlyMissingPreviewsAreRetriedWithoutAnotherRefresh() = runBlocking {
+        val repository = repository()
+        val signed = FlightReturnToRampRecord("rtr", 1, clock, "staff", "Employee", departedAtUtc = clock,
+            hasSignature = true, createdByUserId = "staff", createdAtUtc = clock)
+        detailLoader = { id ->
+            detailReads += id
+            detail(id).copy(returnToRamps = listOf(signed))
+        }
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val requests = mutableListOf<String>()
+        val media = FlightMediaSync({ owner.value }, repository::cachedFlight, { flight ->
+            requests += flight.id
+            started.complete(Unit)
+            release.await()
+            flight.id != "one"
+        }, retryDelayMs = 0)
+        prepareOffline = { media.track(it); media.track(it) } // Also present in discovery.
+
+        withTimeout(5_000) {
+            coroutineScope {
+                media.refresh(this, repository::refreshCache)
+                started.await()
+                assertFalse(repository.isSyncing.value)
+                assertEquals(clock, repository.syncStatus.first().lastSuccessUtc)
+                assertNull(repository.syncStatus.first().error)
+                assertTrue(repository.cachedFlight("one")!!.returnToRamps.single().hasSignature)
+                release.complete(Unit)
+            }
+        }
+        assertEquals(listOf("one", "two", "one"), requests)
+        assertEquals(1, pageReads.size)
+        assertEquals(listOf("one", "two"), detailReads)
+        assertNull(repository.syncStatus.first().error)
+    }
+
+    @Test fun mediaRetrySkipsFlightsThatLostAccessAndStopsWhenTheAccountChanges() = runBlocking {
+        val signed = FlightReturnToRampRecord("rtr", 1, clock, "staff", "Employee", departedAtUtc = clock,
+            hasSignature = true, createdByUserId = "staff", createdAtUtc = clock)
+        val flight = detail("one").copy(returnToRamps = listOf(signed))
+        for (switchOwner in listOf(false, true)) {
+            var eligible: FlightDetail? = flight
+            var requests = 0
+            val media = FlightMediaSync({ owner.value }, { eligible }, {
+                requests++
+                if (switchOwner) owner.value = "other" else eligible = null
+                false
+            }, retryDelayMs = 0)
+            coroutineScope { media.refresh(this) { media.track(flight) } }
+            assertEquals(1, requests)
+        }
+    }
+
+    @Test fun failedDetailPreparationKeepsGoodDataAndDoesNotPublishAnIncompleteManifest() = runBlocking {
         val repository = repository()
         repository.refreshCache()
         val before = dao.snapshot(owner.value!!)!!
@@ -1279,9 +1334,11 @@ class FlightsRepositoryCacheTest {
         detailNumber = "changed"
         clock = "2026-11-04T10:01:00Z"
         val prepared = mutableListOf<String>()
-        prepareOffline = { detail ->
-            prepared += detail.id
-            if (detail.id == "new") throw IOException("Attachment download interrupted")
+        val read = detailLoader
+        detailLoader = { id ->
+            prepared += id
+            if (id == "new") throw IOException("Detail download interrupted")
+            read(id)
         }
 
         repository.refreshCache()
@@ -1292,13 +1349,13 @@ class FlightsRepositoryCacheTest {
         assertEquals(clock, after.lastAttemptUtc)
         assertTrue(after.error!!.contains("incomplete"))
         online = false
-        // A complete manifest revoked missing membership even though later media failed.
+        // A complete manifest revoked missing membership even though a later detail read failed.
         assertEquals(listOf("one"), repository().flights().items.map { it.id })
         assertEquals("123", repository().flight("one").flightNumber)
         assertTrue(runCatching { repository().flight("two") }.isFailure)
         assertTrue(runCatching { repository().flight("new") }.isFailure)
         online = true
-        prepareOffline = { prepared += it.id }
+        detailLoader = read
         repository.refreshCache()
         online = false
         assertEquals("changed", repository().flight("new").flightNumber)
@@ -1370,7 +1427,7 @@ class FlightsRepositoryCacheTest {
         assertTrue(runCatching { repository.flight("one") }.isFailure)
     }
 
-    @Test fun blockedFullMediaPreparationDoesNotBlockAnUncachedFreshReadOrWriteAcknowledgment() = runBlocking {
+    @Test fun blockedFullDetailPreparationDoesNotBlockAnUncachedFreshReadOrWriteAcknowledgment() = runBlocking {
         var current = detail("one")
         detailLoader = { id -> if (id == "one") current else detail(id) }
         val failures = mutableListOf<Exception>()
@@ -1400,21 +1457,21 @@ class FlightsRepositoryCacheTest {
         assertNull(repository.syncStatus.first().error)
     }
 
-    @Test fun preparationReadsAheadWithBoundedRequestsWhileMediaGatesOfflineReadiness() = runBlocking {
+    @Test fun preparationReadsAheadWithBoundedRequestsWhileProcessingDetails() = runBlocking {
         withTimeout(5_000) {
             val ids = (1..5).map { "flight-$it" }
             serverItems = ids.map { item(it) }
             val requested = Channel<String>(Channel.UNLIMITED)
             val responses = ids.associateWith { CompletableDeferred<FlightDetail>() }
-            val mediaStarted = CompletableDeferred<Unit>()
-            val mediaFinished = CompletableDeferred<Unit>()
+            val preparationStarted = CompletableDeferred<Unit>()
+            val preparationFinished = CompletableDeferred<Unit>()
             val prepared = mutableListOf<String>()
             detailLoader = { id -> requested.send(id); responses.getValue(id).await() }
             prepareOffline = { detail ->
                 prepared += detail.id
                 if (detail.id == ids.first()) {
-                    mediaStarted.complete(Unit)
-                    mediaFinished.await()
+                    preparationStarted.complete(Unit)
+                    preparationFinished.await()
                 }
             }
             val repository = repository()
@@ -1423,14 +1480,14 @@ class FlightsRepositoryCacheTest {
             assertEquals(ids.take(3), List(3) { requested.receive() })
             assertTrue(requested.tryReceive().isFailure)
             responses.getValue(ids.first()).complete(detail(ids.first()))
-            mediaStarted.await()
+            preparationStarted.await()
             assertEquals(ids[3], requested.receive())
             assertTrue(requested.tryReceive().isFailure)
             assertEquals(listOf(ids.first()), prepared)
             assertNull(repository.syncStatus.first().lastSuccessUtc)
 
             responses.forEach { (id, response) -> response.complete(detail(id)) }
-            mediaFinished.complete(Unit)
+            preparationFinished.complete(Unit)
             sync.join()
             assertEquals(ids, prepared)
             assertNotNull(repository.syncStatus.first().lastSuccessUtc)
@@ -1635,7 +1692,7 @@ class FlightsRepositoryCacheTest {
         val corrected = original.copy(aircraftTailNumber = "NEW", remarks = "Newest saved remarks")
         current = current.copy(rowVersion = "ack", arrivalSubmissions = listOf(corrected))
         repository.recordArrival("one", com.nags.operations.data.FlightArrivalSaved(corrected, "ack"))
-        prepareOffline = { if (it.rowVersion == "ack") throw IOException("New graph media is not ready") }
+        prepareOffline = { if (it.rowVersion == "ack") throw IOException("New flight details are not ready") }
         response.complete(detail("one").copy(arrivalSubmissions = listOf(original)))
         withTimeout(2_000) { sync.join() }
         assertEquals(before, repository.syncStatus.first().lastSuccessUtc)

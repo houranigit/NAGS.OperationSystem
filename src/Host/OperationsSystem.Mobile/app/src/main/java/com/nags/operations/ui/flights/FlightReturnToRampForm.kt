@@ -129,7 +129,8 @@ internal fun FlightRtrDraft.errors(flight: FlightDetail, catalogs: FlightOperati
 @Composable
 internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalogs: FlightOperationsCatalogs,
     enabled: Boolean, attempted: Boolean, baseline: FlightReturnToRampRecord? = null,
-    savedSignature: ByteArray? = null, onChange: (FlightRtrDraft) -> Unit, onRemove: (() -> Unit)? = null,
+    savedSignature: ByteArray? = null, signatureLoading: Boolean = false, onRetrySignature: () -> Unit = {},
+    onChange: (FlightRtrDraft) -> Unit, onRemove: (() -> Unit)? = null,
     openArrivalImmediately: Boolean = false,
     occurrences: List<FlightReturnToRampRecord> = flight.returnToRamps,
     pendingDeparture: SaveFlightDepartureRequest? = null,
@@ -187,7 +188,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
                 }
                 FlightFormDivider()
                 FlightSignatureField(draft.signature, !draft.removeSignature && (baseline?.hasSignature == true || savedSignature != null), savedSignature,
-                    enabled = enabled, onOpen = { open("signature") })
+                    loading = signatureLoading, enabled = enabled, onOpen = { open("signature") })
                 FlightFormDivider()
                 FlightFormRemarks(draft.departureRemarks, { onChange(draft.copy(departureRemarks = it)) },
                     stringResource(R.string.operations_departure_remarks), enabled = enabled,
@@ -203,7 +204,8 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
                 else onChange(draft.copy(departure = draft.departure.copy(start = it.toString()))) },
             onDismiss = { picker = null }, title = stringResource(if (arrival) R.string.arrival_ata else R.string.operations_atd), showTitle = false)
     }
-    if (picker == "signature") FlightSignatureSheet(draft.signature, !draft.removeSignature && (baseline?.hasSignature == true || savedSignature != null), savedSignature, loading = false, onRetry = {},
+    if (picker == "signature") FlightSignatureSheet(draft.signature, !draft.removeSignature && (baseline?.hasSignature == true || savedSignature != null),
+        savedSignature, loading = signatureLoading, onRetry = onRetrySignature,
         onValueChange = { onChange(draft.copy(signature = it, signedAtUtc = Instant.now().toString(), removeSignature = false)) }, onDismiss = { picker = null })
 }
 
@@ -248,6 +250,8 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var localSignature by remember { mutableStateOf<ByteArray?>(null) }
     var onlineSignature by remember { mutableStateOf<ByteArray?>(null) }
+    var signatureLoading by remember { mutableStateOf(false) }
+    var signatureRetry by remember { mutableStateOf(0) }
     var discard by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val validation = rememberFlightFormValidationState()
@@ -278,16 +282,19 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
                 cachedReview = latest.fromCache
                 initialized = true
             }
-            // Queued signature bytes belong to the editable input, never the online comparison.
-            onlineSignature = if (online?.hasSignature == true) {
-                try { loadSignature(latest) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
-            } else null
             ready = true
             error = null
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.userMessage() }
+    }
+    // Preview retries must leave the draft and any queued signature untouched.
+    LaunchedEffect(ready, onlineRecord, signatureRetry) {
+        if (!ready || onlineRecord?.hasSignature != true) return@LaunchedEffect
+        signatureLoading = true
+        try { onlineSignature = loadSignature(reviewed) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { onlineSignature = null }
+        finally { signatureLoading = false }
     }
     val attachmentKeys = draft.work.services.flatMap { row -> row.attachments.map { Triple("services", row.id, it) } } +
         draft.work.tasks.flatMap { row -> row.attachments.map { Triple("tasks", row.id, it) } }
@@ -368,6 +375,7 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
                     useLocalSignature && !localDiscarded -> localSignature
                     else -> onlineSignature
                 },
+                signatureLoading = signatureLoading, onRetrySignature = { signatureRetry++ },
                 onChange = ::update, occurrences = occurrences, pendingDeparture = pendingDeparture)
         }
         if (reviewing && !localDiscarded && ready) FlightReviewActions(!saving, onDiscard = {

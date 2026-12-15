@@ -2,6 +2,7 @@ package com.nags.operations.data.repo
 
 import com.nags.operations.data.*
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
+import java.io.IOException
 import java.nio.file.Files
 import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
@@ -119,25 +120,46 @@ class DepartureSignaturePreviewsTest {
         val all = flight.copy(departureSubmissions = listOf(legacy, other, unsigned))
         val requested = mutableListOf<String>()
         fetch = { _, id, _ -> requested += id; png }
-        store().prefetch(all)
+        assertTrue(store().prefetch(all))
         assertEquals(listOf("legacy", "other"), requested)
         online = false
-        store().prefetch(all)
+        assertTrue(store().prefetch(all))
         assertArrayEquals(png, store().load(flight.copy(departureSubmissions = listOf(legacy)), null))
         assertArrayEquals(png, store().load(flight.copy(departureSubmissions = listOf(other)), null))
         assertNull(store().load(flight.copy(departureSubmissions = listOf(unsigned)), null))
         assertEquals(2, reads)
     }
 
-    @Test fun missingOrUnpersistedSignatureCannotCompleteOfflinePreparation() = runBlocking {
-        fetch = { _, _, _ -> null }
-        assertTrue(runCatching { store().prefetch(flight) }.isFailure)
-        fetch = { _, _, _ -> png }
+    @Test fun failedSignaturesDoNotBlockLaterSubmissionsAndOnlyMissingFilesAreRetried() = runBlocking {
+        val ready = submission.copy(id = "ready")
+        val all = flight.copy(departureSubmissions = listOf(submission, submission.copy(id = "invalid"),
+            submission.copy(id = "interrupted"), ready))
+        fetch = { _, id, _ ->
+            when (id) {
+                submission.id -> null
+                "invalid" -> byteArrayOf(1)
+                "interrupted" -> throw IOException("Disconnected")
+                else -> png
+            }
+        }
+        assertFalse(store().prefetch(all))
+        assertEquals(4, reads)
+        online = false
+        assertArrayEquals(png, store().load(flight.copy(departureSubmissions = listOf(ready)), null))
+
+        online = true
+        val requested = mutableListOf<String>()
+        fetch = { _, id, _ -> requested += id; png }
+        assertTrue(store().prefetch(all))
+        assertEquals(listOf(submission.id, "invalid", "interrupted"), requested)
+    }
+
+    @Test fun unpersistedSignatureCannotCompleteOfflinePreparation() = runBlocking {
         folder.deleteRecursively()
         folder.writeText("A file prevents private cache directory creation")
         // An online preview can still be seen, but preparation requires a successful durable write.
         assertArrayEquals(png, store().load(flight, null))
-        assertTrue(runCatching { store().prefetch(flight) }.isFailure)
+        assertFalse(store().prefetch(flight))
         online = false
         assertNull(store().load(flight, null))
     }

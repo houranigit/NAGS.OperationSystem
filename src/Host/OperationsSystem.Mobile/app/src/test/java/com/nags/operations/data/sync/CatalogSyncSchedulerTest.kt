@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -21,6 +22,32 @@ class CatalogSyncSchedulerTest {
 
     @After
     fun tearDown() = scope.cancel()
+
+    @Test
+    fun signOutCancelsBackgroundMediaWithoutBlockingOtherRefreshes() = runBlocking {
+        val tokens = MutableStateFlow<String?>("token")
+        val started = CompletableDeferred<Unit>()
+        val canceled = CompletableDeferred<Unit>()
+        val batches = mutableListOf<Set<SharedCatalog>>()
+        val scheduler = CatalogSyncScheduler(tokens, MutableStateFlow(true), { batches += it }, {}, scope,
+            refreshFlightCache = {
+                launch {
+                    started.complete(Unit)
+                    try { CompletableDeferred<Unit>().await() }
+                    finally { canceled.complete(Unit) }
+                }
+            })
+        scheduler.start()
+        withTimeout(2_000) {
+            started.await()
+            scheduler.refreshCatalog(SharedCatalog.Tools)
+            settle()
+            assertEquals(listOf(allCatalogs, setOf(SharedCatalog.Tools)), batches)
+            tokens.value = null
+            canceled.await()
+        }
+        scheduler.stop()
+    }
 
     @Test
     fun reconnectAndRefreshedCredentialsReloadCatalogsWithoutOfflineRequests() = runBlocking {

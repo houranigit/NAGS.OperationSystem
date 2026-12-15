@@ -250,7 +250,11 @@ private fun ComposerFileRow(item: FlightAttachmentDraft, media: FlightComposerMe
                 Text(item.name.ifBlank { stringResource(R.string.composer_file) }, style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val extension = item.name.substringAfterLast('.', "").uppercase(Locale.ROOT).take(12)
-                Text(if (image) stringResource(R.string.composer_photo) else extension.ifBlank { stringResource(R.string.composer_document) },
+                Text(when {
+                    item.uri.isBlank() && item.uploadedAtUtc != null -> stringResource(R.string.composer_file_unavailable)
+                    image -> stringResource(R.string.composer_photo)
+                    else -> extension.ifBlank { stringResource(R.string.composer_document) }
+                },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -278,7 +282,11 @@ private fun ComposerAudioRow(item: FlightAttachmentDraft, media: FlightComposerM
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
                 color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             val timing = if (duration <= 0) "" else if (selected) "${composerDuration(position)} / ${composerDuration(duration)}" else composerDuration(duration)
-            Text(if (timing.isEmpty()) stringResource(R.string.composer_audio) else "${stringResource(R.string.composer_audio)} · $timing",
+            Text(when {
+                item.uri.isBlank() && item.uploadedAtUtc != null -> stringResource(R.string.composer_file_unavailable)
+                timing.isEmpty() -> stringResource(R.string.composer_audio)
+                else -> "${stringResource(R.string.composer_audio)} · $timing"
+            },
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (showRemove) ComposerRemove(item, media, enabled)
@@ -311,7 +319,9 @@ private fun ComposerMenuItem(icon: ImageVector, label: String, modifier: Modifie
 private fun ComposerThumbnail(uri: String) {
     val resolver = LocalContext.current.contentResolver
     val bitmap by produceState<ImageBitmap?>(null, uri, resolver) {
-        value = withContext(Dispatchers.IO) { runCatching { composerThumbnail(resolver, uri)?.asImageBitmap() }.getOrNull() }
+        value = if (uri.isBlank()) null else withContext(Dispatchers.IO) {
+            runCatching { composerThumbnail(resolver, uri)?.asImageBitmap() }.getOrNull()
+        }
     }
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap!!, null, Modifier.size(44.dp), contentScale = ContentScale.Crop)

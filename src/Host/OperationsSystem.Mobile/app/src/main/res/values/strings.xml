@@ -336,6 +336,7 @@
     <string name="work_attachment_name">Attachment</string>
     <string name="work_service_remarks">Service remarks</string>
     <string name="composer_placeholder">Add remarks…</string>
+    <string name="composer_file_unavailable">Unavailable on this device</string>
     <string name="composer_add_attachment">Add attachment</string>
     <string name="composer_photos">Photos</string>
     <string name="composer_camera">Camera</string>

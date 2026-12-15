@@ -316,6 +316,7 @@
     <string name="work_attachment_name">مرفق</string>
     <string name="work_service_remarks">ملاحظات الخدمة</string>
     <string name="composer_placeholder">أضف ملاحظات…</string>
+    <string name="composer_file_unavailable">غير متاح على هذا الجهاز</string>
     <string name="composer_add_attachment">إضافة مرفق</string>
     <string name="composer_photos">الصور</string>
     <string name="composer_camera">الكاميرا</string>

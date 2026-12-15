@@ -7,7 +7,6 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,17 +45,20 @@ class TaskAttachmentPreviews(
         }
     }
 
-    /** Full synchronization requires durable bytes for every current attachment, regardless of media kind. */
-    suspend fun prefetch(flightId: String, taskId: String, attachments: List<FlightServiceAttachmentRecord>) {
+    /** Cache every available file, even when an earlier attachment is missing. */
+    suspend fun prefetch(flightId: String, taskId: String, attachments: List<FlightServiceAttachmentRecord>): Boolean {
         val owner = checkNotNull(currentOwner()) { "Sign in to prepare attachments offline." }
         val observed = generation
+        var complete = true
         for (attachment in attachments) {
             check(owner == currentOwner() && observed == generation) { "Flight access changed during offline preparation." }
-            checkNotNull(load(flightId, taskId, attachment.id, attachment.uploadedAtUtc, attachment.sizeBytes)) {
-                "The task attachment could not be prepared offline."
+            val cached = cacheFlightMedia {
+                load(flightId, taskId, attachment.id, attachment.uploadedAtUtc, attachment.sizeBytes)
             }
+            if (!cached) complete = false
         }
         check(owner == currentOwner() && observed == generation) { "Flight access changed during offline preparation." }
+        return complete
     }
 
     /** Preserve exact acknowledged bytes before the upload queue releases its private copies. */

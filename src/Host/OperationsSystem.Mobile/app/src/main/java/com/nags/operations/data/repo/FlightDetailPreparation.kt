@@ -9,7 +9,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-/** Each batch shares one network request. Only metadata is read ahead while media remains serial. */
+/** Each batch shares one network request. Read ahead while the previous batch of details is processed. */
 internal suspend fun <Stamp : Any> Iterable<String>.prepareFlightDetails(
     beforeRead: suspend (String) -> Stamp?,
     read: suspend (String) -> FlightDetail,

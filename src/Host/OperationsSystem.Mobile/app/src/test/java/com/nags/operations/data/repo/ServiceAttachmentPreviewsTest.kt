@@ -1,9 +1,11 @@
 package com.nags.operations.data.repo
 
+import com.nags.operations.data.ApiException
 import com.nags.operations.data.FlightServiceAttachmentRecord
 import com.nags.operations.data.FlightServiceRecord
 import com.nags.operations.data.FlightServiceSaved
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -54,32 +56,52 @@ class ServiceAttachmentPreviewsTest {
             FlightServiceAttachmentRecord("document", 2, "document.pdf", "application/pdf", content.size.toLong(), uploadedAtUtc = "v1"),
             FlightServiceAttachmentRecord("voice", 1, "recording.m4a", "audio/mp4", content.size.toLong(), uploadedAtUtc = "v1"),
         )
-        previews().prefetch("flight", "service", attachments)
+        assertTrue(previews().prefetch("flight", "service", attachments))
         assertEquals(3, requests)
         online = false
-        previews().prefetch("flight", "service", attachments)
+        assertTrue(previews().prefetch("flight", "service", attachments))
         for (attachment in attachments) assertArrayEquals(content,
             previews().load("flight", "service", attachment.id, attachment.uploadedAtUtc)!!.readBytes())
         assertEquals(3, requests)
-        assertTrue(runCatching { previews().prefetch("flight", "service", listOf(attachments.first().copy(uploadedAtUtc = "v2"))) }.isFailure)
+        assertFalse(previews().prefetch("flight", "service", listOf(attachments.first().copy(uploadedAtUtc = "v2"))))
     }
 
-    @Test fun partialDownloadsAndStorageFailuresCannotReportCompletePreparation() = runBlocking {
+    @Test fun missingAttachmentDoesNotSkipLaterFilesAndOnlyTheFailedFileIsRetried() = runBlocking {
         val first = FlightServiceAttachmentRecord("first", 0, "image.jpg", "image/jpeg", content.size.toLong(), uploadedAtUtc = "v1")
-        val missing = first.copy(id = "missing")
-        fetch = { _, _, id, _ -> if (id == missing.id) null else content }
-        assertTrue(runCatching { previews().prefetch("flight", "service", listOf(first, missing)) }.isFailure)
+        val second = first.copy(id = "second")
+        val attachments = listOf(first, second)
+        fetch = { _, _, id, _ -> if (id == first.id) null else content }
+        assertFalse(previews().prefetch("flight", "service", attachments))
         online = false
-        assertArrayEquals(content, previews().load("flight", "service", first.id, first.uploadedAtUtc)!!.readBytes())
+        assertArrayEquals(content, previews().load("flight", "service", second.id, second.uploadedAtUtc)!!.readBytes())
+
         online = true
+        fetch = { _, _, id, _ -> assertEquals(first.id, id); content }
+        assertTrue(previews().prefetch("flight", "service", attachments))
+        assertEquals(3, requests)
+    }
+
+    @Test fun truncatedDownloadsAndStorageFailuresCannotReportCompletePreparation() = runBlocking {
+        val first = FlightServiceAttachmentRecord("first", 0, "image.jpg", "image/jpeg", content.size.toLong(), uploadedAtUtc = "v1")
+        assertTrue(previews().prefetch("flight", "service", listOf(first)))
         // A truncated same-version cache is not accepted as complete; the declared length is checked.
         directory.walkTopDown().single { it.isFile }.writeBytes(byteArrayOf(1))
         fetch = { _, _, _, _ -> byteArrayOf(1) }
-        assertTrue(runCatching { previews().prefetch("flight", "service", listOf(first)) }.isFailure)
+        assertFalse(previews().prefetch("flight", "service", listOf(first)))
         directory.deleteRecursively()
         directory.writeText("A file prevents private cache directory creation")
         fetch = { _, _, _, _ -> content }
-        assertTrue(runCatching { previews().prefetch("flight", "service", listOf(first)) }.isFailure)
+        assertFalse(previews().prefetch("flight", "service", listOf(first)))
+    }
+
+    @Test fun cancellationAndAccessDenialsStopPreparationImmediately() = runBlocking {
+        val first = FlightServiceAttachmentRecord("first", 0, "image.jpg", "image/jpeg", content.size.toLong(), uploadedAtUtc = "v1")
+        val attachments = listOf(first, first.copy(id = "second"))
+        for (error in listOf(CancellationException("stopped"), ApiException(401, "Unauthorized"), ApiException(403, "Forbidden"))) {
+            fetch = { _, _, _, _ -> throw error }
+            assertSame(error, runCatching { previews().prefetch("flight", "service", attachments) }.exceptionOrNull())
+        }
+        assertEquals(3, requests)
     }
 
     @Test fun clearedOrChangedSessionCannotPublishAnOldInFlightDownload() = runBlocking {

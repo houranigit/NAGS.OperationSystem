@@ -53,15 +53,19 @@ class DepartureSignaturePreviews(
     }
 
     /** Unlike a visible preview, complete preparation includes every signed departure submission. */
-    suspend fun prefetch(flight: FlightDetail) {
+    suspend fun prefetch(flight: FlightDetail): Boolean {
         val owner = checkNotNull(currentOwner()) { "Sign in to prepare signatures offline." }
         val observed = generation
+        var complete = true
         for (submission in flight.departureSubmissions.filter { it.hasSignature }) {
-            checkNotNull(loadSaved(flight.id, submission, owner, observed, requireCached = true)) {
-                "The customer signature could not be prepared offline."
+            check(owner == currentOwner() && observed == generation) { "Flight access changed during offline preparation." }
+            val cached = cacheFlightMedia {
+                loadSaved(flight.id, submission, owner, observed, requireCached = true)
             }
+            if (!cached) complete = false
         }
         check(owner == currentOwner() && observed == generation) { "Flight access changed during offline preparation." }
+        return complete
     }
 
     private suspend fun loadSaved(flightId: String, submission: FlightDepartureSubmission, owner: String,
