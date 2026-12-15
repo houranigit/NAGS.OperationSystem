@@ -6,6 +6,7 @@
 @inject DialogService DialogService
 @inject NotificationService Notifications
 @inject GridPreferences GridPrefs
+@inject NavigationManager Navigation
 @inject AuthSession Auth
 
 <PageTitle>@PageName</PageTitle>
@@ -17,7 +18,7 @@
                 @if (DuplicateReview)
                 {
                     <RadzenButton Text="@UiStrings.Common.Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light"
-                                  Disabled="@(isLoading || IsSelecting)" Click="@ReloadAsync" />
+                                  Disabled="@(isLoading || IsSelecting)" Click="@RefreshCurrentPageAsync" />
                 }
                 else if (CanCreateAdHocFlight)
                 {
@@ -48,7 +49,7 @@
         }
 
         <DataListCard @ref="list" TItem="FlightListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@RefreshCurrentPageAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       PageSizeText="@TotalLabel" AllowSorting="@(!DuplicateReview)"
                       ColumnLayoutKey="@ColumnLayoutKey" PreviousColumnLayoutKeys="@(WorkOrdersOnly ? PreviousWorkOrderLayoutKeys : [])"
@@ -201,8 +202,8 @@
                                         <div class="ofl-phone-flight-actions">
                                             <PortalFlightOperationsMenu Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
                                                                         PrimaryButtonOnly="true" WorkOrdersOnly="@WorkOrdersOnly"
-                                                                        Changed="@RefreshPhoneResultsAsync" />
-                                            @FlightActions(flight, RefreshPhoneResultsAsync)
+                                                                        Changed="@RefreshCurrentPageAsync" />
+                                            @FlightActions(flight, phone: true)
                                         </div>
                                     }
                                 </li>
@@ -425,7 +426,7 @@
                     </RadzenDataGridColumn>
                 }
             </Columns>
-            <RowActions Context="flight">@FlightActions(flight, ReloadAsync)</RowActions>
+            <RowActions Context="flight">@FlightActions(flight, phone: false)</RowActions>
         </DataListCard>
         @if (IsSelecting)
         {
@@ -445,6 +446,7 @@
     [Parameter] public bool WorkOrdersOnly { get; set; }
     [Parameter] public bool DuplicateReview { get; set; }
     [SupplyParameterFromQuery(Name = "search")] private string? SearchQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private string? PageQuery { get; set; }
 
     private const string WorkOrdersGridKey = "operations-work-orders";
     private static readonly string[] PreviousWorkOrderLayoutKeys = [$"{WorkOrdersGridKey}-v2", WorkOrdersGridKey];
@@ -497,6 +499,7 @@
     private DateTime? fromFilter;
     private DateTime? toFilter;
     private int currentPage = 1;
+    private int? pageToRestore;
     private int currentPageSize = GridPreferences.DefaultPageSize;
     private int PageCount => Math.Max(1, (int)Math.Ceiling((double)totalCount / currentPageSize));
     private bool pageSizeReady;
@@ -562,13 +565,6 @@
 
     private Task ChangePageAsync(int page) => list?.GoToPageAsync(page - 1) ?? Task.CompletedTask;
 
-    private async Task RefreshPhoneResultsAsync()
-    {
-        await FetchAsync();
-        if (!loadError && currentPage > PageCount)
-            await ChangePageAsync(PageCount);
-    }
-
     private RenderFragment QuickFilters =>
         @<div class="ofl-quick-filter">
             @if (DuplicateReview)
@@ -612,10 +608,10 @@
             }
         </div>;
 
-    // Phone cards and grid rows render together, with different refresh callbacks.
-    private readonly Dictionary<(Guid FlightId, Func<Task> Changed), RowActionMenu> flightMenus = [];
+    // Both layouts render together. Right-click opens the grid menu.
+    private readonly Dictionary<(Guid FlightId, bool Phone), RowActionMenu> flightMenus = [];
 
-    private RenderFragment FlightActions(FlightListItem flight, Func<Task> changed) =>
+    private RenderFragment FlightActions(FlightListItem flight, bool phone) =>
         @<text>
             @{
                 var canEditSchedule = CanEditSchedule && !flight.IsDiscoveryOnly;
@@ -624,7 +620,7 @@
             }
             @if (showOperations || canEditSchedule || canDelete)
             {
-                <RowActionMenu @key="(items, flight.Id)" @ref="flightMenus[(flight.Id, changed)]"
+                <RowActionMenu @key="(items, flight.Id)" @ref="flightMenus[(flight.Id, phone)]"
                                Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
                     <ChildContent>
                         @if (CanSelectFlights && IsSelectable(flight))
@@ -640,7 +636,7 @@
                         @if (canDelete)
                         {
                             <RowAction Text="@UiStrings.Flights.DeleteFlight" Icon="delete" Danger="true"
-                                       OnClick="@(() => DeleteFlightAsync(flight, changed))" />
+                                       OnClick="@(() => DeleteFlightAsync(flight))" />
                         }
                     </ChildContent>
                     <MenuContent>
@@ -648,7 +644,7 @@
                         {
                             <PortalFlightOperationsMenu @key="flight.Id" Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
                                 ShowDivider="@(canEditSchedule || canDelete)"
-                                WorkOrdersOnly="@WorkOrdersOnly" Changed="@changed" />
+                                WorkOrdersOnly="@WorkOrdersOnly" Changed="@RefreshCurrentPageAsync" />
                         }
                     </MenuContent>
                 </RowActionMenu>
@@ -662,7 +658,7 @@
 
     private void ShowFlightMenu(DataGridCellMouseEventArgs<FlightListItem> args)
     {
-        if (args.Data is { } flight && HasFlightActions(flight) && flightMenus.TryGetValue((flight.Id, ReloadAsync), out var menu))
+        if (args.Data is { } flight && HasFlightActions(flight) && flightMenus.TryGetValue((flight.Id, false), out var menu))
             menu.ShowMenu(args);
     }
 
@@ -872,7 +868,6 @@
         currentPageSize = await GridPrefs.GetPageSizeAsync(GridKey, DuplicateReview ? 10 : currentPageSize, PageSizes);
         if (DuplicateReview && Auth.User is { } user)
             duplicateStaFilter = await GridPrefs.GetDuplicateStaFilterAsync(user.Id);
-        pageSizeReady = true;
         if (!DuplicateReview)
         {
             await Task.WhenAll(
@@ -882,6 +877,9 @@
                 LoadCreatorOptionsAsync());
         }
 
+        if (int.TryParse(PageQuery, out var page) && page > 1)
+            pageToRestore = page;
+        pageSizeReady = true;
         await FetchAsync();
     }
 
@@ -899,6 +897,16 @@
     {
         if (firstRender && !WorkOrdersOnly)
             statusClockTask = UpdateStatusClockAsync(statusClockCancellation.Token);
+
+        // The pager needs the result count before it can restore a browser reload.
+        if (pageToRestore is int page && !isLoading && !loadError)
+        {
+            pageToRestore = null;
+            if (PageCount > 1)
+                return ChangePageAsync(Math.Min(page, PageCount));
+
+            UpdatePageUrl();
+        }
 
         return Task.CompletedTask;
     }
@@ -1131,17 +1139,33 @@
         currentPageSize = args.Top ?? currentPageSize;
         currentPage = ((args.Skip ?? 0) / Math.Max(currentPageSize, 1)) + 1;
         currentSort = SortBuilder.From(args);
+        if (pageToRestore is null)
+            UpdatePageUrl();
         await FetchAsync();
+    }
+
+    private void UpdatePageUrl()
+    {
+        var url = Navigation.GetUriWithQueryParameter("page", currentPage > 1 ? currentPage : (int?)null);
+        if (url != Navigation.Uri)
+            Navigation.NavigateTo(url, replace: true);
     }
 
     private async Task ReloadAsync()
     {
         CancelSelection();
+        pageToRestore = null;
         currentPage = 1;
         if (list is not null)
             await list.ReloadAsync();
         else
             await FetchAsync();
+    }
+
+    private Task RefreshCurrentPageAsync()
+    {
+        CancelSelection();
+        return FetchAsync();
     }
 
     private async Task FetchAsync()
@@ -1153,6 +1177,8 @@
 
         try
         {
+            var matches = duplicateMatches;
+            IReadOnlyList<FlightListItem> rows;
             if (DuplicateReview)
             {
                 // Page by whole groups so all neighbours stay together in the grid.
@@ -1161,26 +1187,36 @@
                 if (request != loadRequest)
                     return;
 
-                duplicateMatches = DuplicateFlightMatch.ForPage(groups);
-                flightMenus.Clear();
-                items = groups.Items.SelectMany(group => group.Flights).ToArray();
+                matches = DuplicateFlightMatch.ForPage(groups);
+                rows = groups.Items.SelectMany(group => group.Flights).ToArray();
                 totalCount = (int)groups.TotalCount;
-                statusTimeUtc = DateTimeOffset.UtcNow;
+            }
+            else
+            {
+                var result = await Operations.GetFlightsAsync(currentPage, currentPageSize,
+                    SearchFilter, stationFilter, customerFilter, operationTypeFilter,
+                    DateBoundaryUtc(fromFilter, false), DateBoundaryUtc(toFilter, true), currentSort, statuses: statusFilters,
+                    flightType: FlightTypeFilter, workOrdersOnly: WorkOrdersOnly, workOrderStatus: WorkOrderStatusFilter,
+                    createdByUserId: creatorFilter);
+                if (request != loadRequest)
+                    return;
+
+                rows = result.Items;
+                totalCount = (int)result.TotalCount;
+            }
+
+            // Move before rendering the smaller count. Otherwise the pager clamps its
+            // page number without requesting the rows for that page.
+            if (currentPage > PageCount)
+            {
+                await ChangePageAsync(PageCount);
                 return;
             }
 
-            var result = await Operations.GetFlightsAsync(currentPage, currentPageSize,
-                SearchFilter, stationFilter, customerFilter, operationTypeFilter,
-                DateBoundaryUtc(fromFilter, false), DateBoundaryUtc(toFilter, true), currentSort, statuses: statusFilters,
-                flightType: FlightTypeFilter, workOrdersOnly: WorkOrdersOnly, workOrderStatus: WorkOrderStatusFilter,
-                createdByUserId: creatorFilter);
-            if (request != loadRequest)
-                return;
-
             statusTimeUtc = DateTimeOffset.UtcNow;
             flightMenus.Clear();
-            items = result.Items;
-            totalCount = (int)result.TotalCount;
+            duplicateMatches = matches;
+            items = rows;
         }
         catch (ApiException)
         {
@@ -1208,7 +1244,7 @@
 
         Notifications.Notify(NotificationSeverity.Success,
             flight.IsFlight ? "Ad hoc flight created" : "Non-flight created", flight.FlightNumber ?? string.Empty);
-        await ReloadAsync();
+        await RefreshCurrentPageAsync();
         var changed = await DialogService.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.FlightNumber ?? "Non-flight"}",
             new()
             {
@@ -1217,7 +1253,7 @@
             },
             PortalWorkDialogLayout.CreateOptions());
         if (changed is true)
-            await ReloadAsync();
+            await RefreshCurrentPageAsync();
     }
 
     private async Task OpenScheduleAsync()
@@ -1226,7 +1262,7 @@
         if (result is true)
         {
             Notifications.Notify(NotificationSeverity.Success, "Flight scheduled");
-            await ReloadAsync();
+            await RefreshCurrentPageAsync();
         }
     }
 
@@ -1239,7 +1275,7 @@
         if (result is int count)
         {
             Notifications.Notify(NotificationSeverity.Success, "Flights scheduled", $"Created {count} flight(s).");
-            await ReloadAsync();
+            await RefreshCurrentPageAsync();
         }
     }
 
@@ -1259,7 +1295,7 @@
     {
         Notifications.Notify(NotificationSeverity.Success, UiStrings.FlightScheduleImport.SuccessTitle,
             UiStrings.FlightScheduleImport.SuccessDetail(UiStrings.Flights.TotalCount(count)));
-        await ReloadAsync();
+        await RefreshCurrentPageAsync();
     }
 
     private async Task OpenEditAsync(Guid id)
@@ -1271,11 +1307,11 @@
         if (result is true)
         {
             Notifications.Notify(NotificationSeverity.Success, "Flight updated");
-            await ReloadAsync();
+            await RefreshCurrentPageAsync();
         }
     }
 
-    private async Task DeleteFlightAsync(FlightListItem flight, Func<Task> changed)
+    private async Task DeleteFlightAsync(FlightListItem flight)
     {
         if (!CanDeleteFlight(flight) || deletingFlightId is not null)
             return;
@@ -1297,7 +1333,7 @@
 
             await Operations.DeleteFlightAsync(flight.Id, detail.RowVersion);
             Notifications.Notify(NotificationSeverity.Success, UiStrings.Flights.FlightDeleted);
-            await changed();
+            await RefreshCurrentPageAsync();
         }
         catch (ApiException ex)
         {

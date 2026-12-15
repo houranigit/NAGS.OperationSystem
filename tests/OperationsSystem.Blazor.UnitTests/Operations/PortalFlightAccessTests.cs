@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -13,6 +14,7 @@ using OperationsSystem.Blazor.Client.Features.Operations.Pages;
 using OperationsSystem.Blazor.Client.Localization;
 using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
+using Radzen.Blazor;
 using Shouldly;
 
 namespace OperationsSystem.Blazor.UnitTests.Operations;
@@ -352,6 +354,37 @@ public sealed class PortalFlightAccessTests
         System.Net.WebUtility.HtmlDecode(html).ShouldContain(UiStrings.Flights.NearbySta);
     }
 
+    [Fact]
+    public async Task Duplicate_review_refresh_keeps_the_current_page_or_moves_to_the_last_available_page()
+    {
+        var admin = new AuthenticatedUser(Guid.NewGuid(), "admin@example.test", "Admin", Guid.NewGuid(), "Operations",
+            UserTypes.SystemAdministrator, null, "Direct", false, false, [OperationsPermissions.FlightsView]);
+        var runtime = new FlightRuntime(Flight(false), admin) { DuplicateCount = 41 };
+        var probe = new GridProbe();
+        await using var services = GridServices(runtime, probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var page = await renderer.RenderComponentAsync<DuplicateFlightsPage>();
+            var refresh = probe.Buttons.Single(button => button.Text == UiStrings.Common.Refresh);
+            await probe.Grid.ShouldNotBeNull().GoToPage(3);
+            page.ToHtmlString().ShouldContain(UiStrings.Flights.PageOf(4, 5));
+
+            runtime.DuplicateCount = 31;
+            await refresh.Click.InvokeAsync(new MouseEventArgs());
+            var retained = page.ToHtmlString();
+            retained.ShouldContain(UiStrings.Flights.PageOf(4, 4));
+            retained.ShouldContain("SV4");
+
+            runtime.DuplicateCount = 30;
+            await refresh.Click.InvokeAsync(new MouseEventArgs());
+            var fallback = page.ToHtmlString();
+            fallback.ShouldContain(UiStrings.Flights.PageOf(3, 3));
+            fallback.ShouldContain("SV3");
+        });
+    }
+
     [Theory]
     [InlineData(UserTypes.SystemAdministrator, true, false, false, true)]
     [InlineData(UserTypes.SystemAdministrator, true, true, true, false)]
@@ -395,11 +428,8 @@ public sealed class PortalFlightAccessTests
             null, null, null, false, details.StationTimeZoneId, CanDelete: canDelete, IsDiscoveryOnly: discoveryOnly, RowVersion: version);
         var user = new AuthenticatedUser(Guid.NewGuid(), "user@example.test", "User", Guid.NewGuid(), "Operations",
             userType, userType == UserTypes.StationStaff ? details.CurrentStaffMemberId : null, "Direct", false, false, permissions);
-        var probe = new RowActionProbe();
-        await using var services = new ServiceCollection().AddLogging()
-            .AddSingleton<IJSRuntime>(new FlightRuntime(details, user))
-            .AddSingleton<NavigationManager>(new TestNavigationManager())
-            .AddPortalClientServices().AddSingleton<IComponentActivator>(probe).BuildServiceProvider();
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(details, user), probe);
         var auth = services.GetRequiredService<AuthSession>();
         await auth.InitializeAsync();
 
@@ -408,16 +438,24 @@ public sealed class PortalFlightAccessTests
         typeof(FlightsList).GetProperty("Auth", flags)!.SetValue(page, auth);
         typeof(FlightsList).GetProperty(nameof(FlightsList.WorkOrdersOnly))!.SetValue(page, workOrders);
         var actions = (RenderFragment)typeof(FlightsList).GetMethod("FlightActions", flags)!
-            .Invoke(page, [row, (Func<Task>)(() => Task.CompletedTask)])!;
+            .Invoke(page, [row, false])!;
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(RowActionPanel.ChildContent)] = actions });
         await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<RowActionPanel>(parameters));
         return probe.Actions.Where(action => action.IsVisible(auth)).Select(action => action.Text).ToArray();
     }
 
-    // RowAction registers with its menu and renders no markup until the popup opens.
-    private sealed class RowActionProbe : IComponentActivator
+    private static ServiceProvider GridServices(FlightRuntime runtime, GridProbe probe) =>
+        new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(runtime)
+            .AddSingleton<NavigationManager>(new TestNavigationManager())
+            .AddPortalClientServices().AddSingleton<IComponentActivator>(probe).BuildServiceProvider();
+
+    private sealed class GridProbe : IComponentActivator
     {
+        public RadzenDataGrid<FlightListItem>? Grid { get; private set; }
+        public List<RadzenButton> Buttons { get; } = [];
+        // RowAction registers with its menu and renders no markup until the popup opens.
         public List<RowAction> Actions { get; } = [];
 
         public IComponent CreateInstance(Type componentType)
@@ -425,6 +463,10 @@ public sealed class PortalFlightAccessTests
             var component = (IComponent)Activator.CreateInstance(componentType)!;
             if (component is RowAction action)
                 Actions.Add(action);
+            if (component is RadzenDataGrid<FlightListItem> grid)
+                Grid = grid;
+            if (component is RadzenButton button)
+                Buttons.Add(button);
             return component;
         }
     }
@@ -456,6 +498,7 @@ public sealed class PortalFlightAccessTests
     private sealed class TestNavigationManager : NavigationManager
     {
         public TestNavigationManager() => Initialize("http://localhost/", "http://localhost/");
+        protected override void NavigateToCore(string uri, NavigationOptions options) => Uri = ToAbsoluteUri(uri).ToString();
     }
 
     private sealed class FlightRuntime(PortalFlightOperations details, AuthenticatedUser? user = null) : IJSRuntime
@@ -464,6 +507,7 @@ public sealed class PortalFlightAccessTests
         private readonly Dictionary<string, string> storage = [];
         public bool DuplicateStationsRequested { get; private set; }
         public string? FirstDuplicateReviewPath { get; private set; }
+        public int DuplicateCount { get; set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -488,7 +532,14 @@ public sealed class PortalFlightAccessTests
             if (args is ["GET", string url, ..] && url.StartsWith("/operations/flights/duplicates?", StringComparison.Ordinal))
             {
                 FirstDuplicateReviewPath ??= url;
-                return ValueTask.FromResult((TValue)(object)"""{"items":[],"page":1,"pageSize":10,"totalCount":0}""");
+                var query = QueryHelpers.ParseQuery(new Uri("http://localhost" + url).Query);
+                var page = int.Parse(query["page"].ToString());
+                var size = int.Parse(query["pageSize"].ToString());
+                var row = new FlightListItem(details.Id, $"SV{page}", null, details.CustomerName, details.StationIata,
+                    null, DateTimeOffset.UnixEpoch, null, false, details.StationTimeZoneId);
+                var result = new PagedResult<DuplicateFlightGroup>((page - 1) * size < DuplicateCount
+                    ? [new([row, row with { Id = Guid.NewGuid() }])] : [], page, size, DuplicateCount);
+                return ValueTask.FromResult((TValue)(object)JsonSerializer.Serialize(result));
             }
 
             if (args is ["PUT", string route, var body, ..] && route.Contains("/adhoc/", StringComparison.Ordinal))

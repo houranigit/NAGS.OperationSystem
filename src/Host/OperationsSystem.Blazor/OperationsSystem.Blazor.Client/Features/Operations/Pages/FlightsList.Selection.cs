@@ -88,6 +88,6 @@ public partial class FlightsList
             deletingSelection = false;
         }
 
-        await ReloadAsync();
+        await RefreshCurrentPageAsync();
     }
 }
