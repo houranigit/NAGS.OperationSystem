@@ -110,7 +110,14 @@ public static class UiStrings
         public static string WorkOrderDownloadReadyDetail => UiText.Get("Flights.WorkOrderDownloadReadyDetail", "The approved work order has been downloaded.");
         public static string WorkOrderDownloadFailed => UiText.Get("Flights.WorkOrderDownloadFailed", "Work order download failed");
         public static string WorkOrderDownloadFailedDetail => UiText.Get("Flights.WorkOrderDownloadFailedDetail", "The approved work order could not be generated. Please try again.");
-        public static string PrintWorkOrder => UiText.Get("Flights.PrintWorkOrder", "Print WO");
+        public static string PrintWorkOrder => UiText.Get("Flights.PrintWorkOrder", "Print Work Order");
+        public static string WorkOrderNumberLabel => UiText.Get("Flights.WorkOrderNumberLabel", "Work Order #");
+        public static string ViewWorkOrder => UiText.Get("Flights.ViewWorkOrder", "View Work Order");
+        public static string DeleteWorkOrder => UiText.Get("Flights.DeleteWorkOrder", "Delete Work Order");
+        public static string ViewCancellationOrder => UiText.Get("Flights.ViewCancellationOrder", "View Cancellation Order");
+        public static string ApproveCancellationOrder => UiText.Get("Flights.ApproveCancellationOrder", "Approve Cancellation Order");
+        public static string UnlockCancellationOrder => UiText.Get("Flights.UnlockCancellationOrder", "Unlock Cancellation Order");
+        public static string DeleteCancellationOrder => UiText.Get("Flights.DeleteCancellationOrder", "Delete Cancellation Order");
         public static string TypeAdHoc => UiText.Get("Flights.TypeAdHoc", "Ad Hoc");
         public static string WorkOrderTitle => UiText.Get("Flights.WorkOrderTitle", "Work Order");
         public static string ApproveWorkOrderTitle => UiText.Get("Flights.ApproveWorkOrderTitle", "Approve Work Order");
@@ -282,7 +289,7 @@ public static class UiStrings
         public static string UnreadCount => UiText.Get("Notifications.UnreadCount", "{0} unread");
         public static string EmailPreferences => UiText.Get("Notifications.EmailPreferences", "Email");
         public static string WorkOrderEmailPreference => UiText.Get("Notifications.WorkOrderEmailPreference", "Email me submitted work orders");
-        public static string WorkOrderEmailPreferenceHint => UiText.Get("Notifications.WorkOrderEmailPreferenceHint", "After each flight work submission or change you save, the latest Work Order PDF from Print WO is emailed to {0}.");
+        public static string WorkOrderEmailPreferenceHint => UiText.Get("Notifications.WorkOrderEmailPreferenceHint", "After each flight work submission or change you save, the latest Work Order PDF is emailed to {0}.");
         public static string EmailPreferenceLoadFailed => UiText.Get("Notifications.EmailPreferenceLoadFailed", "Could not load your current email preference. Refresh to try again.");
         public static string EmailPreferenceRefresh => UiText.Get("Notifications.EmailPreferenceRefresh", "Refresh setting");
         public static string EmailPreferenceSaveUnconfirmed => UiText.Get("Notifications.EmailPreferenceSaveUnconfirmed", "Could not confirm this change. The last confirmed setting is shown. Refresh to check the saved setting.");

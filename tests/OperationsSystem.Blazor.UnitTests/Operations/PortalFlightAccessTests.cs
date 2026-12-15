@@ -270,6 +270,37 @@ public sealed class PortalFlightAccessTests
         html.Contains("Cancel flight").ShouldBe(allowed);
     }
 
+    [Fact]
+    public async Task Flight_menu_lists_both_orders_directly_with_one_print_action_and_no_approval_on_conflict()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var details = Flight(false) with
+        {
+            Tools = [new(Guid.NewGuid(), Guid.NewGuid(), "Ladder", ResourceCalculationType.Quantity, 1, null, null, null)],
+            CancellationSubmissions = [new(Guid.NewGuid(), null, now, null, false, now, null)],
+            CanApprove = true
+        };
+        var row = new FlightListItem(details.Id, details.FlightNumber, null, details.CustomerName, details.StationIata,
+            null, null, null, false, details.StationTimeZoneId, Status: "Conflict", HasOperationalRecords: true,
+            HasCancellationSubmission: true, HasWorkOrderRecords: true);
+        var admin = new AuthenticatedUser(Guid.NewGuid(), "admin@example.test", "Admin", Guid.NewGuid(), "Operations",
+            UserTypes.SystemAdministrator, null, "Direct", false, false,
+            [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate, OperationsPermissions.FlightsApprove]);
+
+        var html = await RenderAsync<PortalFlightOperationsMenu>(new FlightRuntime(details, admin), new()
+        {
+            [nameof(PortalFlightOperationsMenu.Flight)] = row,
+            [nameof(PortalFlightOperationsMenu.ShowWorkActions)] = true,
+            [nameof(PortalFlightOperationsMenu.WorkOrdersOnly)] = true
+        });
+
+        html.ShouldNotContain("<details");
+        html.ShouldContain(UiStrings.Flights.DeleteWorkOrder);
+        html.ShouldContain(UiStrings.Flights.DeleteCancellationOrder);
+        html.AsSpan().Count(UiStrings.Flights.PrintWorkOrder.AsSpan()).ShouldBe(1);
+        html.ShouldNotContain("Approve");
+    }
+
     [Theory]
     [InlineData(UserTypes.SystemAdministrator, true, true)]
     [InlineData(UserTypes.SystemAdministrator, false, false)]

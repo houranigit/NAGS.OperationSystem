@@ -381,7 +381,7 @@
                         </Template>
                     </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="FlightListItem" Property="@nameof(FlightListItem.WorkOrderNumber)" UniqueID="work-order"
-                                          Title="WO #" Reorderable="false" Width="120px">
+                                          Title="@UiStrings.Flights.WorkOrderNumberLabel" Reorderable="false" Width="148px">
                         <Template Context="flight">
                             @WorkOrderNumber(flight)
                         </Template>
@@ -455,7 +455,7 @@
     private string FindingLabel => totalCount == 1 ? UiStrings.Flights.Finding : UiStrings.Flights.Findings;
     private string TotalLabel => DuplicateReview ? $"{totalCount:N0} {FindingLabel}" : UiStrings.Flights.TotalCount(totalCount);
     private string SearchPlaceholder => DuplicateReview ? UiStrings.Flights.SearchFindings : WorkOrdersOnly
-        ? "Search WO number, flight number, customer, or ID"
+        ? "Search work order number, flight number, customer, or ID"
         : "Search flight number, customer, or ID";
     private string EmptyText => DuplicateReview ? UiStrings.Flights.NoDuplicates :
         WorkOrdersOnly ? "No work orders or ad hoc flights match your filters." : "No flights match your filters.";
@@ -697,13 +697,12 @@
         if (args.Data is not { } flight)
             return;
 
-        var selected = IsSelecting && selectedFlights.ContainsKey(flight.Id);
-        if (flight.IsFlight && !selected && !DuplicateReview)
+        if (flight.IsFlight && !DuplicateReview)
             return;
 
         args.Attributes.TryGetValue("class", out var existing);
-        var rowClass = DuplicateReview ? duplicateMatches[flight.Id].RowClass : flight.IsFlight ? "" : "ofl-non-flight-row";
-        args.Attributes["class"] = $"{rowClass} {(selected ? "ofl-selected-row" : "")} {existing}".Trim();
+        var rowClass = DuplicateReview ? duplicateMatches[flight.Id].RowClass : "ofl-non-flight-row";
+        args.Attributes["class"] = $"{rowClass} {existing}".Trim();
     }
 
     private void RenderFlightCell(DataGridCellRenderEventArgs<FlightListItem> args)

@@ -863,7 +863,14 @@
   <data name="Flights.TypeScheduled" xml:space="preserve"><value>Scheduled</value></data>
   <data name="Flights.TypePerLanding" xml:space="preserve"><value>Per Landing</value></data>
   <data name="Flights.TypeOnCall" xml:space="preserve"><value>On Call</value></data>
-  <data name="Flights.PrintWorkOrder" xml:space="preserve"><value>Print WO</value></data>
+  <data name="Flights.PrintWorkOrder" xml:space="preserve"><value>Print Work Order</value></data>
+  <data name="Flights.WorkOrderNumberLabel" xml:space="preserve"><value>Work Order #</value></data>
+  <data name="Flights.ViewWorkOrder" xml:space="preserve"><value>View Work Order</value></data>
+  <data name="Flights.DeleteWorkOrder" xml:space="preserve"><value>Delete Work Order</value></data>
+  <data name="Flights.ViewCancellationOrder" xml:space="preserve"><value>View Cancellation Order</value></data>
+  <data name="Flights.ApproveCancellationOrder" xml:space="preserve"><value>Approve Cancellation Order</value></data>
+  <data name="Flights.UnlockCancellationOrder" xml:space="preserve"><value>Unlock Cancellation Order</value></data>
+  <data name="Flights.DeleteCancellationOrder" xml:space="preserve"><value>Delete Cancellation Order</value></data>
   <data name="Flights.TypeAdHoc" xml:space="preserve"><value>Ad Hoc</value></data>
   <data name="Flights.WorkOrderTitle" xml:space="preserve"><value>Work Order</value></data>
   <data name="Flights.ApproveWorkOrderTitle" xml:space="preserve"><value>Approve Work Order</value></data>
@@ -1018,7 +1025,7 @@
     <value>Email me submitted work orders</value>
   </data>
   <data name="Notifications.WorkOrderEmailPreferenceHint" xml:space="preserve">
-    <value>After each flight work submission or change you save, the latest Work Order PDF from Print WO is emailed to {0}.</value>
+    <value>After each flight work submission or change you save, the latest Work Order PDF is emailed to {0}.</value>
   </data>
   <data name="Notifications.EmailPreferenceLoadFailed" xml:space="preserve">
     <value>Could not load your current email preference. Refresh to try again.</value>

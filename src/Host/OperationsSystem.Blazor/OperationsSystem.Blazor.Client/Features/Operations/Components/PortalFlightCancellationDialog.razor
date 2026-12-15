@@ -13,7 +13,7 @@
         <PortalFlightSummary Flight="@currentFlight" StatusLabel="@(submission is null ? null : "Cancellation submitted")" StatusTone="danger" />
         @if (currentFlight.WorkOrderNumber is { } workOrderNumber)
         {
-            <div>WO# <strong>@workOrderNumber</strong></div>
+            <div>@UiStrings.Flights.WorkOrderNumberLabel <strong>@workOrderNumber</strong></div>
         }
         <section aria-labelledby="portal-cancellation-heading" class="pcf-fields">
             <h3 id="portal-cancellation-heading" class="pcf-heading">

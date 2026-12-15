@@ -39,6 +39,10 @@ else
         }
         @if (HasCancellationOrder)
         {
+            @if (WorkOrdersOnly && HasWorkOrder && CanViewCancellation)
+            {
+                <div class="os-row-actions-sep" role="separator"></div>
+            }
             @OrderMenu(PortalFlightOrderKind.CancellationOrder)
         }
     }
@@ -120,34 +124,51 @@ else
     private bool CanDeleteOrder(PortalFlightOrderKind kind) =>
         !Flight.IsDiscoveryOnly && PortalOrderDeletion.CanDelete(Auth, details, kind);
 
-    private RenderFragment OrderMenu(PortalFlightOrderKind kind) =>
-        @<RowActionSubmenu Text="@(kind == PortalFlightOrderKind.WorkOrder ? "Work Order" : "Cancellation Order")"
-                          Icon="@(kind == PortalFlightOrderKind.WorkOrder ? "assignment" : "event_busy")">
-            @if (kind == PortalFlightOrderKind.WorkOrder ? details is not null : CanViewCancellation)
+    private RenderFragment OrderMenu(PortalFlightOrderKind kind) => WorkOrdersOnly
+        ? OrderActions(kind)
+        : @<RowActionSubmenu Text="@(kind == PortalFlightOrderKind.WorkOrder ? "Work Order" : "Cancellation Order")"
+                             Icon="@(kind == PortalFlightOrderKind.WorkOrder ? "assignment" : "event_busy")">
+              @OrderActions(kind)
+          </RowActionSubmenu>;
+
+    private RenderFragment OrderActions(PortalFlightOrderKind kind) =>
+        @<text>
+            @{
+                var workOrder = kind == PortalFlightOrderKind.WorkOrder;
+            }
+            @if (workOrder ? details is not null : CanViewCancellation)
             {
+                var view = workOrder ? UiStrings.Flights.ViewWorkOrder : UiStrings.Flights.ViewCancellationOrder;
                 <button type="button" role="menuitem" class="os-row-actions-item" @onclick="@(() => ViewOrderAsync(kind))">
-                    <RadzenIcon Icon="visibility" /><span>View</span>
+                    <RadzenIcon Icon="visibility" /><span>@(WorkOrdersOnly ? view : "View")</span>
                 </button>
             }
-            @if (ReviewAction != PortalFlightWorkDialog.ApprovalAction.None &&
-                (kind == PortalFlightOrderKind.WorkOrder || !HasWorkOrder))
+            @if (ReviewAction != PortalFlightWorkDialog.ApprovalAction.None && (workOrder || !HasWorkOrder))
             {
                 var unlock = ReviewAction == PortalFlightWorkDialog.ApprovalAction.Unlock;
+                var review = workOrder
+                    ? (unlock ? UiStrings.Flights.UnlockWorkOrderTitle : UiStrings.Flights.ApproveWorkOrderTitle)
+                    : (unlock ? UiStrings.Flights.UnlockCancellationOrder : UiStrings.Flights.ApproveCancellationOrder);
                 <button type="button" role="menuitem" class="os-row-actions-item" @onclick="@(() => OpenReviewAsync(kind))">
-                    <RadzenIcon Icon="@(unlock ? "lock_open" : "verified")" /><span>@(unlock ? "Unlock" : "Approve")</span>
+                    <RadzenIcon Icon="@(unlock ? "lock_open" : "verified")" />
+                    <span>@(WorkOrdersOnly ? review : unlock ? "Unlock" : "Approve")</span>
                 </button>
             }
-            <button type="button" role="menuitem" class="os-row-actions-item" disabled="@printing" @onclick="PrintWorkOrderAsync">
-                <RadzenIcon Icon="print" /><span>@UiStrings.Flights.PrintWorkOrder</span>
-            </button>
+            @if (!WorkOrdersOnly || workOrder || !HasWorkOrder)
+            {
+                <button type="button" role="menuitem" class="os-row-actions-item" disabled="@printing" @onclick="PrintWorkOrderAsync">
+                    <RadzenIcon Icon="print" /><span>@UiStrings.Flights.PrintWorkOrder</span>
+                </button>
+            }
             @if (CanDeleteOrder(kind))
             {
+                var delete = workOrder ? UiStrings.Flights.DeleteWorkOrder : UiStrings.Flights.DeleteCancellationOrder;
                 <button type="button" role="menuitem" class="os-row-actions-item os-row-actions-item--danger"
                         @onclick="@(() => DeleteOrderAsync(kind))">
-                    <RadzenIcon Icon="delete_outline" /><span>Delete</span>
+                    <RadzenIcon Icon="delete_outline" /><span>@(WorkOrdersOnly ? delete : "Delete")</span>
                 </button>
             }
-        </RowActionSubmenu>;
+        </text>;
 
     protected override Task OnInitializedAsync() => ShowWorkActions && !PrimaryButtonOnly ? LoadAsync() : Task.CompletedTask;
 

@@ -27,7 +27,7 @@
         @if (flight?.WorkOrderNumber is { } workOrderNumber)
         {
             <header class="portal-work-reference">
-                <p class="portal-work-note">WO# <strong>@workOrderNumber</strong></p>
+                <p class="portal-work-note">@UiStrings.Flights.WorkOrderNumberLabel <strong>@workOrderNumber</strong></p>
                 @if (flight.IsAutoClosed)
                 {
                     <StatusBadge Label="@UiStrings.Flights.AutoClosed" Tone="slate" />

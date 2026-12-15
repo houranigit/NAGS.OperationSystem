@@ -868,6 +868,13 @@
   <data name="Flights.TypePerLanding" xml:space="preserve"><value>لكل هبوط</value></data>
   <data name="Flights.TypeOnCall" xml:space="preserve"><value>تحت الطلب</value></data>
   <data name="Flights.PrintWorkOrder" xml:space="preserve"><value>طباعة أمر العمل</value></data>
+  <data name="Flights.WorkOrderNumberLabel" xml:space="preserve"><value>رقم أمر العمل</value></data>
+  <data name="Flights.ViewWorkOrder" xml:space="preserve"><value>عرض أمر العمل</value></data>
+  <data name="Flights.DeleteWorkOrder" xml:space="preserve"><value>حذف أمر العمل</value></data>
+  <data name="Flights.ViewCancellationOrder" xml:space="preserve"><value>عرض أمر الإلغاء</value></data>
+  <data name="Flights.ApproveCancellationOrder" xml:space="preserve"><value>اعتماد أمر الإلغاء</value></data>
+  <data name="Flights.UnlockCancellationOrder" xml:space="preserve"><value>إلغاء قفل أمر الإلغاء</value></data>
+  <data name="Flights.DeleteCancellationOrder" xml:space="preserve"><value>حذف أمر الإلغاء</value></data>
   <data name="Flights.TypeAdHoc" xml:space="preserve"><value>Ad Hoc</value></data>
   <data name="Flights.AwaitingAta" xml:space="preserve"><value>بانتظار ATA</value></data>
   <data name="Flights.AutoClosed" xml:space="preserve"><value>أُغلقت تلقائيًا</value></data>

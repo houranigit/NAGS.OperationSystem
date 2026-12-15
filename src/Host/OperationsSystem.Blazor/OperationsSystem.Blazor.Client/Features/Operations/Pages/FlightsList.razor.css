@@ -331,7 +331,7 @@
     background: color-mix(in srgb, var(--os-color-text-muted) 11%, var(--os-color-surface));
 }
 
-.os-list-page ::deep .rz-grid-table tbody > tr.ofl-selected-row > td,
+::deep .rz-grid-table tbody > tr:has(.ofl-checkbox [aria-checked="true"]) > td,
 .ofl-phone-flight:has(.ofl-checkbox [aria-checked="true"]) {
     background: var(--os-color-primary-soft);
 }
@@ -405,7 +405,7 @@
     border-block-start: 2px solid var(--os-color-border-strong);
 }
 
-.os-list-page ::deep .rz-grid-table tbody > tr.ofl-selected-row > td:first-child,
+::deep .rz-grid-table tbody > tr:has(.ofl-checkbox [aria-checked="true"]) > td:first-child,
 .os-list-page .ofl-phone-flight:has(.ofl-checkbox [aria-checked="true"]) {
     box-shadow: inset 3px 0 var(--os-color-primary);
 }
