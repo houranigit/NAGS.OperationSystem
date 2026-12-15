@@ -12,6 +12,33 @@ public sealed class PortalWorkValidationTests
     private static readonly Guid ServiceId = Guid.NewGuid();
 
     [Fact]
+    public void Pasting_a_performer_time_copies_the_station_date_and_minute_to_another_period()
+    {
+        var zone = StationTimeZone.FromId("Asia/Riyadh");
+        var source = new PortalOperationTime(zone, Hour.AddHours(12));
+        var target = new PortalOperationTime(zone);
+
+        source.DisplayText.ShouldBe("2026-11-23 01:00");
+        target.TryPaste(source.DisplayText).ShouldBeTrue();
+        target.Read("Start", new List<string>()).ShouldBe(Hour.AddHours(12));
+        target.TryPaste("2026-11-23 01:30").ShouldBeTrue();
+        target.Read("Start", new List<string>()).ShouldBe(Hour.AddHours(12).AddMinutes(30));
+    }
+
+    [Fact]
+    public void Invalid_or_unchanged_pastes_leave_the_saved_instant_intact()
+    {
+        var saved = Hour.AddSeconds(25);
+        var time = new PortalOperationTime(Zone, saved);
+
+        time.TryPaste("2026-02-30 10:00").ShouldBeFalse();
+        time.TryPaste("10:00").ShouldBeFalse();
+        time.TryPaste(time.DisplayText).ShouldBeTrue();
+        time.HasChanged.ShouldBeFalse();
+        time.Read("End", new List<string>()).ShouldBe(saved);
+    }
+
+    [Fact]
     public void Opening_an_empty_period_uses_the_current_station_minute_each_time_until_confirmed()
     {
         var time = new PortalOperationTime(StationTimeZone.FromId("Asia/Riyadh"));

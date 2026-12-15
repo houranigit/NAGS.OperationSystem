@@ -131,7 +131,7 @@
                     ? ("Done", "success")
                     : ("Active", "info");
         }
-        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" Required="true" Disabled="@(!canEdit)"
+        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!canEdit)"
                                   Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@Changed">
             <LabelContent>
                 @if (!started)
@@ -140,7 +140,7 @@
                 }
             </LabelContent>
         </PortalOperationDateField>
-        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
+        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
                                   Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@Changed">
             <LabelContent>
                 @if (started)

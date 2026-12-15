@@ -9,20 +9,36 @@
         </span>
         @LabelContent
     </span>
-    <span class="os-operation-input-wrap">
+    <span class="os-operation-input-wrap @(AllowPaste ? "portal-period-input" : null)">
         @if (Icon is not null)
         {
             <RadzenIcon Icon="@Icon" class="os-operation-field-icon" aria-hidden="true" />
         }
-        @if (ConfirmOnOk && !Disabled)
+        @if (ConfirmOnOk && (!Disabled || AllowPaste))
         {
-            <span class="rz-datepicker @(Icon is null ? null : "os-operation-control-icon")">
-                <input type="button" @ref="field" class="rz-inputtext" value="@Time.Local?.ToString("yyyy-MM-dd HH:mm")"
-                       aria-label="@($"{Label} {Time.Local:yyyy-MM-dd HH:mm}".TrimEnd())" aria-haspopup="dialog"
-                       aria-expanded="@(popup?.IsOpen == true ? "true" : "false")" @attributes="@Validation?.InputAttributes(ValidationField)"
-                       @onclick="@(() => popup!.ToggleAsync(field))" />
-                <RadzenIcon Icon="calendar_today" class="rz-datepicker-trigger rz-datepicker-field-button portal-calendar-icon" aria-hidden="true" />
-                @if (!Required && Time.Local.HasValue)
+            <span @ref="field" class="rz-datepicker @(Icon is null ? null : "os-operation-control-icon") @(Disabled ? "rz-state-disabled" : null)">
+                @if (AllowPaste)
+                {
+                    <input type="text" class="rz-inputtext" readonly="@Disabled" autocomplete="off" inputmode="none"
+                           aria-label="@Label" title="@(Disabled ? "Copy date and time" : "Copy or paste date and time (yyyy-MM-dd HH:mm)")"
+                           onfocus="this.select()" onpaste="this.select()"
+                           @bind:get="Time.DisplayText" @bind:set="ApplyTextAsync" @bind:event="oninput"
+                           @attributes="@Validation?.InputAttributes(ValidationField)" />
+                    <button type="button" class="rz-datepicker-trigger rz-datepicker-field-button" disabled="@Disabled"
+                            aria-label="Choose @Label date and time" aria-haspopup="dialog" aria-expanded="@(popup?.IsOpen == true ? "true" : "false")"
+                            @onclick="@(() => popup!.ToggleAsync(field))">
+                        <span class="rzi rzi-calendar" aria-hidden="true"></span>
+                    </button>
+                }
+                else
+                {
+                    <input type="button" class="rz-inputtext" value="@Time.Local?.ToString("yyyy-MM-dd HH:mm")"
+                           aria-label="@($"{Label} {Time.Local:yyyy-MM-dd HH:mm}".TrimEnd())" aria-haspopup="dialog"
+                           aria-expanded="@(popup?.IsOpen == true ? "true" : "false")" @attributes="@Validation?.InputAttributes(ValidationField)"
+                           @onclick="@(() => popup!.ToggleAsync(field))" />
+                    <RadzenIcon Icon="calendar_today" class="rz-datepicker-trigger rz-datepicker-field-button portal-calendar-icon" aria-hidden="true" />
+                }
+                @if (!Disabled && !Required && Time.Local.HasValue)
                 {
                     <button type="button" class="rz-dropdown-clear-icon rzi rzi-times" aria-label="Clear @Label"
                             @onclick="@(() => ConfirmAsync(null))"></button>
@@ -42,13 +58,14 @@
                               InputAttributes="@(Validation?.InputAttributes(ValidationField))" />
         }
     </span>
-    <PortalFieldError Validation="@Validation" Field="@ValidationField" />
+    <PortalFieldError Validation="@Validation" Field="@ValidationField" Message="@pasteError" />
 </label>
 
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
     [Parameter, EditorRequired] public PortalOperationTime Time { get; set; } = default!;
     [Parameter] public bool ConfirmOnOk { get; set; }
+    [Parameter] public bool AllowPaste { get; set; }
     [Parameter] public DateTimeOffset? ScheduledUtc { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool Required { get; set; }
@@ -61,6 +78,28 @@
     private ElementReference field;
     private RadzenPopup? popup;
     private DateTimeOffset? suggestion;
+    private string? pasteError;
+
+    private async Task ApplyTextAsync(string? text)
+    {
+        if (Disabled)
+            return;
+
+        if (string.IsNullOrEmpty(text) && !Required)
+        {
+            await ConfirmAsync(null);
+            return;
+        }
+
+        if (!Time.TryPaste(text))
+        {
+            pasteError = "Paste a date and time in yyyy-MM-dd HH:mm format.";
+            return;
+        }
+
+        pasteError = null;
+        await Changed.InvokeAsync();
+    }
 
     private async Task BeginSelectionAsync()
     {
@@ -71,6 +110,7 @@
 
     private async Task ConfirmAsync(DateTime? value)
     {
+        pasteError = null;
         Time.Confirm(value, suggestion);
         if (popup?.IsOpen == true)
             await popup.CloseAsync();

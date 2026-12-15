@@ -113,9 +113,9 @@
                             </PortalOperationFormField>
                             @CustomerReferenceField(record, edit)
                         }
-                        <PortalOperationDateField Label="Start" Icon="schedule" Time="@record.Start" ConfirmOnOk="true" Required="true" Disabled="@(!edit)"
+                        <PortalOperationDateField Label="Start" Icon="schedule" Time="@record.Start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!edit)"
                                                   Validation="@Validation" ValidationField="@Field(record.Id, "start")" Changed="@Changed" />
-                        <PortalOperationDateField Label="End" Icon="schedule" Time="@record.End" ConfirmOnOk="true" Disabled="@(!end || locked && record.End.HasOriginal)"
+                        <PortalOperationDateField Label="End" Icon="schedule" Time="@record.End" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!end || locked && record.End.HasOriginal)"
                                                   Validation="@Validation" ValidationField="@Field(record.Id, "end")" Changed="@Changed" />
                         <PortalOperationFormField Label="Performed by" Required="true" Icon="groups" Class="portal-work-full"
                                                   Validation="@Validation" Field="@Field(record.Id, "performers")">
@@ -387,7 +387,7 @@
             var started = start.Local.HasValue;
             var (status, tone) = WorkStatus(start.Local, IsCompletePeriod(start, end));
         }
-        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" Required="true" Disabled="@(!canEdit)"
+        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!canEdit)"
                                   Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@Changed">
             <LabelContent>
                 @if (!started)
@@ -396,7 +396,7 @@
                 }
             </LabelContent>
         </PortalOperationDateField>
-        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
+        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
                                   Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@Changed">
             <LabelContent>
                 @if (started)

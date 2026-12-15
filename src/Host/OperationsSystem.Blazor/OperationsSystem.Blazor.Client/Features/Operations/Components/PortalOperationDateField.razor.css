@@ -22,3 +22,44 @@
 .portal-operation-date ::deep .portal-calendar-icon {
     pointer-events: none;
 }
+
+.portal-period-input {
+    container-type: inline-size;
+}
+
+.portal-period-input button.rz-datepicker-trigger {
+    border: 0;
+}
+
+.portal-period-input button.rz-datepicker-trigger:enabled {
+    cursor: pointer;
+}
+
+.portal-period-input .rz-dropdown-clear-icon {
+    inset-inline-end: calc(var(--rz-datepicker-trigger-icon-size) + 0.875rem);
+}
+
+.portal-period-input .rz-datepicker:has(.rz-dropdown-clear-icon) > input {
+    padding-inline-end: calc(var(--rz-datepicker-trigger-icon-size) + var(--rz-dropdown-trigger-icon-width) + 1rem);
+}
+
+@container (max-width: 15rem) {
+    .portal-period-input ::deep .os-operation-field-icon {
+        inset-inline-start: var(--os-space-2);
+    }
+
+    .portal-period-input .rz-datepicker > input {
+        padding-inline-start: 2.125rem;
+    }
+}
+
+@container (max-width: 13.5rem) {
+    .portal-period-input ::deep .os-operation-field-icon {
+        display: none;
+    }
+
+    .portal-period-input .rz-datepicker > input {
+        padding-inline-start: var(--os-space-2);
+        font-size: var(--os-text-xs);
+    }
+}

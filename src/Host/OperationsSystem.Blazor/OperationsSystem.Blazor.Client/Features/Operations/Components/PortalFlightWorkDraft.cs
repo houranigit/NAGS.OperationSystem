@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.State;
@@ -6,12 +7,27 @@ namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
 
 public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? original = null)
 {
+    private const string DisplayFormat = "yyyy-MM-dd HH:mm";
     private readonly DateTime? originalLocal = original is { } time ? zone.ToLocalDateTime(time) : null;
     private DateTimeOffset? confirmedUtc;
 
     public bool HasOriginal => original.HasValue;
     public bool HasChanged => Local != originalLocal;
     public DateTime? Local { get; set; } = original is { } value ? zone.ToLocalDateTime(value) : null;
+
+    internal string DisplayText => Local?.ToString(DisplayFormat, CultureInfo.InvariantCulture) ?? string.Empty;
+
+    internal bool TryPaste(string? text)
+    {
+        text = text?.Trim();
+        if (!DateTime.TryParseExact(text, DisplayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+            return false;
+
+        // Re-pasting the same displayed minute must not discard an existing instant's seconds.
+        if (text != DisplayText)
+            Confirm(local, null);
+        return true;
+    }
 
     internal DateTime ToLocal(DateTimeOffset utc) => zone.ToLocalDateTime(utc);
 
