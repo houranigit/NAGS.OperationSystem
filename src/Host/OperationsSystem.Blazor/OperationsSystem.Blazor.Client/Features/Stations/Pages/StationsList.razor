@@ -21,7 +21,7 @@
         </PageHeader>
 
         <DataListCard @ref="list" TItem="StationListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@FetchAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       ColumnLayoutKey="@GridKey"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
@@ -169,10 +169,10 @@
         var result = await DialogService.OpenAsync<StationFormDialog>(UiStrings.Stations.CreateTitle,
             null, new DialogOptions { Width = "760px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
-    private void Open(Guid id) => Navigation.NavigateTo($"/master-data/stations/{id}");
+    private void Open(Guid id) => Navigation.NavigateTo(GridPage.DetailUrl($"/master-data/stations/{id}", currentPage));
 
     private async Task OpenEditAsync(StationListItem s)
     {
@@ -181,7 +181,7 @@
             new DialogOptions { Width = "760px" });
 
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private Task ActivateAsync(StationListItem s) =>
@@ -205,7 +205,7 @@
             var detail = await MasterData.GetStationAsync(id);
             await action(detail.RowVersion, CancellationToken.None);
             Notifications.Notify(NotificationSeverity.Success, successMessage);
-            await ReloadAsync();
+            await FetchAsync();
         }
         catch (ApiException ex)
         {

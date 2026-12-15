@@ -6,7 +6,6 @@
 @inject DialogService DialogService
 @inject NotificationService Notifications
 @inject GridPreferences GridPrefs
-@inject NavigationManager Navigation
 @inject AuthSession Auth
 
 <PageTitle>@PageName</PageTitle>
@@ -446,7 +445,6 @@
     [Parameter] public bool WorkOrdersOnly { get; set; }
     [Parameter] public bool DuplicateReview { get; set; }
     [SupplyParameterFromQuery(Name = "search")] private string? SearchQuery { get; set; }
-    [SupplyParameterFromQuery(Name = "page")] private string? PageQuery { get; set; }
 
     private const string WorkOrdersGridKey = "operations-work-orders";
     private static readonly string[] PreviousWorkOrderLayoutKeys = [$"{WorkOrdersGridKey}-v2", WorkOrdersGridKey];
@@ -499,9 +497,8 @@
     private DateTime? fromFilter;
     private DateTime? toFilter;
     private int currentPage = 1;
-    private int? pageToRestore;
     private int currentPageSize = GridPreferences.DefaultPageSize;
-    private int PageCount => Math.Max(1, (int)Math.Ceiling((double)totalCount / currentPageSize));
+    private int PageCount => GridPage.Last(totalCount, currentPageSize);
     private bool pageSizeReady;
     private string? currentSort;
     private IReadOnlyList<StationFilterOption> stationOptions = [];
@@ -877,8 +874,6 @@
                 LoadCreatorOptionsAsync());
         }
 
-        if (int.TryParse(PageQuery, out var page) && page > 1)
-            pageToRestore = page;
         pageSizeReady = true;
         await FetchAsync();
     }
@@ -897,16 +892,6 @@
     {
         if (firstRender && !WorkOrdersOnly)
             statusClockTask = UpdateStatusClockAsync(statusClockCancellation.Token);
-
-        // The pager needs the result count before it can restore a browser reload.
-        if (pageToRestore is int page && !isLoading && !loadError)
-        {
-            pageToRestore = null;
-            if (PageCount > 1)
-                return ChangePageAsync(Math.Min(page, PageCount));
-
-            UpdatePageUrl();
-        }
 
         return Task.CompletedTask;
     }
@@ -1139,22 +1124,12 @@
         currentPageSize = args.Top ?? currentPageSize;
         currentPage = ((args.Skip ?? 0) / Math.Max(currentPageSize, 1)) + 1;
         currentSort = SortBuilder.From(args);
-        if (pageToRestore is null)
-            UpdatePageUrl();
         await FetchAsync();
-    }
-
-    private void UpdatePageUrl()
-    {
-        var url = Navigation.GetUriWithQueryParameter("page", currentPage > 1 ? currentPage : (int?)null);
-        if (url != Navigation.Uri)
-            Navigation.NavigateTo(url, replace: true);
     }
 
     private async Task ReloadAsync()
     {
         CancelSelection();
-        pageToRestore = null;
         currentPage = 1;
         if (list is not null)
             await list.ReloadAsync();

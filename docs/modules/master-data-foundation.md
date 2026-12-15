@@ -72,6 +72,7 @@ MasterData UI implementation must follow the established Identity Users/Roles fe
 - Use Radzen.Blazor with the existing Material3 theme and `--os-*` design tokens.
 - Reuse the existing shared shells and primitives where applicable: `PageHeader`, `DataListCard`, `DataListFilter`, `RowActionMenu`, `StatusBadge`, `LoadingCard`, `EmptyState`, `ErrorState`, `RequireAuth`, and `RequirePermission`. `DetailHero`/`DetailField` may be improved or replaced by reusable detail primitives when the new pattern requires it.
 - List pages follow the Users/Roles conventions for server pagination, search, sorting, filters, status display, row actions, loading, empty, and error states.
+- Refreshing a list after a record change keeps the current page, filters, and sort order. If that page disappears, the last available page opens. A browser reload or the detail breadcrumb restores the page number. New searches and filters start on page one. ATA Chapters and Categories keep separate page numbers and page sizes.
 - Detail pages are the deliberate exception: they must improve on the current User/Role detail-page UI rather than copy its visual composition.
 - The improved detail pattern must remain consistent across Country, ManpowerType, License, Station, Customer, and StaffMember and should become a reusable portal pattern.
 - Detail pages use a compact contextual header with identity, status, and primary actions; clearly grouped information sections; strong visual hierarchy; and efficient use of space.

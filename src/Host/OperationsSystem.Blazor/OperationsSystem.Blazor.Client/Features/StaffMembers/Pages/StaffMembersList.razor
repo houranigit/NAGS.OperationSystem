@@ -21,7 +21,7 @@
         </PageHeader>
 
         <DataListCard @ref="list" TItem="StaffMemberListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@FetchAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       ColumnLayoutKey="@GridKey"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
@@ -198,10 +198,10 @@
         var result = await DialogService.OpenAsync<StaffMemberFormDialog>(UiStrings.StaffMembers.CreateTitle,
             null, new DialogOptions { Width = "760px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
-    private void Open(Guid id) => Navigation.NavigateTo($"/master-data/staff-members/{id}");
+    private void Open(Guid id) => Navigation.NavigateTo(GridPage.DetailUrl($"/master-data/staff-members/{id}", currentPage));
 
     private async Task OpenEditAsync(StaffMemberListItem s)
     {
@@ -210,7 +210,7 @@
             new DialogOptions { Width = "760px" });
 
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private Task ActivateAsync(StaffMemberListItem s) =>
@@ -234,7 +234,7 @@
             var detail = await MasterData.GetStaffMemberAsync(id);
             await action(detail.RowVersion, CancellationToken.None);
             Notifications.Notify(NotificationSeverity.Success, successMessage);
-            await ReloadAsync();
+            await FetchAsync();
         }
         catch (ApiException ex)
         {

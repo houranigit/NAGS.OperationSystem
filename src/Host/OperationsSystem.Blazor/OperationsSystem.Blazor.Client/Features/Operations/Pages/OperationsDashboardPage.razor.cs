@@ -160,7 +160,7 @@ public partial class OperationsDashboardPage : IAsyncDisposable
             liveRefreshTask = RunLiveRefreshAsync(cancellationToken);
             currentPageSize = await GridPrefs.GetPageSizeAsync(GridKey, currentPageSize, PageSizes);
             if (await LoadDashboardAsync(cancellationToken))
-                await ReloadFlightsAsync();
+                await RefreshFlightsAsync();
 
             await Realtime.StartAsync(cancellationToken);
         }
@@ -342,8 +342,8 @@ public partial class OperationsDashboardPage : IAsyncDisposable
         if (isInitialLoading || IsFilterBusy || isRefreshing)
             return;
 
-        RefreshRollingPresetState();
-        await RefreshFilteredDataAsync(lifetimeCts.Token, includeOptions: true);
+        var rolledOver = RefreshRollingPresetState();
+        await RefreshFilteredDataAsync(lifetimeCts.Token, includeOptions: true, preservePage: !rolledOver);
     }
 
     private async Task<bool> LoadDashboardAsync(
@@ -476,6 +476,9 @@ public partial class OperationsDashboardPage : IAsyncDisposable
             }
         }
     }
+
+    private Task RefreshFlightsAsync() =>
+        LoadFlightsAsync(lastFlightLoad ?? new LoadDataArgs { Skip = 0, Top = currentPageSize });
 
     private Task ReloadFlightsAsync() =>
         flightList?.ReloadAsync() ??
@@ -641,8 +644,8 @@ public partial class OperationsDashboardPage : IAsyncDisposable
             if (!await LoadDashboardAsync(cancellationToken, includeOptions))
                 return false;
 
-            if (preservePage && lastFlightLoad is { } previousLoad)
-                await LoadFlightsAsync(previousLoad);
+            if (preservePage)
+                await RefreshFlightsAsync();
             else
                 await ReloadFlightsAsync();
             return true;

@@ -21,7 +21,7 @@
         </PageHeader>
 
         <DataListCard @ref="list" TItem="ToolListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@FetchAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       ColumnLayoutKey="@GridKey"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
@@ -153,10 +153,10 @@
     {
         var result = await DialogService.OpenAsync<ToolFormDialog>("Create tool", null, new DialogOptions { Width = "860px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
-    private void Open(Guid id) => Navigation.NavigateTo($"/master-data/tools/{id}");
+    private void Open(Guid id) => Navigation.NavigateTo(GridPage.DetailUrl($"/master-data/tools/{id}", currentPage));
 
     private async Task OpenEditAsync(Guid id)
     {
@@ -164,7 +164,7 @@
             new Dictionary<string, object?> { [nameof(ToolFormDialog.ToolId)] = id },
             new DialogOptions { Width = "860px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private Task ActivateAsync(Guid id) => RunAsync(id, (rv, ct) => MasterData.ActivateToolAsync(id, rv, ct), "Tool activated.");
@@ -184,7 +184,7 @@
             var detail = await MasterData.GetToolAsync(id);
             await action(detail.RowVersion, CancellationToken.None);
             Notifications.Notify(NotificationSeverity.Success, successMessage);
-            await ReloadAsync();
+            await FetchAsync();
         }
         catch (ApiException ex)
         {

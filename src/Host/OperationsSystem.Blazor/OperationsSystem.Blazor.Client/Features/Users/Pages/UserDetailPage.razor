@@ -4,6 +4,7 @@
 @inject DialogService DialogService
 @inject NotificationService Notifications
 @inject NavigationManager Navigation
+@inject GridPreferences GridPrefs
 @inject AuthSession Auth
 @inject IJSRuntime JS
 @inject OperationsSystem.Blazor.Client.Api.AuditApiClient AuditApi
@@ -113,7 +114,7 @@
                     @foreach (var tab in Tabs())
                     {
                         <button type="button" role="tab" class="us-tab @(activeTab == tab.Key ? "us-tab--active" : "")"
-                                aria-selected="@(activeTab == tab.Key)" @onclick="@(() => activeTab = tab.Key)">
+                                aria-selected="@(activeTab == tab.Key)" @onclick="@(() => SelectTab(tab.Key))">
                             <RadzenIcon Icon="@tab.Icon" />
                             <span>@tab.Label</span>
                         </button>
@@ -125,10 +126,10 @@
             <div class="us-tab-body" role="tabpanel">
                 @(activeTab switch
                 {
-                    UserTab.Overview => OverviewTab(u),
-                    UserTab.Sessions => SessionsTab(u),
+                    UserTab.Sessions when sessionGrid is { } grid && CanViewSessions => SessionsTab(grid),
                     UserTab.History => HistoryTab(),
-                    _ => ActivityTab()
+                    UserTab.Activity => ActivityTab(),
+                    _ => OverviewTab(u)
                 })
             </div>
         </div>
@@ -265,17 +266,17 @@
     </text>;
 
     @* ================================================================ Sessions *@
-    private RenderFragment SessionsTab(UserDetail u) =>@<text>
+    private RenderFragment SessionsTab(SessionGridState sessions) =>@<text>
         <div class="us-stack">
-            @if (sessionsLoading)
+            @if (sessions.IsLoading && sessions.Rows.Count == 0)
             {
                 <LoadingCard />
             }
-            else if (sessionsError)
+            else if (sessions.HasError)
             {
                 <ErrorState OnRetry="@LoadSessionsAsync" />
             }
-            else if (sessions is null || sessions.Count == 0)
+            else if (sessions.Rows.Count == 0)
             {
                 <EmptyState Title="@UiStrings.Sessions.Empty" Description="@UiStrings.Sessions.EmptyHint" Icon="devices" />
             }
@@ -288,14 +289,14 @@
                         {
                             <span class="us-count"></span>
                             <RadzenButton Text="@UiStrings.Sessions.RevokeAll" ButtonStyle="ButtonStyle.Light" Icon="block"
-                                          Size="ButtonSize.Small" Disabled="@(!HasActiveSessions)" Click="@RevokeAllAsync" />
+                                          Size="ButtonSize.Small" Disabled="@(sessions.IsLoading || !HasActiveSessions)" Click="@RevokeAllAsync" />
                         }
                     </div>
 
-                    <RadzenDataGrid TItem="UserSession" Data="@sessions" Count="@sessionsTotalCount"
-                                    LoadData="@LoadSessionsDataAsync" AllowPaging="true" PageSize="@sessionsPageSize"
-                                    PageSizeOptions="@PageSizes" ShowPagingSummary="true"
-                                    IsLoading="@sessionsLoading" EmptyText="@UiStrings.Sessions.Empty"
+                    <RadzenDataGrid TItem="UserSession" @ref="sessions.Grid" Data="@sessions.Rows" Count="@sessions.TotalCount"
+                                    LoadData="@LoadSessionsPageAsync" AllowPaging="true" PageSize="@sessions.PageSize"
+                                    PageSizeOptions="@SessionGridState.PageSizes" ShowPagingSummary="true"
+                                    IsLoading="@sessions.IsLoading" EmptyText="@UiStrings.Sessions.Empty"
                                     GridLines="DataGridGridLines.Horizontal">
                         <Columns>
                             <RadzenDataGridColumn TItem="UserSession" Title="@UiStrings.Sessions.Device">
@@ -427,13 +428,10 @@
     private bool loadError;
     private string errorMessage = UiStrings.Errors.LoadFailed;
 
-    private IReadOnlyList<UserSession>? sessions;
-    private static readonly int[] PageSizes = [10, 25, 50, 100];
-    private int sessionsTotalCount;
-    private int sessionsPage = 1;
-    private int sessionsPageSize = GridPreferences.DefaultPageSize;
-    private bool sessionsLoading;
-    private bool sessionsError;
+    [SupplyParameterFromQuery(Name = SessionGridState.PageKey)] private string? SessionPage { get; set; }
+    private Guid? loadedId;
+    private SessionGridState? sessionGrid;
+    private IReadOnlyList<UserSession>? sessions => sessionGrid?.Rows;
     private UserTab activeTab = UserTab.Overview;
 
     private const int OverviewAuditPreviewCount = 4;
@@ -442,14 +440,15 @@
 
     private sealed record TabDef(UserTab Key, string Label, string Icon);
 
-    private bool HasActiveSessions => sessionsTotalCount > 0 || (sessions?.Any(s => s.IsActive) ?? false);
+    private bool HasActiveSessions => sessionGrid?.TotalCount > 0 || (sessions?.Any(s => s.IsActive) ?? false);
     private int ActiveSessionCount => sessions?.Count(s => s.IsActive) ?? 0;
+    private bool CanViewSessions => Auth.HasPermission(IdentityPermissions.SessionsView);
     private bool CanViewAudit => Auth.HasPermission(AuditPermissions.TrailsView);
 
     private IEnumerable<TabDef> Tabs()
     {
         yield return new TabDef(UserTab.Overview, UiStrings.Common.Overview, "dashboard");
-        if (Auth.HasPermission(IdentityPermissions.SessionsView))
+        if (CanViewSessions)
             yield return new TabDef(UserTab.Sessions, UiStrings.Sessions.Title, "devices");
         if (CanViewAudit)
         {
@@ -475,8 +474,26 @@
 
     private static bool CanResetMfa(UserDetail u) => u.MfaEnabled || u.MfaEnrollmentRequired;
 
+    private void SelectTab(UserTab tab)
+    {
+        activeTab = tab;
+        if (tab != UserTab.Sessions)
+            GridPage.Write(Navigation, 1, SessionGridState.PageKey);
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) =>
+        !isLoading && !loadError && activeTab == UserTab.Sessions && CanViewSessions && sessionGrid is not null
+            ? sessionGrid.RestorePagerAsync(keepFirstPage: true)
+            : Task.CompletedTask;
+
     protected override async Task OnParametersSetAsync()
     {
+        if (loadedId == Id)
+            return;
+
+        loadedId = Id;
+        activeTab = UserTab.Overview;
+        sessionGrid = null;
         await UserTimeZone.InitializeAsync();
         await LoadAsync();
     }
@@ -491,16 +508,24 @@
         {
             user = await Identity.GetUserAsync(Id);
             roleDetail = null;
-            sessions = null;
-            sessionsPage = 1;
-            sessionsTotalCount = 0;
-            sessionsLoading = Auth.HasPermission(IdentityPermissions.SessionsView);
-            sessionsError = false;
+            if (CanViewSessions && sessionGrid is null)
+            {
+                sessionGrid = new SessionGridState(Navigation, GridPrefs, "user-sessions",
+                    (page, size) => Identity.GetUserSessionsAsync(Id, page, size));
+                if (int.TryParse(SessionPage, out var requested) && requested > 0)
+                    activeTab = UserTab.Sessions;
+            }
+            else if (!CanViewSessions)
+            {
+                sessionGrid = null;
+                if (activeTab == UserTab.Sessions)
+                    activeTab = UserTab.Overview;
+            }
             history = [];
             userActivity = [];
 
             await Task.WhenAll(
-                LoadSessionsCoreAsync(),
+                LoadSessionsAsync(),
                 LoadRoleAsync(user.RoleId),
                 LoadAuditAsync());
         }
@@ -532,54 +557,15 @@
         }
     }
 
-    private async Task LoadSessionsAsync()
-    {
-        sessionsPage = 1;
-        sessionsLoading = true;
-        sessionsError = false;
-        StateHasChanged();
-        await LoadSessionsCoreAsync();
-        StateHasChanged();
-    }
+    private Task LoadSessionsPageAsync(LoadDataArgs args) =>
+        sessionGrid is not null && CanViewSessions
+            ? sessionGrid.LoadPageAsync(args)
+            : Task.CompletedTask;
 
-    private async Task LoadSessionsDataAsync(LoadDataArgs args)
-    {
-        sessionsPageSize = args.Top ?? sessionsPageSize;
-        sessionsPage = ((args.Skip ?? 0) / Math.Max(sessionsPageSize, 1)) + 1;
-        await LoadSessionsCoreAsync();
-        StateHasChanged();
-    }
-
-    private async Task LoadSessionsCoreAsync()
-    {
-        if (!Auth.HasPermission(IdentityPermissions.SessionsView))
-        {
-            sessions = [];
-            sessionsTotalCount = 0;
-            sessionsLoading = false;
-            sessionsError = false;
-            return;
-        }
-
-        sessionsLoading = true;
-        sessionsError = false;
-        try
-        {
-            var result = await Identity.GetUserSessionsAsync(Id, sessionsPage, sessionsPageSize);
-            sessions = result.Items;
-            sessionsTotalCount = (int)result.TotalCount;
-        }
-        catch (ApiException)
-        {
-            sessionsError = true;
-            sessions = [];
-            sessionsTotalCount = 0;
-        }
-        finally
-        {
-            sessionsLoading = false;
-        }
-    }
+    private Task LoadSessionsAsync() =>
+        sessionGrid is not null && CanViewSessions
+            ? sessionGrid.RefreshAsync()
+            : Task.CompletedTask;
 
     private async Task LoadAuditAsync()
     {
@@ -661,7 +647,7 @@
             new DialogOptions { ShowClose = false, CloseDialogOnEsc = false, CloseDialogOnOverlayClick = false });
 
         if (result is DeleteUserDialog.Outcome.Deleted)
-            Navigation.NavigateTo("/users");
+            GoBack();
         else if (result is DeleteUserDialog.Outcome.Reload)
             await LoadAsync();
     }
@@ -769,7 +755,7 @@
         await DialogService.Confirm(message, UiStrings.Common.Confirm,
             new ConfirmOptions { OkButtonText = UiStrings.Common.Yes, CancelButtonText = UiStrings.Common.No }) ?? false;
 
-    private void GoBack() => Navigation.NavigateTo("/users");
+    private void GoBack() => Navigation.NavigateTo(GridPage.ListUrl(Navigation, "/users"));
 
     // --- Presentation helpers ---------------------------------------------
 

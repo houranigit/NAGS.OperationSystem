@@ -21,7 +21,7 @@
         </PageHeader>
 
         <DataListCard @ref="list" TItem="ManpowerTypeListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@FetchAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       ColumnLayoutKey="@GridKey"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
@@ -169,10 +169,10 @@
     {
         var result = await DialogService.OpenAsync<ManpowerTypeFormDialog>(UiStrings.ManpowerTypes.CreateTitle, null, new DialogOptions { Width = "760px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
-    private void Open(Guid id) => Navigation.NavigateTo($"/master-data/manpower-types/{id}");
+    private void Open(Guid id) => Navigation.NavigateTo(GridPage.DetailUrl($"/master-data/manpower-types/{id}", currentPage));
 
     private async Task OpenEditAsync(ManpowerTypeListItem item)
     {
@@ -181,7 +181,7 @@
             new DialogOptions { Width = "760px" });
 
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private Task ActivateAsync(ManpowerTypeListItem item) =>
@@ -205,7 +205,7 @@
             var detail = await MasterData.GetManpowerTypeAsync(id);
             await action(detail.RowVersion, CancellationToken.None);
             Notifications.Notify(NotificationSeverity.Success, successMessage);
-            await ReloadAsync();
+            await FetchAsync();
         }
         catch (ApiException ex)
         {

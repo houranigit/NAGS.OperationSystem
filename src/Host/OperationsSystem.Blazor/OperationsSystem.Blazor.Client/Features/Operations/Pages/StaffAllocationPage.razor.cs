@@ -87,8 +87,8 @@ public partial class StaffAllocationPage
 
             loadError = false;
             ApplyGridPage();
-            if (currentSkip > 0 && currentSkip >= totalCount)
-                await ReloadGridAsync();
+            if (currentSkip > 0 && currentSkip >= totalCount && list is not null)
+                await list.GoToPageAsync(GridPage.Last(totalCount, currentPageSize) - 1);
         }
         catch (Exception ex) when (ex is ApiException or HttpRequestException)
         {

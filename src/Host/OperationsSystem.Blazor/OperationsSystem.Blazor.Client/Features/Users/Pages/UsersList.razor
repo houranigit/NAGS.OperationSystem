@@ -24,7 +24,7 @@
         </PageHeader>
 
         <DataListCard @ref="list" TItem="UserListItem" Data="@users" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@FetchAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       ColumnLayoutKey="@GridKey"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
@@ -235,10 +235,10 @@
     {
         var result = await DialogService.OpenAsync<InviteUserDialog>(UiStrings.Users.InviteTitle);
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
-    private void OpenUser(Guid id) => Navigation.NavigateTo($"/users/{id}");
+    private void OpenUser(Guid id) => Navigation.NavigateTo(GridPage.DetailUrl($"/users/{id}", currentPage));
 
     private async Task OpenEditAsync(UserListItem user)
     {
@@ -246,7 +246,7 @@
             new Dictionary<string, object?> { [nameof(EditUserDialog.UserId)] = user.Id, [nameof(EditUserDialog.DisplayName)] = user.DisplayName });
 
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private async Task OpenChangeAccessAsync(UserListItem user)
@@ -267,12 +267,12 @@
 
         if (result is true)
         {
-            await ReloadAsync();
+            await FetchAsync();
             Notifications.Notify(NotificationSeverity.Success, UiStrings.Users.AccessChangedSuccess);
         }
         else if (result is ChangeUserAccessDialog.Outcome.Reload)
         {
-            await ReloadAsync();
+            await FetchAsync();
         }
     }
 
@@ -288,7 +288,7 @@
             new DialogOptions { ShowClose = false, CloseDialogOnEsc = false, CloseDialogOnOverlayClick = false });
 
         if (result is DeleteUserDialog.Outcome)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private Task ResendInvitationAsync(UserListItem user) =>
@@ -327,7 +327,7 @@
         {
             await action();
             Notifications.Notify(NotificationSeverity.Success, successMessage);
-            await ReloadAsync();
+            await FetchAsync();
         }
         catch (ApiException ex)
         {

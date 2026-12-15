@@ -21,7 +21,7 @@
         </PageHeader>
 
         <DataListCard @ref="list" TItem="AircraftTypeListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@FetchAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       ColumnLayoutKey="@GridKey"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
@@ -148,10 +148,10 @@
     {
         var result = await DialogService.OpenAsync<AircraftTypeFormDialog>("Create aircraft type", null, new DialogOptions { Width = "760px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
-    private void Open(Guid id) => Navigation.NavigateTo($"/master-data/aircraft-types/{id}");
+    private void Open(Guid id) => Navigation.NavigateTo(GridPage.DetailUrl($"/master-data/aircraft-types/{id}", currentPage));
 
     private async Task OpenEditAsync(Guid id)
     {
@@ -159,7 +159,7 @@
             new Dictionary<string, object?> { [nameof(AircraftTypeFormDialog.AircraftTypeId)] = id },
             new DialogOptions { Width = "760px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private Task ActivateAsync(Guid id) => RunAsync(id, (rv, ct) => MasterData.ActivateAircraftTypeAsync(id, rv, ct), "Aircraft type activated.");
@@ -179,7 +179,7 @@
             var detail = await MasterData.GetAircraftTypeAsync(id);
             await action(detail.RowVersion, CancellationToken.None);
             Notifications.Notify(NotificationSeverity.Success, successMessage);
-            await ReloadAsync();
+            await FetchAsync();
         }
         catch (ApiException ex)
         {

@@ -23,7 +23,7 @@
         </PageHeader>
 
         <DataListCard @ref="list" TItem="RoleListItem" Data="@roles" Count="@totalCount" IsLoading="@isLoading"
-                      HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
+                      HasError="@loadError" OnRetry="@FetchAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       ColumnLayoutKey="@GridKey"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
@@ -177,10 +177,10 @@
             null,
             new DialogOptions { Width = "920px" });
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
-    private void OpenRole(Guid id) => Navigation.NavigateTo($"/roles/{id}");
+    private void OpenRole(Guid id) => Navigation.NavigateTo(GridPage.DetailUrl($"/roles/{id}", currentPage));
 
     private async Task OpenEditAsync(RoleListItem role)
     {
@@ -192,7 +192,7 @@
             new DialogOptions { Width = "920px" });
 
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private async Task OpenPermissionsAsync(RoleListItem role)
@@ -206,7 +206,7 @@
             new DialogOptions { Width = "920px" });
 
         if (result is true)
-            await ReloadAsync();
+            await FetchAsync();
     }
 
     private async Task DeleteAsync(RoleListItem role)
@@ -221,7 +221,7 @@
         {
             await Identity.DeleteRoleAsync(role.Id);
             Notifications.Notify(NotificationSeverity.Success, UiStrings.Roles.Deleted);
-            await ReloadAsync();
+            await FetchAsync();
         }
         catch (ApiException ex)
         {

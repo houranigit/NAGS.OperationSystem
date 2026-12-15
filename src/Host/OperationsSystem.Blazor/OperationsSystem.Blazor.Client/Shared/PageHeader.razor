@@ -1,4 +1,5 @@
 @inject AuthSession Auth
+@inject NavigationManager Navigation
 @inject LocaleState Locale
 
 <div class="os-page-header" dir="@Locale.Direction">
@@ -16,7 +17,7 @@
             }
             @if (!string.IsNullOrWhiteSpace(ParentTitle) && !string.IsNullOrWhiteSpace(ParentHref))
             {
-                <li><a href="@ParentHref">@ParentTitle</a></li>
+                <li><a href="@GridPage.ListUrl(Navigation, ParentHref)">@ParentTitle</a></li>
                 <li class="os-breadcrumb-separator" aria-hidden="true">/</li>
             }
             <li class="os-breadcrumb-current" aria-current="page">

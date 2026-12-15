@@ -451,7 +451,7 @@
     private static SimpleCatalogDetail ToDetail(MaterialDetail value) => new(value.Id, value.Name, value.Description, value.IsActive, false, value.CreatedAtUtc, value.UpdatedAtUtc, value.RowVersion, value.CalculationType);
     private static SimpleCatalogDetail ToDetail(GeneralSupportDetail value) => new(value.Id, value.Name, value.Description, value.IsActive, false, value.CreatedAtUtc, value.UpdatedAtUtc, value.RowVersion, value.CalculationType);
 
-    private void GoBack() => Navigation.NavigateTo($"/master-data/{Route}");
+    private void GoBack() => Navigation.NavigateTo(GridPage.ListUrl(Navigation, $"/master-data/{Route}"));
 
     private static string DescriptionOrNone(string? value) => string.IsNullOrWhiteSpace(value) ? UiStrings.Common.None : value;
 

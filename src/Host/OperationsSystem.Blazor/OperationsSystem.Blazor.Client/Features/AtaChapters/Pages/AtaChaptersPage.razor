@@ -3,13 +3,15 @@
 @inject MasterDataApiClient MasterData
 @inject DialogService DialogService
 @inject NotificationService Notifications
+@inject NavigationManager Navigation
+@inject GridPreferences GridPrefs
 
 <PageTitle>ATA Chapters</PageTitle>
 <RequirePermission Permission="@MasterDataPermissions.AtaChaptersView">
     <div class="os-list-page">
         <PageHeader Title="ATA Chapters" Section="@UiStrings.Nav.MasterData" />
         <p class="os-muted">A chapter and its category must both be active to be selected.</p>
-        <RadzenTabs>
+        <RadzenTabs SelectedIndex="@selectedTab" Change="@OnTabChanged">
             <Tabs>
                 <RadzenTabsItem Text="Chapters">
                     <AuthorizeView Context="create">
@@ -19,8 +21,9 @@
                         }
                     </AuthorizeView>
                     <DataListCard @ref="chapterList" TItem="AtaChapterModel" Data="@chapters" Count="@chapterCount"
-                                  IsLoading="@loadingChapters" HasError="@chapterError" OnRetry="@ReloadChaptersAsync" LoadData="@LoadChaptersAsync"
-                                  PageSize="@chapterPageSize" ColumnLayoutKey="ata-chapters" SearchValue="@chapterSearch" SearchValueChanged="@(v => chapterSearch = v)"
+                                  IsLoading="@loadingChapters" HasError="@chapterError" OnRetry="@FetchChaptersAsync" LoadData="@LoadChaptersAsync"
+                                  PageSize="@chapterPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@(size => GridPrefs.SetPageSizeAsync(ChapterKey, size))"
+                                  ColumnLayoutKey="@ChapterKey" SearchValue="@chapterSearch" SearchValueChanged="@(v => chapterSearch = v)"
                                   OnSearch="@ReloadChaptersAsync" SearchPlaceholder="Search chapter or title" CountLabel="chapters" EmptyText="No ATA chapters found.">
                         <Filters>
                             <DataListFilter TValue="bool?" Placeholder="All statuses" Data="@statuses" Value="@chapterStatus" ValueChanged="@ChapterStatusChangedAsync" />
@@ -57,8 +60,9 @@
                             }
                         </AuthorizeView>
                         <DataListCard @ref="categoryList" TItem="AtaChapterCategoryModel" Data="@categories" Count="@categoryCount"
-                                      IsLoading="@loadingCategories" HasError="@categoryError" OnRetry="@ReloadCategoriesAsync" LoadData="@LoadCategoriesAsync"
-                                      PageSize="@categoryPageSize" ColumnLayoutKey="ata-chapter-categories" SearchValue="@categorySearch" SearchValueChanged="@(v => categorySearch = v)"
+                                      IsLoading="@loadingCategories" HasError="@categoryError" OnRetry="@FetchCategoriesAsync" LoadData="@LoadCategoriesAsync"
+                                      PageSize="@categoryPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@(size => GridPrefs.SetPageSizeAsync(CategoryKey, size))"
+                                      ColumnLayoutKey="@CategoryKey" PageQueryKey="categoryPage" SearchValue="@categorySearch" SearchValueChanged="@(v => categorySearch = v)"
                                       OnSearch="@ReloadCategoriesAsync" SearchPlaceholder="Search categories" CountLabel="categories" EmptyText="No ATA categories found.">
                             <Filters>
                                 <DataListFilter TValue="bool?" Placeholder="All statuses" Data="@statuses" Value="@categoryStatus" ValueChanged="@CategoryStatusChangedAsync" />

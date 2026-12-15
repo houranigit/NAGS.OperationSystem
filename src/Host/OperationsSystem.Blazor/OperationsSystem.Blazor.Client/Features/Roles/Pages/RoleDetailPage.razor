@@ -466,7 +466,7 @@
         {
             await Identity.DeleteRoleAsync(Id);
             Notifications.Notify(NotificationSeverity.Success, UiStrings.Roles.Deleted);
-            Navigation.NavigateTo("/roles");
+            Navigation.NavigateTo(GridPage.ListUrl(Navigation, "/roles"));
         }
         catch (ApiException ex)
         {

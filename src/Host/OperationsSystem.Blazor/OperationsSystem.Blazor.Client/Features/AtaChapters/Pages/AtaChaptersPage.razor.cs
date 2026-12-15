@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Features.AtaChapters.Components;
 using OperationsSystem.Blazor.Client.Shared;
@@ -8,6 +9,12 @@ namespace OperationsSystem.Blazor.Client.Features.AtaChapters.Pages;
 
 public partial class AtaChaptersPage
 {
+    private const string ChapterKey = "ata-chapters";
+    private const string CategoryKey = "ata-chapter-categories";
+    private static readonly int[] PageSizes = [10, 25, 50, 100];
+    private bool pageSizeReady;
+    [SupplyParameterFromQuery(Name = "tab")] private string? Tab { get; set; }
+    private int selectedTab;
     private DataListCard<AtaChapterModel>? chapterList;
     private DataListCard<AtaChapterCategoryModel>? categoryList;
     private IReadOnlyList<AtaChapterModel> chapters = [];
@@ -24,7 +31,19 @@ public partial class AtaChaptersPage
 
     protected override async Task OnInitializedAsync()
     {
+        selectedTab = Tab == "categories" ? 1 : 0;
+        chapterPageSize = await GridPrefs.GetPageSizeAsync(ChapterKey, chapterPageSize, PageSizes);
+        categoryPageSize = await GridPrefs.GetPageSizeAsync(CategoryKey, categoryPageSize, PageSizes);
+        pageSizeReady = true;
         await Task.WhenAll(FetchChaptersAsync(), FetchCategoriesAsync());
+    }
+
+    private void OnTabChanged(int index)
+    {
+        selectedTab = index;
+        var url = Navigation.GetUriWithQueryParameter("tab", index == 1 ? "categories" : null);
+        if (url != Navigation.Uri)
+            Navigation.NavigateTo(url, replace: true);
     }
 
     private async Task LoadChaptersAsync(LoadDataArgs args)
@@ -96,8 +115,8 @@ public partial class AtaChaptersPage
             new DialogOptions { Width = "640px" });
         if (result is true)
         {
-            if (category) await ReloadCategoriesAsync();
-            await ReloadChaptersAsync();
+            if (category) await FetchCategoriesAsync();
+            await FetchChaptersAsync();
         }
     }
 
@@ -108,8 +127,8 @@ public partial class AtaChaptersPage
             if (category) await MasterData.SetAtaChapterCategoryActiveAsync(id, active, rowVersion);
             else await MasterData.SetAtaChapterActiveAsync(id, active, rowVersion);
             Notifications.Notify(NotificationSeverity.Success, $"ATA {(category ? "category" : "chapter")} {(active ? "activated" : "deactivated")}.");
-            if (category) await ReloadCategoriesAsync();
-            await ReloadChaptersAsync();
+            if (category) await FetchCategoriesAsync();
+            await FetchChaptersAsync();
         }
         catch (ApiException ex)
         {

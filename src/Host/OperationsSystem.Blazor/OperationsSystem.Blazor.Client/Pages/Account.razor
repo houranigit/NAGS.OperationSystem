@@ -3,6 +3,7 @@
 @inject AuthSession Auth
 @inject IdentityApiClient Identity
 @inject NavigationManager Navigation
+@inject GridPreferences GridPrefs
 @inject NotificationService Notifications
 @inject DialogService DialogService
 
@@ -245,27 +246,27 @@
                         </div>
                     </div>
                     <RadzenButton Text="@UiStrings.Account.SignOutOthers" ButtonStyle="ButtonStyle.Light" Icon="logout"
-                                  Disabled="@(sessionsTotalCount <= 1)" Click="@RevokeOthersAsync" />
+                                  Disabled="@(sessions.IsLoading || sessions.HasError || sessions.TotalCount <= 1)" Click="@RevokeOthersAsync" />
                 </div>
 
-                @if (sessionsLoading)
+                @if (sessions.IsLoading && sessions.Rows.Count == 0)
                 {
                     <LoadingCard />
                 }
-                else if (sessionsError)
+                else if (sessions.HasError)
                 {
                     <ErrorState OnRetry="@LoadSessionsAsync" />
                 }
-                else if (sessions is null || sessions.Count == 0)
+                else if (sessions.Rows.Count == 0)
                 {
                     <EmptyState Title="@UiStrings.Sessions.Empty" Icon="devices" />
                 }
                 else
                 {
-                    <RadzenDataGrid Data="@sessions" TItem="UserSession" Count="@sessionsTotalCount"
-                                    LoadData="@LoadSessionsDataAsync" AllowPaging="true" PageSize="@sessionsPageSize"
-                                    PageSizeOptions="@PageSizes" ShowPagingSummary="true"
-                                    IsLoading="@sessionsLoading" GridLines="DataGridGridLines.Horizontal"
+                    <RadzenDataGrid @ref="sessions.Grid" Data="@sessions.Rows" TItem="UserSession" Count="@sessions.TotalCount"
+                                    LoadData="@sessions.LoadPageAsync" AllowPaging="true" PageSize="@sessions.PageSize"
+                                    PageSizeOptions="@SessionGridState.PageSizes" ShowPagingSummary="true"
+                                    IsLoading="@sessions.IsLoading" GridLines="DataGridGridLines.Horizontal"
                                     class="account-sessions-grid">
                         <Columns>
                             <RadzenDataGridColumn TItem="UserSession" Title="@UiStrings.Sessions.Device">
@@ -332,55 +333,22 @@
     private MfaEnrollment? mfaEnrollment;
     private IReadOnlyList<string> mfaRecoveryCodes = [];
 
-    private IReadOnlyList<UserSession>? sessions;
-    private static readonly int[] PageSizes = [10, 25, 50, 100];
-    private int sessionsTotalCount;
-    private int sessionsPage = 1;
-    private int sessionsPageSize = GridPreferences.DefaultPageSize;
-    private bool sessionsLoading = true;
-    private bool sessionsError;
+    private SessionGridState sessions = default!;
 
-    protected override void OnInitialized() => Auth.StateChanged += OnAuthStateChanged;
+    protected override void OnInitialized()
+    {
+        Auth.StateChanged += OnAuthStateChanged;
+        sessions = new SessionGridState(Navigation, GridPrefs, "account-sessions",
+            (page, size) => Identity.GetMySessionsAsync(page, size));
+    }
 
     protected override Task OnAfterRenderAsync(bool firstRender) =>
-        firstRender ? LoadSessionsAsync() : Task.CompletedTask;
+        firstRender ? LoadSessionsAsync() : sessions.RestorePagerAsync();
 
     private async Task LoadSessionsAsync()
     {
-        sessionsPage = 1;
-        await LoadSessionsCoreAsync();
-    }
-
-    private async Task LoadSessionsDataAsync(LoadDataArgs args)
-    {
-        sessionsPageSize = args.Top ?? sessionsPageSize;
-        sessionsPage = ((args.Skip ?? 0) / Math.Max(sessionsPageSize, 1)) + 1;
-        await LoadSessionsCoreAsync();
-    }
-
-    private async Task LoadSessionsCoreAsync()
-    {
-        sessionsLoading = true;
-        sessionsError = false;
+        await sessions.RefreshAsync();
         StateHasChanged();
-
-        try
-        {
-            var result = await Identity.GetMySessionsAsync(sessionsPage, sessionsPageSize);
-            sessions = result.Items;
-            sessionsTotalCount = (int)result.TotalCount;
-        }
-        catch (Exception ex) when (ex is ApiException or JSException)
-        {
-            sessionsError = true;
-            sessions = [];
-            sessionsTotalCount = 0;
-        }
-        finally
-        {
-            sessionsLoading = false;
-            StateHasChanged();
-        }
     }
 
     private async Task ChangePasswordAsync()

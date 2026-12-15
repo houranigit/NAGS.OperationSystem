@@ -371,8 +371,8 @@
                               Data="@flightRows" Count="@FlightTotalCount"
                               IsLoading="@isTableLoading" HasError="@tableLoadError"
                               ErrorMessage="@UiStrings.OperationsDashboard.TableUnavailable"
-                              OnRetry="@ReloadFlightsAsync" LoadData="@LoadFlightsAsync"
-                              PageSize="@currentPageSize" PageSizeChanged="@OnPageSizeChangedAsync"
+                              OnRetry="@RefreshFlightsAsync" LoadData="@LoadFlightsAsync"
+                              PageSize="@currentPageSize" PageSizeReady="@(lastFlightLoad is not null)" PageSizeChanged="@OnPageSizeChangedAsync"
                               ShowSearch="false" CountLabel="@UiStrings.OperationsDashboard.Flights"
                               EmptyText="@UiStrings.OperationsDashboard.NoFlights">
                     <Toolbar>

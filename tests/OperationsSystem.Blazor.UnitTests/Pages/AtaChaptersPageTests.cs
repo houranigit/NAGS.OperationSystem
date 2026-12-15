@@ -34,6 +34,18 @@ public sealed class AtaChaptersPageTests
         page.Read<bool>("loadingCategories").ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task Each_tab_uses_its_own_saved_page_size()
+    {
+        var runtime = new CatalogJsRuntime { ChapterSize = "50", CategorySize = "10" };
+        var page = CreatePage(runtime);
+
+        await page.InitializeAsync();
+
+        runtime.Requests.ShouldContain("/masterdata/ata-chapters?page=1&pageSize=50");
+        runtime.Requests.ShouldContain("/masterdata/ata-chapter-categories?page=1&pageSize=10");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -62,6 +74,8 @@ public sealed class AtaChaptersPageTests
         var page = new PageHarness();
         typeof(AtaChaptersPage).GetProperty("MasterData", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(page, new MasterDataApiClient(api));
+        typeof(AtaChaptersPage).GetProperty("GridPrefs", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(page, new GridPreferences(runtime));
         return page;
     }
 
@@ -75,6 +89,8 @@ public sealed class AtaChaptersPageTests
 
     private sealed class CatalogJsRuntime(string? failingCatalog = null) : IJSRuntime
     {
+        public string? ChapterSize { get; init; }
+        public string? CategorySize { get; init; }
         public List<string> Requests { get; } = [];
         public AtaChapterCategoryModel Category { get; } = new(Guid.NewGuid(), "Airframe Systems (20s-50s)",
             true, DateTimeOffset.Parse("2026-09-20T10:00:00Z"), null, "category-version");
@@ -86,6 +102,12 @@ public sealed class AtaChaptersPageTests
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
+            if (identifier == "operationsSystem.storage.get" && args is [string key])
+            {
+                var size = key.EndsWith(":ata-chapters", StringComparison.Ordinal) ? ChapterSize : CategorySize;
+                return ValueTask.FromResult((TValue)(object)size!);
+            }
+
             identifier.ShouldBe("operationsSystem.api.request");
             args![0].ShouldBe("GET");
             var path = (string)args[1]!;
