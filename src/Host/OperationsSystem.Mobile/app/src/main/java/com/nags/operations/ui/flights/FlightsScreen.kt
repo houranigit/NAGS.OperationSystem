@@ -401,6 +401,7 @@ fun FlightsScreen(
             onRevertCancellation = { confirmRevert = true }, onClose = ::closeFlight,
             onRetry = { state.selectedFlightId?.let(viewModel::openFlight) },
             onInvite = viewModel::openInvitations,
+            onDeleteFlight = viewModel::deleteFlight,
             onOperations = { openRecordingForm("operations") },
             onCanceled = { openRecordingForm("cancellation") },
             loadCustomerLogo = viewModel::customerLogo)

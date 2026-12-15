@@ -20,6 +20,12 @@
     <string name="feed_yesterday">أمس</string>
     <string name="feed_earlier">سابقًا</string>
     <string name="flight_creation_note_prefix">تم الإنشاء بواسطة\u0020</string>
+    <string name="flight_delete">حذف الرحلة</string>
+    <string name="non_flight_delete">حذف العملية غير المرتبطة برحلة</string>
+    <string name="flight_delete_warning">%1$s\n\nسيُحذف السجل نهائيًا مع جميع الأعمال المرتبطة به، بما فيها ما حفظه الآخرون. لا يمكن التراجع عن الحذف.</string>
+    <string name="flight_delete_refresh">أغلق هذه الرسالة وراجع أحدث التفاصيل أثناء اتصالك بالإنترنت قبل الحذف.</string>
+    <string name="flight_deleting">جارٍ الحذف…</string>
+    <string name="flight_delete_failed">تعذّر تأكيد الحذف</string>
     <string name="adhoc_pending_details">محفوظ على هذا الجهاز. بانتظار مزامنة تفاصيل الرحلة.</string>
     <string name="adhoc_retained_scope_notice">هذه الرحلة المحفوظة خارج محطتك الحالية أو الفترة المتاحة. أعد المحاولة أو تجاهل الإدخال المحفوظ من مركز المزامنة.</string>
     <string name="adhoc_flight_details">تفاصيل الرحلة</string>

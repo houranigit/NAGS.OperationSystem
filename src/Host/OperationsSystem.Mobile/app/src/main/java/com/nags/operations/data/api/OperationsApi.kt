@@ -51,7 +51,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.Serializable
 
-/** Station- and time-bounded mobile flight reads and add-only staff invitations. */
+/** Station- and time-bounded mobile flight reads and flight operations. */
 class OperationsApi internal constructor(private val client: HttpClient) {
     @Volatile private var batchRouteUnavailableAt: Long? = null
 
@@ -163,6 +163,13 @@ class OperationsApi internal constructor(private val client: HttpClient) {
             return null
         }
         return response.bodyOrThrow<FlightDetailsBatch>()
+    }
+
+    suspend fun deleteFlight(id: String, rowVersion: String) {
+        val response = client.delete(HttpClientFactory.url("api/v1/operations/flights/${UUID.fromString(id)}")) {
+            headers { append("If-Match", "\"$rowVersion\"") }
+        }
+        if (!response.status.isSuccess()) throw ApiException(response.status.value, response.bodyAsText())
     }
 
     suspend fun invitationOptions(id: String): List<AssignedEmployee> =

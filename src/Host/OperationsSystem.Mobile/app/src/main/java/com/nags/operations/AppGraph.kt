@@ -108,7 +108,9 @@ class AppGraph private constructor(context: Context) {
         currentOwner = ::flightCacheOwner,
         online = networkMonitor.isOnline, scope = appScope,
     )
+    private val flightOperationsSyncMutex = FlightOperationsGate()
     val flightsRepository = FlightsRepository(operationsApi, catalogDatabase, tokenStore, networkMonitor.isOnline, customerLogos,
+        operationGate = flightOperationsSyncMutex, hasPendingWork = { id -> id in pendingFlightOperationIds() },
         prepareOffline = ::prepareFlightOffline,
         localAdHocFlights = { adHocFlights.localFlights() }, unmaterializedAdHoc = { adHocFlights.isUnmaterialized(it) },
         reconcileAdHoc = { ids, complete, observed -> adHocFlights.reconcileManifest(ids, complete, observed) },
@@ -125,7 +127,6 @@ class AppGraph private constructor(context: Context) {
             sharedFlightsRepository.revokeForOwner(owner, id)
         },
         additionalLogoFlights = { discoveryFlights.logoFlights() })
-    private val flightOperationsSyncMutex = FlightOperationsGate()
     private val flightSubmissionGate = Mutex()
     private var flightWriteAcknowledgments = 0L
     val flightArrivals: FlightArrivalsRepository = FlightArrivalsRepository(

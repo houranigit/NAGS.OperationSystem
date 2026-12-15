@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
 using Operations.Domain.Authorization;
+using Operations.Domain.Flights;
 
 namespace Operations.Application.Features.Flights;
 
@@ -18,6 +19,11 @@ public sealed record DeleteFlightCommand(Guid FlightId, byte[] RowVersion) : ICo
 
 internal static class FlightDeletionAccess
 {
+    // Mobile and Work Orders can show flights outside the caller's planning scope.
+    internal static bool CanDelete(OperationsScopeContext? scope, IUserContext? user, Flight flight) =>
+        scope is not null && user is not null && scope.CanAccessFlight(flight) &&
+        CanDelete(scope, user, flight.CreatedByUserId, flight.HasBeenEditedByAnotherUser, flight.HasOperationalRecords());
+
     internal static bool CanDelete(OperationsScopeContext scope, IUserContext user, Guid createdByUserId,
         bool? hasBeenEditedByAnotherUser, bool hasOperationalRecords) =>
         user.IsAuthenticated && user.UserId is { } userId && userId != Guid.Empty &&

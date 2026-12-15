@@ -114,15 +114,17 @@ public sealed class GetMobileFlightByIdQueryHandler(IOperationsDbContext db, IMo
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
         var names = await FlightWorkAttribution.NamesAsync(userNames,
             FlightWorkAttribution.UserIds(flight), cancellationToken);
+        var canDelete = resolved.Value.CanDelete(user, flight);
         if (resolved.Value.IsAdministratorView)
             return FlightDetails.MapAdministrator(flight, station.TimeZoneId, names,
-                canCorrect: user?.HasPermission(OperationsPermissions.Flights.Operate) == true, currentUserId: resolved.Value.UserId);
+                canCorrect: user?.HasPermission(OperationsPermissions.Flights.Operate) == true, currentUserId: resolved.Value.UserId,
+                canDelete: canDelete);
 
         var actor = resolved.Value.Actor;
         var canOperate = user?.HasPermission(OperationsPermissions.Flights.Operate) == true;
         var allowed = await new MasterDataResolver(masterData).AllowedServiceIdsForStaffAsync(actor.StaffMemberId, flight.Station.StationId, cancellationToken);
         var allowedIds = allowed.IsSuccess ? allowed.Value : [];
-        return FlightDetails.MapOperational(flight, station.TimeZoneId, actor, canOperate, allowedIds, names, portalOnly,
+        return FlightDetails.MapOperational(flight, station.TimeZoneId, actor, canOperate, allowedIds, names, portalOnly, canDelete,
             canReview: portalOnly && resolved.Value.CanReview(user, flight));
     }
 }
@@ -167,7 +169,8 @@ public sealed class GetMobileFlightDetailsBatchQueryHandler(IOperationsDbContext
         var allowedIds = (await allowed).Order().ToArray();
         var names = await attribution;
         var items = flights.Select(flight => FlightDetails.MapOperational(
-            flight, station.TimeZoneId, actor, canOperate, allowedIds, names, portalOnly: false)).ToArray();
+            flight, station.TimeZoneId, actor, canOperate, allowedIds, names, portalOnly: false,
+            canDelete: FlightDeletionAccess.CanDelete(actor.OperationsScope, user, flight))).ToArray();
         return new MobileFlightDetailsBatchDto(items, ids.Except(items.Select(item => item.Id)).ToArray());
     }
 }

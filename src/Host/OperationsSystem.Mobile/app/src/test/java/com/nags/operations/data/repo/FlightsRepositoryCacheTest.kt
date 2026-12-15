@@ -10,6 +10,7 @@ import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightDetailsBatch
 import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.FlightPage
+import com.nags.operations.data.LOCAL_ADHOC_VERSION
 import com.nags.operations.data.db.dao.FlightCacheDao
 import com.nags.operations.data.db.entities.FlightDetailCacheEntity
 import com.nags.operations.data.db.entities.FlightSnapshotEntity
@@ -81,6 +82,11 @@ class FlightsRepositoryCacheTest {
         onPreparationFailure: (Exception) -> Unit = {},
         additionalCachedFlight: suspend (String) -> FlightDetail? = { null },
         fetchFlightBatch: (suspend (List<String>) -> FlightDetailsBatch?)? = null,
+        operationGate: FlightOperationsGate = FlightOperationsGate(),
+        hasPendingWork: suspend (String) -> Boolean = { false },
+        sendDeletion: suspend (String, String) -> Unit = { _, _ -> fail("Unexpected deletion") },
+        revokeAdHoc: suspend (String, String?) -> Unit = { _, _ -> },
+        revokeAdditional: suspend (String, String?, (suspend () -> Unit)?) -> Unit = { _, _, _ -> },
     ) = FlightsRepository(
         fetchFlights = { page, size, search, category ->
             categoryReads += category
@@ -98,6 +104,8 @@ class FlightsRepositoryCacheTest {
         fetchFlightBatch = fetchFlightBatch,
         fetchInvitationOptions = { invitationReads++; emptyList() },
         sendInvitation = { _, _, _ -> invitationWrites++ },
+        operationGate = operationGate, hasPendingWork = hasPendingWork, sendDeletion = sendDeletion,
+        revokeAdHoc = revokeAdHoc, revokeAdditional = revokeAdditional,
         logoStore = logoStore, prepareOffline = { prepareOffline(it) },
         localAdHocFlights = localAdHocFlights, recordAdHoc = recordAdHoc, unmaterializedAdHoc = unmaterializedAdHoc,
         reconcileAdHoc = reconcileAdHoc, onPreparationFailure = onPreparationFailure, additionalCachedFlight = additionalCachedFlight,
@@ -735,6 +743,64 @@ class FlightsRepositoryCacheTest {
             assertNull(logoStore!!.load("customer"))
             assertFalse(folder.walkTopDown().any { it.extension == "img" })
         } finally { folder.deleteRecursively() }
+    }
+
+    @Test fun confirmedDeletionEvictsEveryMembershipAndLateReadsCannotRestoreTheFlight() = runBlocking {
+        val sent = mutableListOf<Pair<String, String>>()
+        val revoked = mutableListOf<String>()
+        val repo = repository(sendDeletion = { id, version -> sent += id to version },
+            revokeAdHoc = { _, id -> revoked += "adhoc/$id" }, revokeAdditional = { _, id, _ -> revoked += "additional/$id" })
+        detailLoader = { detail(it).copy(approvalStatus = "Approved", hasCancellationSubmission = true, canDelete = true) }
+        repo.refreshCache()
+        val confirmed = repo.flight("one")
+        val response = CompletableDeferred<FlightDetail>()
+        detailLoader = { response.await() }
+        val late = async(start = CoroutineStart.UNDISPATCHED) { runCatching { repo.flight("one") } }
+
+        repo.deleteFlight(confirmed)
+        response.complete(confirmed)
+        assertTrue(late.await().isFailure)
+        assertEquals(listOf("one" to confirmed.rowVersion), sent)
+        assertEquals(setOf("adhoc/one", "additional/one"), revoked.toSet())
+        online = false
+        assertEquals(listOf("two"), repo.flights().items.map { it.id })
+        assertTrue(runCatching { repo.flight("one") }.isFailure)
+    }
+
+    @Test fun deletionRequiresALivePermittedFlightAndRechecksPendingWorkAfterAnInProgressSave() = runBlocking {
+        val gate = FlightOperationsGate()
+        var pending = false
+        var sends = 0
+        val repo = repository(operationGate = gate, hasPendingWork = { pending }, sendDeletion = { _, _ -> sends++ })
+        val target = detail("one").copy(canDelete = true)
+        for (invalid in listOf(detail("one"), target.copy(fromCache = true), target.copy(rowVersion = LOCAL_ADHOC_VERSION))) {
+            assertTrue(runCatching { repo.deleteFlight(invalid) }.isFailure)
+        }
+        online = false
+        assertTrue(runCatching { repo.deleteFlight(target) }.isFailure)
+        online = true
+        val commit = CompletableDeferred<Unit>()
+        val save = launch(start = CoroutineStart.UNDISPATCHED) { gate.withLock { commit.await(); pending = true } }
+        val deletion = async(start = CoroutineStart.UNDISPATCHED) { runCatching { repo.deleteFlight(target) } }
+        assertFalse(deletion.isCompleted)
+        commit.complete(Unit)
+        save.join()
+        assertTrue(deletion.await().isFailure)
+        assertEquals(0, sends)
+    }
+
+    @Test fun lostDeleteResponseKeepsCachedDataAndDoesNotQueueARetry() = runBlocking {
+        var requests = 0
+        val repo = repository(sendDeletion = { _, _ -> requests++; throw IOException("Lost response") })
+        detailLoader = { detail(it).copy(canDelete = true) }
+        repo.refreshCache()
+        val target = repo.flight("one")
+        assertTrue(runCatching { repo.deleteFlight(target) }.exceptionOrNull() is IOException)
+        online = false
+        assertTrue(repo.flight("one").fromCache)
+        online = true
+        repo.refreshCache()
+        assertEquals(1, requests)
     }
 
     @Test

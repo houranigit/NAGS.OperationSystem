@@ -87,6 +87,9 @@ internal sealed record FlightOperationAccess(MobileFlightScopeContext? StaffActo
         ? FlightSearchPolicy.ApplyPortalScope(flights, portal, staff.AsOfUtc)
         : Apply(flights);
 
+    internal bool CanDelete(IUserContext? user, Flight flight) =>
+        FlightDeletionAccess.CanDelete(PortalScope ?? StaffActor?.OperationsScope, user, flight);
+
     internal bool CanReview(IUserContext? user, Flight flight) =>
         PortalFlightScope.CanReview(user) && PortalScope?.CanAccessFlight(flight) == true;
 

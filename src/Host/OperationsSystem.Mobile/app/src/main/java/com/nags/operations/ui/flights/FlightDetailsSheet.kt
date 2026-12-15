@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LocationOn
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,6 +107,7 @@ import com.nags.operations.data.LOCAL_ADHOC_VERSION
 import com.nags.operations.data.SaveFlightCancellationRequest
 import com.nags.operations.data.db.entities.FlightCancellationPendingEntity
 import com.nags.operations.data.ownCancellation
+import com.nags.operations.data.userMessage
 import com.nags.operations.ui.components.CustomerLogo
 import com.nags.operations.ui.components.FlightAircraftOperationRow
 import com.nags.operations.ui.components.FlightReportBadge
@@ -123,6 +127,7 @@ import com.nags.operations.ui.util.formatFlightScheduleForDisplay
 import com.nags.operations.ui.util.stationTimeZone
 import com.nags.operations.ui.util.formatIsoTimeForDisplay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 @Composable
@@ -147,6 +152,7 @@ internal fun FlightDetailsSheet(
     onClose: () -> Unit,
     onRetry: () -> Unit,
     onInvite: () -> Unit,
+    onDeleteFlight: suspend (FlightDetail) -> Unit,
     onOperations: () -> Unit,
     onCanceled: () -> Unit,
     loadCustomerLogo: (String) -> Flow<ByteArray?>,
@@ -160,6 +166,8 @@ internal fun FlightDetailsSheet(
     }
     val actionMetrics = flightActionMetrics()
     val exportableFlight = state.detail?.takeUnless { it.rowVersion == LOCAL_ADHOC_VERSION }
+    val deletableFlight = exportableFlight?.takeIf { it.canDelete && state.isOnline && !it.fromCache && !state.isLoadingDetail }
+    var deleteTarget by remember(state.selectedFlightId) { mutableStateOf<FlightDetail?>(null) }
     var exportOpen by rememberSaveable(state.selectedFlightId) { mutableStateOf(false) }
     var expandedAction by rememberSaveable(state.selectedFlightId) { mutableStateOf<FlightRecordingAction?>(null) }
     val headerActions = buildList {
@@ -286,6 +294,16 @@ internal fun FlightDetailsSheet(
                                 InlineErrorBanner(message = error, onRetry = onRetry,
                                     modifier = Modifier.padding(top = 8.dp))
                             }
+                            if (deletableFlight != null) {
+                                TextButton(onClick = { deleteTarget = deletableFlight }, modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.textButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.error)) {
+                                    Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(if (flight.isFlight) R.string.flight_delete else R.string.non_flight_delete),
+                                        fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
                 }
@@ -295,6 +313,55 @@ internal fun FlightDetailsSheet(
     if (exportOpen && exportableFlight != null) key(exportableFlight.id) {
         FlightWorkOrderExportDialog(exportableFlight, state.isOnline, onDismiss = { exportOpen = false })
     }
+    deleteTarget?.let { reviewed ->
+        FlightDeleteConfirmation(reviewed, enabled = deletableFlight?.rowVersion == reviewed.rowVersion,
+            onDelete = onDeleteFlight, onDismiss = { deleteTarget = null })
+    }
+}
+
+@Composable
+private fun FlightDeleteConfirmation(flight: FlightDetail, enabled: Boolean, onDelete: suspend (FlightDetail) -> Unit,
+    onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var deleting by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    if (failure != null) {
+        AlertDialog(onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.flight_delete_failed)) },
+            text = { Text(failure.orEmpty()) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.flight_form_close_picker)) } })
+        return
+    }
+    val date = formatFlightScheduleForDisplay(flight.scheduledArrivalUtc, flight.scheduledDepartureUtc,
+        flight.scheduledLocalDate, stationTimeZone(flight.stationTimeZoneId))
+    val identity = listOfNotNull(flight.flightNumber?.takeIf { it.isNotBlank() }, flight.customerName, date).joinToString(" · ")
+    AlertDialog(
+        onDismissRequest = { if (!deleting) onDismiss() },
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        title = { Text(stringResource(if (flight.isFlight) R.string.flight_delete else R.string.non_flight_delete)) },
+        text = {
+            Text(if (enabled || deleting) stringResource(R.string.flight_delete_warning, identity)
+                else stringResource(R.string.flight_delete_refresh))
+        },
+        confirmButton = {
+            TextButton(enabled = enabled && !deleting, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                onClick = {
+                    deleting = true
+                    scope.launch {
+                        try {
+                            onDelete(flight)
+                            onDismiss()
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (error: Exception) { failure = error.userMessage() }
+                        finally { deleting = false }
+                    }
+                }) {
+                Text(stringResource(if (deleting) R.string.flight_deleting else R.string.work_delete))
+            }
+        },
+        dismissButton = { TextButton(enabled = !deleting, onClick = onDismiss) { Text(stringResource(R.string.flights_cancel)) } },
+    )
 }
 
 private data class FlightActionMetrics(

@@ -93,6 +93,8 @@ public sealed partial class FlightVisibilityScopeTests
         var colleagueInitial = await PortalOperationsDetailAsync(colleagueClient, id);
         colleagueInitial.CanApprove.ShouldBeFalse();
         colleagueInitial.CanUnlock.ShouldBeFalse();
+        colleagueInitial.CanDelete.ShouldBeFalse();
+        (await OperationsBatchDetailAsync(colleagueClient, id)).CanDelete.ShouldBeFalse();
 
         var path = $"{Base}/flights/{id}";
         using var planningRead = await colleagueClient.GetAsync(path);

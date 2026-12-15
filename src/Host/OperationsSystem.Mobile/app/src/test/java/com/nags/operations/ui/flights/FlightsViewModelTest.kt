@@ -12,6 +12,7 @@ import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -296,6 +297,43 @@ class FlightsViewModelTest {
         assertEquals("Flight unavailable", vm.state.value.detailError)
         assertTrue(vm.state.value.items.isEmpty())
         assertFalse(vm.state.value.permissionDenied)
+    }
+
+    @Test fun confirmedCreatorDeletionRemovesTheFlightFromSearchAndHiddenTabsEvenIfRefreshFails() = runBlocking {
+        var sent: FlightDetail? = null
+        val flight = detail("one").copy(isAdHocFlight = true, createdByUserId = "user", canDelete = true)
+        val vm = model(searchDebounce = {}, categoryList = { category, _, _, query ->
+            if (sent != null) throw IOException("Network unavailable")
+            if (query == null) tabPage(category, "one", "two") else tabPage(category, "one")
+        }, readDetail = { flight }, delete = { sent = it })
+        vm.refresh()
+        vm.openSearch()
+        vm.setSearch("one")
+        vm.openFlight("one")
+        vm.deleteFlight(flight)
+        assertEquals(flight, sent)
+        assertNull(vm.state.value.selectedFlightId)
+        assertTrue(vm.state.value.items.isEmpty())
+        vm.closeSearch()
+        assertEquals(listOf("two"), vm.state.value.items.map { it.id })
+        assertEquals(1L, vm.state.value.totalCount)
+    }
+
+    @Test fun staleDeleteReloadsTheFlightAndCannotReuseTheEarlierConfirmation() = runBlocking {
+        val reviewed = detail("one").copy(canDelete = true)
+        val changed = reviewed.copy(rowVersion = "v2")
+        var sends = 0
+        val vm = model(readDetail = { if (sends == 0) reviewed else changed }, delete = {
+            sends++
+            throw ApiException(409, "The flight changed.")
+        })
+        vm.refresh()
+        vm.openFlight("one")
+        assertTrue(runCatching { vm.deleteFlight(reviewed) }.exceptionOrNull() is ApiException)
+        assertEquals(changed, vm.state.value.detail)
+        assertTrue(runCatching { vm.deleteFlight(reviewed) }.isFailure)
+        assertEquals(1, sends)
+        assertEquals(listOf("one"), vm.state.value.items.map { it.id })
     }
 
     @Test
@@ -1469,11 +1507,12 @@ class FlightsViewModelTest {
         discovery: Boolean = false,
         cachedList: suspend (FlightCategory, Int, Int, String?) -> FlightPage? = { _, _, _, _ -> null },
         cachedDetail: suspend (String) -> FlightDetail? = { null },
+        delete: suspend (FlightDetail) -> Unit = { fail("Unexpected deletion") },
     ) = FlightsViewModel(
         fetchProfile = profile ?: { AuthenticatedUser("user", "staff@example.test", "Staff", "StationStaff", permissions = permissions) },
         fetchFlights = categoryList ?: { _, number, size, search -> list(number, size, search) },
         fetchFlight = readDetail, fetchInvitationOptions = options,
-        sendInvitations = send, coroutineScope = scope, online = online,
+        sendInvitations = send, sendDeletion = delete, coroutineScope = scope, online = online,
         cacheChanges = changes, cacheStatus = cacheStatus, clearCachedFlights = clearCache,
         now = now, waitForExpiryCheck = expiryWait, pruneCachedFlights = pruneCache,
         waitForSearchDebounce = searchDebounce, isDiscoveryFeed = discovery,

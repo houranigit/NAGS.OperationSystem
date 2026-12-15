@@ -215,7 +215,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
 
 public sealed record GetFlightByIdQuery(Guid Id) : IQuery<FlightDetailDto>;
 
-public sealed class GetFlightByIdQueryHandler(IOperationsDbContext db, IOperationsScope scope, IMasterDataReader masterData, IUserDisplayNameReader? userNames = null)
+public sealed class GetFlightByIdQueryHandler(IOperationsDbContext db, IOperationsScope scope, IMasterDataReader masterData,
+    IUserDisplayNameReader? userNames = null, IUserContext? user = null)
     : IQueryHandler<GetFlightByIdQuery, FlightDetailDto>
 {
     public async Task<Result<FlightDetailDto>> Handle(GetFlightByIdQuery request, CancellationToken cancellationToken)
@@ -254,7 +255,8 @@ public sealed class GetFlightByIdQueryHandler(IOperationsDbContext db, IOperatio
         var names = await FlightWorkAttribution.NamesAsync(userNames, FlightWorkAttribution.UserIds(flight), cancellationToken);
         return FlightDetails.Map(flight, station.TimeZoneId, userDisplayNames: names) with
         {
-            CanEditSchedule = flight.EnsureScheduleAllowsEdit().IsSuccess
+            CanEditSchedule = flight.EnsureScheduleAllowsEdit().IsSuccess,
+            CanDelete = FlightDeletionAccess.CanDelete(scopeResult.Value, user, flight)
         };
     }
 }
@@ -262,7 +264,7 @@ public sealed class GetFlightByIdQueryHandler(IOperationsDbContext db, IOperatio
 internal static class FlightDetails
 {
     internal static FlightDetailDto MapAdministrator(Flight flight, string stationTimeZoneId,
-        IReadOnlyDictionary<Guid, string> names, bool canCorrect, Guid currentUserId, bool canReview = true)
+        IReadOnlyDictionary<Guid, string> names, bool canCorrect, Guid currentUserId, bool canDelete, bool canReview = true)
     {
         var canSaveWork = canCorrect && flight.CancellationSubmissions.Count == 0;
         var canSaveActuals = canCorrect && !flight.CancellationSubmissions.Any(item => item.IsOwnedBy(null, currentUserId));
@@ -277,11 +279,12 @@ internal static class FlightDetails
             currentUserId: currentUserId,
             canSaveTasks: canSaveWork,
             userDisplayNames: names, canEditFlightDetails: canCorrect && flight.AdHocCreationFingerprint is not null,
-            creatorOnlyWorkDelete: true, unrestrictedServices: true, canReview: canReview);
+            creatorOnlyWorkDelete: true, unrestrictedServices: true, canReview: canReview, canDelete: canDelete);
     }
 
     internal static FlightDetailDto MapOperational(Flight flight, string stationTimeZoneId, MobileFlightScopeContext actor,
-        bool canOperate, IReadOnlyList<Guid> allowedServiceIds, IReadOnlyDictionary<Guid, string> names, bool portalOnly, bool canReview = false)
+        bool canOperate, IReadOnlyList<Guid> allowedServiceIds, IReadOnlyDictionary<Guid, string> names, bool portalOnly,
+        bool canDelete, bool canReview = false)
     {
         var staffId = actor.StaffMemberId;
         var ownCancellation = flight.CancellationSubmissions.Any(item => item.SubmittedByEmployee?.StaffMemberId == staffId);
@@ -294,10 +297,10 @@ internal static class FlightDetails
             canSaveCancellation, canSaveWork && allowedServiceIds.Count > 0, actor.UserId, allowedServiceIds,
             canSaveWork, names,
             canEditFlightDetails: canOperate && (!portalOnly || flight.AdHocCreationFingerprint is not null),
-            creatorOnlyWorkDelete: portalOnly, legacyStaffAttribution: !portalOnly, canReview: canReview);
+            creatorOnlyWorkDelete: portalOnly, legacyStaffAttribution: !portalOnly, canReview: canReview, canDelete: canDelete);
     }
 
-    public static FlightDetailDto Map(Flight flight, string stationTimeZoneId, Guid? currentStaffMemberId = null, bool canSaveArrival = false, bool canSaveDeparture = false, bool canSaveCancellation = false, bool canSaveServices = false, Guid? currentUserId = null, IReadOnlyList<Guid>? allowedServiceIds = null, bool canSaveTasks = false, IReadOnlyDictionary<Guid, string>? userDisplayNames = null, bool canEditFlightDetails = false, bool creatorOnlyWorkDelete = false, bool unrestrictedServices = false, bool legacyStaffAttribution = false, bool canReview = false)
+    public static FlightDetailDto Map(Flight flight, string stationTimeZoneId, Guid? currentStaffMemberId = null, bool canSaveArrival = false, bool canSaveDeparture = false, bool canSaveCancellation = false, bool canSaveServices = false, Guid? currentUserId = null, IReadOnlyList<Guid>? allowedServiceIds = null, bool canSaveTasks = false, IReadOnlyDictionary<Guid, string>? userDisplayNames = null, bool canEditFlightDetails = false, bool creatorOnlyWorkDelete = false, bool unrestrictedServices = false, bool legacyStaffAttribution = false, bool canReview = false, bool canDelete = false)
     {
         var canSaveReturnsToRamp = flight.IsFlight && canSaveTasks && flight.CancellationSubmissions.Count == 0 && flight.DepartureSubmissions.Count > 0;
         var canShare = canSaveTasks && flight.CancellationSubmissions.Count == 0 && currentStaffMemberId.HasValue &&
@@ -351,7 +354,8 @@ internal static class FlightDetails
             Tools: FlightResources.MapTools(flight), Materials: FlightResources.MapMaterials(flight),
             GeneralSupports: FlightResources.MapGeneralSupports(flight),
             CanSaveFlightResources: canSaveTasks && flight.CancellationSubmissions.Count == 0,
-            NonFlightWorkOrderSubmittedAtUtc: flight.NonFlightWorkOrderSubmittedAtUtc, ScheduledLocalDate: flight.Schedule.LocalDate);
+            NonFlightWorkOrderSubmittedAtUtc: flight.NonFlightWorkOrderSubmittedAtUtc, ScheduledLocalDate: flight.Schedule.LocalDate,
+            CanDelete: canDelete);
     }
 }
 

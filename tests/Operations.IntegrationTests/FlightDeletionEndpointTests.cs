@@ -131,6 +131,7 @@ public sealed partial class FlightVisibilityScopeTests
 
         var ownCancellation = await ReportCancellationAsync(creator, initial, "Own report");
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeFalse();
+        (await OperationsBatchDetailAsync(creator, id)).CanDelete.ShouldBeFalse();
         await AssertFlightDeleteStatusAsync(creator, id, ownCancellation.RowVersion, HttpStatusCode.Forbidden);
         var afterOwnRevert = await RevertCancellationAsync(creator, ownCancellation);
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeTrue();
@@ -138,6 +139,7 @@ public sealed partial class FlightVisibilityScopeTests
         var colleagueCancellation = await ReportCancellationAsync(colleague, afterOwnRevert, "Colleague report");
         var afterColleagueRevert = await RevertCancellationAsync(colleague, colleagueCancellation);
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeFalse();
+        (await OperationsBatchDetailAsync(creator, id)).CanDelete.ShouldBeFalse();
         await AssertFlightDeleteStatusAsync(creator, id, afterColleagueRevert.RowVersion, HttpStatusCode.Forbidden);
 
         var workId = await SchedulePortalFlightAtAsync(creator, refs, "8947", ata, [creatorLogin.StaffId]);
@@ -148,6 +150,11 @@ public sealed partial class FlightVisibilityScopeTests
         savedWork.StatusCode.ShouldBe(HttpStatusCode.OK);
         var afterWork = (await savedWork.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         (await FlightDeletionItemAsync(creator, refs, workId)).CanDelete.ShouldBeFalse();
+        (await OperationsBatchDetailAsync(creator, workId)).CanDelete.ShouldBeFalse();
+        var delegatedLogin = await CreateStaffLoginAsync(admin, refs,
+            ["operations.flights.view", "operations.flights.delete", "operations.flights.view-station"]);
+        using var delegated = delegatedLogin.Client;
+        (await OperationsBatchDetailAsync(delegated, workId)).CanDelete.ShouldBeTrue();
         await AssertFlightDeleteStatusAsync(creator, workId, afterWork.RowVersion, HttpStatusCode.Forbidden);
 
         async Task<FlightCancellationSavedDto> ReportCancellationAsync(HttpClient client, FlightDetailDto detail, string remarks)
@@ -349,16 +356,30 @@ public sealed partial class FlightVisibilityScopeTests
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
         var refs = await SetupMasterDataAsync(admin);
-        var creatorLogin = await CreateStaffLoginAsync(admin, refs,
-            [.. PortalOperatorPermissions, "operations.flights.view-station"]);
+        var creatorLogin = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        var colleagueLogin = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var colleague = colleagueLogin.Client;
         using var creator = creatorLogin.Client;
         var id = Guid.NewGuid();
         var input = AdHocDetails(refs.CustomerId);
         using var first = await CreateMobileAdHocAsync(creator, id, input);
         first.StatusCode.ShouldBe(HttpStatusCode.OK);
         var detail = (await first.Content.ReadFromJsonAsync<FlightDetailDto>())!;
+        detail.CanDelete.ShouldBeTrue();
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeTrue();
+        var orders = $"{Base}/flights?stationId={refs.StationId}&workOrdersOnly=true";
+        foreach (var (client, canDelete) in new[] { (creator, true), (colleague, false) })
+        {
+            var grid = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>(orders))!;
+            grid.Items.Single(item => item.Id == id).CanDelete.ShouldBe(canDelete);
+            (await OperationsBatchDetailAsync(client, id)).CanDelete.ShouldBe(canDelete);
+            using var batch = await client.PostAsJsonAsync($"{Base}/flights/mobile/details/batch",
+                new MobileFlightDetailsBatchRequest([id]));
+            batch.StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await batch.Content.ReadFromJsonAsync<MobileFlightDetailsBatchDto>())!.Items.ShouldHaveSingleItem().CanDelete.ShouldBe(canDelete);
+        }
 
+        await AssertFlightDeleteStatusAsync(colleague, id, detail.RowVersion, HttpStatusCode.Forbidden);
         await AssertFlightDeleteStatusAsync(creator, id, detail.RowVersion, HttpStatusCode.NoContent);
         using var replay = await CreateMobileAdHocAsync(creator, id, input);
         replay.StatusCode.ShouldBe(HttpStatusCode.NotFound);

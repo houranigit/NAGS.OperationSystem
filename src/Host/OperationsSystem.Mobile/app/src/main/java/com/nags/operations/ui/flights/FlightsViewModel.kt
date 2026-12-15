@@ -135,6 +135,7 @@ class FlightsViewModel internal constructor(
     private val fetchFlight: suspend (String) -> FlightDetail,
     private val fetchInvitationOptions: suspend (String) -> List<AssignedEmployee>,
     private val sendInvitations: suspend (String, List<String>, String) -> Unit,
+    private val sendDeletion: suspend (FlightDetail) -> Unit,
     private val coroutineScope: CoroutineScope? = null,
     private val online: StateFlow<Boolean> = MutableStateFlow(true),
     cacheChanges: Flow<Unit> = emptyFlow(),
@@ -233,6 +234,7 @@ class FlightsViewModel internal constructor(
         readCachedFlight = repository::cachedFlightForDisplay,
         fetchInvitationOptions = repository::invitationOptions,
         sendInvitations = repository::invite,
+        sendDeletion = repository::deleteFlight,
         online = networkMonitor.isOnline,
         cacheChanges = repository.cacheChanges,
         cacheStatus = repository.syncStatus,
@@ -715,6 +717,30 @@ class FlightsViewModel internal constructor(
         }
     }
 
+    suspend fun deleteFlight(confirmed: FlightDetail) {
+        val current = _state.value
+        check(online.value && !current.isLoadingDetail && current.selectedFlightId == confirmed.id &&
+            current.detail?.canDelete == true && !current.detail.fromCache && current.detail.rowVersion == confirmed.rowVersion) {
+            "The flight changed. Reload it before deleting."
+        }
+        services?.formDraft(confirmed.id)?.let { saved ->
+            val draft = decodeServiceEditorDraft(saved.formJson)
+            check(draft != null && draft.services.isEmpty() && draft.tasks.isEmpty()) {
+                "Finish or remove local service and task drafts before deleting this flight."
+            }
+        }
+        try {
+            sendDeletion(confirmed)
+        } catch (error: ApiException) {
+            if (error.statusCode in setOf(403, 404, 409, 412) && _state.value.selectedFlightId == confirmed.id)
+                openFlight(confirmed.id)
+            throw error
+        }
+        if (_state.value.selectedFlightId == confirmed.id) clearSelectedFlight()
+        removeFlight(confirmed.id)
+        refreshSilently()
+    }
+
     fun openInvitations() {
         val current = _state.value
         val flight = current.detail ?: return
@@ -795,31 +821,35 @@ class FlightsViewModel internal constructor(
             clearVisibleFlights(permissionDenied = false)
             return true
         }
-        if (!detailReadSucceeded) normalTabs = normalTabs.mapValues { (_, tab) -> tab.withoutFlight(id) }
-        _state.update { current ->
-            if (detailReadSucceeded) {
+        if (detailReadSucceeded) {
+            _state.update { current ->
                 if (current.selectedFlightId != id) current else current.copy(
                     canInviteEmployees = false, isLoadingInvitations = false, isInviting = false,
                     invitationOptionsLoaded = false, invitationOptions = emptyList(),
                     availableInvitationIds = emptySet(), selectedInvitationIds = emptySet(),
                     invitationError = error.userMessage(), invitationStale = false, invitationSent = false)
-            } else {
-                val rows = current.items.filterNot { it.id == id }
-                val removed = current.items.size - rows.size
-                val total = (current.totalCount - removed).coerceAtLeast(0)
-                val withoutRow = current.copy(items = rows, totalCount = total,
-                    retainedTabs = current.retainedTabs.mapValues { (_, tab) -> tab.withoutFlight(id) }, lastUnavailableFlightId = id,
-                    hasMore = current.hasMore && total > 0)
-                if (current.selectedFlightId != id) withoutRow else withoutRow.copy(
-                    selectedFlightId = null, detail = null, isLoadingDetail = false,
-                    detailError = error.userMessage(), error = error.userMessage(),
-                    isInvitationOpen = false, isLoadingInvitations = false, isInviting = false,
-                    invitationOptionsLoaded = false, invitationOptions = emptyList(),
-                    availableInvitationIds = emptySet(), selectedInvitationIds = emptySet(),
-                    invitationError = null, invitationStale = false, invitationSent = false)
             }
-        }
+        } else removeFlight(id, error.userMessage())
         return true
+    }
+
+    private fun removeFlight(id: String, message: String? = null) {
+        normalTabs = normalTabs.mapValues { (_, tab) -> tab.withoutFlight(id) }
+        _state.update { current ->
+            val rows = current.items.filterNot { it.id == id }
+            val removed = current.items.size - rows.size
+            val total = (current.totalCount - removed).coerceAtLeast(0)
+            val withoutRow = current.copy(items = rows, totalCount = total,
+                retainedTabs = current.retainedTabs.mapValues { (_, tab) -> tab.withoutFlight(id) }, lastUnavailableFlightId = id,
+                hasMore = current.hasMore && total > 0)
+            if (current.selectedFlightId != id) withoutRow else withoutRow.copy(
+                selectedFlightId = null, detail = null, isLoadingDetail = false,
+                detailError = message, error = message,
+                isInvitationOpen = false, isLoadingInvitations = false, isInviting = false,
+                invitationOptionsLoaded = false, invitationOptions = emptyList(),
+                availableInvitationIds = emptySet(), selectedInvitationIds = emptySet(),
+                invitationError = null, invitationStale = false, invitationSent = false)
+        }
     }
 
     fun inviteSelectedEmployees() {

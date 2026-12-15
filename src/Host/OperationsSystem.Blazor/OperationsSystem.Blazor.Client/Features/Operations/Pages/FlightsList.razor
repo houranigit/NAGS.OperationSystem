@@ -403,7 +403,7 @@
     private IReadOnlyList<OperationTypeFilterOption> operationTypeOptions = [];
     private IReadOnlyList<FlightCreatorOption> creatorOptions = [];
     private bool CanEditSchedule => !WorkOrdersOnly && Auth.HasPermission(OperationsPermissions.FlightsUpdate);
-    private bool CanDeleteFlight(FlightListItem flight) => !WorkOrdersOnly && !flight.IsDiscoveryOnly && flight.CanDelete;
+    private static bool CanDeleteFlight(FlightListItem flight) => !flight.IsDiscoveryOnly && flight.CanDelete;
     private bool CanCreateAdHocFlight => WorkOrdersOnly &&
         (IsStationFlightOperator || Auth.IsSystemAdministrator && Auth.HasPermission(OperationsPermissions.FlightsOperate));
     private bool IsStationFlightOperator =>
@@ -506,7 +506,7 @@
                         @if (canDelete)
                         {
                             <RowAction Text="@UiStrings.Flights.DeleteFlight" Icon="delete" Danger="true"
-                                       OnClick="@(() => DeleteFlightAsync(flight))" />
+                                       OnClick="@(() => DeleteFlightAsync(flight, changed))" />
                         }
                     </ChildContent>
                     <MenuContent>
@@ -1087,7 +1087,7 @@
         }
     }
 
-    private async Task DeleteFlightAsync(FlightListItem flight)
+    private async Task DeleteFlightAsync(FlightListItem flight, Func<Task> changed)
     {
         if (!CanDeleteFlight(flight) || deletingFlightId is not null)
             return;
@@ -1109,7 +1109,7 @@
 
             await Operations.DeleteFlightAsync(flight.Id, detail.RowVersion);
             Notifications.Notify(NotificationSeverity.Success, UiStrings.Flights.FlightDeleted);
-            await ReloadAsync();
+            await changed();
         }
         catch (ApiException ex)
         {

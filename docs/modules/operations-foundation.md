@@ -201,7 +201,9 @@ The portal routes under `/{id}/operations` expose the editor and current capabil
 
 ### Permanent flight deletion
 
-The Flights register offers **Delete flight** after confirmation. System administrators and station staff with `operations.flights.delete` can delete any flight in their portal scope, including approved flights and flights with saved work. Other station staff can delete an in-scope flight they created only while it has no saved work or cancellation submissions and no other user has edited it. Both paths require Flight View. Another user's committed planning, assignment, approval, or operational change is recorded even if later edits undo it. Automated closure and unchanged saves do not record an editor. A prior update with unknown editor history requires administrator or Flight Delete access.
+The portal Flights and Work Orders grids and the Android flight details sheet offer **Delete flight** after confirmation. Deleting the whole flight is separate from deleting a work order or cancellation order. System administrators and station staff with `operations.flights.delete` can delete any flight in their portal scope, including approved flights and flights with saved work. Other station staff can delete an in-scope flight they created only while it has no saved work or cancellation submissions and no other user has edited it. Both paths require Flight View. Another user's committed planning, assignment, approval, or operational change is recorded even if later edits undo it. Automated closure and unchanged saves do not record an editor. A prior update with unknown editor history requires administrator or Flight Delete access.
+
+The API reports `canDelete` on grid rows and flight details and rechecks permission, scope and the reviewed rowversion on deletion. Finding a flight through search does not grant deletion rights. Android requires fresh online details and blocks deletion while the device has pending changes or saved service or task drafts for that flight. It never queues deletion for later sync.
 
 Deletion removes the flight and its dependent Operations records, releases its work-order number, and queues a flight audit entry in the same database transaction. Unreferenced attachments and signatures are cleaned up after commit, with retries through the Operations outbox. A permanent flight ID reservation prevents delayed AdHoc creation retries from recreating a deleted flight. The normal flight refresh updates connected clients. Existing email and notification copies follow their existing delivery and retention rules.
 
@@ -310,7 +312,7 @@ All flight routes are under `/api/v1/operations/flights`:
 | GET | `/creator-options` | Creator IDs and display names for flights in the caller’s register scope |
 | GET | `/calendar` | Calendar flights within the assigned and station scope, with scheduled arrival in the requested UTC range and optional station and customer filters |
 | GET | `/{id}` | Flight planning details, arrival/departure/cancellation submissions, and rowversion |
-| DELETE | `/{id}` | Permanently delete an eligible portal flight using its current `If-Match` rowversion |
+| DELETE | `/{id}` | Permanently delete an eligible flight from the portal or Android using its current `If-Match` rowversion |
 | GET | `/{id}/operations` | Portal work and cancellation editor details within the register scope |
 | GET | `/{id}/operations/print` | Work Order PDF with available saved details within the portal flight register scope |
 | PUT | `/{id}/operations/approval` | Validate and approve the flight, including pending RTRs, with `If-Match` |

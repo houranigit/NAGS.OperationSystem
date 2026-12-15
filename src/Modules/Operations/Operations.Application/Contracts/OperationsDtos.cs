@@ -165,4 +165,5 @@ public sealed record FlightDetailDto(
     IReadOnlyList<FlightTaskResourceDto>? GeneralSupports = null,
     bool CanSaveFlightResources = false,
     DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc = null,
-    DateOnly? ScheduledLocalDate = null);
+    DateOnly? ScheduledLocalDate = null,
+    bool CanDelete = false);

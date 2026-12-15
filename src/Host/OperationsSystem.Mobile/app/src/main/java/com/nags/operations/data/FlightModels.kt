@@ -151,6 +151,7 @@ data class FlightDetail(
     val generalSupports: List<FlightTaskResourceRecord> = emptyList(),
     val canSaveFlightResources: Boolean = false,
     val nonFlightWorkOrderSubmittedAtUtc: String? = null,
+    val canDelete: Boolean = false,
 ) {
     init { ZoneId.of(stationTimeZoneId) }
 

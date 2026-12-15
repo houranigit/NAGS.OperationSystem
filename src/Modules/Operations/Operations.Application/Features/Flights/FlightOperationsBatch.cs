@@ -158,8 +158,10 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
         var names = await FlightWorkAttribution.NamesAsync(userNames,
             FlightWorkAttribution.UserIds(flight).Append(actorUserId), ct);
         FlightDetailDto Response() => actor is null
-            ? FlightDetails.MapAdministrator(flight, station.TimeZoneId, names, canCorrect: true, currentUserId: actorUserId)
-            : FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedIds, names, request.PortalOnly, canReview: request.PortalOnly && access.CanReview(user, flight));
+            ? FlightDetails.MapAdministrator(flight, station.TimeZoneId, names, canCorrect: true, currentUserId: actorUserId,
+                canDelete: access.CanDelete(user, flight))
+            : FlightDetails.MapOperational(flight, station.TimeZoneId, actor, true, allowedIds, names, request.PortalOnly,
+                canDelete: access.CanDelete(user, flight), canReview: request.PortalOnly && access.CanReview(user, flight));
         var resources = await FlightResourceInputs.PrepareAsync(masterData, flight, input.Tools, input.Materials, input.GeneralSupports, ct);
         if (resources.IsFailure) return resources.Error;
         // Recover only a complete prior success. Never acknowledge individual members of a stale batch.

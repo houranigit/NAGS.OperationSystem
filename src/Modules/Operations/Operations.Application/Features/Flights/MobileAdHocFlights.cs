@@ -61,7 +61,7 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         if (resolved.IsFailure) return resolved.Error;
         var actor = resolved.Value;
         var flight = await CreateAsync(request.FlightId, parsed.Value, actor.StationId, actor.UserId, actor.WindowEndUtc, ct);
-        return flight.IsFailure ? flight.Error : await MobileAdHocFlights.MapAsync(flight.Value, actor, resolver, masterData, userNames, ct);
+        return flight.IsFailure ? flight.Error : await MobileAdHocFlights.MapAsync(flight.Value, actor, resolver, masterData, userNames, user, ct);
     }
 
     public async Task<Result<CreatedAdHocFlightDto>> Handle(CreatePortalAdHocFlightCommand request, CancellationToken ct)
@@ -140,7 +140,7 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
 
 public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext db, IMobileFlightScope scope,
     MasterDataResolver resolver, IMasterDataReader masterData, TimeProvider clock, IMobileSyncBroadcaster mobileSync,
-    IUserDisplayNameReader? userNames = null, PortalFlightScope? portalScope = null)
+    IUserDisplayNameReader? userNames = null, PortalFlightScope? portalScope = null, IUserContext? user = null)
     : ICommandHandler<UpdateMobileAdHocFlightDetailsCommand, FlightDetailDto>,
       ICommandHandler<UpdatePortalAdHocFlightDetailsCommand>
 {
@@ -148,7 +148,7 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
     {
         var updated = await UpdateAsync(request.FlightId, request.Input, request.RowVersion, portalOnly: false, ct);
         return updated.IsFailure ? updated.Error :
-            await MobileAdHocFlights.MapAsync(updated.Value.Flight, updated.Value.Access.Actor, resolver, masterData, userNames, ct);
+            await MobileAdHocFlights.MapAsync(updated.Value.Flight, updated.Value.Access.Actor, resolver, masterData, userNames, user, ct);
     }
 
     public async Task<Result> Handle(UpdatePortalAdHocFlightDetailsCommand request, CancellationToken ct)
@@ -278,7 +278,7 @@ internal static class MobileAdHocFlights
         .Include(item => item.TaskRecords).ThenInclude(item => item.Attachments);
 
     internal static async Task<Result<FlightDetailDto>> MapAsync(Flight flight, MobileFlightScopeContext actor,
-        MasterDataResolver resolver, IMasterDataReader masterData, IUserDisplayNameReader? userNames, CancellationToken ct)
+        MasterDataResolver resolver, IMasterDataReader masterData, IUserDisplayNameReader? userNames, IUserContext? user, CancellationToken ct)
     {
         var station = await masterData.GetStationAsync(actor.StationId, ct);
         if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
@@ -293,7 +293,8 @@ internal static class MobileAdHocFlights
             !ownCancellation && !ownWork && flight.ServiceRecords.Count == 0 && flight.TaskRecords.Count == 0 &&
             !flight.HasFlightResources && !flight.NonFlightWorkOrderSubmittedAtUtc.HasValue,
             flight.CancellationSubmissions.Count == 0 && ids.Count > 0, actor.UserId, ids, flight.CancellationSubmissions.Count == 0,
-            names, canEditFlightDetails: true, legacyStaffAttribution: true);
+            names, canEditFlightDetails: true, legacyStaffAttribution: true,
+            canDelete: FlightDeletionAccess.CanDelete(actor.OperationsScope, user, flight));
     }
 
     internal static Error Invalid() => Error.Validation("Customer, flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");

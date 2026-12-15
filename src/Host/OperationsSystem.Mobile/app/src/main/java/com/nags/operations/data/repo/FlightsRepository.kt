@@ -14,6 +14,7 @@ import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.FlightPage
 import com.nags.operations.data.FlightScope
 import com.nags.operations.data.FlightSyncStatus
+import com.nags.operations.data.LOCAL_ADHOC_VERSION
 import com.nags.operations.data.TokenStore
 import com.nags.operations.data.api.HttpClientFactory
 import com.nags.operations.data.api.OperationsApi
@@ -55,13 +56,16 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** Scoped read-only snapshots; employee invitations always use the live API. */
+/** Scoped snapshots. Invitations and flight deletion always use the live API. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FlightsRepository internal constructor(
     private val fetchFlights: suspend (Int, Int, String?, FlightCategory?) -> FlightPage,
     private val fetchFlight: suspend (String) -> FlightDetail,
     private val fetchInvitationOptions: suspend (String) -> List<AssignedEmployee>,
     private val sendInvitation: suspend (String, List<String>, String) -> Unit,
+    private val sendDeletion: suspend (String, String) -> Unit,
+    private val operationGate: FlightOperationsGate,
+    private val hasPendingWork: suspend (String) -> Boolean,
     private val dao: FlightCacheDao,
     private val ownerFlow: Flow<String?>,
     private val currentOwner: suspend () -> String?,
@@ -89,6 +93,7 @@ class FlightsRepository internal constructor(
     private val fetchFlightBatch: (suspend (List<String>) -> FlightDetailsBatch?)? = null,
 ) {
     constructor(api: OperationsApi, db: CatalogDatabase, tokenStore: TokenStore, online: StateFlow<Boolean>, logoStore: CustomerLogoStore? = null,
+        operationGate: FlightOperationsGate, hasPendingWork: suspend (String) -> Boolean,
         prepareOffline: suspend (FlightDetail) -> Unit = {},
         localAdHocFlights: suspend () -> List<FlightDetail> = { emptyList() },
         unmaterializedAdHoc: suspend (String) -> Boolean = { false },
@@ -107,6 +112,7 @@ class FlightsRepository internal constructor(
         fetchFlightBatch = api::flightDetailsBatch,
         fetchInvitationOptions = api::invitationOptions,
         sendInvitation = api::invite,
+        sendDeletion = api::deleteFlight, operationGate = operationGate, hasPendingWork = hasPendingWork,
         logoStore = logoStore,
         prepareOffline = prepareOffline, localAdHocFlights = localAdHocFlights,
         unmaterializedAdHoc = unmaterializedAdHoc, reconcileAdHoc = reconcileAdHoc,
@@ -578,6 +584,23 @@ class FlightsRepository internal constructor(
     suspend fun invite(id: String, staffMemberIds: List<String>, rowVersion: String) {
         requireOnlineInvitations()
         sendInvitation(id, staffMemberIds, rowVersion)
+    }
+
+    /** Serialize deletion with local saves and sync. A lost response must never enqueue another DELETE. */
+    suspend fun deleteFlight(flight: FlightDetail) {
+        val session = requireSession()
+        operationGate.withLock {
+            check(flight.canDelete && flight.rowVersion != LOCAL_ADHOC_VERSION && !flight.fromCache &&
+                flight.isInFlightWindow(Instant.parse(now()))) { "Reload the flight before deleting it." }
+            check(!hasPendingWork(flight.id)) { "Sync or resolve saved changes for this flight before deleting it." }
+            ensureCurrent(session)
+            check(isOnline()) { "Connect to delete a flight." }
+            sendDeletion(flight.id, flight.rowVersion)
+            withContext(NonCancellable) {
+                // A concurrent access denial may have advanced the generation while the request was in flight.
+                revokeFlightAccess(session.copy(generation = generation), flight.id, invalidatePending = true)
+            }
+        }
     }
 
     /** Removes expired rows and details even when the device is offline. */

@@ -13,7 +13,8 @@ public sealed record MobileFlightScopeContext(
     internal const int TerminalFlightRetentionHours = 12;
     internal const int UnrecordedFlightLookaheadHours = 12;
 
-    internal StationReadSnapshot? Station { get; init; }
+    internal OperationsScopeContext? OperationsScope { get; init; }
+    internal StationReadSnapshot? Station => OperationsScope?.Station;
 
     /// <summary>Departed/canceled flights remain visible through twelve hours after their actual terminal time.</summary>
     public DateTimeOffset WindowStartUtc => AsOfUtc.AddHours(-TerminalFlightRetentionHours);
@@ -46,7 +47,7 @@ public sealed class MobileFlightScope(IOperationsScope scope, IUserContext user,
 
         return new MobileFlightScopeContext(stationId, staffMemberId, userId, timeProvider.GetUtcNow())
         {
-            Station = resolved.Value.Station
+            OperationsScope = resolved.Value
         };
     }
 }
