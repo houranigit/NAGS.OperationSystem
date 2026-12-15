@@ -28,7 +28,8 @@ internal sealed record FlightExportCriteria(
     DateTimeOffset? ToUtc,
     FlightListType FlightType,
     WorkOrderStatusFilter? WorkOrderStatus = null,
-    IReadOnlyList<Guid>? PerformedServiceIds = null);
+    IReadOnlyList<Guid>? PerformedServiceIds = null,
+    string? CreatedByDisplayName = null);
 
 internal sealed record FlightExportFile(byte[] Content, string ContentType, string FileName);
 
@@ -1380,6 +1381,8 @@ internal static class FlightExportDocumentFactory
 
         if (criteria.OperationTypeId is not null)
             filters.Add(rows.FirstOrDefault() is { } row ? $"Operation: {row.OperationTypeName}" : "Operation filter applied");
+        if (criteria.CreatedByDisplayName is { } creator)
+            filters.Add($"Created by: {creator}");
         if (criteria.PerformedServiceIds is { Count: > 0 } services)
             filters.Add($"Performed services: {services.Count} selected");
 
@@ -1561,6 +1564,8 @@ internal static class FlightExportDocumentFactory
             lines.Add($"Stations: {criteria.StationIds.Count} selected");
         if (criteria.OperationTypeId is not null)
             lines.Add(rows.FirstOrDefault() is { } row ? $"Operation: {row.OperationTypeName}" : "Operation filter applied");
+        if (criteria.CreatedByDisplayName is { } creator)
+            lines.Add($"Created by: {creator}");
         if (criteria.PerformedServiceIds is { Count: > 0 } services)
             lines.Add($"Performed services: {services.Count} selected");
         if (criteria.FlightType != FlightListType.All)

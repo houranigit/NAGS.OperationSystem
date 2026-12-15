@@ -235,7 +235,7 @@ The portal flight register shows the scheduled arrival (STA) and departure (STD)
 
 The **Assigned employee** column shows the first name alphabetically from the flight’s saved roster. Hover, focus, or tap the **+n others** badge to see the remaining names. Flights without an assigned employee show **Unassigned**.
 
-The **Created by** column shows the current display name of the person who created the flight. A dash appears when the name is unavailable.
+The **Created by** column shows the current display name of the person who created the flight. A dash appears when the name is unavailable. In **Filters**, search **Created by** and select a person to limit the register and exports to flights they created. Choices come from all flights you can view.
 
 **Calendar** under Operations shows the flights you can view in weekly Agenda, Day, and Month views. It filters by station, customer, and operational status and uses the same status labels and colors as the Flights register. Agenda and Day show approval status and place recorded arrival and departure times beside their scheduled times, with signed schedule differences. Flight times and calendar dates use each flight’s station time zone. Selecting a flight opens the Flights register’s schedule editor within Calendar with the same permissions and editing rules. Saving refreshes the current calendar view.
 
@@ -306,7 +306,8 @@ All flight routes are under `/api/v1/operations/flights`:
 
 | Method | Route | Behavior |
 |---|---|---|
-| GET | `/` | Filtered, sorted, paged flight register with optional `flightType` (`All`, `Scheduled`, `PerLanding`, `OnCall`, or `AdHoc`), `hasOperationalRecords`, and `workOrdersOnly` |
+| GET | `/` | Filtered, sorted, paged flight register with optional `flightType` (`All`, `Scheduled`, `PerLanding`, `OnCall`, or `AdHoc`), `createdByUserId`, `hasOperationalRecords`, and `workOrdersOnly` |
+| GET | `/creator-options` | Creator IDs and display names for flights in the caller’s register scope |
 | GET | `/calendar` | Calendar flights within the assigned and station scope, with scheduled arrival in the requested UTC range and optional station and customer filters |
 | GET | `/{id}` | Flight planning details, arrival/departure/cancellation submissions, and rowversion |
 | DELETE | `/{id}` | Permanently delete an eligible portal flight using its current `If-Match` rowversion |
@@ -335,7 +336,7 @@ All flight routes are under `/api/v1/operations/flights`:
 | GET | `/mobile/{id}/invitation-options` | Invitation options within the mobile scope |
 | POST | `/mobile/{id}/invite` | Existing add-only invitation behavior within the mobile scope |
 | GET | `/customer-logos/{customerId}` | Customer logo when at least one flight for that customer is visible to the caller |
-| GET | `/export` | Filtered Flights Excel, CSV, or PDF export, or the Excel Billing report with `report=billing`. Accepts the register’s `hasOperationalRecords` and `workOrdersOnly` filters |
+| GET | `/export` | Filtered Flights Excel, CSV, or PDF export, or the Excel Billing report with `report=billing`. Accepts the register’s `createdByUserId`, `hasOperationalRecords`, and `workOrdersOnly` filters |
 | POST | `/` | Schedule one flight |
 | POST | `/bulk` | Schedule selected dates |
 | GET | `/import/template` | Download the issued schedule workbook with scoped active dropdown options |

@@ -85,33 +85,39 @@ public sealed class OperationsApiClient(BrowserApiClient api)
 
     private static string? JoinIds(IReadOnlyList<Guid>? ids) => ids is { Count: > 0 } ? string.Join(',', ids) : null;
 
+    public Task<IReadOnlyList<FlightCreatorOption>> GetFlightCreatorOptionsAsync(CancellationToken ct = default) =>
+        api.GetAsync<IReadOnlyList<FlightCreatorOption>>("/operations/flights/creator-options", ct);
+
     public Task<PagedResult<FlightListItem>> GetFlightsAsync(
         int page, int pageSize, string? search = null, Guid? stationId = null, Guid? customerId = null,
         Guid? operationTypeId = null, DateTimeOffset? fromUtc = null, DateTimeOffset? toUtc = null,
         string? sort = null, CancellationToken ct = default, IReadOnlyList<string>? statuses = null, string? flightType = null,
-        bool workOrdersOnly = false, string? workOrderStatus = null)
+        bool workOrdersOnly = false, string? workOrderStatus = null, Guid? createdByUserId = null)
     {
         var query = WithFlightFilters(new QueryBuilder().Add("page", page).Add("pageSize", pageSize),
-            search, stationId, customerId, operationTypeId, fromUtc, toUtc, sort, statuses, flightType, workOrdersOnly, workOrderStatus).Build();
+            search, stationId, customerId, operationTypeId, fromUtc, toUtc, sort, statuses, flightType,
+            workOrdersOnly, workOrderStatus, createdByUserId).Build();
         return api.GetAsync<PagedResult<FlightListItem>>($"/operations/flights{query}", ct);
     }
 
     public Task DownloadFlightsExportAsync(string format, string? search, Guid? stationId, Guid? customerId,
         Guid? operationTypeId, DateTimeOffset? fromUtc, DateTimeOffset? toUtc, string? sort,
         IReadOnlyList<string>? statuses, string? flightType, string? report = null, CancellationToken ct = default,
-        bool workOrdersOnly = false, string? workOrderStatus = null)
+        bool workOrdersOnly = false, string? workOrderStatus = null, Guid? createdByUserId = null)
     {
         var query = WithFlightFilters(new QueryBuilder().Add("format", format),
-            search, stationId, customerId, operationTypeId, fromUtc, toUtc, sort, statuses, flightType, workOrdersOnly, workOrderStatus)
+            search, stationId, customerId, operationTypeId, fromUtc, toUtc, sort, statuses, flightType,
+            workOrdersOnly, workOrderStatus, createdByUserId)
             .Add("report", report).Build();
         return api.DownloadFileAsync($"/operations/flights/export{query}", cancellationToken: ct);
     }
 
     private static QueryBuilder WithFlightFilters(QueryBuilder query, string? search, Guid? stationId, Guid? customerId,
         Guid? operationTypeId, DateTimeOffset? fromUtc, DateTimeOffset? toUtc, string? sort,
-        IReadOnlyList<string>? statuses, string? flightType, bool workOrdersOnly, string? workOrderStatus) => query
+        IReadOnlyList<string>? statuses, string? flightType, bool workOrdersOnly, string? workOrderStatus, Guid? createdByUserId) => query
             .Add("search", search)
             .Add("stationId", stationId).Add("customerId", customerId).Add("operationTypeId", operationTypeId)
+            .Add("createdByUserId", createdByUserId)
             .Add("status", statuses is { Count: > 0 } ? string.Join(',', statuses) : null)
             .Add("flightType", flightType)
             .Add("workOrdersOnly", workOrdersOnly ? "true" : null)

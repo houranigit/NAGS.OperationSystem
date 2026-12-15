@@ -17,6 +17,8 @@ public enum FlightReportStatus
     AutoClosed
 }
 
+public sealed record FlightCreatorOptionDto(Guid Id, string DisplayName);
+
 public sealed record FlightListItemDto(
     Guid Id,
     string? FlightNumber,

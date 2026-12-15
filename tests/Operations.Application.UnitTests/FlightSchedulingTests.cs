@@ -213,6 +213,29 @@ public sealed class FlightSchedulingTests
     }
 
     [Fact]
+    public async Task FlightRegister_FiltersByCreatorBeforePagingAndUsesTheSameFilterForExport()
+    {
+        await using var db = NewDb();
+        var reader = new SchedulingMasterDataReader();
+        var first = NewFlight(reader.StationId, [], arrivalDay: 1);
+        var second = NewFlight(reader.StationId, [], arrivalDay: 2);
+        db.Flights.AddRange(first, second);
+        await db.SaveChangesAsync();
+        var creator = second.CreatedByUserId;
+        var names = new WorkUserNames(new() { [first.CreatedByUserId] = "Alex Smith", [creator] = "Alex Smith" });
+
+        var page = await new GetFlightsQueryHandler(db, AdminScope(), NoopCustomerLogoReader.Instance, reader, userNames: names)
+            .Handle(new GetFlightsQuery(PageSize: 1, Sort: "scheduledArrivalUtc:asc", CreatedByUserId: creator), CancellationToken.None);
+        var export = await new GetFlightsExportQueryHandler(db, AdminScope(), reader, TimeProvider.System)
+            .Handle(new GetFlightsExportQuery(null, null, null, null, null, null, null, null, FlightListType.All,
+                IncludeManpower: false, CreatedByUserId: creator), CancellationToken.None);
+
+        page.Value.TotalCount.ShouldBe(1);
+        page.Value.Items.ShouldHaveSingleItem().Id.ShouldBe(second.Id);
+        export.Value.ShouldHaveSingleItem().Id.ShouldBe(second.Id);
+    }
+
+    [Fact]
     public async Task GridStationSort_UsesTheColumnPropertyName()
     {
         await using var db = NewDb();
@@ -482,16 +505,28 @@ public sealed class FlightSchedulingTests
         var perLanding = NewFlight(stationId, [], perLanding: true);
         var discovery = NewFlight(stationId, []);
         var outsideWindow = NewFlight(stationId, [], arrivalDay: 2);
-        db.Flights.AddRange(assigned, perLanding, discovery, outsideWindow, NewFlight(Guid.NewGuid(), [], perLanding: true));
+        var otherStation = NewFlight(Guid.NewGuid(), [], perLanding: true);
+        db.Flights.AddRange(assigned, perLanding, discovery, outsideWindow, otherStation);
         await db.SaveChangesAsync();
 
         var scope = new StaticScope(new OperationsScopeContext(UserType.StationStaff, stationId, staffId));
-        var result = await new GetFlightsQueryHandler(db, scope, NoopCustomerLogoReader.Instance,
-                new SchedulingMasterDataReader(), new SchedulingClock(assigned.Schedule.Sta!.Value))
+        var clock = new SchedulingClock(assigned.Schedule.Sta!.Value);
+        var result = await new GetFlightsQueryHandler(db, scope, NoopCustomerLogoReader.Instance, new SchedulingMasterDataReader(), clock)
             .Handle(new GetFlightsQuery(), CancellationToken.None);
 
         result.Value.Items.Select(flight => flight.Id).ShouldBe([assigned.Id, perLanding.Id, discovery.Id], ignoreOrder: true);
         result.Value.Items.Where(flight => flight.IsDiscoveryOnly).ShouldHaveSingleItem().Id.ShouldBe(discovery.Id);
+
+        var names = new WorkUserNames(new()
+        {
+            [assigned.CreatedByUserId] = "Taylor",
+            [discovery.CreatedByUserId] = "Alex",
+            [outsideWindow.CreatedByUserId] = "Outside window",
+            [otherStation.CreatedByUserId] = "Other station"
+        });
+        var options = await new GetFlightCreatorOptionsQueryHandler(db, scope, names, clock)
+            .Handle(new GetFlightCreatorOptionsQuery(), CancellationToken.None);
+        options.Value.Select(option => option.Id).ShouldBe([discovery.CreatedByUserId, assigned.CreatedByUserId]);
     }
 
     [Fact]

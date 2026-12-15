@@ -115,14 +115,33 @@
 }
 
 @container flights-list (min-width: 32rem) {
-    .ofl-filters {
+    .ofl-work-orders .ofl-filters {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
-@container flights-list (min-width: 64rem) {
+@container flights-list (min-width: 42rem) {
     .ofl-filters {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@container flights-list (min-width: 64rem) {
+    .ofl-work-orders .ofl-filters {
         grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+@container flights-list (18rem <= width < 74rem) {
+    /* Give creator names extra room and keep the two dates together. */
+    .ofl-filters ::deep > .os-filter:nth-child(5) {
+        grid-column: span 2;
+    }
+}
+
+@container flights-list (min-width: 74rem) {
+    .ofl-filters {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
     }
 }
 

@@ -3,6 +3,7 @@ using BuildingBlocks.Api.Concurrency;
 using BuildingBlocks.Api.Results;
 using BuildingBlocks.Application.Persistence;
 using BuildingBlocks.Domain.Results;
+using Identity.Contracts;
 using MasterData.Contracts.Readers;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
@@ -292,7 +293,7 @@ internal static class FlightEndpoints
             int page = 1, int pageSize = 20, string? search = null, Guid? stationId = null, Guid? customerId = null,
             Guid? operationTypeId = null, DateTimeOffset? fromUtc = null, DateTimeOffset? toUtc = null, string? sort = null,
             string? status = null, string? flightType = null, bool? hasOperationalRecords = null, string? workOrderStatus = null,
-            bool workOrdersOnly = false) =>
+            bool workOrdersOnly = false, Guid? createdByUserId = null) =>
         {
             var statuses = ParseStatuses(status);
             if (statuses is null)
@@ -305,9 +306,13 @@ internal static class FlightEndpoints
 
             var result = await sender.Send(new GetFlightsQuery(
                 page, pageSize, search, stationId, customerId, operationTypeId, fromUtc, toUtc, sort, statuses, type,
-                hasOperationalRecords, orderStatus, workOrdersOnly), ct);
+                hasOperationalRecords, orderStatus, workOrdersOnly, createdByUserId), ct);
             return result.ToOk();
         }).RequirePermission(OperationsPermissions.Flights.View);
+
+        flights.MapGet("/creator-options", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetFlightCreatorOptionsQuery(), ct)).ToOk())
+            .RequirePermission(OperationsPermissions.Flights.View);
 
         flights.MapGet("/calendar", async (ISender sender, CancellationToken ct, DateTimeOffset fromUtc, DateTimeOffset toUtc,
             Guid? stationId = null, Guid? customerId = null) =>
@@ -411,11 +416,12 @@ internal static class FlightEndpoints
     }
 
     private static async Task<IResult> ExportFlightsAsync(ISender sender,
-        [FromServices] ILegacySystemIdReader legacySystemIds, TimeProvider clock, HttpResponse response, CancellationToken ct,
+        [FromServices] ILegacySystemIdReader legacySystemIds, [FromServices] IUserDisplayNameReader userNames,
+        TimeProvider clock, HttpResponse response, CancellationToken ct,
         string? format = null, string? search = null, Guid? stationId = null, Guid? customerId = null,
         Guid? operationTypeId = null, DateTimeOffset? fromUtc = null, DateTimeOffset? toUtc = null, string? sort = null,
         string? status = null, string? flightType = null, string? timeZoneId = null, string? report = null,
-        bool? hasOperationalRecords = null, string? workOrderStatus = null, bool workOrdersOnly = false)
+        bool? hasOperationalRecords = null, string? workOrderStatus = null, bool workOrdersOnly = false, Guid? createdByUserId = null)
     {
         if (!FlightExportDocumentFactory.TryParseFormat(format, out var exportFormat))
             return ApiResults.Problem(Error.Validation(
@@ -444,7 +450,7 @@ internal static class FlightEndpoints
 
         var result = await sender.Send(new GetFlightsExportQuery(search, stationId, customerId, operationTypeId,
             fromUtc, toUtc, sort, statuses, type, IncludeManpower: billing, HasOperationalRecords: hasOperationalRecords,
-            WorkOrderStatus: orderStatus, WorkOrdersOnly: workOrdersOnly), ct);
+            WorkOrderStatus: orderStatus, WorkOrdersOnly: workOrdersOnly, CreatedByUserId: createdByUserId), ct);
         if (result.IsFailure)
             return ApiResults.Problem(result.Error);
 
@@ -464,8 +470,16 @@ internal static class FlightEndpoints
             var legacyIds = exportFormat == FlightExportFormat.Xlsx
                 ? await legacySystemIds.GetAsync(FlightExportDocumentFactory.CollectLegacySystemIdRequest(result.Value), ct)
                 : null;
+            string? creatorName = null;
+            if (createdByUserId is { } creator && exportFormat != FlightExportFormat.Csv)
+            {
+                creatorName = result.Value.Count > 0
+                    ? (await userNames.GetDisplayNamesAsync([creator], ct)).GetValueOrDefault(creator, "—")
+                    : "—";
+            }
             var criteria = new FlightExportCriteria(search, stationId is { } station ? [station] : [],
-                customerId is { } customer ? [customer] : [], operationTypeId, statuses, fromUtc, toUtc, type, orderStatus);
+                customerId is { } customer ? [customer] : [], operationTypeId, statuses, fromUtc, toUtc, type, orderStatus,
+                CreatedByDisplayName: creatorName);
             file = FlightExportDocumentFactory.Create(exportFormat, result.Value, criteria, generatedAtUtc, timeZone, legacyIds);
         }
 

@@ -46,13 +46,18 @@ public sealed class BrowserApiClientTests
         var runtime = new CapturingDownloadJsRuntime { Response = "{\"items\":[],\"page\":1,\"pageSize\":25,\"totalCount\":0}" };
         var operations = new OperationsApiClient(NewClient(runtime));
         var stationId = Guid.NewGuid();
+        var creatorId = Guid.NewGuid();
         var fromUtc = DateTimeOffset.Parse("2026-10-30T05:00:00Z");
 
-        await operations.GetFlightsAsync(1, 25, "123 & 456", stationId, fromUtc: fromUtc, sort: "sta desc");
+        await operations.GetFlightsAsync(1, 25, "123 & 456", stationId, fromUtc: fromUtc, sort: "sta desc", createdByUserId: creatorId);
 
-        runtime.Arguments![1].ShouldBe(
-            "/operations/flights?page=1&pageSize=25&search=123%20%26%20456" +
-            $"&stationId={stationId}&fromUtc=2026-10-30T05%3A00%3A00.0000000%2B00%3A00&sort=sta%20desc");
+        var filters = $"&search=123%20%26%20456&stationId={stationId}&createdByUserId={creatorId}" +
+            "&fromUtc=2026-10-30T05%3A00%3A00.0000000%2B00%3A00&sort=sta%20desc";
+        runtime.Arguments![1].ShouldBe("/operations/flights?page=1&pageSize=25" + filters);
+
+        await operations.DownloadFlightsExportAsync("csv", "123 & 456", stationId, null, null, fromUtc, null,
+            "sta desc", null, null, createdByUserId: creatorId);
+        runtime.Arguments![0].ShouldBe("/operations/flights/export?format=csv" + filters);
     }
 
     [Fact]

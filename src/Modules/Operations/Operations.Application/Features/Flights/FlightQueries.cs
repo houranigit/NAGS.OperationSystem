@@ -34,6 +34,26 @@ public enum WorkOrderStatusFilter
     AutoClosed
 }
 
+public sealed record GetFlightCreatorOptionsQuery : IQuery<IReadOnlyList<FlightCreatorOptionDto>>;
+
+public sealed class GetFlightCreatorOptionsQueryHandler(
+    IOperationsDbContext db, IOperationsScope scope, IUserDisplayNameReader userNames, TimeProvider clock)
+    : IQueryHandler<GetFlightCreatorOptionsQuery, IReadOnlyList<FlightCreatorOptionDto>>
+{
+    public async Task<Result<IReadOnlyList<FlightCreatorOptionDto>>> Handle(GetFlightCreatorOptionsQuery request, CancellationToken ct)
+    {
+        var resolved = await scope.ResolveAsync(ct);
+        if (resolved.IsFailure)
+            return resolved.Error;
+
+        var creatorIds = await FlightSearchPolicy.ApplyPortalScope(db.Flights.AsNoTracking(), resolved.Value, clock.GetUtcNow())
+            .Select(flight => flight.CreatedByUserId).Distinct().ToArrayAsync(ct);
+        var names = await userNames.GetDisplayNamesAsync(creatorIds, ct);
+        return names.OrderBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase).ThenBy(pair => pair.Key)
+            .Select(pair => new FlightCreatorOptionDto(pair.Key, pair.Value)).ToArray();
+    }
+}
+
 public sealed record GetFlightsQuery(
     int Page = 1,
     int PageSize = 20,
@@ -48,7 +68,8 @@ public sealed record GetFlightsQuery(
     FlightListType FlightType = FlightListType.All,
     bool? HasOperationalRecords = null,
     WorkOrderStatusFilter? WorkOrderStatus = null,
-    bool WorkOrdersOnly = false) : IQuery<PagedResult<FlightListItemDto>>;
+    bool WorkOrdersOnly = false,
+    Guid? CreatedByUserId = null) : IQuery<PagedResult<FlightListItemDto>>;
 
 public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsScope scope, ICustomerLogoReader logos,
     IMasterDataReader masterData, TimeProvider? timeProvider = null, IUserContext? user = null, IUserDisplayNameReader? userNames = null)
@@ -71,7 +92,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             new FlightListFilter(request.Search, request.StationId, request.CustomerId,
                 request.OperationTypeId, request.FromUtc, request.ToUtc,
                 SearchWorkOrderNumber: request.WorkOrdersOnly || request.HasOperationalRecords is true,
-                FromLocalDate: dateFilters.From, ToLocalDate: dateFilters.To), now);
+                FromLocalDate: dateFilters.From, ToLocalDate: dateFilters.To, CreatedByUserId: request.CreatedByUserId), now);
         var matches = FlightListQuery.MatchPortalRegister(flights, request.Sort, request.FlightType, request.Statuses, now,
             request.HasOperationalRecords, request.WorkOrderStatus, request.WorkOrdersOnly);
 
@@ -341,7 +362,8 @@ internal sealed record FlightListFilter(
     DateTimeOffset? ToUtc,
     bool SearchWorkOrderNumber = false,
     DateOnly? FromLocalDate = null,
-    DateOnly? ToLocalDate = null);
+    DateOnly? ToLocalDate = null,
+    Guid? CreatedByUserId = null);
 
 internal static class FlightListQuery
 {
@@ -490,6 +512,8 @@ internal static class FlightListQuery
             query = query.Where(f => f.Customer.CustomerId == customer);
         if (filter.OperationTypeId is { } operationType)
             query = query.Where(f => f.OperationType!.OperationTypeId == operationType);
+        if (filter.CreatedByUserId is { } creator)
+            query = query.Where(f => f.CreatedByUserId == creator);
         if (filter.FromUtc is { } from)
         {
             var day = filter.FromLocalDate ?? DateOnly.FromDateTime(from.DateTime);

@@ -59,6 +59,8 @@ public sealed record DashboardFlightRow(
     string? WorkOrderNumber = null,
     string? WorkOrderStatus = null);
 
+public sealed record FlightCreatorOption(Guid Id, string DisplayName);
+
 public sealed record FlightListItem(
     Guid Id,
     string? FlightNumber,

@@ -81,6 +81,11 @@
                     <DataListFilter TValue="Guid?" Placeholder="All customers" Data="@customerOptions" Value="@customerFilter" ValueChanged="@OnCustomerFilterChangedAsync" AllowFiltering="true" />
                     <DataListFilter TValue="IEnumerable<string>" Placeholder="All statuses" Data="@statusOptions" Value="@statusFilters" ValueChanged="@OnStatusFilterChangedAsync" Multiple="true" Chips="true" />
                     <DataListFilter TValue="Guid?" Placeholder="All operations" Data="@operationTypeOptions" Value="@operationTypeFilter" ValueChanged="@OnOperationTypeFilterChangedAsync" />
+                    @if (!WorkOrdersOnly)
+                    {
+                        <DataListFilter TValue="Guid?" Placeholder="Created by" Data="@creatorOptions" TextProperty="DisplayName" ValueProperty="Id"
+                                        Value="@creatorFilter" ValueChanged="@OnCreatorFilterChangedAsync" AllowFiltering="true" />
+                    }
                     <RadzenDatePicker Disabled="@(stationFilter is null)" TValue="DateTime?" Value="@fromFilter" Change="@OnFromFilterChangedAsync"
                                       DateFormat="yyyy-MM-dd" ShowTime="false" AllowClear="true"
                                       Placeholder="From date" class="ofl-date-filter" />
@@ -377,6 +382,7 @@
     private Guid? customerFilter;
     private IReadOnlyList<string> statusFilters = [];
     private Guid? operationTypeFilter;
+    private Guid? creatorFilter;
     private DateTime? fromFilter;
     private DateTime? toFilter;
     private int currentPage = 1;
@@ -387,6 +393,7 @@
     private IReadOnlyList<StationFilterOption> stationOptions = [];
     private IReadOnlyList<CustomerFilterOption> customerOptions = [];
     private IReadOnlyList<OperationTypeFilterOption> operationTypeOptions = [];
+    private IReadOnlyList<FlightCreatorOption> creatorOptions = [];
     private bool CanEditSchedule => !WorkOrdersOnly && Auth.HasPermission(OperationsPermissions.FlightsUpdate);
     private bool CanDeleteFlight(FlightListItem flight) => !WorkOrdersOnly && !flight.IsDiscoveryOnly && flight.CanDelete;
     private bool CanCreateAdHocFlight => WorkOrdersOnly &&
@@ -690,6 +697,7 @@
         + (customerFilter.HasValue ? 1 : 0)
         + (statusFilters.Count > 0 ? 1 : 0)
         + (operationTypeFilter.HasValue ? 1 : 0)
+        + (creatorFilter.HasValue ? 1 : 0)
         + (fromFilter.HasValue ? 1 : 0)
         + (toFilter.HasValue ? 1 : 0);
 
@@ -702,7 +710,8 @@
         await Task.WhenAll(
             LoadStationOptionsAsync(),
             LoadCustomerOptionsAsync(),
-            LoadOperationTypeOptionsAsync());
+            LoadOperationTypeOptionsAsync(),
+            LoadCreatorOptionsAsync());
 
         await FetchAsync();
     }
@@ -806,6 +815,21 @@
         }
     }
 
+    private async Task LoadCreatorOptionsAsync()
+    {
+        if (WorkOrdersOnly)
+            return;
+
+        try
+        {
+            creatorOptions = await Operations.GetFlightCreatorOptionsAsync();
+        }
+        catch (ApiException)
+        {
+            creatorOptions = [];
+        }
+    }
+
     private async Task OnPageSizeChangedAsync(int pageSize)
     {
         currentPageSize = pageSize;
@@ -841,6 +865,12 @@
         await ReloadAsync();
     }
 
+    private async Task OnCreatorFilterChangedAsync(Guid? value)
+    {
+        creatorFilter = value;
+        await ReloadAsync();
+    }
+
     private async Task OnFromFilterChangedAsync(DateTime? value)
     {
         fromFilter = value;
@@ -862,6 +892,7 @@
         customerFilter = null;
         statusFilters = [];
         operationTypeFilter = null;
+        creatorFilter = null;
         fromFilter = null;
         toFilter = null;
 
@@ -898,7 +929,7 @@
         {
             await Operations.DownloadFlightsExportAsync(format, SearchFilter, stationFilter, customerFilter, operationTypeFilter,
                 DateBoundaryUtc(fromFilter, false), DateBoundaryUtc(toFilter, true), currentSort, statusFilters, FlightTypeFilter, report,
-                workOrdersOnly: WorkOrdersOnly, workOrderStatus: WorkOrderStatusFilter);
+                workOrdersOnly: WorkOrdersOnly, workOrderStatus: WorkOrderStatusFilter, createdByUserId: creatorFilter);
             exportMessage = string.Format(UiStrings.Flights.ExportReadyDetail, formatLabel);
         }
         catch (ApiException ex)
@@ -946,7 +977,8 @@
             var result = await Operations.GetFlightsAsync(currentPage, currentPageSize,
                 SearchFilter, stationFilter, customerFilter, operationTypeFilter,
                 DateBoundaryUtc(fromFilter, false), DateBoundaryUtc(toFilter, true), currentSort, statuses: statusFilters,
-                flightType: FlightTypeFilter, workOrdersOnly: WorkOrdersOnly, workOrderStatus: WorkOrderStatusFilter);
+                flightType: FlightTypeFilter, workOrdersOnly: WorkOrdersOnly, workOrderStatus: WorkOrderStatusFilter,
+                createdByUserId: creatorFilter);
             if (request != loadRequest)
                 return;
 
