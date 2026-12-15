@@ -1,0 +1,13 @@
+@page "/operations/duplicate-flights"
+@inject AuthSession Auth
+
+<RequireAuth>
+    @if (Auth.CanReviewDuplicateFlights)
+    {
+        <FlightsList DuplicateReview="true" />
+    }
+    else
+    {
+        <ErrorState Message="@UiStrings.Errors.Forbidden" />
+    }
+</RequireAuth>

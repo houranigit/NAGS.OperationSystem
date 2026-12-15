@@ -241,6 +241,10 @@ An **exact STA match** blocks the save with HTTP 409 and `Operations.Flight.Dupl
 
 The link opens the closest flight the user can view. For an exact collision, only an exact match is eligible. The portal keeps the draft open under the schedule or work order dialog. On Android, the warning opens a read-only details sheet over the draft so the user can return to the decision. The exact-match link still opens the sheet from Scheduled, AdHoc, Per Landing or Search. The API serializes writes for each station and customer within a database transaction, including imports. Retrying the same acknowledged ad hoc creation ID still returns its original receipt.
 
+System administrators with Flight View can open **Possible duplicate flights** from the profile menu. The review includes historical, scheduled and ad hoc flights across stations and excludes non-flight records. **All** groups consecutive arrivals up to 30 minutes apart for the same customer and station into one finding, including across midnight. **Exact STA** groups only flights with identical scheduled arrival instants for the same customer and station. The portal remembers this choice per administrator in the current browser. The station dropdown and search apply to the current visit. A match on one flight keeps its entire finding visible for comparison.
+
+Each flight appears once and pagination keeps findings together. Exact matches rank first, followed by the smallest gap between two arrivals. Ties favor the latest STA. Each row shows its nearest gap. Findings alternate light gray and white, with red reserved for rows that share an exact STA. The same individual and multi-select deletion controls apply. Changing filters clears the selection. After deletion, the review recalculates the remaining findings.
+
 The portal flight register shows the scheduled arrival (STA) and departure (STD) in the station time zone in the **S. Times** column. It offers separate Per Landing and On Call filters. Per Landing selects flights with the Per Landing designation and no recorded performed services. On Call selects flights with that designation and at least one recorded performed service, including a service recorded during a return to ramp.
 
 The **Assigned employee** column shows the first name alphabetically from the flight’s saved roster. Hover, focus, or tap the **+n others** badge to see the remaining names. Flights without an assigned employee show **Unassigned**.
@@ -318,6 +322,8 @@ All flight routes are under `/api/v1/operations/flights`:
 |---|---|---|
 | GET | `/` | Filtered, sorted, paged flight register with optional `flightType` (`All`, `Scheduled`, `PerLanding`, `OnCall`, or `AdHoc`), `createdByUserId`, `hasOperationalRecords`, and `workOrdersOnly` |
 | GET | `/creator-options` | Creator IDs and display names for flights in the caller’s register scope |
+| GET | `/duplicates` | Review findings as a system administrator with Flight View. Optional `exactSta`, `stationId` and `search` filters apply before pagination. Each finding contains a `flights` list ordered by STA |
+| GET | `/duplicates/stations` | List stations represented by flights, including historical stations, under the same administrator access rule |
 | GET | `/calendar` | Calendar flights within the assigned and station scope, with scheduled arrival in the requested UTC range and optional station and customer filters |
 | GET | `/{id}` | Flight planning details, arrival/departure/cancellation submissions, and rowversion |
 | DELETE | `/{id}` | Permanently delete an eligible flight from the portal or Android using its current `If-Match` rowversion |

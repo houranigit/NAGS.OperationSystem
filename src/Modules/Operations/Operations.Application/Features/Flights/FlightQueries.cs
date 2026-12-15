@@ -84,8 +84,6 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
         var paging = PageRequest.From(request.Page, request.PageSize);
         var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
         var portalScope = scopeResult.Value;
-        var discoveryStaffId = portalScope is { CanViewStationWide: false, HasGlobalReadAccess: false, StationId: not null }
-            ? portalScope.StaffMemberId : null;
         var dateFilters = await FlightListQuery.LocalDateBoundsAsync(masterData, portalScope.StationId ?? request.StationId,
             request.FromUtc, request.ToUtc, cancellationToken);
         var flights = FlightListQuery.ApplyScopeAndFilters(db.Flights.AsNoTracking(), portalScope,
@@ -109,6 +107,21 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             page = FlightListQuery.MatchReportFilters(orderedPage, FlightListType.All, null, now, null, null);
         }
 
+        var rows = await new FlightListRows(logos, masterData, user, userNames)
+            .ReadAsync(flights, page, portalScope, request.WorkOrdersOnly, cancellationToken);
+        return rows.IsFailure ? rows.Error : paging.ToResult(rows.Value, total);
+    }
+}
+
+internal sealed class FlightListRows(ICustomerLogoReader logos, IMasterDataReader masterData,
+    IUserContext? user, IUserDisplayNameReader? userNames)
+{
+    public async Task<Result<List<FlightListItemDto>>> ReadAsync(IQueryable<Flight> flights,
+        IQueryable<FlightListQuery.ReportMatch> page, OperationsScopeContext portalScope, bool workOrdersOnly,
+        CancellationToken cancellationToken)
+    {
+        var discoveryStaffId = portalScope is { CanViewStationWide: false, HasGlobalReadAccess: false, StationId: not null }
+            ? portalScope.StaffMemberId : null;
         var query =
             from match in page
             let flight = match.Flight
@@ -171,7 +184,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
         var items = await query.ToListAsync(cancellationToken);
         ILookup<Guid, string>? assignedEmployeeNames = null;
         IReadOnlyDictionary<Guid, string>? creatorNames = null;
-        if (!request.WorkOrdersOnly)
+        if (!workOrdersOnly)
         {
             var flightIds = items.Select(item => item.Id).ToArray();
             var assigned = await flights.Where(flight => flightIds.Contains(flight.Id))
@@ -191,7 +204,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
         if (items.Any(item => !stationTimeZones.TryGetValue(item.StationId, out var zone) || string.IsNullOrWhiteSpace(zone)))
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
 
-        var versionedItems = items.Select(item => new FlightListItemDto(
+        return items.Select(item => new FlightListItemDto(
             item.Id, item.FlightNumber, item.CustomerIataCode, item.CustomerName, item.StationIataCode,
             item.OperationTypeName, item.ScheduledArrivalUtc, item.ScheduledDepartureUtc, item.IsPerLanding,
             stationTimeZones[item.StationId], item.AircraftTypeModel, item.CustomerId,
@@ -209,9 +222,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             ToolCount: item.ToolCount, MaterialCount: item.MaterialCount, GeneralSupportCount: item.GeneralSupportCount,
             ScheduledLocalDate: item.ScheduledLocalDate,
             CreatedByDisplayName: creatorNames?.GetValueOrDefault(item.CreatedByUserId),
-            CreatedAtUtc: request.WorkOrdersOnly ? null : item.CreatedAtUtc,
-            RowVersion: request.WorkOrdersOnly ? null : Convert.ToBase64String(item.RowVersion))).ToList();
-        return paging.ToResult(versionedItems, total);
+            CreatedAtUtc: workOrdersOnly ? null : item.CreatedAtUtc,
+            RowVersion: workOrdersOnly ? null : Convert.ToBase64String(item.RowVersion))).ToList();
     }
 }
 
@@ -616,10 +628,10 @@ internal static class FlightListQuery
     private static IOrderedQueryable<Flight> DefaultSort(IQueryable<Flight> query) =>
         query.OrderByDescending(f => f.Schedule.Sta).ThenBy(f => f.Id);
 
-    private static string CompactFlightSearchTerm(string term) =>
+    internal static string CompactFlightSearchTerm(string term) =>
         term.Replace("-", string.Empty).Replace(" ", string.Empty);
 
-    private static Guid? ParseFlightIdSearchTerm(string term)
+    internal static Guid? ParseFlightIdSearchTerm(string term)
     {
         if (Guid.TryParse(term, out var flightId))
             return flightId;

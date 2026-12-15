@@ -321,6 +321,15 @@ internal static class FlightEndpoints
             (await sender.Send(new GetFlightCreatorOptionsQuery(), ct)).ToOk())
             .RequirePermission(OperationsPermissions.Flights.View);
 
+        flights.MapGet("/duplicates", async (ISender sender, CancellationToken ct, int page = 1, int pageSize = 10,
+            string? search = null, Guid? stationId = null, bool exactSta = false) =>
+            (await sender.Send(new GetDuplicateFlightsQuery(page, pageSize, search, stationId, exactSta), ct)).ToOk())
+            .RequirePermission(OperationsPermissions.Flights.View);
+
+        flights.MapGet("/duplicates/stations", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetDuplicateFlightStationsQuery(), ct)).ToOk())
+            .RequirePermission(OperationsPermissions.Flights.View);
+
         flights.MapGet("/calendar", async (ISender sender, CancellationToken ct, DateTimeOffset fromUtc, DateTimeOffset toUtc,
             Guid? stationId = null, Guid? customerId = null) =>
         {

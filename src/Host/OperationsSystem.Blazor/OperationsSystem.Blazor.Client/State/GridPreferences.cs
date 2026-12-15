@@ -7,7 +7,7 @@ using Radzen;
 namespace OperationsSystem.Blazor.Client.State;
 
 /// <summary>
-/// Persists per-grid page sizes and account-specific column layouts in browser <c>localStorage</c>.
+/// Persists grid preferences in browser <c>localStorage</c>.
 /// All access is best-effort: storage failures fall back to the supplied defaults.
 /// </summary>
 public sealed class GridPreferences(IJSRuntime jsRuntime)
@@ -52,6 +52,32 @@ public sealed class GridPreferences(IJSRuntime jsRuntime)
         catch (JSException)
         {
             // Best-effort persistence; ignore failures.
+        }
+    }
+
+    private static string DuplicateExactStaKey(Guid userId) => $"os:grid:duplicateFlights:exactSta:{userId:N}";
+
+    internal async Task<bool> GetDuplicateExactStaAsync(Guid userId)
+    {
+        try
+        {
+            return await jsRuntime.InvokeAsync<string?>("operationsSystem.storage.get", DuplicateExactStaKey(userId)) == "true";
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    internal async Task SetDuplicateExactStaAsync(Guid userId, bool exactSta)
+    {
+        try
+        {
+            await jsRuntime.InvokeVoidAsync("operationsSystem.storage.set", DuplicateExactStaKey(userId), exactSta ? "true" : "false");
+        }
+        catch (JSException)
+        {
+            // The current filter still applies when browser storage is unavailable.
         }
     }
 

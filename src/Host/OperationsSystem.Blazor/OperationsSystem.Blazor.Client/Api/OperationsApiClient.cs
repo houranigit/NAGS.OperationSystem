@@ -88,6 +88,17 @@ public sealed class OperationsApiClient(BrowserApiClient api)
     public Task<IReadOnlyList<FlightCreatorOption>> GetFlightCreatorOptionsAsync(CancellationToken ct = default) =>
         api.GetAsync<IReadOnlyList<FlightCreatorOption>>("/operations/flights/creator-options", ct);
 
+    internal Task<IReadOnlyList<DuplicateFlightStation>> GetDuplicateFlightStationsAsync(CancellationToken ct = default) =>
+        api.GetAsync<IReadOnlyList<DuplicateFlightStation>>("/operations/flights/duplicates/stations", ct);
+
+    internal Task<PagedResult<DuplicateFlightGroup>> GetDuplicateFlightsAsync(int page, int pageSize, string? search,
+        Guid? stationId, bool exactSta, CancellationToken ct = default)
+    {
+        var query = new QueryBuilder().Add("page", page).Add("pageSize", pageSize)
+            .Add("search", search?.Trim()).Add("stationId", stationId).Add("exactSta", exactSta ? "true" : null).Build();
+        return api.GetAsync<PagedResult<DuplicateFlightGroup>>($"/operations/flights/duplicates{query}", ct);
+    }
+
     public Task<PagedResult<FlightListItem>> GetFlightsAsync(
         int page, int pageSize, string? search = null, Guid? stationId = null, Guid? customerId = null,
         Guid? operationTypeId = null, DateTimeOffset? fromUtc = null, DateTimeOffset? toUtc = null,

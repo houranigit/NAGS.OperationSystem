@@ -63,6 +63,13 @@ public sealed record DashboardFlightRow(
 
 public sealed record FlightCreatorOption(Guid Id, string DisplayName);
 
+internal sealed record DuplicateFlightGroup(IReadOnlyList<FlightListItem> Flights);
+
+internal sealed record DuplicateFlightStation(Guid Id, string IataCode, string Name)
+{
+    public string Label => $"{IataCode} · {Name}";
+}
+
 public sealed record FlightListItem(
     Guid Id,
     string? FlightNumber,

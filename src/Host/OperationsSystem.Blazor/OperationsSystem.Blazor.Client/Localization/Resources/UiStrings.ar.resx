@@ -880,6 +880,21 @@
   <data name="Flights.OnGroundSince" xml:space="preserve"><value>على الأرض منذ {0}</value></data>
   <data name="Flights.RtrFor" xml:space="preserve"><value>العودة إلى الساحة منذ {0}</value></data>
   <data name="Flights.RtrSince" xml:space="preserve"><value>العودة إلى الساحة منذ {0}</value></data>
+  <data name="Flights.DuplicateReview" xml:space="preserve"><value>الرحلات المحتمل تكرارها</value></data>
+  <data name="Flights.DuplicateCriteria" xml:space="preserve"><value>نفس العميل والمحطة، والفارق بين مواعيد الوصول المجدولة لا يتجاوز 30 دقيقة.</value></data>
+  <data name="Flights.NoDuplicates" xml:space="preserve"><value>لم يتم العثور على رحلات محتمل تكرارها.</value></data>
+  <data name="Flights.Finding" xml:space="preserve"><value>حالة</value></data>
+  <data name="Flights.Findings" xml:space="preserve"><value>حالات</value></data>
+  <data name="Flights.FindingNumber" xml:space="preserve"><value>الحالة {0:N0}</value></data>
+  <data name="Flights.ExactCriteria" xml:space="preserve"><value>نفس العميل والمحطة وموعد الوصول المجدول.</value></data>
+  <data name="Flights.SearchFindings" xml:space="preserve"><value>البحث برقم الرحلة أو العميل أو المعرّف</value></data>
+  <data name="Flights.Match" xml:space="preserve"><value>التطابق</value></data>
+  <data name="Flights.ExactSta" xml:space="preserve"><value>موعد وصول مطابق</value></data>
+  <data name="Flights.ArrivalGap" xml:space="preserve"><value>الفارق {0} دقيقة</value></data>
+  <data name="Flights.ReviewWork" xml:space="preserve"><value>العمل</value></data>
+  <data name="Flights.HasWork" xml:space="preserve"><value>عليه أعمال</value></data>
+  <data name="Flights.NoWork" xml:space="preserve"><value>بلا أعمال</value></data>
+  <data name="Flights.ReviewTimes" xml:space="preserve"><value>التوقيت المحلي</value></data>
   <data name="Flights.PossibleDuplicate" xml:space="preserve"><value>رحلة محتملة التكرار</value></data>
   <data name="Flights.ProceedAnyway" xml:space="preserve"><value>المتابعة على أي حال</value></data>
   <data name="Flights.TotalOne" xml:space="preserve"><value>عدد الرحلات {0:N0}</value></data>

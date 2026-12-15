@@ -21,6 +21,10 @@ public sealed record FlightCreatorOptionDto(Guid Id, string DisplayName);
 
 public sealed record FlightDeletionTarget(Guid FlightId, byte[] RowVersion);
 
+public sealed record DuplicateFlightGroupDto(IReadOnlyList<FlightListItemDto> Flights);
+
+public sealed record DuplicateFlightStationDto(Guid Id, string IataCode, string Name);
+
 public sealed record FlightListItemDto(
     Guid Id,
     string? FlightNumber,

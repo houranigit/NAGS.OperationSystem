@@ -12,10 +12,15 @@
 <PageTitle>@PageName</PageTitle>
 
 <RequirePermission Permission="@OperationsPermissions.FlightsView">
-    <div class="@(WorkOrdersOnly ? "os-list-page ofl-work-orders" : "os-list-page")">
+    <div class="@(DuplicateReview ? "os-list-page ofl-review" : WorkOrdersOnly ? "os-list-page ofl-work-orders" : "os-list-page")">
         <PageHeader Title="@PageName" Section="@UiStrings.Nav.Operations">
             <Actions>
-                @if (CanCreateAdHocFlight)
+                @if (DuplicateReview)
+                {
+                    <RadzenButton Text="@UiStrings.Common.Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Light"
+                                  Disabled="@(isLoading || IsSelecting)" Click="@ReloadAsync" />
+                }
+                else if (CanCreateAdHocFlight)
                 {
                     <RadzenButton Text="Create ad hoc flight" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenAdHocFlightAsync" />
                 }
@@ -35,23 +40,26 @@
                 }
             </Actions>
         </PageHeader>
-        <nav class="ofl-phone-tabs" aria-label="@UiStrings.Nav.Operations">
-            <NavLink href="/operations/flights" Match="NavLinkMatch.All" aria-current="@(WorkOrdersOnly ? null : "page")">@UiStrings.Flights.FlightsPage</NavLink>
-            <NavLink href="/operations/work-orders" Match="NavLinkMatch.All" aria-current="@(WorkOrdersOnly ? "page" : null)">@UiStrings.Flights.WorkOrdersPage</NavLink>
-        </nav>
+        @if (!DuplicateReview)
+        {
+            <nav class="ofl-phone-tabs" aria-label="@UiStrings.Nav.Operations">
+                <NavLink href="/operations/flights" Match="NavLinkMatch.All" aria-current="@(WorkOrdersOnly ? null : "page")">@UiStrings.Flights.FlightsPage</NavLink>
+                <NavLink href="/operations/work-orders" Match="NavLinkMatch.All" aria-current="@(WorkOrdersOnly ? "page" : null)">@UiStrings.Flights.WorkOrdersPage</NavLink>
+            </nav>
+        }
 
         <DataListCard @ref="list" TItem="FlightListItem" Data="@items" Count="@totalCount" IsLoading="@isLoading"
                       HasError="@loadError" OnRetry="@ReloadAsync" LoadData="@LoadDataAsync"
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
-                      PageSizeText="@UiStrings.Flights.TotalCount(totalCount)"
+                      PageSizeText="@TotalLabel" AllowSorting="@(!DuplicateReview)"
                       ColumnLayoutKey="@ColumnLayoutKey" PreviousColumnLayoutKeys="@(WorkOrdersOnly ? PreviousWorkOrderLayoutKeys : [])"
                       CellRender="@RenderFlightCell" RowRender="@RenderFlightRow" CellContextMenu="@FlightContextMenu"
-                      AllowRowSelectOnRowClick="@(!IsSelecting)" ShowActionsColumn="@(!IsSelecting)"
+                      AllowRowSelectOnRowClick="@(!IsSelecting && !DuplicateReview)" ShowActionsColumn="@(!IsSelecting)"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
                       SearchPlaceholder="@SearchPlaceholder" SearchFieldLabel="@(WorkOrdersOnly ? UiStrings.Flights.SearchWorkOrders : UiStrings.Flights.SearchFlights)"
-                      CountLabel="flights" EmptyText="@EmptyText"
-                      UseCollapsibleFilters="true" ActiveFilterCount="@ActiveFilterCount" OnClearFilters="@ClearFiltersAsync"
-                      ToolbarPanelLabel="@(CanExport ? UiStrings.Flights.Export : null)" ToolbarPanelIcon="download">
+                      CountLabel="@(DuplicateReview ? FindingLabel : "flights")" EmptyText="@EmptyText"
+                      UseCollapsibleFilters="@(!DuplicateReview)" ActiveFilterCount="@ActiveFilterCount" OnClearFilters="@ClearFiltersAsync"
+                      ToolbarPanelLabel="@(!DuplicateReview && CanExport ? UiStrings.Flights.Export : null)" ToolbarPanelIcon="download">
             <Toolbar>@QuickFilters</Toolbar>
             <ToolbarPanel>
                 <div class="ofl-export-options" aria-busy="@(isExporting ? "true" : "false")">
@@ -77,26 +85,42 @@
                 }
             </ToolbarPanel>
             <Filters>
-                <div class="ofl-phone-quick-filter">@QuickFilters</div>
-                <div class="ofl-filters">
-                    <DataListFilter TValue="Guid?" Placeholder="All stations" Data="@stationOptions" Value="@stationFilter" ValueChanged="@OnStationFilterChangedAsync" />
-                    <DataListFilter TValue="Guid?" Placeholder="All customers" Data="@customerOptions" Value="@customerFilter" ValueChanged="@OnCustomerFilterChangedAsync" AllowFiltering="true" />
-                    <DataListFilter TValue="IEnumerable<string>" Placeholder="All statuses" Data="@statusOptions" Value="@statusFilters" ValueChanged="@OnStatusFilterChangedAsync" Multiple="true" Chips="true" />
-                    <DataListFilter TValue="Guid?" Placeholder="All operations" Data="@operationTypeOptions" Value="@operationTypeFilter" ValueChanged="@OnOperationTypeFilterChangedAsync" />
-                    @if (!WorkOrdersOnly)
-                    {
-                        <DataListFilter TValue="Guid?" Placeholder="Created by" Data="@creatorOptions" TextProperty="DisplayName" ValueProperty="Id"
-                                        Value="@creatorFilter" ValueChanged="@OnCreatorFilterChangedAsync" AllowFiltering="true" />
-                    }
-                    <RadzenDatePicker Disabled="@(stationFilter is null)" TValue="DateTime?" Value="@fromFilter" Change="@OnFromFilterChangedAsync"
-                                      DateFormat="yyyy-MM-dd" ShowTime="false" AllowClear="true"
-                                      Placeholder="From date" class="ofl-date-filter" />
-                    <RadzenDatePicker Disabled="@(stationFilter is null)" TValue="DateTime?" Value="@toFilter" Change="@OnToFilterChangedAsync"
-                                      DateFormat="yyyy-MM-dd" ShowTime="false" AllowClear="true"
-                                      Placeholder="To date" class="ofl-date-filter" />
-                </div>
+                @if (DuplicateReview)
+                {
+                    <DataListFilter TValue="Guid?" Placeholder="@UiStrings.OperationsDashboard.AllStations"
+                                    Data="@duplicateStations" ValueProperty="Id" AllowFiltering="true"
+                                    Value="@stationFilter" ValueChanged="@OnStationFilterChangedAsync" />
+                }
+                else
+                {
+                    <div class="ofl-phone-quick-filter">@QuickFilters</div>
+                    <div class="ofl-filters">
+                        <DataListFilter TValue="Guid?" Placeholder="All stations" Data="@stationOptions" Value="@stationFilter" ValueChanged="@OnStationFilterChangedAsync" />
+                        <DataListFilter TValue="Guid?" Placeholder="All customers" Data="@customerOptions" Value="@customerFilter" ValueChanged="@OnCustomerFilterChangedAsync" AllowFiltering="true" />
+                        <DataListFilter TValue="IEnumerable<string>" Placeholder="All statuses" Data="@statusOptions" Value="@statusFilters" ValueChanged="@OnStatusFilterChangedAsync" Multiple="true" Chips="true" />
+                        <DataListFilter TValue="Guid?" Placeholder="All operations" Data="@operationTypeOptions" Value="@operationTypeFilter" ValueChanged="@OnOperationTypeFilterChangedAsync" />
+                        @if (!WorkOrdersOnly)
+                        {
+                            <DataListFilter TValue="Guid?" Placeholder="Created by" Data="@creatorOptions" TextProperty="DisplayName" ValueProperty="Id"
+                                            Value="@creatorFilter" ValueChanged="@OnCreatorFilterChangedAsync" AllowFiltering="true" />
+                        }
+                        <RadzenDatePicker Disabled="@(stationFilter is null)" TValue="DateTime?" Value="@fromFilter" Change="@OnFromFilterChangedAsync"
+                                          DateFormat="yyyy-MM-dd" ShowTime="false" AllowClear="true"
+                                          Placeholder="From date" class="ofl-date-filter" />
+                        <RadzenDatePicker Disabled="@(stationFilter is null)" TValue="DateTime?" Value="@toFilter" Change="@OnToFilterChangedAsync"
+                                          DateFormat="yyyy-MM-dd" ShowTime="false" AllowClear="true"
+                                          Placeholder="To date" class="ofl-date-filter" />
+                    </div>
+                }
             </Filters>
             <AlternateContent>
+                @if (DuplicateReview)
+                {
+                    <div class="ofl-review-summary">
+                        <span>@(exactStaOnly ? UiStrings.Flights.ExactCriteria : UiStrings.Flights.DuplicateCriteria)</span>
+                        <span class="ofl-exact-key">@UiStrings.Flights.ExactSta</span>
+                    </div>
+                }
                 <div class="ofl-phone-results" aria-busy="@(isLoading ? "true" : "false")">
                     @if (items.Count == 0)
                     {
@@ -111,11 +135,18 @@
                     }
                     else
                     {
-                        <p class="ofl-phone-result-count" aria-live="polite">@UiStrings.Flights.TotalCount(totalCount) · @UiStrings.Flights.StationLocalTime</p>
+                        @if (!DuplicateReview)
+                        {
+                            <p class="ofl-phone-result-count" aria-live="polite">@TotalLabel · @UiStrings.Flights.StationLocalTime</p>
+                        }
                         <ul class="ofl-phone-flight-list">
                             @foreach (var flight in items)
                             {
-                                <li class="ofl-phone-flight" @key="flight.Id">
+                                <li class="ofl-phone-flight @(DuplicateReview ? duplicateMatches[flight.Id].RowClass : null)" @key="flight.Id">
+                                    @if (DuplicateReview)
+                                    {
+                                        @MatchLabel(duplicateMatches[flight.Id])
+                                    }
                                     <div class="ofl-phone-flight-heading">
                                         @if (IsSelecting)
                                         {
@@ -140,6 +171,10 @@
                                         @if (WorkOrdersOnly && !string.IsNullOrWhiteSpace(flight.WorkOrderNumber))
                                         {
                                             <span>@flight.WorkOrderNumber</span>
+                                        }
+                                        @if (DuplicateReview)
+                                        {
+                                            <span>@WorkLabel(flight)</span>
                                         }
                                     </div>
                                     @if (WorkOrdersOnly && ShowsCancellationOrConflict(flight))
@@ -212,6 +247,13 @@
                         <Template Context="flight">@FlightCheckbox(flight)</Template>
                     </RadzenDataGridColumn>
                 }
+                @if (DuplicateReview)
+                {
+                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="match" Title="@UiStrings.Flights.Match"
+                                          Width="102px" Reorderable="false">
+                        <Template Context="flight">@MatchLabel(duplicateMatches[flight.Id])</Template>
+                    </RadzenDataGridColumn>
+                }
                 <RadzenDataGridColumn TItem="FlightListItem" Property="FlightNumber" UniqueID="flight-number" Title="Flight #"
                                       Reorderable="@(!WorkOrdersOnly)" MinWidth="@(WorkOrdersOnly ? "200px" : "120px")">
                     <Template Context="flight">
@@ -219,7 +261,10 @@
                             var type = FlightTypeBadge(flight);
                         }
                         <div class="os-role-cell">
-                            <span class="os-role-cell-icon"><RadzenIcon Icon="@(flight.IsFlight ? "flight" : "assignment")" /></span>
+                            @if (!DuplicateReview)
+                            {
+                                <span class="os-role-cell-icon"><RadzenIcon Icon="@(flight.IsFlight ? "flight" : "assignment")" /></span>
+                            }
                             <div class="os-role-cell-text">
                                 <div class="os-role-cell-title">
                                     <strong>@(flight.FlightNumber ?? "Non-flight")</strong>
@@ -249,7 +294,19 @@
                         </div>
                     </Template>
                 </RadzenDataGridColumn>
-                @if (!WorkOrdersOnly)
+                @if (DuplicateReview)
+                {
+                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="customer-station" Title="@UiStrings.Flights.Customer" Width="140px">
+                        <Template Context="flight">
+                            <div class="os-role-cell-text">
+                                <strong title="@flight.CustomerName">@flight.CustomerName</strong>
+                            </div>
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="FlightListItem" Property="StationIataCode" UniqueID="station"
+                                          Title="@UiStrings.OperationsDashboard.Station" Width="96px" />
+                }
+                else if (!WorkOrdersOnly)
                 {
                     <RadzenDataGridColumn TItem="FlightListItem" Property="CustomerName" UniqueID="customer" Title="@UiStrings.Flights.Customer" Width="180px" />
                     <RadzenDataGridColumn TItem="FlightListItem" Property="StationIataCode" UniqueID="station" Title="Station" Width="120px" />
@@ -258,8 +315,8 @@
                         <Template Context="flight">@DurationDisplay(flight)</Template>
                     </RadzenDataGridColumn>
                 }
-                <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@ScheduledTimesColumnId" Title="S. Times"
-                                      Sortable="false" Reorderable="false" Width="180px">
+                <RadzenDataGridColumn TItem="FlightListItem" UniqueID="@ScheduledTimesColumnId" Title="@(DuplicateReview ? UiStrings.Flights.ReviewTimes : "S. Times")"
+                                      Sortable="false" Reorderable="false" Width="@(DuplicateReview ? "166px" : "180px")">
                     <Template Context="flight">
                         @if (!flight.IsFlight)
                         {
@@ -340,14 +397,28 @@
                 }
                 else
                 {
-                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="assigned-employees" Title="Assigned employee"
-                                          Width="240px" MinWidth="180px" Sortable="false">
-                        <Template Context="flight">
-                            <FlightAssignedEmployees @key="flight.Id" Names="@flight.AssignedEmployeeNames" />
-                        </Template>
-                    </RadzenDataGridColumn>
+                    @if (DuplicateReview)
+                    {
+                        <RadzenDataGridColumn TItem="FlightListItem" UniqueID="review-work" Title="@UiStrings.Flights.ReviewWork" Width="118px">
+                            <Template Context="flight">
+                                <div class="os-role-cell-text">
+                                    <span>@WorkLabel(flight)</span>
+                                    <small class="ofl-order-meta">@flight.WorkOrderNumber</small>
+                                </div>
+                            </Template>
+                        </RadzenDataGridColumn>
+                    }
+                    else
+                    {
+                        <RadzenDataGridColumn TItem="FlightListItem" UniqueID="assigned-employees" Title="Assigned employee"
+                                              Width="240px" MinWidth="180px" Sortable="false">
+                            <Template Context="flight">
+                                <FlightAssignedEmployees @key="flight.Id" Names="@flight.AssignedEmployeeNames" />
+                            </Template>
+                        </RadzenDataGridColumn>
+                    }
                     <RadzenDataGridColumn TItem="FlightListItem" UniqueID="created-by" Title="Created by"
-                                          Width="200px" MinWidth="150px" Sortable="false">
+                                          Width="@(DuplicateReview ? "150px" : "200px")" MinWidth="150px" Sortable="false">
                         <Template Context="flight">
                             <div class="os-role-cell-text">
                                 <span title="@flight.CreatedByDisplayName">@(flight.CreatedByDisplayName ?? "—")</span>
@@ -380,17 +451,22 @@
 
 @code {
     [Parameter] public bool WorkOrdersOnly { get; set; }
+    [Parameter] public bool DuplicateReview { get; set; }
     [SupplyParameterFromQuery(Name = "search")] private string? SearchQuery { get; set; }
 
     private const string WorkOrdersGridKey = "operations-work-orders";
     private static readonly string[] PreviousWorkOrderLayoutKeys = [$"{WorkOrdersGridKey}-v2", WorkOrdersGridKey];
-    private string GridKey => WorkOrdersOnly ? WorkOrdersGridKey : "operations-flights";
+    private string GridKey => DuplicateReview ? "operations-duplicate-flights" : WorkOrdersOnly ? WorkOrdersGridKey : "operations-flights";
     private string ColumnLayoutKey => WorkOrdersOnly ? $"{WorkOrdersGridKey}-v3" : GridKey;
-    private string PageName => WorkOrdersOnly ? UiStrings.Flights.WorkOrdersPage : UiStrings.Flights.FlightsPage;
-    private string SearchPlaceholder => WorkOrdersOnly
+    private string PageName => DuplicateReview ? UiStrings.Flights.DuplicateReview :
+        WorkOrdersOnly ? UiStrings.Flights.WorkOrdersPage : UiStrings.Flights.FlightsPage;
+    private string FindingLabel => totalCount == 1 ? UiStrings.Flights.Finding : UiStrings.Flights.Findings;
+    private string TotalLabel => DuplicateReview ? $"{totalCount:N0} {FindingLabel}" : UiStrings.Flights.TotalCount(totalCount);
+    private string SearchPlaceholder => DuplicateReview ? UiStrings.Flights.SearchFindings : WorkOrdersOnly
         ? "Search WO number, flight number, customer, or ID"
         : "Search flight number, customer, or ID";
-    private string EmptyText => WorkOrdersOnly ? "No work orders or ad hoc flights match your filters." : "No flights match your filters.";
+    private string EmptyText => DuplicateReview ? UiStrings.Flights.NoDuplicates :
+        WorkOrdersOnly ? "No work orders or ad hoc flights match your filters." : "No flights match your filters.";
     private const string ScheduledTimesColumnId = "scheduled-times";
     private const string ActualTimesColumnId = "recorded-times";
     private const string RecordedWorkColumnId = "recorded-work";
@@ -403,6 +479,9 @@
 
     private DataListCard<FlightListItem>? list;
     private IReadOnlyList<FlightListItem> items = [];
+    private Dictionary<Guid, DuplicateFlightMatch> duplicateMatches = [];
+    private IReadOnlyList<DuplicateFlightStation>? duplicateStations;
+    private bool exactStaOnly;
     private int totalCount;
     private readonly CancellationTokenSource statusClockCancellation = new();
     private Task? statusClockTask;
@@ -458,6 +537,15 @@
     private bool HasFlightActions(FlightListItem flight) =>
         ShowOperations(flight) || CanEditSchedule && !flight.IsDiscoveryOnly || CanDeleteFlight(flight);
 
+    private static RenderFragment MatchLabel(DuplicateFlightMatch match) =>
+        @<div class="ofl-match">
+            <strong>@UiStrings.Flights.FindingNumber(match.GroupNumber)</strong>
+            <span>@match.Label</span>
+        </div>;
+
+    private static string WorkLabel(FlightListItem flight) =>
+        flight.HasOperationalRecords ? UiStrings.Flights.HasWork : UiStrings.Flights.NoWork;
+
     private RenderFragment FlightStatus(FlightListItem flight)
     {
         var timedStatus = FlightStatusTime.At(flight, statusTimeUtc);
@@ -491,7 +579,17 @@
 
     private RenderFragment QuickFilters =>
         @<div class="ofl-quick-filter">
-            @if (WorkOrdersOnly)
+            @if (DuplicateReview)
+            {
+                <RadzenSelectBar TValue="bool" Value="@exactStaOnly" ValueChanged="@OnExactStaChangedAsync"
+                                 AriaLabel="@UiStrings.Flights.Match">
+                    <Items>
+                        <RadzenSelectBarItem Value="@(false)" Text="@UiStrings.Flights.TypeAll" />
+                        <RadzenSelectBarItem Value="@(true)" Text="@UiStrings.Flights.ExactSta" />
+                    </Items>
+                </RadzenSelectBar>
+            }
+            else if (WorkOrdersOnly)
             {
                 <RadzenSelectBar TValue="WorkOrderStatus" Value="@workOrderStatus" ValueChanged="@OnWorkOrderStatusChangedAsync"
                                  AriaLabel="Work order status">
@@ -610,12 +708,12 @@
             return;
 
         var selected = IsSelecting && selectedFlights.ContainsKey(flight.Id);
-        if (flight.IsFlight && !selected)
+        if (flight.IsFlight && !selected && !DuplicateReview)
             return;
 
         args.Attributes.TryGetValue("class", out var existing);
-        var rowClass = selected ? "ofl-selected-row" : "ofl-non-flight-row";
-        args.Attributes["class"] = $"{rowClass} {existing}".TrimEnd();
+        var rowClass = DuplicateReview ? duplicateMatches[flight.Id].RowClass : flight.IsFlight ? "" : "ofl-non-flight-row";
+        args.Attributes["class"] = $"{rowClass} {(selected ? "ofl-selected-row" : "")} {existing}".Trim();
     }
 
     private void RenderFlightCell(DataGridCellRenderEventArgs<FlightListItem> args)
@@ -782,13 +880,18 @@
     {
         appliedSearchQuery = SearchQuery;
         searchTerm = SearchQuery ?? string.Empty;
-        currentPageSize = await GridPrefs.GetPageSizeAsync(GridKey, currentPageSize, PageSizes);
+        currentPageSize = await GridPrefs.GetPageSizeAsync(GridKey, DuplicateReview ? 10 : currentPageSize, PageSizes);
+        if (DuplicateReview && Auth.User is { } user)
+            exactStaOnly = await GridPrefs.GetDuplicateExactStaAsync(user.Id);
         pageSizeReady = true;
-        await Task.WhenAll(
-            LoadStationOptionsAsync(),
-            LoadCustomerOptionsAsync(),
-            LoadOperationTypeOptionsAsync(),
-            LoadCreatorOptionsAsync());
+        if (!DuplicateReview)
+        {
+            await Task.WhenAll(
+                LoadStationOptionsAsync(),
+                LoadCustomerOptionsAsync(),
+                LoadOperationTypeOptionsAsync(),
+                LoadCreatorOptionsAsync());
+        }
 
         await FetchAsync();
     }
@@ -976,6 +1079,15 @@
         await ReloadAsync();
     }
 
+    private async Task OnExactStaChangedAsync(bool value)
+    {
+        if (exactStaOnly == value || !DuplicateReview || Auth.User is not { } user)
+            return;
+
+        exactStaOnly = value;
+        await Task.WhenAll(GridPrefs.SetDuplicateExactStaAsync(user.Id, value), ReloadAsync());
+    }
+
     private async Task OnFlightTypeChangedAsync(FlightType value)
     {
         if (flightType == value)
@@ -1052,6 +1164,21 @@
 
         try
         {
+            if (DuplicateReview)
+            {
+                // Page by whole groups so all neighbours stay together in the grid.
+                duplicateStations ??= await Operations.GetDuplicateFlightStationsAsync();
+                var groups = await Operations.GetDuplicateFlightsAsync(currentPage, currentPageSize, SearchFilter, stationFilter, exactStaOnly);
+                if (request != loadRequest)
+                    return;
+
+                duplicateMatches = DuplicateFlightMatch.ForPage(groups);
+                items = groups.Items.SelectMany(group => group.Flights).ToArray();
+                totalCount = (int)groups.TotalCount;
+                statusTimeUtc = DateTimeOffset.UtcNow;
+                return;
+            }
+
             var result = await Operations.GetFlightsAsync(currentPage, currentPageSize,
                 SearchFilter, stationFilter, customerFilter, operationTypeFilter,
                 DateBoundaryUtc(fromFilter, false), DateBoundaryUtc(toFilter, true), currentSort, statuses: statusFilters,

@@ -364,6 +364,7 @@
         {
             var path = CurrentPath;
             return string.Equals(path, "operations/flights", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(path, "operations/duplicate-flights", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(path, "operations/work-orders", StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -411,6 +412,13 @@
                         <RadzenIcon Icon="notifications_none" />
                         <span>Notification settings</span>
                     </a>
+                    @if (Auth.CanReviewDuplicateFlights)
+                    {
+                        <a href="/operations/duplicate-flights" class="os-profile-item" @onclick="CloseNav">
+                            <RadzenIcon Icon="difference" />
+                            <span>@UiStrings.Flights.DuplicateReview</span>
+                        </a>
+                    }
                     <a href="/manual" target="_blank" rel="noopener noreferrer" data-enhance-nav="false"
                        class="os-profile-item" @onclick="CloseAccountMenus">
                         <RadzenIcon Icon="menu_book" />

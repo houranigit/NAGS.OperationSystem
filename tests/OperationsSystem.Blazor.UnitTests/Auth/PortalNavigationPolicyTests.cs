@@ -96,6 +96,7 @@ public sealed class PortalNavigationPolicyTests
     [InlineData("/users")]
     [InlineData("/users/not-a-guid")]
     [InlineData("/operations/dashboard")]
+    [InlineData("/operations/duplicate-flights")]
     [InlineData("/operations/staff-allocation")]
     [InlineData("/operations/flights/00000000-0000-0000-0000-000000000001")]
     [InlineData("/unknown")]

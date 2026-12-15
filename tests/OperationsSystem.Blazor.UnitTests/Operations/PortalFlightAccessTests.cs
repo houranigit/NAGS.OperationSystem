@@ -271,6 +271,50 @@ public sealed class PortalFlightAccessTests
     }
 
     [Theory]
+    [InlineData(UserTypes.SystemAdministrator, true, true)]
+    [InlineData(UserTypes.SystemAdministrator, false, false)]
+    [InlineData(UserTypes.StationStaff, true, false)]
+    [InlineData(UserTypes.ViewerOnly, true, false)]
+    [InlineData(UserTypes.CustomerContact, true, false)]
+    public async Task Duplicate_review_loads_only_for_a_system_administrator_with_flight_view(
+        string userType, bool view, bool allowed)
+    {
+        var permissions = new List<string>();
+        if (view) permissions.Add(OperationsPermissions.FlightsView);
+        if (userType == UserTypes.StationStaff) permissions.Add(OperationsPermissions.FlightsDelete);
+
+        var details = Flight(false);
+        var user = new AuthenticatedUser(Guid.NewGuid(), "user@example.test", "User", Guid.NewGuid(), "Operations",
+            userType, userType == UserTypes.StationStaff ? details.CurrentStaffMemberId : null, "Direct", false, false, permissions);
+        var runtime = new FlightRuntime(details, user);
+        var html = await RenderAsync<DuplicateFlightsPage>(runtime, []);
+
+        runtime.DuplicateStationsRequested.ShouldBe(allowed);
+        (runtime.FirstDuplicateReviewPath is not null).ShouldBe(allowed);
+        html.Contains(UiStrings.Flights.DuplicateReview).ShouldBe(allowed);
+        html.Contains(UiStrings.Errors.Forbidden).ShouldBe(!allowed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Duplicate_review_applies_only_the_current_administrators_saved_filter_to_the_first_request(bool sameAccount)
+    {
+        var user = new AuthenticatedUser(Guid.NewGuid(), "admin@example.test", "Admin", Guid.NewGuid(), "Operations",
+            UserTypes.SystemAdministrator, null, "Direct", false, false, [OperationsPermissions.FlightsView]);
+        var runtime = new FlightRuntime(Flight(false), user);
+        await new GridPreferences(runtime).SetDuplicateExactStaAsync(sameAccount ? user.Id : Guid.NewGuid(), true);
+
+        var html = await RenderAsync<DuplicateFlightsPage>(runtime, []);
+
+        runtime.FirstDuplicateReviewPath.ShouldNotBeNull().Contains("exactSta=true").ShouldBe(sameAccount);
+        html.ShouldContain(UiStrings.Flights.SearchFlights);
+        html.ShouldContain(UiStrings.OperationsDashboard.AllStations);
+        html.ShouldContain(UiStrings.Flights.Findings);
+        html.ShouldContain(UiStrings.Flights.ExactSta);
+    }
+
+    [Theory]
     [InlineData(UserTypes.SystemAdministrator, true, false, false, true)]
     [InlineData(UserTypes.SystemAdministrator, true, true, true, false)]
     [InlineData(UserTypes.StationStaff, true, true, false, true)]
@@ -355,11 +399,14 @@ public sealed class PortalFlightAccessTests
             Tasks: [], CanSaveTasks: false, CanAddServices: false, CanAddTasks: false,
             ReturnToRamps: [], CanSaveReturnsToRamp: false, LastReturnToRampSequence: 0);
 
-    private static async Task<string> RenderAsync<T>(PortalFlightOperations details, Dictionary<string, object?> parameters)
+    private static Task<string> RenderAsync<T>(PortalFlightOperations details, Dictionary<string, object?> parameters)
+        where T : IComponent => RenderAsync<T>(new FlightRuntime(details), parameters);
+
+    private static async Task<string> RenderAsync<T>(FlightRuntime runtime, Dictionary<string, object?> parameters)
         where T : IComponent
     {
         await using var services = new ServiceCollection().AddLogging()
-            .AddSingleton<IJSRuntime>(new FlightRuntime(details))
+            .AddSingleton<IJSRuntime>(runtime)
             .AddSingleton<NavigationManager>(new TestNavigationManager())
             .AddPortalClientServices().BuildServiceProvider();
         await services.GetRequiredService<AuthSession>().InitializeAsync();
@@ -376,13 +423,36 @@ public sealed class PortalFlightAccessTests
     private sealed class FlightRuntime(PortalFlightOperations details, AuthenticatedUser? user = null) : IJSRuntime
     {
         public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
+        private readonly Dictionary<string, string> storage = [];
+        public bool DuplicateStationsRequested { get; private set; }
+        public string? FirstDuplicateReviewPath { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
+            if (identifier == "operationsSystem.storage.get" && args is [string key])
+                return ValueTask.FromResult((TValue)(object)storage.GetValueOrDefault(key)!);
+            if (identifier == "operationsSystem.storage.set" && args is [string savedKey, string value])
+            {
+                storage[savedKey] = value;
+                return ValueTask.FromResult(default(TValue)!);
+            }
+
             identifier.ShouldBe("operationsSystem.api.request");
+            if (args is ["GET", "/operations/flights/duplicates/stations", ..])
+            {
+                DuplicateStationsRequested = true;
+                return ValueTask.FromResult((TValue)(object)"[]");
+            }
+
+            if (args is ["GET", string url, ..] && url.StartsWith("/operations/flights/duplicates?", StringComparison.Ordinal))
+            {
+                FirstDuplicateReviewPath ??= url;
+                return ValueTask.FromResult((TValue)(object)"""{"items":[],"page":1,"pageSize":10,"totalCount":0}""");
+            }
+
             if (args is ["PUT", string route, var body, ..] && route.Contains("/adhoc/", StringComparison.Ordinal))
             {
                 AdHocRequests.Add((route, JsonSerializer.SerializeToElement(body, JsonSerializerOptions.Web)));
