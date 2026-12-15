@@ -235,16 +235,18 @@ internal fun FlightDetailsSheet(
                         state.detailError != null && state.detail == null -> ErrorState(message = state.detailError, onRetry = onRetry)
                         state.detail != null -> {
                             val flight = state.detail
+                            val zone = stationTimeZone(flight.stationTimeZoneId)
                             if (flight.fromCache && (!state.isOnline || !state.isLoadingDetail)) {
                                 InlineNotice(stringResource(R.string.flights_cached_detail))
                             }
                             FlightSheetGroup {
                                 FlightIdentity(flight, reportStatus, listItem, loadCustomerLogo, metrics = actionMetrics, actions = { actions(false) })
                             }
+                            FlightCreationNote(flight, zone)
                             FlightSheetGroup {
                                 FlightSchedule(flight)
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    if (actuals != null) FlightActualSummary(actuals, stationTimeZone(flight.stationTimeZoneId))
+                                    if (actuals != null) FlightActualSummary(actuals, zone)
                                     else {
                                         DetailDivider(Modifier.padding(vertical = 12.dp))
                                         Text(stringResource(R.string.flight_actual_details), style = MaterialTheme.typography.labelSmall,
@@ -255,7 +257,7 @@ internal fun FlightDetailsSheet(
                                 }
                             }
                             FlightSheetCancellationTypes(flight, pendingCancellation)
-                            FlightSheetWork(flight.id, workItems, stationTimeZone(flight.stationTimeZoneId))
+                            FlightSheetWork(flight.id, workItems, zone)
                             FlightSheetReturnsToRamp(flight)
                             if (!flight.isPerLanding && !flight.isAdHocFlight) FlightSheetGroup {
                                 DetailPeopleRow(

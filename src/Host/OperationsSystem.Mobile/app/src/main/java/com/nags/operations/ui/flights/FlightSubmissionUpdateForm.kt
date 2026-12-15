@@ -51,6 +51,7 @@ import com.nags.operations.data.AircraftTypeCatalogItem
 import com.nags.operations.data.ArrivalInputError
 import com.nags.operations.data.FlightArrivalSubmission
 import com.nags.operations.data.FlightDetail
+import com.nags.operations.data.LOCAL_ADHOC_VERSION
 import com.nags.operations.data.SaveFlightArrivalRequest
 import com.nags.operations.data.SaveFlightDepartureRequest
 import com.nags.operations.data.arrivalInputTime
@@ -130,6 +131,13 @@ internal fun FlightSubmissionNote(name: String, submittedAt: String, zone: ZoneI
     }, Modifier.fillMaxWidth().padding(horizontal = 14.dp),
         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun FlightCreationNote(flight: FlightDetail, zone: ZoneId) {
+    if (flight.rowVersion == LOCAL_ADHOC_VERSION) return
+    val name = flight.createdByDisplayName?.takeIf { it.isNotBlank() } ?: return
+    FlightSubmissionNote(name, flight.createdAtUtc, zone, attributionPrefix = R.string.flight_creation_note_prefix)
 }
 
 @Composable

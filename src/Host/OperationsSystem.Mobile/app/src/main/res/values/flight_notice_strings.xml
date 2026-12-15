@@ -19,7 +19,7 @@
     <string name="feed_today">Today</string>
     <string name="feed_yesterday">Yesterday</string>
     <string name="feed_earlier">Earlier</string>
-    <string name="adhoc_created_by">This flight was created by\u0020</string>
+    <string name="flight_creation_note_prefix">Created by\u0020</string>
     <string name="adhoc_pending_details">Saved on this device. Waiting to synchronize Flight details.</string>
     <string name="adhoc_retained_scope_notice">This retained flight is outside your current station or flight window. Retry or discard its saved input in Sync Center.</string>
     <string name="adhoc_flight_details">Flight details</string>

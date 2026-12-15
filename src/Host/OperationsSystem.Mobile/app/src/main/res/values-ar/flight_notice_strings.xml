@@ -19,7 +19,7 @@
     <string name="feed_today">اليوم</string>
     <string name="feed_yesterday">أمس</string>
     <string name="feed_earlier">سابقًا</string>
-    <string name="adhoc_created_by">أنشأ هذه الرحلة\u0020</string>
+    <string name="flight_creation_note_prefix">تم الإنشاء بواسطة\u0020</string>
     <string name="adhoc_pending_details">محفوظ على هذا الجهاز. بانتظار مزامنة تفاصيل الرحلة.</string>
     <string name="adhoc_retained_scope_notice">هذه الرحلة المحفوظة خارج محطتك الحالية أو الفترة المتاحة. أعد المحاولة أو تجاهل الإدخال المحفوظ من مركز المزامنة.</string>
     <string name="adhoc_flight_details">تفاصيل الرحلة</string>

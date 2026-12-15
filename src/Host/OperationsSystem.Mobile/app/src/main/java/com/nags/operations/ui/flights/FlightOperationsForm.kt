@@ -1008,6 +1008,7 @@ internal fun FlightOperationsForm(
                         onCompletedWorkClick = if (workTargets.any { it.completed }) ({ navigateWork(true) }) else null,
                         onFlightNumberPositioned = positioned)
                 }
+                FlightCreationNote(flight, entryZone)
                 identityNote?.invoke()
                 FlightApprovalNote(flight, entryZone)
             }

@@ -19,16 +19,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
 import com.nags.operations.R
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -208,7 +201,6 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
             }
         } },
         identityNote = {
-            AdHocFlightCreationNote(initialFlight, zone)
             pending?.let { InlineNotice(it.error ?: stringResource(R.string.adhoc_pending_details),
                 kind = if (it.status == "pending") InlineNoticeKind.Info else InlineNoticeKind.Warning) }
             if (!scopeValid) InlineNotice(stringResource(R.string.adhoc_retained_scope_notice), kind = InlineNoticeKind.Warning)
@@ -226,33 +218,4 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
                 else { std = it.toString(); stdEdited = true }
             }, onDismiss = { picker = null })
     }
-}
-
-@Composable
-private fun AdHocFlightCreationNote(flight: FlightDetail, zone: ZoneId) {
-    if (flight.rowVersion == LOCAL_ADHOC_VERSION) return
-    val name = flight.createdByDisplayName?.takeIf { it.isNotBlank() }
-        ?.let { flightAttributionName(it, flight.createdByUserId) } ?: return
-    val locale = LocalLocale.current.platformLocale
-    val template = stringResource(R.string.flight_submission_timestamp)
-    val timestamp = remember(flight.createdAtUtc, zone, locale, template) {
-        runCatching {
-            val at = parseFlightInstant(flight.createdAtUtc).atZone(zone)
-            String.format(locale, template, at.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)),
-                at.format(DateTimeFormatter.ofPattern("HH:mm", locale)))
-        }.getOrNull()
-    }
-    val prefix = stringResource(R.string.adhoc_created_by)
-    val on = stringResource(R.string.flight_submission_note_on)
-    Text(buildAnnotatedString {
-        append(prefix)
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) }
-        if (timestamp != null) {
-            append(on)
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(timestamp) }
-        }
-        append(".")
-    }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
