@@ -27,7 +27,8 @@
     <string name="adhoc_choose_customer">Choose customer</string>
     <string name="adhoc_customer_required">Select a customer.</string>
     <string name="adhoc_flight_number_required">Enter a flight number.</string>
-    <string name="adhoc_flight_number_length">Flight number must be at most 12 characters.</string>
+    <string name="adhoc_flight_number_format">Use letters with optional digits, 1–4 digits, or a route such as 1234/1234. Spaces are not allowed.</string>
+    <string name="adhoc_flight_number_length">Flight number must be at most 12 characters including the customer code.</string>
     <string name="adhoc_choose_sta">Choose scheduled arrival</string>
     <string name="adhoc_choose_std">Choose scheduled departure</string>
     <string name="adhoc_sta_invalid">Choose an unambiguous scheduled arrival.</string>

@@ -152,6 +152,12 @@ public partial class AdHocFlightDetailsDialog
         }
     }
 
+    private void ChangeCustomer()
+    {
+        validation.ClearField(CustomerField);
+        validation.ClearField(NumberField);
+    }
+
     private void ChangeFlightType()
     {
         validation.ClearField(NumberField);
@@ -218,22 +224,21 @@ public partial class AdHocFlightDetailsDialog
     private AdHocFlightDetails? ReadRequest()
     {
         validation = new PortalFlightValidation();
-        var number = flightNumber?.Trim();
         if (CanChooseStation && stationId is null)
             validation.Add(StationField, "Select a station.");
         if (customerId is null)
             validation.Add(CustomerField, "Select a customer.");
-        if (isFlight && string.IsNullOrEmpty(number))
-            validation.Add(NumberField, "Enter a flight number.");
-        else if (number?.Length > 12)
-            validation.Add(NumberField, "Flight number must be at most 12 characters.");
+        var customerCode = customers.FirstOrDefault(option => option.Id == customerId)?.IataCode;
+        var originalNumber = EditingFlight is { } original && original.CustomerId == customerId ? original.FlightNumber : null;
+        if (FlightNumberValidation.Validate(flightNumber, customerCode, isFlight, originalNumber) is { } numberError)
+            validation.Add(NumberField, numberError);
 
         var arrival = arrivalTime?.Read("Scheduled arrival", validation, ArrivalField, required: isFlight);
         var departure = departureTime?.Read("Scheduled departure", validation, DepartureField, required: isFlight);
         if (departure < arrival)
             validation.Add(DepartureField, "Scheduled departure must be at or after scheduled arrival.");
 
-        return validation.Count == 0 ? new AdHocFlightDetails(customerId!.Value, PortalWorkDraft.Trim(number), arrival, departure, isFlight) : null;
+        return validation.Count == 0 ? new AdHocFlightDetails(customerId!.Value, PortalWorkDraft.Trim(flightNumber), arrival, departure, isFlight) : null;
     }
 
     public async ValueTask DisposeAsync()

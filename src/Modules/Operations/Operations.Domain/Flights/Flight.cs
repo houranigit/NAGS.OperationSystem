@@ -116,7 +116,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             return Error.Validation("Scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
         if (flightNumber is not null)
         {
-            var canonical = FlightNumber.CreateAdHoc(flightNumber.Value);
+            var canonical = FlightNumber.CreateAdHoc(flightNumber.Value, customer.IataCode);
             if (canonical.IsFailure) return canonical.Error;
             flightNumber = canonical.Value;
         }
@@ -201,9 +201,9 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         if (IsFlight && (number is null || schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
             schedule.Std is null || schedule.Std == DateTimeOffset.MinValue))
             return Error.Validation("Flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
-        if (number is not null)
+        if (number is not null && (number != FlightNumber || customer.CustomerId != Customer.CustomerId))
         {
-            var canonical = FlightNumber.CreateAdHoc(number.Value);
+            var canonical = FlightNumber.CreateAdHoc(number.Value, customer.IataCode);
             if (canonical.IsFailure) return canonical.Error;
             number = canonical.Value;
         }

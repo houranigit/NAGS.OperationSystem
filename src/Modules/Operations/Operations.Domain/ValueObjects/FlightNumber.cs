@@ -4,7 +4,7 @@ using BuildingBlocks.Domain.ValueObjects;
 
 namespace Operations.Domain.ValueObjects;
 
-/// <summary>A customer-prefixed flight identifier or numeric route, up to 12 characters.</summary>
+/// <summary>A flight identifier or numeric route, up to 12 characters including the customer code.</summary>
 public sealed class FlightNumber : ValueObject
 {
     private FlightNumber() { }
@@ -13,7 +13,14 @@ public sealed class FlightNumber : ValueObject
 
     public string Value { get; private set; } = null!;
 
-    public static Result<FlightNumber> Create(string? value, string? customerIataCode = null)
+    public static Result<FlightNumber> Create(string? value, string? customerIataCode = null) =>
+        Create(value, customerIataCode, addCustomerPrefix: true);
+
+    /// <summary>Validate as for scheduling, but keep the entered number without adding a missing prefix.</summary>
+    public static Result<FlightNumber> CreateAdHoc(string? value, string? customerIataCode = null) =>
+        Create(value, customerIataCode, addCustomerPrefix: false);
+
+    private static Result<FlightNumber> Create(string? value, string? customerIataCode, bool addCustomerPrefix)
     {
         if (string.IsNullOrWhiteSpace(value))
             return Error.Validation("Flight number is required.", "Operations.FlightNumber.Required");
@@ -39,18 +46,7 @@ public sealed class FlightNumber : ValueObject
         if (normalized.Length > 12)
             return Error.Validation("Flight number must be at most 12 characters.", "Operations.FlightNumber.TooLong");
 
-        return new FlightNumber(normalized);
-    }
-
-    /// <summary>AdHoc numbers are entered identifiers, independent of scheduled-flight customer prefixes.</summary>
-    public static Result<FlightNumber> CreateAdHoc(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return Error.Validation("Flight number is required.", "Operations.FlightNumber.Required");
-        var normalized = value.Trim().ToUpperInvariant();
-        if (normalized.Length > 12)
-            return Error.Validation("Flight number must be at most 12 characters.", "Operations.FlightNumber.TooLong");
-        return new FlightNumber(normalized);
+        return new FlightNumber(addCustomerPrefix ? normalized : value.ToUpperInvariant());
     }
 
     protected override IEnumerable<object?> GetEqualityComponents()

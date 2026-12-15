@@ -146,8 +146,8 @@ class AdHocFlightsRepository(
     /** The coordinator owns the outer transaction and defers media cleanup until every write commits. */
     suspend fun save(flight: FlightDetail, raw: AdHocFlightInput, saveSections: suspend () -> Unit) = gate.withLock {
         val owner = checkNotNull(currentOwner()) { "Sign in to save this flight." }
+        raw.validationMessage(flight)?.let { error(it) }
         val input = raw.normalized()
-        check(input.validationMessage() == null) { checkNotNull(input.validationMessage()) }
         val previous = row(flight.id)
         val original = previous?.let { json.decodeFromString<AdHocFlightInput>(it.inputJson) }
         val identityChanged = input != original && (previous != null || flight.rowVersion == LOCAL_ADHOC_VERSION ||

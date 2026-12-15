@@ -40,6 +40,7 @@ public sealed class FlightNumberTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Value.ShouldBe(expected);
+        FlightNumber.CreateAdHoc(input, code).Value.Value.ShouldBe(input.ToUpperInvariant());
     }
 
     [Theory]
@@ -50,6 +51,7 @@ public sealed class FlightNumberTests
         var result = FlightNumber.Create(input, code);
 
         result.Error.Code.ShouldBe("Operations.FlightNumber.TooLong");
+        FlightNumber.CreateAdHoc(input, code).Error.Code.ShouldBe(result.Error.Code);
     }
 
     [Theory]
@@ -61,6 +63,7 @@ public sealed class FlightNumberTests
         var result = FlightNumber.Create(input, "XY");
 
         result.Error.Code.ShouldBe("Operations.FlightNumber.Required");
+        FlightNumber.CreateAdHoc(input, "XY").Error.Code.ShouldBe(result.Error.Code);
     }
 
     [Theory]
@@ -100,5 +103,6 @@ public sealed class FlightNumberTests
         var result = FlightNumber.Create(input, code);
 
         result.Error.Code.ShouldBe("Operations.FlightNumber.InvalidFormat");
+        FlightNumber.CreateAdHoc(input, code).Error.Code.ShouldBe(result.Error.Code);
     }
 }

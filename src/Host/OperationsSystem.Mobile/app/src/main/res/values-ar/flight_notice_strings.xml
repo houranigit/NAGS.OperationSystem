@@ -27,7 +27,8 @@
     <string name="adhoc_choose_customer">اختر العميل</string>
     <string name="adhoc_customer_required">اختر عميلًا.</string>
     <string name="adhoc_flight_number_required">أدخل رقم الرحلة.</string>
-    <string name="adhoc_flight_number_length">يجب ألا يتجاوز رقم الرحلة 12 حرفًا.</string>
+    <string name="adhoc_flight_number_format">استخدم أحرفًا إنجليزية مع أرقام اختيارية، أو من رقم واحد إلى 4 أرقام، أو مسارًا مثل 1234/1234. لا يُسمح بالمسافات.</string>
+    <string name="adhoc_flight_number_length">يجب ألا يتجاوز رقم الرحلة 12 حرفًا بما في ذلك رمز العميل.</string>
     <string name="adhoc_choose_sta">اختر الوصول المجدول</string>
     <string name="adhoc_choose_std">اختر المغادرة المجدولة</string>
     <string name="adhoc_sta_invalid">اختر وقت وصول مجدولًا واضحًا.</string>

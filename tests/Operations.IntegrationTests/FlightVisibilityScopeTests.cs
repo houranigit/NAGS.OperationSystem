@@ -1056,7 +1056,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         readDetail.CanSaveCancellation.ShouldBeFalse();
     }
 
-    private async Task<MasterDataRefs> SetupMasterDataAsync(HttpClient admin)
+    private async Task<MasterDataRefs> SetupMasterDataAsync(HttpClient admin, string? customerIataCode = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
@@ -1067,7 +1067,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         var stationId = await CreateStationAsync(admin, countryId);
         var customerId = await PostForIdAsync(admin, $"{MasterDataBase}/customers", new
         {
-            iataCode = (string?)null,
+            iataCode = customerIataCode,
             icaoCode = (string?)null,
             name = $"Customer {suffix}",
             countryId,

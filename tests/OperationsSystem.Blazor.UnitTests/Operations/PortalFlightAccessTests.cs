@@ -17,6 +17,61 @@ namespace OperationsSystem.Blazor.UnitTests.Operations;
 public sealed class PortalFlightAccessTests
 {
     [Theory]
+    [InlineData("SV", "1234/1234", true, true)]
+    [InlineData("SV", "sv123/4", true, true)]
+    [InlineData("12", "12/1", true, true)]
+    [InlineData(null, "AB123", true, true)]
+    [InlineData("SV", "SV", true, false)]
+    [InlineData("SV", "SV12345", true, false)]
+    [InlineData("SV", " 123 ", true, false)]
+    [InlineData("SV", "AB123456789", true, false)]
+    [InlineData("SV", "123/AB", true, false)]
+    [InlineData("SV", "", true, false)]
+    [InlineData("SV", "", false, true)]
+    [InlineData("SV", "12-3", false, false)]
+    public async Task Ad_hoc_creation_checks_the_selected_customer_number_format_without_adding_a_prefix(
+        string? code, string number, bool isFlight, bool valid)
+    {
+        var customer = new CustomerOption(Guid.NewGuid(), code, "Customer");
+        var request = await ReadAdHocRequestAsync(customer, number, isFlight);
+
+        if (valid)
+            request.ShouldNotBeNull().FlightNumber.ShouldBe(number.Length == 0 ? null : number);
+        else
+            request.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Ad_hoc_edits_only_preserve_a_legacy_number_for_the_original_customer()
+    {
+        var saved = Flight(unassigned: false) with { IsAdHocFlight = true, CanEditFlightDetails = true, FlightNumber = "OLD-123" };
+        var customer = new CustomerOption(saved.CustomerId, "SV", "Customer");
+
+        (await ReadAdHocRequestAsync(customer, "OLD-123", true, saved)).ShouldNotBeNull();
+        (await ReadAdHocRequestAsync(customer with { Id = Guid.NewGuid() }, "OLD-123", true, saved)).ShouldBeNull();
+        (await ReadAdHocRequestAsync(customer, "NEW-123", true, saved)).ShouldBeNull();
+    }
+
+    private static async Task<AdHocFlightDetails?> ReadAdHocRequestAsync(CustomerOption customer, string number, bool isFlight,
+        PortalFlightOperations? editing = null)
+    {
+        await using var dialog = new AdHocFlightDetailsDialog();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(AdHocFlightDetailsDialog);
+        var zone = StationTimeZone.FromId("UTC");
+        var arrival = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        type.GetProperty(nameof(AdHocFlightDetailsDialog.EditingFlight))!.SetValue(dialog, editing);
+        type.GetField("customers", flags)!.SetValue(dialog, new[] { customer });
+        type.GetField("customerId", flags)!.SetValue(dialog, customer.Id);
+        type.GetField("flightNumber", flags)!.SetValue(dialog, number);
+        type.GetField("isFlight", flags)!.SetValue(dialog, isFlight);
+        type.GetField("arrivalTime", flags)!.SetValue(dialog, new PortalOperationTime(zone, arrival));
+        type.GetField("departureTime", flags)!.SetValue(dialog, new PortalOperationTime(zone, arrival.AddHours(1)));
+
+        return (AdHocFlightDetails?)type.GetMethod("ReadRequest", flags)!.Invoke(dialog, null);
+    }
+
+    [Theory]
     [InlineData(false, true, true)]
     [InlineData(true, true, true)]
     [InlineData(true, false, true)]

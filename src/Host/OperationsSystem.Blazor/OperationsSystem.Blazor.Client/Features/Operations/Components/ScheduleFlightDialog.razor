@@ -1,4 +1,3 @@
-@using System.Text.RegularExpressions
 @inject OperationsApiClient Operations
 @inject MasterDataApiClient MasterData
 @inject DialogService DialogService
@@ -1044,28 +1043,9 @@
 
     private string? ValidateDetails()
     {
-        if (model.IsFlight && string.IsNullOrWhiteSpace(model.FlightNumber))
-            return "Flight number is required.";
-        if (!string.IsNullOrWhiteSpace(model.FlightNumber) &&
-            (original is null || !string.Equals(original.FlightNumber, model.FlightNumber, StringComparison.OrdinalIgnoreCase)))
-        {
-            const string format = @"\A(?:[0-9]{1,4}(?:/[0-9]{1,4})?|[0-9]*[A-Za-z][A-Za-z0-9]*)\z";
-            var number = model.FlightNumber;
-            var prefix = (original is null ? SelectedCustomer?.IataCode : original.CustomerIataCode)?.Trim() ?? string.Empty;
-            if (prefix.Length > 0 && number.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                const string numericFlightNumber = @"\A[0-9]{1,4}(?:[A-Za-z]|/[0-9]{1,4})?\z";
-                var suffix = number[prefix.Length..];
-                // A digit-leading customer code can match a complete numeric flight number, such as 12/1 or 5Y.
-                if (Regex.IsMatch(suffix, format, RegexOptions.CultureInvariant) ||
-                    !Regex.IsMatch(number, numericFlightNumber, RegexOptions.CultureInvariant))
-                    number = suffix;
-            }
-            if (!Regex.IsMatch(number, format, RegexOptions.CultureInvariant))
-                return "Use letters with optional digits, 1–4 digits alone, or a numeric route such as 1234/1234. Spaces and other characters are not allowed.";
-            if (prefix.Length + number.Length > 12)
-                return "Flight number must be at most 12 characters including the customer code.";
-        }
+        var customerCode = original is null ? SelectedCustomer?.IataCode : original.CustomerIataCode;
+        if (FlightNumberValidation.Validate(model.FlightNumber, customerCode, model.IsFlight, original?.FlightNumber) is { } numberError)
+            return numberError;
         if (model.CustomerId == Guid.Empty)
             return "Customer is required.";
         if (model.StationId == Guid.Empty)

@@ -22,14 +22,14 @@ public sealed class MobileAdHocFlightTests
     public async Task Details_only_creation_uses_entered_number_without_customer_prefix_and_preserves_identity_metadata()
     {
         await using var f = new Fixture(); var id = Guid.NewGuid();
-        var input = f.Input with { FlightNumber = " ferry/x ", ScheduledArrivalUtc = Now.ToOffset(TimeSpan.FromHours(3)),
+        var input = f.Input with { FlightNumber = "ferry1", ScheduledArrivalUtc = Now.ToOffset(TimeSpan.FromHours(3)),
             ScheduledDepartureUtc = Now.AddHours(1).ToOffset(TimeSpan.FromHours(3)) };
 
         var result = await f.CreateAsync(id, input);
 
         result.IsSuccess.ShouldBeTrue(); var saved = result.Value;
         saved.IsAdHocFlight.ShouldBeTrue();
-        saved.Id.ShouldBe(id); saved.FlightNumber.ShouldBe("FERRY/X"); saved.CustomerIataCode.ShouldBe("SV");
+        saved.Id.ShouldBe(id); saved.FlightNumber.ShouldBe("FERRY1"); saved.CustomerIataCode.ShouldBe("SV");
         saved.StationId.ShouldBe(f.Owner.StationId); saved.OperationTypeId.ShouldBe(WellKnownMasterDataIds.AdHocOperationType);
         saved.PlannedServices.ShouldBeEmpty(); saved.AssignedEmployees.ShouldBeEmpty(); saved.AircraftTypeId.ShouldBeNull();
         saved.ArrivalSubmissions!.ShouldBeEmpty(); saved.Services!.ShouldBeEmpty(); saved.Tasks!.ShouldBeEmpty();
@@ -69,6 +69,28 @@ public sealed class MobileAdHocFlightTests
     }
 
     [Theory]
+    [InlineData(" ferry1 ", "Operations.FlightNumber.InvalidFormat")]
+    [InlineData("12345", "Operations.FlightNumber.InvalidFormat")]
+    [InlineData("SV12345", "Operations.FlightNumber.InvalidFormat")]
+    [InlineData("FERRY/X", "Operations.FlightNumber.InvalidFormat")]
+    [InlineData("AB123456789", "Operations.FlightNumber.TooLong")]
+    public async Task Invalid_numbers_are_rejected_before_creating_or_changing_a_flight(string number, string code)
+    {
+        await using var f = new Fixture();
+        var id = Guid.NewGuid();
+        var invalid = f.Input with { FlightNumber = number };
+
+        (await f.CreateAsync(id, invalid)).Error.Code.ShouldBe(code);
+        f.Writes.SaveCalls.ShouldBe(0);
+
+        var created = await f.CreateAsync(id, f.Input with { FlightNumber = "sv123/45" });
+        created.Value.FlightNumber.ShouldBe("SV123/45");
+        (await f.UpdateAsync(id, invalid, created.Value.RowVersion)).Error.Code.ShouldBe(code);
+        f.Writes.SaveCalls.ShouldBe(1);
+        (await f.ReadAsync(id)).FlightNumber!.Value.ShouldBe("SV123/45");
+    }
+
+    [Theory]
     [InlineData(-720)]
     [InlineData(-12)]
     [InlineData(12)]
@@ -76,15 +98,41 @@ public sealed class MobileAdHocFlightTests
     {
         await using var f = new Fixture(); var instant = Now.AddHours(hours);
         var result = await f.CreateAsync(Guid.NewGuid(), f.Input with
-        { CustomerId = WellKnownMasterDataIds.UnknownCustomer, FlightNumber = "123456789012", ScheduledArrivalUtc = instant, ScheduledDepartureUtc = instant });
+        { CustomerId = WellKnownMasterDataIds.UnknownCustomer, FlightNumber = "1234/1234", ScheduledArrivalUtc = instant, ScheduledDepartureUtc = instant });
         result.IsSuccess.ShouldBeTrue(); result.Value.CustomerId.ShouldBe(WellKnownMasterDataIds.UnknownCustomer);
         result.Value.ScheduledArrivalUtc.ShouldBe(instant); result.Value.ScheduledDepartureUtc.ShouldBe(instant);
     }
 
     [Fact]
+    public async Task Existing_legacy_number_allows_creation_replay_and_schedule_corrections_only_for_the_same_customer()
+    {
+        await using var f = new Fixture();
+        var id = Guid.NewGuid();
+        var created = await f.CreateAsync(id);
+        var saved = await f.ReadAsync(id);
+        var legacy = f.Input with { FlightNumber = "FERRY-1" };
+        // Simulate a row and its creation receipt saved under the previous numbering rules.
+        f.Db.Entry(saved.FlightNumber!).Property(number => number.Value).CurrentValue = legacy.FlightNumber!;
+        f.Db.Entry(saved).Property(flight => flight.AdHocCreationFingerprint).CurrentValue =
+            MobileAdHocFlights.Fingerprint(f.Owner.StationId, new(legacy.CustomerId, legacy.FlightNumber, saved.Schedule, true));
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+
+        (await f.CreateAsync(id, legacy with { FlightNumber = " ferry-1 " })).Value.FlightNumber.ShouldBe(legacy.FlightNumber);
+        f.Writes.SaveCalls.ShouldBe(1);
+        var corrected = legacy with { ScheduledDepartureUtc = Now.AddHours(2) };
+        var updated = await f.UpdateAsync(id, corrected, created.Value.RowVersion);
+        updated.Value.FlightNumber.ShouldBe(legacy.FlightNumber);
+        updated.Value.ScheduledDepartureUtc.ShouldBe(corrected.ScheduledDepartureUtc);
+        var otherCustomer = corrected with { CustomerId = Guid.NewGuid() };
+        (await f.UpdateAsync(id, otherCustomer, updated.Value.RowVersion)).Error.Code.ShouldBe("Operations.FlightNumber.InvalidFormat");
+        f.Writes.SaveCalls.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Original_creation_retry_acknowledges_after_details_and_foreign_work_change_without_replacing_current_values()
     {
-        await using var f = new Fixture(); var id = Guid.NewGuid(); var original = f.Input with { FlightNumber = " ferry-1 " };
+        await using var f = new Fixture(); var id = Guid.NewGuid(); var original = f.Input with { FlightNumber = "ferry1" };
         var first = await f.CreateAsync(id, original); first.IsSuccess.ShouldBeTrue();
         var fingerprint = (await f.ReadAsync(id)).AdHocCreationFingerprint;
         f.Clock.UtcNow = Now.AddMinutes(1);
@@ -92,7 +140,7 @@ public sealed class MobileAdHocFlightTests
         var updated = await f.UpdateAsync(id, changed, first.Value.RowVersion); updated.IsSuccess.ShouldBeTrue();
         await f.SeedWorkAsync(id, "service"); var before = await f.ReadAsync(id); var writes = f.Writes.SaveCalls;
 
-        var replay = await f.CreateAsync(id, original with { FlightNumber = "FERRY-1" });
+        var replay = await f.CreateAsync(id, original with { FlightNumber = "FERRY1" });
 
         replay.IsSuccess.ShouldBeTrue(); replay.Value.FlightNumber.ShouldBe("CHARTER"); replay.Value.CustomerId.ShouldBe(changed.CustomerId);
         replay.Value.CreatedAtUtc.ShouldBe(first.Value.CreatedAtUtc); replay.Value.CanEditFlightDetails.ShouldBeFalse();
@@ -187,7 +235,7 @@ public sealed class MobileAdHocFlightTests
         public MobileFlightScopeContext Owner { get; }
         public Clock Clock { get; } = new();
         public WorkUserNames Names { get; } = new();
-        public SaveMobileAdHocFlightDetailsRequest Input { get; } = new(Guid.NewGuid(), "FERRY-1", Now, Now.AddHours(1));
+        public SaveMobileAdHocFlightDetailsRequest Input { get; } = new(Guid.NewGuid(), "FERRY1", Now, Now.AddHours(1));
 
         public Fixture()
         {

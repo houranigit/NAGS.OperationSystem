@@ -37,7 +37,7 @@
             <PortalOperationFormField Label="Customer" Required="true" Icon="business" Validation="@validation" Field="@CustomerField">
                 <RadzenDropDown TValue="Guid?" Data="@customers" TextProperty="@nameof(CustomerOption.Name)"
                                 ValueProperty="@nameof(CustomerOption.Id)" @bind-Value="customerId"
-                                @bind-Value:after="@(() => validation.ClearField(CustomerField))"
+                                @bind-Value:after="ChangeCustomer"
                                 Placeholder="Select customer" AllowFiltering="true"
                                 FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@FieldsDisabled"
                                 aria-label="Customer" aria-required="true" aria-invalid="@validation.InvalidAttribute(CustomerField)"
@@ -46,7 +46,7 @@
             <PortalOperationFormField Label="Flight number" Required="@isFlight" Validation="@validation" Field="@NumberField">
                 <RadzenTextBox @bind-Value="flightNumber" @bind-Value:after="@(() => validation.ClearField(NumberField))"
                                Immediate="true" MaxLength="12" Disabled="@FieldsDisabled"
-                               Placeholder="e.g. AB123" aria-required="@(isFlight ? "true" : null)" aria-invalid="@validation.InvalidAttribute(NumberField)"
+                               Placeholder="e.g. AB123 or 1234/1234" aria-required="@(isFlight ? "true" : null)" aria-invalid="@validation.InvalidAttribute(NumberField)"
                                aria-describedby="@validation.DescriptionId(NumberField)" />
             </PortalOperationFormField>
             @if (arrivalTime is not null && departureTime is not null)

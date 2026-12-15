@@ -94,8 +94,8 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val customer = customers.firstOrNull { it.id == customerId }
     fun planningTime(local: String, original: String?): String? =
         local.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, original, zone) }
-    val input = AdHocFlightInput(customerId, flightNumber, planningTime(sta, initialFlight.scheduledArrivalUtc),
-        planningTime(std, initialFlight.scheduledDepartureUtc), isFlight).normalized()
+    val input = AdHocFlightInput(customerId, flightNumber.takeIf(String::isNotBlank), planningTime(sta, initialFlight.scheduledArrivalUtc),
+        planningTime(std, initialFlight.scheduledDepartureUtc), isFlight)
     val baseline = initialFlight.adHocPlanningInput()
     val requestedInWindow = isWithinFlightPlanningWindow(input.scheduledArrivalUtc, input.scheduledDepartureUtc,
         java.time.Instant.now(), isFlight)
@@ -114,14 +114,22 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
             canSaveServices = station.canSaveServices, canSaveTasks = station.canSaveTasks, allowedServiceIds = station.allowedServiceIds,
             canSaveFlightResources = station.canSaveFlightResources) }
         ?: initialFlight
-    val flight = editorFlight.copy(customerId = customerId, customerName = customer?.name ?: initialFlight.customerName,
-        customerIataCode = customer?.iataCode ?: initialFlight.customerIataCode, flightNumber = input.flightNumber,
+    val saveBase = editorFlight.copy(customerName = customer?.name ?: initialFlight.customerName,
+        customerIataCode = if (customer != null) customer.iataCode else initialFlight.customerIataCode.takeIf { customerId == initialFlight.customerId },
+        canEditFlightDetails = editable)
+    val flight = saveBase.copy(customerId = customerId, flightNumber = input.flightNumber,
         scheduledArrivalUtc = input.scheduledArrivalUtc?.takeIf(String::isNotBlank),
         scheduledDepartureUtc = input.scheduledDepartureUtc?.takeIf(String::isNotBlank),
         isFlight = isFlight, canSaveFlightResources = editorFlight.canSaveFlightResources && scopeValid,
         canSaveArrival = editorFlight.canSaveArrival && scopeValid, canSaveDeparture = editorFlight.canSaveDeparture && scopeValid,
-        canSaveServices = editorFlight.canSaveServices && scopeValid, canSaveTasks = editorFlight.canSaveTasks && scopeValid,
-        canEditFlightDetails = editable)
+        canSaveServices = editorFlight.canSaveServices && scopeValid, canSaveTasks = editorFlight.canSaveTasks && scopeValid)
+    val customerError = if (!validArrivalId(customerId)) stringResource(R.string.adhoc_customer_required) else null
+    val numberError = when (input.flightNumberError(saveBase)) {
+        AdHocFlightNumberError.Required -> stringResource(R.string.adhoc_flight_number_required)
+        AdHocFlightNumberError.InvalidFormat -> stringResource(R.string.adhoc_flight_number_format)
+        AdHocFlightNumberError.TooLong -> stringResource(R.string.adhoc_flight_number_length)
+        null -> null
+    }
     val stationValidation = stringResource(R.string.adhoc_verify_station)
     val windowValidation = stringResource(R.string.adhoc_window_error)
     FlightOperationsForm(flight, aircraft, viewModel::customerLogo, onClose, catalogs = catalogs.forStation(flight.stationId),
@@ -152,13 +160,12 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         onReviewServices = { viewModel.reviewFlightInput(flight.id) }, onReviewTasks = { viewModel.reviewFlightInput(flight.id) },
         loadServiceAttachment = viewModel::serviceAttachment, loadPendingServiceAttachment = viewModel::pendingServiceAttachment,
         loadTaskAttachment = viewModel::taskAttachment, loadPendingTaskAttachment = viewModel::pendingTaskAttachment,
-        onSaveBatch = { saveSections -> repository.save(editorFlight.copy(customerName = flight.customerName,
-            customerIataCode = flight.customerIataCode, canEditFlightDetails = editable), input, saveSections) },
+        onSaveBatch = { saveSections -> repository.save(saveBase, input, saveSections) },
         onSaveReviewed = viewModel::saveReviewed, onDiscardReviewed = { viewModel.discardReviewed(flight.id, it) },
         initialNavigationKey = initialNavigationKey,
         identityHasChanges = initialFlight.rowVersion == LOCAL_ADHOC_VERSION || input != baseline || pending != null,
         identityValidation = { attempted = true; if (!scopeValid) stationValidation
-            else input.validationMessage() ?: if (!requestedInWindow) windowValidation else null },
+            else customerError ?: numberError ?: input.validationMessage(saveBase) ?: if (!requestedInWindow) windowValidation else null },
         identityContent = if (!initialFlight.canEditFlightDetails && initialFlight.rowVersion != LOCAL_ADHOC_VERSION) null else { {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.adhoc_flight_details), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
@@ -179,17 +186,19 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
                     }
                     FlightFormChoiceRow(stringResource(R.string.adhoc_customer), (customer?.name ?: initialFlight.customerName).ifBlank { stringResource(R.string.flight_form_required_field) }, stringResource(R.string.adhoc_choose_customer),
                         isPlaceholder = customerId.isBlank(), enabled = editable,
-                        errorMessage = if (attempted && !validArrivalId(customerId)) stringResource(R.string.adhoc_customer_required) else null,
+                        errorMessage = customerError.takeIf { attempted },
                         onClick = { picker = "customer" })
                     FlightFormDivider()
-                    FlightFormTextRow(stringResource(R.string.home_search_flight_number), flightNumber, { flightNumber = it.uppercase(Locale.ROOT) },
+                    FlightFormTextRow(stringResource(R.string.home_search_flight_number), flightNumber, { value ->
+                        // Preserve invalid input for validation instead of folding non-ASCII letters into ASCII.
+                        flightNumber = if (value.all { it.code < 128 }) value.uppercase(Locale.ROOT) else value
+                    },
                         if (isFlight) stringResource(R.string.flight_form_required_field) else "",
-                        enabled = editable, errorMessage = if (attempted && isFlight && flightNumber.isBlank()) stringResource(R.string.adhoc_flight_number_required)
-                            else if (attempted && flightNumber.trim().length > 12) stringResource(R.string.adhoc_flight_number_length) else null)
+                        enabled = editable, errorMessage = numberError.takeIf { attempted })
                     FlightFormDivider()
                     FlightFormDateTimeField(sta, "STA", stringResource(R.string.adhoc_choose_sta), enabled = editable,
                         errorMessage = if (attempted && !validSta) stringResource(R.string.adhoc_sta_invalid)
-                            else if (attempted && input.validationMessage() == null && !requestedInWindow) stringResource(R.string.adhoc_window_hint) else null,
+                            else if (attempted && input.validationMessage(saveBase) == null && !requestedInWindow) stringResource(R.string.adhoc_window_hint) else null,
                         onClear = if (isFlight) null else { { sta = ""; staEdited = true } },
                         onClick = { picker = "sta" })
                     FlightFormDivider()

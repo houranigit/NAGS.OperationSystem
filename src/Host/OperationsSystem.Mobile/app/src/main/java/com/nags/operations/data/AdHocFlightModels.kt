@@ -4,6 +4,15 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
+private val flightIdentifier = Regex("[0-9]{1,4}(?:/[0-9]{1,4})?|[0-9]*[A-Za-z][A-Za-z0-9]*")
+private val numericFlightNumber = Regex("[0-9]{1,4}(?:[A-Za-z]|/[0-9]{1,4})?")
+
+internal enum class AdHocFlightNumberError(val message: String) {
+    Required("Enter a flight number."),
+    InvalidFormat("Use letters with optional digits, 1–4 digits, or a route such as 1234/1234. Spaces are not allowed."),
+    TooLong("Flight number must be at most 12 characters including the customer code.")
+}
+
 @Serializable
 data class AdHocFlightInput(
     val customerId: String,
@@ -18,13 +27,34 @@ data class AdHocFlightInput(
         scheduledDepartureUtc = normalizedPlanningTime(scheduledDepartureUtc),
     )
 
-    fun validationMessage(): String? {
+    internal fun flightNumberError(flight: FlightDetail?): AdHocFlightNumberError? {
+        if (flightNumber.isNullOrBlank()) return if (isFlight) AdHocFlightNumberError.Required else null
+        // An existing number may predate the scheduling rules. Keep unrelated work editable.
+        if (flight != null && flight.rowVersion != LOCAL_ADHOC_VERSION && customerId.equals(flight.customerId, ignoreCase = true) &&
+            flightNumber.equals(flight.flightNumber, ignoreCase = true)) return null
+        if (flightNumber.length > 12) return AdHocFlightNumberError.TooLong
+        if (flightNumber.any { it.code > 127 }) return AdHocFlightNumberError.InvalidFormat
+
+        val prefix = flight?.customerIataCode.orEmpty().trim()
+        val identifier = if (prefix.isNotEmpty() && flightNumber.startsWith(prefix, ignoreCase = true)) {
+            val suffix = flightNumber.drop(prefix.length)
+            // A code such as 12 can also be the first leg of the complete route 12/1.
+            if (flightIdentifier.matches(suffix) || !numericFlightNumber.matches(flightNumber)) suffix else flightNumber
+        } else flightNumber
+        return when {
+            !flightIdentifier.matches(identifier) -> AdHocFlightNumberError.InvalidFormat
+            prefix.length + identifier.length > 12 -> AdHocFlightNumberError.TooLong
+            else -> null
+        }
+    }
+
+    fun validationMessage(flight: FlightDetail? = null): String? {
+        val numberError = flightNumberError(flight)
         val arrival = scheduledArrivalUtc?.let { runCatching { parseFlightInstant(it) }.getOrNull() }
         val departure = scheduledDepartureUtc?.let { runCatching { parseFlightInstant(it) }.getOrNull() }
         return when {
             !validArrivalId(customerId) -> "Select a customer."
-            isFlight && flightNumber.isNullOrBlank() -> "Enter a flight number."
-            (flightNumber?.length ?: 0) > 12 -> "Flight number must be at most 12 characters."
+            numberError != null -> numberError.message
             (isFlight || scheduledArrivalUtc != null) && arrival == null -> "Choose a valid scheduled arrival."
             (isFlight || scheduledDepartureUtc != null) && departure == null -> "Choose a valid scheduled departure."
             arrival != null && departure != null && departure < arrival -> "Scheduled departure cannot be before scheduled arrival."

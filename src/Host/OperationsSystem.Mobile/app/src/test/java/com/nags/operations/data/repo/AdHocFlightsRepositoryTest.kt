@@ -71,6 +71,47 @@ class AdHocFlightsRepositoryTest {
         assertNull(restored.scheduledArrivalUtc)
         assertNull(restored.scheduledDepartureUtc)
         assertNotNull(input.copy(isFlight = true).validationMessage())
+        assertNotNull(input.copy(flightNumber = "12//1").validationMessage())
+    }
+
+    @Test fun invalidFlightNumbersCannotBeQueuedOfflineOrSaveDependentWork() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        f.online = false
+        val flight = repo.newFlight(f.id, f.input).copy(customerIataCode = "SV")
+        for (number in listOf("SV", "12345", "SV12345", "AB/1", "12/12345", "12//34", " 123", "123 ", "AB 12",
+            "AB-12", "١٢٣", "ß", "ABCDEFGHIJK")) {
+            val result = runCatching { repo.save(flight, f.input.copy(flightNumber = number)) { fail("Saved dependent work") } }
+            assertTrue(number, result.exceptionOrNull() is IllegalStateException)
+        }
+        assertNull(repo.row(f.id))
+        assertEquals(0, f.scheduled)
+
+        repo.save(flight, f.input.copy(flightNumber = "ab123")) {}
+        assertEquals("AB123", repo.localFlight(f.id)!!.flightNumber)
+    }
+
+    @Test fun adHocValidationCountsTheCustomerCodeOnceAndAcceptsCompleteNumericRoutes() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        val flight = repo.newFlight(f.id, f.input)
+        for ((code, number) in listOf("SV" to "1234", "SV" to "sv1234/1234", "SV" to "SVabcdefghij", "SV" to "abcdefghij",
+            "12" to "12/1", "5Y" to "5Y", null to "ABCDEFGHIJKL")) {
+            assertNull(number, f.input.copy(flightNumber = number).validationMessage(flight.copy(customerIataCode = code)))
+        }
+    }
+
+    @Test fun unchangedLegacyNumberIsAllowedOnlyForTheOriginalCustomer() {
+        val f = Fixture()
+        val input = f.input.copy(flightNumber = "A-123")
+        val existing = f.ack(f.id, input, f.v1)
+        assertNull(input.validationMessage(existing))
+        assertNull(input.copy(flightNumber = "a-123").validationMessage(existing))
+        assertNotNull(input.copy(customerId = "55555555-5555-5555-5555-555555555555").validationMessage(existing))
+        assertNotNull(input.copy(flightNumber = "A-124").validationMessage(existing))
+        assertNotNull(input.validationMessage(existing.copy(rowVersion = LOCAL_ADHOC_VERSION)))
     }
 
     @Test fun lostCreationResponseRetriesTheExactOriginalFingerprintBeforeAnyNewPlanningDetails() = runBlocking {
@@ -82,7 +123,7 @@ class AdHocFlightsRepositoryTest {
         f.createHandler = { _, _ -> throw IOException("Lost response") }
         assertTrue(repo.syncPending())
         val frozen = repo.row(f.id)!!.attemptInputJson
-        val correction = f.input.copy(flightNumber = " edited ")
+        val correction = f.input.copy(flightNumber = "edited")
         repo.save(flight, correction) {}
         assertEquals(frozen, repo.row(f.id)!!.attemptInputJson)
         f.createHandler = { id, input -> f.ack(id, input, f.v1) }
