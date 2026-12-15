@@ -639,6 +639,17 @@ class FlightsViewModel internal constructor(
         }
     }
 
+    internal fun openExistingFlight(id: String, page: ExistingFlightPage) {
+        if (page == ExistingFlightPage.Search) {
+            openSearch()
+            setSearch("")
+        } else {
+            closeSearch()
+            setCategory(checkNotNull(page.tab))
+        }
+        openFlight(id)
+    }
+
     fun openFlight(id: String) {
         detailJob?.cancel()
         _state.update { current ->

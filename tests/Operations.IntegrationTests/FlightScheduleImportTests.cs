@@ -113,7 +113,8 @@ public sealed partial class FlightVisibilityScopeTests
         using var workbook = new XLWorkbook(template);
         var sheet = workbook.Worksheet(ScheduleSheet);
         SetImportRow(sheet, 2, choices, "abc12");
-        SetImportRow(sheet, 3, choices, "ABC12");
+        SetImportRow(sheet, 3, choices, "ABC13");
+        sheet.Cell("I3").Value = TimeSpan.FromHours(13);
         SetImportRow(sheet, 4, choices, "3142");
         sheet.Cell(4, 7).Value = "24:01";
         sheet.Cell(4, 10).Value = $"{choices.Service}, {choices.Service}";
@@ -122,6 +123,7 @@ public sealed partial class FlightVisibilityScopeTests
         sheet.Cell("K3").FormulaA1 = "J3";
         sheet.Cell("K4").Value = "Unlisted service";
         SetImportRow(sheet, 5, choices, "3143");
+        sheet.Cell("G5").Value = TimeSpan.FromHours(9);
         SetImportRow(sheet, 6, choices, "3144");
         sheet.Cell(6, 8).Value = new DateTime(2030, 4, 1);
 
@@ -201,8 +203,9 @@ public sealed partial class FlightVisibilityScopeTests
         (await ReadImportResultAsync(saved, HttpStatusCode.OK)).CreatedCount.ShouldBe(1);
         using var duplicateResponse = await UploadImportWorkbookAsync(admin, corrected, $"{ImportPath}/preview");
         var duplicate = (await ReadPreviewAsync(duplicateResponse)).Rows.ShouldHaveSingleItem();
-        duplicate.Issues.ShouldContain(issue => issue.Code == "Operations.FlightImport.DuplicateExisting");
-        (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem();
+        var existing = (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem();
+        duplicate.Issues.ShouldContain(issue => issue.Code == "Operations.FlightImport.DuplicateExisting" &&
+            issue.ExistingFlightId == existing.Id && issue.ExistingFlightNumber == existing.FlightNumber);
     }
 
     [Fact]
@@ -216,6 +219,7 @@ public sealed partial class FlightVisibilityScopeTests
         var sheet = workbook.Worksheet(ScheduleSheet);
         SetImportRow(sheet, 2, choices, "0011");
         SetImportRow(sheet, 4, choices, "BAD%");
+        sheet.Cell("G2").Value = TimeSpan.FromHours(8);
         SetImportRow(sheet, 6, choices, "0016");
         var original = SaveWorkbook(workbook);
 
@@ -238,7 +242,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "0016",
             ScheduledArrivalUtc = new DateTimeOffset(2030, 4, 2, 10, 0, 0, TimeSpan.Zero),
-            ScheduledDepartureUtc = new DateTimeOffset(2030, 4, 2, 12, 0, 0, TimeSpan.Zero),
+            ScheduledDepartureUtc = new DateTimeOffset(2030, 4, 2, 13, 0, 0, TimeSpan.Zero),
             PlannedServiceIds = new[] { refs.ServiceId }
         });
         concurrentFlight.StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -272,6 +276,8 @@ public sealed partial class FlightVisibilityScopeTests
 
         failedSheet.Cell("C4").Value = "0014";
         failedSheet.Cell("C6").Value = "0017";
+        failedSheet.Cell("G4").Value = TimeSpan.FromHours(9);
+        failedSheet.Cell("G6").Value = TimeSpan.FromHours(11);
         using var correctedImport = await UploadImportWorkbookAsync(admin, SaveWorkbook(failedWorkbook));
         var corrected = await ReadImportResultAsync(correctedImport, HttpStatusCode.OK);
         corrected.CreatedCount.ShouldBe(2);
@@ -496,7 +502,8 @@ public sealed partial class FlightVisibilityScopeTests
     private sealed record ImportOption(Guid Id, string Name, string? IataCode);
     private sealed record ImportChoices(string Station, string Customer, string Service, string OperationType, string? AircraftType = null);
     private sealed record ImportResult(int CreatedCount, IReadOnlyList<ImportIssue> Issues);
-    private sealed record ImportIssue(int Row, string? Column, string Code, string Message);
+    private sealed record ImportIssue(int Row, string? Column, string Code, string Message,
+        Guid? ExistingFlightId, string? ExistingFlightNumber);
     private sealed record ImportPreview(IReadOnlyList<ImportPreviewRow> Rows, string? ReadyToken);
     private sealed record ImportPreviewRow(int Row, string? Station, string? FlightNumber, IReadOnlyList<string> Services,
         IReadOnlyList<ImportIssue> Issues);

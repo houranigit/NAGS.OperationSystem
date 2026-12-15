@@ -22,7 +22,7 @@ import com.nags.operations.ui.theme.LoadingIndicatorGray
 /** New AdHoc identity and normal operational input share one durable local Save. */
 @Composable
 internal fun AdHocFlightShell(graph: com.nags.operations.AppGraph, factory: com.nags.operations.ui.AppViewModelFactory,
-    onClose: () -> Unit, flightId: String? = null) {
+    onClose: () -> Unit, onOpenExistingFlight: (String, String) -> Unit, flightId: String? = null) {
     val id = rememberSaveable(flightId) { flightId ?: java.util.UUID.randomUUID().toString() }
     val viewModel: com.nags.operations.ui.flights.FlightsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
         key = "adhoc:$id", factory = factory)
@@ -47,7 +47,7 @@ internal fun AdHocFlightShell(graph: com.nags.operations.AppGraph, factory: com.
         catch (failure: Exception) { error = failure.userMessage() }
     }
     val loaded = flight
-    if (loaded != null) com.nags.operations.ui.flights.AdHocFlightEditor(viewModel, loaded, onClose)
+    if (loaded != null) com.nags.operations.ui.flights.AdHocFlightEditor(viewModel, loaded, onClose, onOpenExistingFlight)
     else Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
         androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") }
         if (error != null) com.nags.operations.ui.components.InlineNotice(checkNotNull(error),

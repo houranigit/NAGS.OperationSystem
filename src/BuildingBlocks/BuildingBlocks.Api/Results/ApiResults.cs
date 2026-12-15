@@ -50,6 +50,10 @@ public static class ApiResults
         _ => "An unexpected error occurred"
     };
 
-    private static Dictionary<string, object?> CodeExtension(Error error) =>
-        new() { ["code"] = error.Code };
+    private static Dictionary<string, object?> CodeExtension(Error error)
+    {
+        var extensions = error.Extensions is null ? [] : new Dictionary<string, object?>(error.Extensions);
+        extensions["code"] = error.Code;
+        return extensions;
+    }
 }

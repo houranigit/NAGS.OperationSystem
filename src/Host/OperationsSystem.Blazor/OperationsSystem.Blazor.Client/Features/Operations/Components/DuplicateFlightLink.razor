@@ -1,0 +1,57 @@
+@inject AuthSession Auth
+@inject DialogService Dialogs
+
+@if (Flight is { } existing && CanOpen)
+{
+    <button type="button" class="duplicate-flight-link" aria-haspopup="dialog" disabled="@(Disabled || opening)"
+            @onclick="@(() => OpenAsync(existing))">
+        Open existing flight @existing.ExistingFlightNumber
+    </button>
+}
+
+@code {
+    [Parameter, EditorRequired] public DuplicateFlight? Flight { get; set; }
+    [Parameter] public bool FromWorkOrders { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private bool opening;
+    private bool OpenWorkOrder => FromWorkOrders || Flight?.ExistingFlightIsDiscoveryOnly == true ||
+        !Auth.HasPermission(OperationsPermissions.FlightsSchedule) && !Auth.HasPermission(OperationsPermissions.FlightsUpdate);
+    private bool CanOpen => Auth.HasPermission(OperationsPermissions.FlightsView) &&
+        (!OpenWorkOrder || Auth.IsSystemAdministrator ||
+            Auth.User is { UserType: UserTypes.StationStaff, ExternalReferenceId: not null } &&
+            (Auth.HasPermission(OperationsPermissions.FlightsOperate) || Auth.HasPermission(OperationsPermissions.FlightsApprove)));
+
+    private async Task OpenAsync(DuplicateFlight flight)
+    {
+        if (Disabled || opening || !CanOpen)
+            return;
+
+        opening = true;
+        try
+        {
+            if (OpenWorkOrder)
+            {
+                var canOperate = Auth.HasPermission(OperationsPermissions.FlightsOperate);
+                await Dialogs.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.ExistingFlightNumber}", new()
+                {
+                    [nameof(PortalFlightWorkDialog.FlightId)] = flight.ExistingFlightId,
+                    [nameof(PortalFlightWorkDialog.ViewOnly)] = !canOperate,
+                    [nameof(PortalFlightWorkDialog.AdministratorEntry)] = Auth.IsSystemAdministrator && canOperate
+                }, PortalWorkDialogLayout.CreateOptions());
+            }
+            else
+            {
+                await Dialogs.OpenAsync<ScheduleFlightDialog>("Flight details", new()
+                {
+                    [nameof(ScheduleFlightDialog.FlightId)] = flight.ExistingFlightId,
+                    [nameof(ScheduleFlightDialog.ViewOnly)] = true
+                }, new DialogOptions { Width = "760px" });
+            }
+        }
+        finally
+        {
+            opening = false;
+        }
+    }
+}

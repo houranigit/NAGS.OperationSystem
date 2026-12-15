@@ -22,7 +22,8 @@ using Operations.Domain.ValueObjects;
 namespace Operations.Application.Features.Flights;
 
 public sealed record GetMobileAdHocFlightContextQuery : IQuery<MobileAdHocFlightContextDto>;
-public sealed record CreateMobileAdHocFlightCommand(Guid FlightId, SaveMobileAdHocFlightDetailsRequest Input) : ICommand<FlightDetailDto>;
+public sealed record CheckMobileAdHocArrivalQuery(Guid FlightId, SaveMobileAdHocFlightDetailsRequest Input) : IQuery<bool>;
+public sealed record CreateMobileAdHocFlightCommand(Guid FlightId, SaveMobileAdHocFlightDetailsRequest Input, bool Portal = false) : ICommand<FlightDetailDto>;
 public sealed record CreatePortalAdHocFlightCommand(Guid FlightId, CreatePortalAdHocFlightRequest Input) : ICommand<CreatedAdHocFlightDto>;
 public sealed record UpdateMobileAdHocFlightDetailsCommand(Guid FlightId, SaveMobileAdHocFlightDetailsRequest Input, byte[] RowVersion) : ICommand<FlightDetailDto>;
 public sealed record UpdatePortalAdHocFlightDetailsCommand(Guid FlightId, SaveMobileAdHocFlightDetailsRequest Input, byte[] RowVersion) : ICommand;
@@ -46,6 +47,27 @@ public sealed class GetMobileAdHocFlightContextQueryHandler(IMobileFlightScope s
     }
 }
 
+public sealed class CheckMobileAdHocArrivalQueryHandler(IOperationsDbContext db, IMobileFlightScope scope, IUserContext user)
+    : IQueryHandler<CheckMobileAdHocArrivalQuery, bool>
+{
+    public async Task<Result<bool>> Handle(CheckMobileAdHocArrivalQuery request, CancellationToken ct)
+    {
+        if (request.FlightId == Guid.Empty) return MobileAdHocFlights.Invalid();
+        var parsed = MobileAdHocFlights.Parse(request.Input);
+        if (parsed.IsFailure) return parsed.Error;
+        var resolved = await scope.ResolveAsync(ct);
+        if (resolved.IsFailure) return resolved.Error;
+        var actor = resolved.Value;
+        var input = parsed.Value;
+        if (!input.IsFlight) return true;
+        var window = MobileAdHocFlights.InWindow(input.Schedule, actor.WindowEndUtc, true);
+        if (window.IsFailure) return window.Error;
+        var duplicate = await FlightArrivalConflicts.CheckAsync(db, actor.StationId, input.CustomerId,
+            [input.Schedule.Sta!.Value], request.FlightId, actor.OperationsScope, user, actor.AsOfUtc, mobile: true, ct);
+        return duplicate is null ? true : duplicate;
+    }
+}
+
 public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMobileFlightScope scope,
     MasterDataResolver resolver, IMasterDataReader masterData, TimeProvider clock, IMobileSyncBroadcaster mobileSync,
     IUserDisplayNameReader? userNames = null, IUserContext? user = null)
@@ -60,7 +82,8 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         var resolved = await scope.ResolveAsync(ct);
         if (resolved.IsFailure) return resolved.Error;
         var actor = resolved.Value;
-        var flight = await CreateAsync(request.FlightId, parsed.Value, actor.StationId, actor.UserId, actor.WindowEndUtc, ct);
+        var flight = await CreateAsync(request.FlightId, parsed.Value, actor.StationId, actor.UserId, actor.WindowEndUtc,
+            actor.OperationsScope, mobile: !request.Portal, ct);
         return flight.IsFailure ? flight.Error : await MobileAdHocFlights.MapAsync(flight.Value, actor, resolver, masterData, userNames, user, ct);
     }
 
@@ -79,14 +102,16 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         var parsed = MobileAdHocFlights.Parse(input.CustomerId, input.FlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, input.IsFlight);
         if (parsed.IsFailure) return parsed.Error;
         var windowEndUtc = clock.GetUtcNow().AddHours(MobileFlightScopeContext.UnrecordedFlightLookaheadHours);
-        var flight = await CreateAsync(request.FlightId, parsed.Value, input.StationId, userId, windowEndUtc, ct);
+        var flight = await CreateAsync(request.FlightId, parsed.Value, input.StationId, userId, windowEndUtc,
+            new OperationsScopeContext(UserType.SystemAdministrator, null, null), mobile: false, ct);
         return flight.IsFailure ? flight.Error : new CreatedAdHocFlightDto(flight.Value.Id, flight.Value.FlightNumber?.Value, flight.Value.IsFlight);
     }
 
     private async Task<Result<Flight>> CreateAsync(Guid flightId, MobileAdHocFlights.ParsedDetails input,
-        Guid stationId, Guid userId, DateTimeOffset windowEndUtc, CancellationToken ct)
+        Guid stationId, Guid userId, DateTimeOffset windowEndUtc, OperationsScopeContext? access, bool mobile, CancellationToken ct)
     {
         var fingerprint = MobileAdHocFlights.Fingerprint(stationId, input);
+        await using var transaction = input.IsFlight ? await db.BeginFlightArrivalWriteAsync(stationId, input.CustomerId, ct) : null;
         var existing = await FindFlightAsync();
         if (existing is not null) return Replay(existing);
         if (await db.IsFlightIdReservedAsync(flightId, ct))
@@ -99,6 +124,9 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         var created = Flight.CreateAdHoc(refs.Customer, refs.Station, refs.OperationType, refs.Number,
             input.Schedule, userId, clock.GetUtcNow(), flightId, fingerprint, input.IsFlight);
         if (created.IsFailure) return created.Error;
+        if (input.IsFlight && await FlightArrivalConflicts.CheckAsync(db, stationId, input.CustomerId, [input.Schedule.Sta!.Value],
+            null, access, user, clock.GetUtcNow(), mobile, ct) is { } duplicate)
+            return duplicate;
         db.Flights.Add(created.Value);
         await FlightActivityRecorder.TouchAsync(db, userId, flightId, clock.GetUtcNow(), ct);
         try { await db.SaveChangesAsync(ct); }
@@ -111,6 +139,7 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
                 return await ReplayOrNotFoundAsync();
             throw;
         }
+        if (transaction is not null) await transaction.CommitAsync(ct);
         FlightServiceWrites.Notify(mobileSync, clock);
         return created.Value;
 
@@ -190,12 +219,21 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
         if (window.IsFailure) return window.Error;
         var references = await MobileAdHocFlights.ReferencesAsync(resolver, details, flight.Station.StationId, ct, flight);
         if (references.IsFailure) return references.Error;
+        var checkArrival = flight.IsFlight && (flight.Customer.CustomerId != details.CustomerId || flight.Schedule.Sta != details.Schedule.Sta);
+        await using var transaction = checkArrival
+            ? await db.BeginFlightArrivalWriteAsync(flight.Station.StationId, details.CustomerId, ct) : null;
+        if (checkArrival && await FlightArrivalConflicts.CheckAsync(db, flight.Station.StationId, details.CustomerId,
+            [details.Schedule.Sta!.Value], flightId, access.PortalScope ?? access.Actor.OperationsScope, user,
+            clock.GetUtcNow(), mobile: !portalOnly, ct) is { } duplicate)
+            return duplicate;
+
         var changed = flight.UpdateAdHocDetails(references.Value.Customer, references.Value.Number, details.Schedule, access.UserId, clock.GetUtcNow());
         if (changed.IsFailure) return changed.Error;
         db.SetOriginalRowVersion(flight, rowVersion);
         await FlightActivityRecorder.TouchAsync(db, access.UserId, flight.Id, clock.GetUtcNow(), ct);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return ConcurrencyErrors.Stale; }
+        if (transaction is not null) await transaction.CommitAsync(ct);
         FlightServiceWrites.Notify(mobileSync, clock);
         return (flight, access);
     }

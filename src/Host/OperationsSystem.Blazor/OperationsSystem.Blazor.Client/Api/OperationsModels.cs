@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace OperationsSystem.Blazor.Client.Api;
 
 // Client-side mirrors of flight scheduling API contracts.
@@ -206,7 +208,33 @@ public sealed record ScheduleFlightsRequestModel(
 
 internal sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<FlightScheduleImportIssue> Issues);
 
-internal sealed record FlightScheduleImportIssue(int? Row, string? Column, string Code, string Message);
+internal sealed record FlightScheduleImportIssue(int? Row, string? Column, string Code, string Message,
+    Guid? ExistingFlightId = null, string? ExistingFlightNumber = null, bool ExistingFlightIsDiscoveryOnly = false)
+{
+    internal DuplicateFlight? ExistingFlight =>
+        Code == "Operations.FlightImport.DuplicateExisting" && ExistingFlightId is { } id && id != Guid.Empty
+            ? new(id, ExistingFlightNumber, ExistingFlightIsDiscoveryOnly)
+            : null;
+}
+
+public sealed record DuplicateFlight(Guid ExistingFlightId, string? ExistingFlightNumber, bool ExistingFlightIsDiscoveryOnly = false)
+{
+    internal static DuplicateFlight? From(ApiException error)
+    {
+        if (error is not { StatusCode: 409, ProblemCode: "Operations.Flight.DuplicateArrival" })
+            return null;
+
+        try
+        {
+            var flight = JsonSerializer.Deserialize<DuplicateFlight>(error.ResponseBody, JsonSerializerOptions.Web);
+            return flight is not null && flight.ExistingFlightId != Guid.Empty ? flight : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
 
 internal sealed record FlightSchedulePreviewResult(IReadOnlyList<FlightSchedulePreviewRow> Rows, string? ReadyToken);
 

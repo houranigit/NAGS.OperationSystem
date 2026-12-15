@@ -5,6 +5,7 @@ using BuildingBlocks.Infrastructure.Messaging;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage;
 using Operations.Application.Abstractions;
 using Operations.Domain.Flights;
 using Operations.Infrastructure.BackgroundJobs;
@@ -27,6 +28,40 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
+
+    public async Task<IDbContextTransaction?> BeginFlightArrivalWriteAsync(
+        Guid stationId, Guid customerId, CancellationToken cancellationToken)
+    {
+        if (!Database.IsRelational())
+            return null;
+
+        var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await LockFlightArrivalsAsync(stationId, customerId, cancellationToken);
+            return transaction;
+        }
+        catch (Exception error)
+        {
+            await transaction.DisposeAsync();
+            if (error is SqlException { Number: 51001 or 1205 })
+                throw new DbUpdateConcurrencyException("Another request is scheduling this flight. Try again.", error);
+            throw;
+        }
+    }
+
+    // Existing data can already contain collisions. Serialize new arrivals for a customer at
+    // one station across single, recurring, import and ad hoc writes without changing old rows.
+    internal Task LockFlightArrivalsAsync(Guid stationId, Guid customerId, CancellationToken cancellationToken)
+    {
+        var resource = $"operations.flight-arrivals:{stationId:N}:{customerId:N}";
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = N'Exclusive',
+                @LockOwner = N'Transaction', @LockTimeout = 10000;
+            IF @result < 0 THROW 51001, 'Flight scheduling is busy. Try again.', 1;
+            """, cancellationToken);
+    }
 
     public Task<bool> IsFlightIdReservedAsync(Guid flightId, CancellationToken cancellationToken) =>
         Set<FlightIdReservation>().AnyAsync(reservation => reservation.FlightId == flightId, cancellationToken);

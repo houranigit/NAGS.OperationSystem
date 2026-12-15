@@ -12,6 +12,7 @@ public sealed record Error
     public string Description { get; }
     public ErrorType Type { get; }
     public IReadOnlyDictionary<string, string[]>? Failures { get; }
+    public IReadOnlyDictionary<string, object?>? Extensions { get; private init; }
 
     private Error(string code, string description, ErrorType type, IReadOnlyDictionary<string, string[]>? failures = null)
     {
@@ -32,8 +33,9 @@ public sealed record Error
     public static Error NotFound(string description, string code = "General.NotFound") =>
         new(code, description, ErrorType.NotFound);
 
-    public static Error Conflict(string description, string code = "General.Conflict") =>
-        new(code, description, ErrorType.Conflict);
+    public static Error Conflict(string description, string code = "General.Conflict",
+        IReadOnlyDictionary<string, object?>? extensions = null) =>
+        new(code, description, ErrorType.Conflict) { Extensions = extensions };
 
     public static Error PreconditionFailed(string description, string code = "General.PreconditionFailed") =>
         new(code, description, ErrorType.PreconditionFailed);

@@ -126,6 +126,7 @@ fun FlightsScreen(
     onSelectTab: (Int) -> Unit = {},
     bottomContentPadding: Dp = 80.dp,
     discoverySource: FlightDiscoverySource? = null,
+    onOpenExistingFlight: (String, String) -> Unit,
     externalPendingFlightId: String? = null,
     externalPendingNavigationKey: String? = null,
     onExternalPendingHandled: () -> Unit = {},
@@ -227,7 +228,9 @@ fun FlightsScreen(
         val flightId = externalPendingFlightId
         val targetKey = externalPendingNavigationKey
         if (flightId != null && targetKey != null) {
-            openPending(flightId, targetKey)
+            val page = ExistingFlightPage.fromKey(targetKey)
+            if (page != null) viewModel.openExistingFlight(flightId, page)
+            else openPending(flightId, targetKey)
             onExternalPendingHandled()
         }
     }
@@ -428,6 +431,7 @@ fun FlightsScreen(
                     val catalogs by viewModel.operationsCatalogs.collectAsStateWithLifecycle(initialValue = FlightOperationsCatalogs())
                     if ((state.detail ?: flight).isAdHocFlight && viewModel.adHocRepository != null) {
                         AdHocFlightEditor(viewModel, state.detail ?: flight, closeForm,
+                            onOpenExistingFlight = { id, key -> closeFlight(); onOpenExistingFlight(id, key) },
                             initialNavigationKey = recordingInitialNavigationKey, progressStatus = progressStatus,
                             pendingReturnsToRamp = pendingReturns.filter { it.flightId == flight.id })
                     } else FlightOperationsForm(state.detail ?: flight, aircraftTypes, viewModel::customerLogo, onClose = closeForm, catalogs = catalogs.forStation(flight.stationId),

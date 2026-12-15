@@ -20,9 +20,12 @@ internal sealed class FlightScheduleImportStore(OperationsDbContext db) : IFligh
             await using var transaction = candidates.Count == 0
                 ? null
                 : await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-            // The update lock prevents concurrent imports from both passing the duplicate check.
+            // Take the same locks as interactive scheduling in a consistent order.
+            foreach (var pair in candidates.Select(c => (c.Key.StationId, c.Key.CustomerId)).Distinct().Order())
+                await db.LockFlightArrivalsAsync(pair.StationId, pair.CustomerId, cancellationToken);
+
             var matches = keys.Count == 0
-                ? new HashSet<FlightScheduleImportKey>()
+                ? new Dictionary<FlightScheduleImportKey, Guid[]>()
                 : await FindMatchesAsync(keys, forWrite: transaction is not null, cancellationToken);
 
             var previouslyImported = new HashSet<int>();
@@ -31,7 +34,7 @@ internal sealed class FlightScheduleImportStore(OperationsDbContext db) : IFligh
             {
                 previouslyImported = await FindPreviousRowsAsync(attemptFlightIds, cancellationToken);
                 accepted = candidates
-                    .Where(candidate => !previouslyImported.Contains(candidate.Row) && !matches.Contains(candidate.Key))
+                    .Where(candidate => !previouslyImported.Contains(candidate.Row) && !matches.ContainsKey(candidate.Key))
                     .ToArray();
             }
             else if (matches.Count > 0)
@@ -47,7 +50,7 @@ internal sealed class FlightScheduleImportStore(OperationsDbContext db) : IFligh
             return new FlightScheduleImportSaveResult(matches, accepted.Select(candidate => candidate.Row).ToArray(),
                 previouslyImported.ToArray());
         }
-        catch (SqlException ex) when (ex.Number == 1205)
+        catch (SqlException ex) when (ex.Number is 1205 or 51001)
         {
             return ImportConflict();
         }
@@ -75,7 +78,9 @@ internal sealed class FlightScheduleImportStore(OperationsDbContext db) : IFligh
         return attemptFlightIds.Where(pair => reservedIds.Contains(pair.Value)).Select(pair => pair.Key).ToHashSet();
     }
 
-    private async Task<IReadOnlySet<FlightScheduleImportKey>> FindMatchesAsync(
+    private sealed record StoredArrival(Guid Id, Guid StationId, Guid CustomerId, DateTimeOffset ArrivalUtc);
+
+    private async Task<IReadOnlyDictionary<FlightScheduleImportKey, Guid[]>> FindMatchesAsync(
         IReadOnlyCollection<FlightScheduleImportKey> keys,
         bool forWrite,
         CancellationToken cancellationToken)
@@ -83,25 +88,22 @@ internal sealed class FlightScheduleImportStore(OperationsDbContext db) : IFligh
         var lockHint = forWrite ? " WITH (UPDLOCK)" : string.Empty;
         // One JSON parameter keeps the exact tuple lookup within SQL Server's parameter limit.
         var sql = $$"""
-            SELECT f.[StationId], f.[CustomerId], f.[FlightNumber] AS [Number],
-                   f.[ScheduledArrivalUtc] AS [ArrivalUtc], f.[ScheduledDepartureUtc] AS [DepartureUtc]
+            SELECT f.[Id], f.[StationId], f.[CustomerId], f.[ScheduledArrivalUtc] AS [ArrivalUtc]
             FROM [operations].[flights] AS f{{lockHint}}
             INNER JOIN OPENJSON({0}) WITH (
                 [StationId] uniqueidentifier,
                 [CustomerId] uniqueidentifier,
-                [Number] nvarchar(12),
-                [ArrivalUtc] datetimeoffset(7),
-                [DepartureUtc] datetimeoffset(7)
+                [ArrivalUtc] datetimeoffset(7)
             ) AS requested ON requested.[StationId] = f.[StationId]
                 AND requested.[CustomerId] = f.[CustomerId]
-                AND requested.[Number] = f.[FlightNumber] COLLATE Latin1_General_100_CI_AS
                 AND requested.[ArrivalUtc] = f.[ScheduledArrivalUtc]
-                AND requested.[DepartureUtc] = f.[ScheduledDepartureUtc]
             WHERE f.[IsFlight] = 1
+            ORDER BY f.[CreatedAtUtc], f.[Id]
             """;
-        var persisted = await db.Database.SqlQueryRaw<FlightScheduleImportKey>(sql, JsonSerializer.Serialize(keys))
+        var persisted = await db.Database.SqlQueryRaw<StoredArrival>(sql, JsonSerializer.Serialize(keys))
             .ToListAsync(cancellationToken);
-        return persisted.Select(key => key with { Number = key.Number.ToUpperInvariant() }).Intersect(keys).ToHashSet();
+        return persisted.GroupBy(row => new FlightScheduleImportKey(row.StationId, row.CustomerId, row.ArrivalUtc))
+            .ToDictionary(group => group.Key, group => group.Select(row => row.Id).ToArray());
     }
 
     private static Error ImportConflict() => Error.Conflict(

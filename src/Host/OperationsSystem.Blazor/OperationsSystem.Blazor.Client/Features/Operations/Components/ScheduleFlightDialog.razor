@@ -30,7 +30,7 @@
                     <div>
                         <strong>Please fix the following errors before continuing</strong>
                         <ul>
-                            <li>@errorMessage</li>
+                            <li>@errorMessage <DuplicateFlightLink Flight="@existingFlight" /></li>
                         </ul>
                     </div>
                     <button type="button" class="opf-message-close" aria-label="Dismiss validation message" @onclick="DismissErrorMessage">
@@ -85,6 +85,7 @@
     private bool isLoading = true;
     private bool isSubmitting;
     private string? errorMessage;
+    private DuplicateFlight? existingFlight;
     private int step;
     private string serviceSearchTerm = string.Empty;
     private string staffSearchTerm = string.Empty;
@@ -513,13 +514,13 @@
         if (index > step && !ScheduleReadOnly)
             return;
 
-        errorMessage = null;
+        DismissErrorMessage();
         step = index;
     }
 
     private void Previous()
     {
-        errorMessage = null;
+        DismissErrorMessage();
         step = Math.Max(0, step - 1);
     }
 
@@ -743,7 +744,7 @@
 
     private void OnFlightTypeChanged()
     {
-        errorMessage = null;
+        DismissErrorMessage();
         if (!model.IsFlight)
         {
             model.ScheduledArrivalUtc = null;
@@ -926,13 +927,18 @@
 
     private void ClearStaffSearch() => staffSearchTerm = string.Empty;
 
-    private void DismissErrorMessage() => errorMessage = null;
+    private void DismissErrorMessage()
+    {
+        errorMessage = null;
+        existingFlight = null;
+    }
 
     private async Task SubmitAsync()
     {
         if (!CanSubmit || isSubmitting || ScheduleReadOnly && !HasRosterChanges)
             return;
 
+        existingFlight = null;
         errorMessage = ScheduleReadOnly ? ValidateAssignments() : Validate();
         if (errorMessage is not null)
             return;
@@ -962,6 +968,7 @@
         catch (ApiException ex)
         {
             errorMessage = ex.ToDisplayMessage("Could not save the flight.");
+            existingFlight = DuplicateFlight.From(ex);
         }
         finally
         {
@@ -1005,15 +1012,7 @@
 
     private async Task UpdateAsync(Guid id)
     {
-        var version = rowVersion ?? string.Empty;
-
-        if (model.IsFlight && original is not null && !string.Equals(original.FlightNumber, model.FlightNumber, StringComparison.OrdinalIgnoreCase))
-        {
-            await Operations.ChangeFlightNumberAsync(id, new ChangeFlightNumberRequestModel(model.FlightNumber), version);
-            var refreshed = await Operations.GetFlightAsync(id);
-            version = refreshed.RowVersion;
-        }
-
+        var numberUnchanged = model.IsFlight && string.Equals(original?.FlightNumber, model.FlightNumber, StringComparison.OrdinalIgnoreCase);
         await Operations.UpdateFlightAsync(id, new UpdateScheduledFlightRequestModel(
             model.CustomerId,
             model.StationId,
@@ -1024,7 +1023,7 @@
             model.PlannedServiceIds.ToList(),
             CanAssignStaff ? AssignmentIdsForSave() : null,
             model.IsFlight,
-            model.IsFlight ? null : NumberForSave), version);
+            numberUnchanged ? null : NumberForSave), rowVersion!);
     }
 
     private string? NumberForSave => model.IsFlight || !string.IsNullOrWhiteSpace(model.FlightNumber)

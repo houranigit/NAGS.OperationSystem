@@ -16,6 +16,28 @@ namespace OperationsSystem.Blazor.UnitTests.Operations;
 
 public sealed class PortalFlightAccessTests
 {
+    [Fact]
+    public async Task Duplicate_links_require_a_visible_existing_flight_and_the_expected_error_code()
+    {
+        var details = Flight(unassigned: true);
+        var issue = JsonSerializer.Deserialize<FlightScheduleImportIssue>(JsonSerializer.Serialize(new
+        {
+            row = 5, code = "Operations.FlightImport.DuplicateExisting", message = "Flight already exists.",
+            existingFlightId = details.Id, existingFlightNumber = details.FlightNumber, existingFlightIsDiscoveryOnly = true
+        }), JsonSerializerOptions.Web)!;
+        var html = await RenderAsync<DuplicateFlightLink>(details, new()
+        {
+            [nameof(DuplicateFlightLink.Flight)] = issue.ExistingFlight
+        });
+
+        html.ShouldContain("Open existing flight SV100");
+        html.ShouldContain("type=\"button\"");
+        (issue with { Code = "Operations.FlightImport.DuplicateWorkbook" }).ExistingFlight.ShouldBeNull();
+        (issue with { ExistingFlightId = null }).ExistingFlight.ShouldBeNull();
+        DuplicateFlight.From(new ApiException(409, """{"code":"Operations.Flight.DuplicateArrival"}""")).ShouldBeNull();
+        DuplicateFlight.From(new ApiException(409, """{"code":"Operations.Flight.DuplicateArrival","existingFlightId":"bad"}""")).ShouldBeNull();
+    }
+
     [Theory]
     [InlineData("SV", "1234/1234", true, true)]
     [InlineData("SV", "sv123/4", true, true)]

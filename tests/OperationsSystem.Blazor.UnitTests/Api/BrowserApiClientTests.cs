@@ -41,6 +41,18 @@ public sealed class BrowserApiClientTests
     }
 
     [Fact]
+    public async Task Station_staff_ad_hoc_creation_requests_portal_scoped_duplicate_details()
+    {
+        var runtime = new CapturingDownloadJsRuntime();
+        var operations = new OperationsApiClient(NewClient(runtime));
+        var id = Guid.NewGuid();
+
+        await operations.CreateAdHocFlightAsync(id, new AdHocFlightDetails(Guid.NewGuid(), "123", null, null), CancellationToken.None);
+
+        runtime.Arguments![1].ShouldBe($"/operations/flights/mobile/adhoc/{id}?portal=true");
+    }
+
+    [Fact]
     public async Task Flight_grid_query_preserves_filters_and_sort()
     {
         var runtime = new CapturingDownloadJsRuntime { Response = "{\"items\":[],\"page\":1,\"pageSize\":25,\"totalCount\":0}" };

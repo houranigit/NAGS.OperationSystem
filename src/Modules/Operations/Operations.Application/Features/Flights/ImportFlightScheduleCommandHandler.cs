@@ -19,6 +19,7 @@ public sealed class ImportFlightScheduleCommandHandler(
     IOperationsScope scope,
     IFlightSchedulingCatalogReader masterData,
     IFlightScheduleImportStore store,
+    IOperationsDbContext db,
     TimeProvider clock,
     IMobileSyncBroadcaster mobileSync) : ICommandHandler<ImportFlightScheduleCommand, FlightScheduleImportResult>,
     IQueryHandler<PreviewFlightScheduleQuery, FlightScheduleImportResult>,
@@ -81,8 +82,8 @@ public sealed class ImportFlightScheduleCommandHandler(
         foreach (var group in groups.Where(group => group.Count() > 1))
         {
             foreach (var row in group)
-                issues.Add(new(row, Columns.FlightNumber, "Operations.FlightImport.DuplicateWorkbook",
-                    "Another row in this workbook has the same station, customer, flight number, arrival and departure."));
+                issues.Add(new(row, Columns.ArrivalTime, "Operations.FlightImport.DuplicateWorkbook",
+                    "Another row in this workbook has the same customer, station and scheduled arrival time."));
         }
 
         var createdCount = 0;
@@ -105,11 +106,20 @@ public sealed class ImportFlightScheduleCommandHandler(
             createdCount = saved.Value.SavedRows.Count;
             importedRows.UnionWith(saved.Value.SavedRows);
             importedRows.UnionWith(saved.Value.PreviouslyImportedRows);
-            foreach (var key in saved.Value.Matches)
+            if (saved.Value.Matches.Count > 0)
             {
-                foreach (var row in groups[key].Where(row => !importedRows.Contains(row)))
-                    issues.Add(new(row, Columns.FlightNumber, "Operations.FlightImport.DuplicateExisting",
-                        "A flight already exists with this station, customer, flight number, arrival and departure."));
+                var access = await scope.ResolveAsync(cancellationToken);
+                if (access.IsFailure) return access.Error;
+                var ids = saved.Value.Matches.Values.SelectMany(matches => matches).ToArray();
+                var links = await FlightArrivalConflicts.VisibleLinksAsync(db, ids, access.Value, user, now,
+                    mobile: false, cancellationToken);
+                foreach (var (key, matches) in saved.Value.Matches)
+                {
+                    var link = matches.Select(id => links.GetValueOrDefault(id)).FirstOrDefault(item => item is not null);
+                    foreach (var row in groups[key].Where(row => !importedRows.Contains(row)))
+                        issues.Add(new(row, Columns.ArrivalTime, "Operations.FlightImport.DuplicateExisting",
+                            FlightArrivalConflicts.Message, link?.Id, link?.Number, link?.DiscoveryOnly ?? false));
+                }
             }
         }
 
@@ -231,7 +241,7 @@ public sealed class ImportFlightScheduleCommandHandler(
         if (station is null || customer is null || number is null || schedule is null)
             return (null, null);
 
-        var key = new FlightScheduleImportKey(station.Id, customer.Id, number.Value, arrivalUtc!.Value, departureUtc!.Value);
+        var key = new FlightScheduleImportKey(station.Id, customer.Id, arrivalUtc!.Value);
         if (invalidColumns.Count > 0 || operationType is null)
             return (key, null);
 

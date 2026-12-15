@@ -64,7 +64,7 @@
                 {
                     <li>
                         <span class="schedule-import-issue-location">@GetIssueLocation(issue)</span>
-                        <span>@issue.Message</span>
+                        <span>@issue.Message <DuplicateFlightLink Flight="@issue.ExistingFlight" Disabled="@IsBusy" /></span>
                     </li>
                 }
             </ul>

@@ -49,7 +49,8 @@ public sealed record FlightScheduleImportRow(
     Guid? OperationTypeId,
     Guid? AircraftTypeId);
 
-public sealed record FlightScheduleImportIssue(int Row, string Column, string Code, string Message);
+public sealed record FlightScheduleImportIssue(int Row, string Column, string Code, string Message,
+    Guid? ExistingFlightId = null, string? ExistingFlightNumber = null, bool ExistingFlightIsDiscoveryOnly = false);
 
 public sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<FlightScheduleImportIssue> Issues);
 

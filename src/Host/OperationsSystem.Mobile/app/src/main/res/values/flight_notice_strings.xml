@@ -26,6 +26,8 @@
     <string name="flight_delete_refresh">Close this message and review the latest details online before deleting.</string>
     <string name="flight_deleting">Deleting…</string>
     <string name="flight_delete_failed">Could not confirm deletion</string>
+    <string name="adhoc_open_existing">Open existing flight</string>
+    <string name="adhoc_open_existing_number">Open flight %1$s</string>
     <string name="adhoc_pending_details">Saved on this device. Waiting to synchronize Flight details.</string>
     <string name="adhoc_retained_scope_notice">This retained flight is outside your current station or flight window. Retry or discard its saved input in Sync Center.</string>
     <string name="adhoc_flight_details">Flight details</string>

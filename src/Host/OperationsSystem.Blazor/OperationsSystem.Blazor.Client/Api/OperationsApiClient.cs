@@ -141,7 +141,7 @@ public sealed class OperationsApiClient(BrowserApiClient api)
         api.GetAsync<AdHocFlightCreationContext>("/operations/flights/mobile/adhoc/context", ct);
 
     internal Task<CreatedAdHocFlight> CreateAdHocFlightAsync(Guid id, AdHocFlightDetails request, CancellationToken ct) =>
-        api.PutAsync<AdHocFlightDetails, CreatedAdHocFlight>($"/operations/flights/mobile/adhoc/{id}", request, ifMatch: null, ct);
+        api.PutAsync<AdHocFlightDetails, CreatedAdHocFlight>($"/operations/flights/mobile/adhoc/{id}?portal=true", request, ifMatch: null, ct);
 
     internal Task<CreatedAdHocFlight> CreateAdministratorAdHocFlightAsync(Guid id, Guid stationId, AdHocFlightDetails request,
         CancellationToken ct) =>

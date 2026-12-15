@@ -126,7 +126,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var creator = creatorLogin.Client;
         using var colleague = colleagueLogin.Client;
         var ata = DateTimeOffset.UtcNow.AddHours(-1);
-        var id = await SchedulePortalFlightAtAsync(creator, refs, "8946", ata, [creatorLogin.StaffId, colleagueLogin.StaffId]);
+        var id = await SchedulePortalFlightAtAsync(creator, refs, "8946", ata.AddMinutes(-1), [creatorLogin.StaffId, colleagueLogin.StaffId]);
         var initial = await FlightDeletionDetailAsync(creator, id);
 
         var ownCancellation = await ReportCancellationAsync(creator, initial, "Own report");

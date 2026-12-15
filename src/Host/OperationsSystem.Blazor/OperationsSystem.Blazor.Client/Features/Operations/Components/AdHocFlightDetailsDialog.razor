@@ -65,6 +65,7 @@
     {
         <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error" OnDismiss="@(() => error = null)">
             @error
+            <DuplicateFlightLink Flight="@existingFlight" FromWorkOrders="true" />
         </DismissibleDialogMessage>
     }
 

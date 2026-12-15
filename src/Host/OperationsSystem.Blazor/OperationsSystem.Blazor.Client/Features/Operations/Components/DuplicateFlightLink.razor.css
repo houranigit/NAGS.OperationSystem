@@ -1,0 +1,11 @@
+.duplicate-flight-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--os-color-link);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+}

@@ -80,7 +80,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /** Shared posts use the same details and operational journey as Search. */
 @Composable
 internal fun SharedFlightsScreen(graph: AppGraph, factory: AppViewModelFactory, subject: String?,
-    bottomContentPadding: Dp, interactionEnabled: Boolean,
+    bottomContentPadding: Dp, interactionEnabled: Boolean, onOpenExistingFlight: (String, String) -> Unit,
 ) {
     val shares: SharedFlightsViewModel = viewModel(key = "shared:$subject", factory = factory)
     val detailFactory = remember(factory) { factory.forDiscovery(FlightDiscoverySource.Search) }
@@ -90,6 +90,7 @@ internal fun SharedFlightsScreen(graph: AppGraph, factory: AppViewModelFactory, 
         onPauseOrDispose { }
     }
     FlightsScreen(viewModel = flights, discoverySource = FlightDiscoverySource.Search,
+        onOpenExistingFlight = onOpenExistingFlight,
         interactionEnabled = interactionEnabled, bottomContentPadding = bottomContentPadding,
         onPublishShare = { flight, id, message, recipients -> graph.sharedFlightsRepository.publish(flight, id, message, recipients) },
         onSharePublished = { shares.refresh(false) },

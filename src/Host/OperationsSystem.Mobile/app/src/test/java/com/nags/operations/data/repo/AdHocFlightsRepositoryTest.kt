@@ -16,6 +16,120 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AdHocFlightsRepositoryTest {
+    private val existingId = "99999999-9999-9999-9999-999999999999"
+    private val duplicateProblem = """{"code":"Operations.Flight.DuplicateArrival","detail":"This flight already exists.",
+        "existingFlightId":"$existingId","existingFlightNumber":"SV123","existingFlightCategory":"Search"}"""
+
+    @Test fun duplicateCheckStopsOnlineCreationAndPlanningEditsBeforeStagingAnyChanges() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        val draft = f.input.copy(flightNumber = "ab123", scheduledArrivalUtc = "2026-11-13T10:30:00Z")
+        val checks = mutableListOf<Pair<String, AdHocFlightInput>>()
+        f.checkHandler = { id, input -> checks += id to input; throw ApiException(409, duplicateProblem) }
+        val recorded = f.ack(existingId, f.input, f.v1)
+        val editId = "77777777-7777-7777-7777-777777777777"
+        for (flight in listOf(repo.newFlight(f.id, draft), recorded.copy(id = editId))) {
+            val result = runCatching { repo.save(flight, draft) { fail("Staged work for a duplicate") } }
+            val duplicate = (result.exceptionOrNull() as DuplicateFlightException).duplicate
+            assertEquals(DuplicateFlight("This flight already exists.", existingId, "SV123", "Search"), duplicate)
+            assertNull(repo.row(flight.id))
+        }
+        var saved = false
+        repo.save(recorded, f.input) { saved = true }
+        assertTrue(saved)
+        repo.save(recorded, f.input.copy(flightNumber = "AB123")) {}
+        val other = AdHocFlightInput(f.input.customerId, isFlight = false)
+        repo.save(repo.newFlight(f.id, other), other) {}
+        assertEquals(listOf(f.id to draft.normalized(), editId to draft.normalized()), checks)
+        assertEquals(2, f.scheduled)
+    }
+
+    @Test fun offlineDuplicateRetainsInputAndDependentWorkAndLinksTheExistingFlightAfterRestart() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        f.online = false
+        f.checkHandler = { _, _ -> fail("Offline preflight") }
+        val local = repo.newFlight(f.id, f.input)
+        repo.save(local, f.input) { f.work[f.id] = local.rowVersion }
+        val original = repo.row(f.id)!!.inputJson
+        f.online = true
+        f.createHandler = { _, _ -> throw ApiException(409, duplicateProblem) }
+        assertFalse(repo.syncPending())
+        val restarted = f.repository()
+        val row = restarted.pending.first().single()
+        assertEquals("conflict", row.status)
+        assertTrue(row.attemptRejected)
+        assertEquals(original, row.inputJson)
+        assertEquals(original, row.attemptInputJson)
+        assertEquals(DuplicateFlight("This flight already exists.", existingId, "SV123", "Search"), row.duplicateFlight)
+        assertEquals(local.rowVersion, f.work[f.id])
+        assertTrue(f.releases.isEmpty())
+        assertFalse(restarted.syncPending())
+        assertEquals(1, f.creates.size)
+
+        restarted.retry(f.id)
+        assertNull(restarted.row(f.id)!!.duplicateFlight)
+        f.createHandler = { id, input -> f.ack(id, input, f.v1) }
+        assertFalse(restarted.syncPending())
+        assertEquals(listOf(Triple(f.id, local.rowVersion, f.v1)), f.releases)
+    }
+
+    @Test fun rejectedFrozenAttemptDoesNotTurnANewerCorrectionIntoADuplicate() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        val flight = repo.newFlight(f.id, f.input)
+        repo.save(flight, f.input) {}
+        f.createHandler = { _, _ -> throw IOException("Lost response") }
+        assertTrue(repo.syncPending())
+        val corrected = f.input.copy(scheduledArrivalUtc = "2026-11-13T10:15:00Z")
+        repo.save(flight, corrected) {}
+        f.createHandler = { id, input ->
+            if (input == f.input) throw ApiException(409, duplicateProblem)
+            f.ack(id, input, f.v1)
+        }
+        assertTrue(repo.syncPending())
+        assertNull(repo.row(f.id)!!.duplicateFlight)
+        assertFalse(repo.syncPending())
+        assertEquals(listOf(f.input, f.input, corrected), f.creates.map { it.second })
+        assertEquals("acknowledged", repo.row(f.id)!!.status)
+    }
+
+    @Test fun duplicateOnEditKeepsReviewedVersionAndDoesNotLinkAnInaccessibleFlight() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        val recorded = f.ack(f.id, f.input, f.v1)
+        val edit = f.input.copy(scheduledArrivalUtc = "2026-11-13T10:30:00Z")
+        f.updateHandler = { _, _, _ -> throw ApiException(409,
+            """{"code":"Operations.Flight.DuplicateArrival","detail":"Already scheduled."}""") }
+        repo.save(recorded, edit) {}
+        assertFalse(repo.syncPending())
+        val row = repo.pending.first().single()
+        assertEquals(DuplicateFlight("Already scheduled."), row.duplicateFlight)
+        assertEquals(f.v1, row.attemptRowVersion)
+        assertEquals(edit.scheduledArrivalUtc, repo.recoveryFlight(f.id)!!.scheduledArrivalUtc)
+        assertEquals(listOf(Triple(f.id, edit, f.v1)), f.updates)
+        assertTrue(f.planningAcks.isEmpty())
+    }
+
+    @Test fun unavailableDuplicateCheckKeepsLocalSavesAndUnrelatedConflictsUseExistingErrors() = runBlocking {
+        for (failure in listOf(IOException("Connection lost"), ApiException(404, "No check endpoint"))) {
+            val f = Fixture()
+            val repo = f.repository()
+            repo.refreshContext()
+            f.checkHandler = { _, _ -> throw failure }
+            repo.save(repo.newFlight(f.id, f.input), f.input) {}
+            assertEquals("pending", repo.row(f.id)!!.status)
+            f.createHandler = { _, _ -> throw ApiException(409, """{"code":"Other","detail":"Different conflict."}""") }
+            assertFalse(repo.syncPending())
+            assertNull(repo.row(f.id)!!.duplicateFlight)
+            assertEquals("Different conflict.", repo.row(f.id)!!.error)
+        }
+    }
+
     @Test fun openingScratchFlightUsesCachedContextDuringAnOnlineRefresh() = runBlocking {
         val f = Fixture()
         val repo = f.repository()
@@ -443,6 +557,7 @@ class AdHocFlightsRepositoryTest {
         val context = AdHocFlightContext(station, "AAA", "Station", "Etc/UTC", staff, true, true, true, true, true,
             listOf("55555555-5555-5555-5555-555555555555"), "2026-11-13T10:00:00Z", "2026-11-12T22:00:00Z", "2026-11-13T22:00:00Z")
         var contextHandler: suspend () -> AdHocFlightContext = { context }
+        var checkHandler: suspend (String, AdHocFlightInput) -> Unit = { _, _ -> }
         val work = linkedMapOf<String, String>()
         var frozenWork = false
         var scheduled = 0
@@ -452,6 +567,7 @@ class AdHocFlightsRepositoryTest {
         val planningAcks = mutableListOf<Triple<String, String, String>>()
         val heldReviews = mutableMapOf<String, String>()
         var createHandler: suspend (String, AdHocFlightInput) -> FlightDetail = { id, input -> ack(id, input, v1) }
+        var updateHandler: suspend (String, AdHocFlightInput, String) -> FlightDetail = { id, input, _ -> ack(id, input, "AAAAAAAAAAI=") }
         fun ack(id: String, input: AdHocFlightInput, version: String) = FlightDetail(id, input.flightNumber, input.customerId,
             customerName = "Customer", stationId = station, stationIata = "AAA", stationName = "Station",
             operationTypeId = ADHOC_OPERATION_TYPE_ID, operationTypeName = "AdHoc", scheduledArrivalUtc = input.scheduledArrivalUtc,
@@ -467,7 +583,8 @@ class AdHocFlightsRepositoryTest {
         }
         fun repository() = AdHocFlightsRepository(dao, owner, { owner.value }, { staff }, { "Employee" }, { online },
             { contextHandler() }, { id, input -> creates += id to input; createHandler(id, input) },
-            { id, input, version -> updates += Triple(id, input, version); ack(id, input, "AAAAAAAAAAI=") },
+            { id, input, version -> updates += Triple(id, input, version); updateHandler(id, input, version) },
+            { id, input -> checkHandler(id, input) },
             FlightOperationsGate(),
             commit = { identity, sections, after -> transaction { identity(); sections(); after() } },
             holdWork = { id -> check(!frozenWork); work[id] },

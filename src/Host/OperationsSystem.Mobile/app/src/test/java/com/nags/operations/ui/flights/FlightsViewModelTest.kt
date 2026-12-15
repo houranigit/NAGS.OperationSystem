@@ -1445,6 +1445,30 @@ class FlightsViewModelTest {
     }
 
     @Test
+    fun existingFlightLinkReplacesTheOpenSheetAndClearsFiltersWithoutRequiringAListedRow() {
+        val vm = model(searchDebounce = {})
+        vm.openFlight("edited")
+        vm.openSearch()
+        vm.setSearch("unrelated")
+        vm.openExistingFlight("existing", ExistingFlightPage.PerLanding)
+        val landing = vm.state.value
+        assertFalse(landing.isSearchOpen)
+        assertEquals("", landing.search)
+        assertEquals(FlightCategory.PerLanding, landing.category)
+        assertEquals("existing", landing.selectedFlightId)
+        assertEquals("existing", landing.detail?.id)
+
+        val search = model(discovery = true, searchDebounce = {})
+        search.openSearch()
+        search.setSearch("unrelated")
+        search.openExistingFlight("unassigned", ExistingFlightPage.Search)
+        assertTrue(search.state.value.isSearchOpen)
+        assertEquals("", search.state.value.search)
+        assertEquals("unassigned", search.state.value.selectedFlightId)
+        assertEquals("unassigned", search.state.value.detail?.id)
+    }
+
+    @Test
     fun discoveryListsFlightsBeforeTypingAndReloadsTheListWhenCleared() {
         val requests = mutableListOf<String?>()
         var flights = listOf("RJ101", "ARJ900")

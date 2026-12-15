@@ -9,6 +9,8 @@ public interface IOperationsDbContext : IOutboxDbContext
     public DbSet<Flight> Flights { get; }
     public DbSet<FlightUserActivity> FlightUserActivities { get; }
     public DbSet<FlightShare> FlightShares { get; }
+    public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginFlightArrivalWriteAsync(
+        Guid stationId, Guid customerId, CancellationToken cancellationToken);
     public Task<bool> IsFlightIdReservedAsync(Guid flightId, CancellationToken cancellationToken);
     public void RemoveFlight(Flight flight);
     public void SuppressFlightEditTrackingForSave(Flight flight);

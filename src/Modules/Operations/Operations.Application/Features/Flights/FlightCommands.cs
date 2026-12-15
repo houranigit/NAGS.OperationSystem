@@ -96,12 +96,20 @@ public sealed class ScheduleFlightCommandHandler(
         if (flight.IsFailure)
             return flight.Error;
 
+        await using var transaction = request.IsFlight
+            ? await db.BeginFlightArrivalWriteAsync(request.StationId, request.CustomerId, cancellationToken) : null;
+        if (request.IsFlight && await FlightArrivalConflicts.CheckAsync(db, request.StationId, request.CustomerId,
+            [b.Schedule.Sta!.Value], null, scopeResult.Value, user, now, mobile: false, cancellationToken) is { } duplicate)
+            return duplicate;
+
         db.Flights.Add(flight.Value);
 
         FlightAssignmentEvents.Enqueue(db, flight.Value,
             employees.Value.Select(employee => employee.StaffMemberId), user, auditContext, now);
 
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
         mobileSync.Enqueue(new MobileSyncChange(MobileSyncTables.Flights, MobileSyncOps.Refresh, null, MobileSyncAudience.AllStations, timeProvider.GetUtcNow()));
         return flight.Value.Id;
     }
@@ -235,11 +243,18 @@ public sealed class ScheduleFlightsCommandHandler(
             if (flight.IsFailure)
                 return Error.Validation($"Flight on {selectedDate:yyyy-MM-dd}: {flight.Error.Description}", "Operations.Flight.BatchItemInvalid");
 
-            db.Flights.Add(flight.Value);
             flights.Add(flight.Value);
             ids.Add(flight.Value.Id);
         }
 
+        await using var transaction = request.IsFlight
+            ? await db.BeginFlightArrivalWriteAsync(request.StationId, request.CustomerId, cancellationToken) : null;
+        if (request.IsFlight && await FlightArrivalConflicts.CheckAsync(db, request.StationId, request.CustomerId,
+            flights.Select(f => f.Schedule.Sta!.Value).ToArray(), null, scopeResult.Value, user, now, mobile: false,
+            cancellationToken) is { } duplicate)
+            return duplicate;
+
+        db.Flights.AddRange(flights);
         if (flights.Count == 1)
         {
             FlightAssignmentEvents.Enqueue(db, flights[0],
@@ -260,6 +275,8 @@ public sealed class ScheduleFlightsCommandHandler(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
         mobileSync.Enqueue(new MobileSyncChange(MobileSyncTables.Flights, MobileSyncOps.Refresh, null, MobileSyncAudience.AllStations, timeProvider.GetUtcNow()));
         return ids;
     }
@@ -387,6 +404,21 @@ public sealed class UpdateScheduledFlightCommandHandler(
             if (resolvedNumber.IsFailure) return resolvedNumber.Error;
             number = resolvedNumber.Value;
         }
+        else if (request.FlightNumber is { } requestedNumber &&
+            !string.Equals(requestedNumber, flight.FlightNumber?.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            var resolvedNumber = FlightNumber.Create(requestedNumber, flight.Customer.IataCode);
+            if (resolvedNumber.IsFailure) return resolvedNumber.Error;
+            number = resolvedNumber.Value;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var checkArrival = flight.IsFlight && flight.Schedule.Sta != schedule.Value.Sta;
+        await using var transaction = checkArrival
+            ? await db.BeginFlightArrivalWriteAsync(flight.Station.StationId, flight.Customer.CustomerId, cancellationToken) : null;
+        if (checkArrival && await FlightArrivalConflicts.CheckAsync(db, flight.Station.StationId, flight.Customer.CustomerId,
+            [schedule.Value.Sta!.Value], flight.Id, scopeResult.Value, user, now, mobile: false, cancellationToken) is { } duplicate)
+            return duplicate;
 
         var scheduleChanged = flight.Schedule != schedule.Value;
         var planningChanged = scheduleChanged || flight.OperationType != operationType || flight.FlightNumber != number || flight.AircraftType != aircraft.Value
@@ -395,7 +427,12 @@ public sealed class UpdateScheduledFlightCommandHandler(
             || (employees is not null && !flight.AssignedEmployees.Select(employee => employee.Employee)
                 .OrderBy(employee => employee.StaffMemberId)
                 .SequenceEqual(employees.OrderBy(employee => employee.StaffMemberId)));
-        var now = timeProvider.GetUtcNow();
+        if (flight.IsFlight && number != flight.FlightNumber)
+        {
+            var rename = flight.ChangeFlightNumber(number!, now);
+            if (rename.IsFailure)
+                return rename.Error;
+        }
         var update = flight.UpdatePlanning(schedule.Value, aircraft.Value, services.Value, employees, now, operationType, number);
         if (update.IsFailure)
             return update.Error;
@@ -430,6 +467,8 @@ public sealed class UpdateScheduledFlightCommandHandler(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+                await transaction.CommitAsync(cancellationToken);
             if (planningChanged)
                 mobileSync.Enqueue(new MobileSyncChange(MobileSyncTables.Flights, MobileSyncOps.Refresh, null, MobileSyncAudience.AllStations, timeProvider.GetUtcNow()));
         }

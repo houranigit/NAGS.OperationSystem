@@ -233,6 +233,10 @@ Arrival/departure DTOs expose creator/updater display names; work DTOs retain th
 
 ## Scheduling and validation
 
+A flight must have a unique combination of customer, station and scheduled arrival instant. The check uses the exact UTC instant across scheduled and ad hoc flights, regardless of number, departure, or work status. It runs on creation and on edits that change the customer or arrival. Non-flight work orders are excluded. Existing records are preserved. A collision rejects the entire recurring schedule. When a scheduled flight's number and timing change together, the portal submits them in one versioned update.
+
+Single, recurring and ad hoc saves return HTTP 409 with `Operations.Flight.DuplicateArrival` on a collision. When the user can view the match, the error includes an existing flight link. The portal opens the schedule or work order dialog and keeps the original form open. Android navigates to Scheduled, AdHoc, Per Landing or Search and opens the matching details sheet. The API serializes writes for each station and customer within a database transaction, including imports. Retrying the same acknowledged ad hoc creation ID still returns its original receipt.
+
 The portal flight register shows the scheduled arrival (STA) and departure (STD) in the station time zone in the **S. Times** column. It offers separate Per Landing and On Call filters. Per Landing selects flights with the Per Landing designation and no recorded performed services. On Call selects flights with that designation and at least one recorded performed service, including a service recorded during a return to ramp.
 
 The **Assigned employee** column shows the first name alphabetically from the flight’s saved roster. Hover, focus, or tap the **+n others** badge to see the remaining names. Flights without an assigned employee show **Unassigned**.
@@ -251,7 +255,7 @@ The **Flight details** step requires customer, station, operation type, flight n
 
 The **Schedule flights** split button opens recurring scheduling from its main segment and **Import schedule** from its menu. Download the current Excel template, then drop the completed `.xlsx` into the dialog or choose it from the file picker. The import accepts one workbook of up to 5 MiB and 5,000 rows. Each row schedules one flight with its own Station, Customer, Flight Number, Operation Type, Aircraft Type, Arrival Date, Arrival Time, Departure Date, Departure Time, and Scheduled Services. The template uses active dropdown options available to the scheduler. Aircraft Type is optional. Choose one service per cell in **Scheduled Services**. For each additional service, copy the column to the right and choose the next service in the same flight row.
 
-Imports use the station's time zone for both explicit dates and 24-hour times. For overnight flights, enter the later departure date. Flights are imported with an empty staff roster. The API checks the current system-issued template, the uploader's scheduling and catalog permissions, station write scope, and every row. A matching station, customer, normalized flight number, arrival, and departure counts as a duplicate within the workbook or against an existing flight. Row errors identify the Excel row and field.
+Imports use the station's time zone for both explicit dates and 24-hour times. For overnight flights, enter the later departure date. Flights are imported with an empty staff roster. The API checks the current system-issued template, the uploader's scheduling and catalog permissions, station write scope, and every row. The same customer, station and scheduled arrival rule applies within the workbook and against saved flights. Row errors identify the Excel row and field, with a link for an existing flight the user can open.
 
 After choosing a workbook, select **View** to validate the schedule without creating flights. The preview shows each Excel row and whether it is ready or needs correction. **Import ready flights** rechecks the rows marked ready and saves those still eligible. The preview then marks the saved rows as imported. **Download failed rows** keeps the remaining rows at their original Excel row numbers. Correct the downloaded workbook and upload it on its own. **Import flights** from the upload dialog saves the batch only if every row passes validation.
 
@@ -328,7 +332,8 @@ All flight routes are under `/api/v1/operations/flights`:
 | GET | `/mobile/adhoc/context` | Current station, time zone and authorized AdHoc creation/work capabilities |
 | PUT | `/adhoc/{id}` | Create a scratch Ad Hoc flight at a selected active station as a system administrator with Flight View and Operate |
 | PUT | `/adhoc/{id}/details` | Update a portal scratch Ad Hoc flight as its creator with Flight View and Operate, using `If-Match` |
-| PUT | `/mobile/adhoc/{id}` | Create from entered details using a stable client identity and immutable creation receipt |
+| POST | `/mobile/adhoc/{id}/check` | Check the proposed arrival using the ad hoc request body, excluding the edited flight. Returns 204 or a conflict without saving |
+| PUT | `/mobile/adhoc/{id}` | Create from entered details using a stable client identity and immutable creation receipt. Portal staff use `?portal=true` for portal-scoped duplicate links |
 | PUT | `/mobile/adhoc/{id}/details` | Creator-only planning correction before operational work, with `If-Match` |
 | GET | `/mobile/{id}` | Details only for a currently eligible mobile flight |
 | GET | `/mobile/{id}/print` | Work Order PDF with saved details within the mobile flight scope |

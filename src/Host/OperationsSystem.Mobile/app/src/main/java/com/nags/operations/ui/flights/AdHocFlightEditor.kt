@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.flowOf
 /** Flight details use the same normal Arrival/work editor and atomic local save as scheduled flights. */
 @Composable
 internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: FlightDetail, onClose: () -> Unit,
-    initialNavigationKey: String? = null, progressStatus: FlightProgressStatus? = null,
+    onOpenExistingFlight: (String, String) -> Unit, initialNavigationKey: String? = null, progressStatus: FlightProgressStatus? = null,
     pendingReturnsToRamp: List<FlightReturnToRampPendingEntity>? = null) {
     val repository = checkNotNull(viewModel.adHocRepository)
     val customers by viewModel.adHocCustomers.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -97,6 +97,12 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val input = AdHocFlightInput(customerId, flightNumber.takeIf(String::isNotBlank), planningTime(sta, initialFlight.scheduledArrivalUtc),
         planningTime(std, initialFlight.scheduledDepartureUtc), isFlight)
     val baseline = initialFlight.adHocPlanningInput()
+    val pendingDuplicate = remember(pending) { pending?.duplicateFlight }
+    val rejectedInput = remember(pending) {
+        if (pendingDuplicate != null && pending != null)
+            com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<AdHocFlightInput>(pending.inputJson)
+        else null
+    }
     val requestedInWindow = isWithinFlightPlanningWindow(input.scheduledArrivalUtc, input.scheduledDepartureUtc,
         java.time.Instant.now(), isFlight)
     val validSta = input.scheduledArrivalUtc?.isNotBlank() ?: !isFlight
@@ -163,6 +169,8 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         onSaveBatch = { saveSections -> repository.save(saveBase, input, saveSections) },
         onSaveReviewed = viewModel::saveReviewed, onDiscardReviewed = { viewModel.discardReviewed(flight.id, it) },
         initialNavigationKey = initialNavigationKey,
+        pendingDuplicate = pendingDuplicate?.takeIf { input.normalized() == rejectedInput },
+        onOpenExistingFlight = onOpenExistingFlight,
         identityHasChanges = initialFlight.rowVersion == LOCAL_ADHOC_VERSION || input != baseline || pending != null,
         identityValidation = { attempted = true; if (!scopeValid) stationValidation
             else customerError ?: numberError ?: input.validationMessage(saveBase) ?: if (!requestedInWindow) windowValidation else null },
@@ -210,7 +218,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
             }
         } },
         identityNote = {
-            pending?.let { InlineNotice(it.error ?: stringResource(R.string.adhoc_pending_details),
+            if (pendingDuplicate == null) pending?.let { InlineNotice(it.error ?: stringResource(R.string.adhoc_pending_details),
                 kind = if (it.status == "pending") InlineNoticeKind.Info else InlineNoticeKind.Warning) }
             if (!scopeValid) InlineNotice(stringResource(R.string.adhoc_retained_scope_notice), kind = InlineNoticeKind.Warning)
         })

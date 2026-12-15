@@ -108,6 +108,8 @@ import com.nags.operations.data.visibleArrival
 import com.nags.operations.data.validationErrors
 import com.nags.operations.data.requiresArrivalRemarks
 import com.nags.operations.data.userMessage
+import com.nags.operations.data.DuplicateFlight
+import com.nags.operations.data.DuplicateFlightException
 import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
 import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
@@ -162,6 +164,8 @@ internal fun FlightOperationsForm(
         { _, _, _ -> error("Work order resources cannot be saved.") },
     identityContent: (@Composable () -> Unit)? = null,
     identityNote: (@Composable () -> Unit)? = null,
+    pendingDuplicate: DuplicateFlight? = null,
+    onOpenExistingFlight: (String, String) -> Unit = { _, _ -> },
     identityHasChanges: Boolean = false,
     identityValidation: (() -> String?)? = null,
     pendingReturnsToRamp: List<FlightReturnToRampPendingEntity> = emptyList(),
@@ -291,6 +295,10 @@ internal fun FlightOperationsForm(
     var workUpdateSnapshot by rememberSaveable { mutableStateOf<String?>(null) }
     var validationAttempted by rememberSaveable { mutableStateOf(false) }
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
+    var duplicateJson by rememberSaveable(flight.customerId, flight.scheduledArrivalUtc, flight.isFlight) {
+        mutableStateOf<String?>(null)
+    }
+    val duplicate = remember(duplicateJson) { duplicateJson?.let { Json.decodeFromString<DuplicateFlight>(it) } } ?: pendingDuplicate
     var confirmCanceledReport by rememberSaveable { mutableStateOf(false) }
     val formScope = rememberCoroutineScope()
     var resourceDraftJson by rememberSaveable(flight.id) { mutableStateOf<String?>(null) }
@@ -690,6 +698,7 @@ internal fun FlightOperationsForm(
     val closeForm = { mediaSession.clear(); onClose() }
     val saveChanges: (Boolean) -> Unit = { acknowledgeConflict ->
         validationAttempted = true
+        duplicateJson = null
         val identityError = if (flight.isApprovalLocked) null else identityValidation?.invoke()
         val arrivalValue = input()
         val saveArrivalInput = arrivalEnabled && (arrivalChanged || reviewedChangeId != null)
@@ -838,6 +847,10 @@ internal fun FlightOperationsForm(
                     // A later edit cannot be claimed by an earlier disk-save snapshot.
                     if (serviceEditorFingerprint(workDrafts.services, workDrafts.tasks, suppressedServiceIds) == workFingerprint) closeForm()
                 } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: DuplicateFlightException) {
+                    duplicateJson = Json.encodeToString(error.duplicate)
+                    validationRequest++
+                }
                 catch (error: Exception) {
                     saveError = error.userMessage()
                 }
@@ -856,7 +869,20 @@ internal fun FlightOperationsForm(
         if (!departureEnabled && picker in listOf("atd", "signature")) picker = null
     }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
-    val hasChanges = resourcesChanged || resourcesReloaded || identityHasChanges || arrivalChanged || departureChanged || servicesChanged || tasksChanged || rtrDraft != null
+    var openAfterDiscard by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    // A queued duplicate can be retried, but its unchanged input is already saved on this device.
+    val hasChanges = resourcesChanged || resourcesReloaded || (identityHasChanges && pendingDuplicate == null) ||
+        arrivalChanged || departureChanged || servicesChanged || tasksChanged || rtrDraft != null
+    fun openExistingFlight(id: String, key: String) {
+        if (saving) return
+        if (hasChanges) {
+            openAfterDiscard = id to key
+            confirmDiscard = true
+        } else {
+            closeForm()
+            onOpenExistingFlight(id, key)
+        }
+    }
     val requestClose = {
         if (saving) Unit else if (picker != null) picker = null else if (hasChanges) confirmDiscard = true else closeForm()
     }
@@ -1013,7 +1039,11 @@ internal fun FlightOperationsForm(
                 FlightApprovalNote(flight, entryZone)
             }
         }) {
-        saveError?.let {
+        if (duplicate != null && saveError == null) {
+            androidx.compose.runtime.key(validationRequest) {
+                DuplicateFlightNotice(duplicate, ::openExistingFlight, Modifier.flightFormNavigationTarget("save-error"))
+            }
+        } else saveError?.let {
             InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("save-error"), kind = InlineNoticeKind.Error)
         }
         Column(Modifier.flightFormNavigationTarget("arrival", highlight = true), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1367,7 +1397,10 @@ internal fun FlightOperationsForm(
             pendingTaskEndReviewJson?.let { applyTaskReview(Json.decodeFromString(it), useRecordedEnds = true) }
         }, onDismiss = { pendingTaskEndReviewJson = null })
     if (confirmDiscard) FlightFormDiscardDialog(stringResource(R.string.operations_discard_title),
-        onDismiss = { confirmDiscard = false }, onDiscard = closeForm)
+        onDismiss = { confirmDiscard = false; openAfterDiscard = null }, onDiscard = {
+            closeForm()
+            openAfterDiscard?.let { (id, key) -> onOpenExistingFlight(id, key) }
+        })
     val sectionToUpdate = updateSection
     val snapshotToUpdate = updateSnapshot
     if (sectionToUpdate != null && snapshotToUpdate != null) {

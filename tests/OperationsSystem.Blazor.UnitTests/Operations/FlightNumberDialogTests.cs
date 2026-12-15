@@ -29,20 +29,49 @@ public sealed class FlightNumberDialogTests
     }
 
     [Theory]
+    [InlineData("XY123", null)]
+    [InlineData("xy123", null)]
     [InlineData("456", "456")]
     [InlineData(" XY123 ", " XY123 ")]
     [InlineData(" xy456 ", " xy456 ")]
     [InlineData("456/12", "456/12")]
     [InlineData(" xy456/1 ", " xy456/1 ")]
-    public async Task Number_edits_send_the_entered_number_for_server_validation(string input, string expected)
+    public async Task Planning_edits_send_only_changed_numbers_in_the_same_versioned_request(string input, string? expected)
     {
         var (dialog, runtime) = CreateDialog("XY", input);
-        runtime.Detail = SetOriginal(dialog, "XY", "XY123");
+        var original = SetOriginal(dialog, "XY", "XY123");
 
-        await InvokeAsync(dialog, "UpdateAsync", runtime.Detail.Id);
+        await InvokeAsync(dialog, "UpdateAsync", original.Id);
 
-        runtime.ChangedNumber.ShouldBe(expected);
-        runtime.PlanningVersion.ShouldBe("refreshed-version");
+        runtime.Requests.ShouldBe(1);
+        runtime.Planning.ShouldNotBeNull().FlightNumber.ShouldBe(expected);
+        runtime.PlanningVersion.ShouldBe(original.RowVersion);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Duplicate_schedule_offers_the_existing_flight_until_the_next_validation(bool bulk)
+    {
+        var (dialog, runtime) = CreateDialog("XY", "123", bulk);
+        SetModel(dialog, "PlannedServiceIds", new HashSet<Guid> { Guid.NewGuid() });
+        if (bulk)
+            SetModel(dialog, "SelectedScheduleDates", new HashSet<DateOnly> { new(2026, 11, 5) });
+        var existingId = Guid.NewGuid();
+        runtime.Rejection = new ApiException(409, JsonSerializer.Serialize(new
+        {
+            code = "Operations.Flight.DuplicateArrival", detail = "Flight already exists.",
+            existingFlightId = existingId, existingFlightNumber = "XY123", existingFlightIsDiscoveryOnly = true
+        }));
+
+        await InvokeAsync(dialog, "SubmitAsync");
+
+        ReadField<string>(dialog, "errorMessage").ShouldBe("Flight already exists.");
+        ReadField<DuplicateFlight>(dialog, "existingFlight").ShouldBe(new DuplicateFlight(existingId, "XY123", true));
+        SetModel(dialog, "FlightNumber", "");
+        await InvokeAsync(dialog, "SubmitAsync");
+        ReadField<DuplicateFlight?>(dialog, "existingFlight").ShouldBeNull();
+        runtime.Requests.ShouldBe(1);
     }
 
     [Theory]
@@ -385,14 +414,13 @@ public sealed class FlightNumberDialogTests
 
     private sealed class FlightRuntime : IJSRuntime
     {
-        private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-        public FlightDetail? Detail { get; set; }
+        public ApiException? Rejection { get; set; }
+        public UpdateScheduledFlightRequestModel? Planning { get; private set; }
         public ScheduleFlightRequestModel? SingleSchedule { get; private set; }
         public ScheduleFlightsRequestModel? BulkSchedule { get; private set; }
         public string? ScheduledNumber { get; private set; }
         public DateTimeOffset? ScheduledArrivalUtc { get; private set; }
         public string? ScheduledTimeZoneId { get; private set; }
-        public string? ChangedNumber { get; private set; }
         public string? PlanningVersion { get; private set; }
         public int Requests { get; private set; }
         public int Writes { get; private set; }
@@ -408,23 +436,16 @@ public sealed class FlightNumberDialogTests
             var path = (string)args[1]!;
             var response = string.Empty;
             Requests++;
+            if (Rejection is not null)
+                throw Rejection;
             if (method == "GET" && path.StartsWith("/masterdata/staff-members/options", StringComparison.Ordinal))
             {
                 response = StaffOptionsResponse is null ? "[]" : await StaffOptionsResponse();
             }
-            else if (method == "GET")
-            {
-                Detail.ShouldNotBeNull();
-                response = JsonSerializer.Serialize(Detail with { RowVersion = "refreshed-version" }, JsonOptions);
-            }
-            else if (path.EndsWith("/change-number", StringComparison.Ordinal))
-            {
-                Writes++;
-                ChangedNumber = ((ChangeFlightNumberRequestModel)args[2]!).FlightNumber;
-            }
             else if (method == "PUT")
             {
                 Writes++;
+                Planning = (UpdateScheduledFlightRequestModel)args[2]!;
                 PlanningVersion = (string?)args[5];
             }
             else if (args[2] is ScheduleFlightsRequestModel bulk)

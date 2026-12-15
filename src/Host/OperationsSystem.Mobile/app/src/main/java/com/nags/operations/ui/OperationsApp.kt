@@ -129,7 +129,8 @@ fun OperationsApp() {
     fun openFlightReview(flightId: String, navigationKey: String) {
         pendingReviewFlightId = flightId
         pendingReviewKey = navigationKey
-        if (!navController.popBackStack(Routes.Flights, inclusive = false)) {
+        if (navController.currentDestination?.route != Routes.Flights &&
+            !navController.popBackStack(Routes.Flights, inclusive = false)) {
             navController.navigate(Routes.Flights) { launchSingleTop = true }
         }
     }
@@ -164,6 +165,7 @@ fun OperationsApp() {
                 onOpenPassword = { navController.navigate(Routes.Password) { launchSingleTop = true } },
                 onOpenNotificationSettings = { navController.navigate(Routes.NotificationSettings) { launchSingleTop = true } },
                 onLogout = { confirmSignOut = true },
+                onOpenExistingFlight = ::openFlightReview,
                 externalPendingFlightId = pendingReviewFlightId,
                 externalPendingNavigationKey = pendingReviewKey,
                 onExternalPendingHandled = { pendingReviewFlightId = null; pendingReviewKey = null },
@@ -209,10 +211,11 @@ fun OperationsApp() {
                 onOpenAdHoc = { id -> navController.navigate("adhoc-edit/$id") }, onReviewFlight = ::openFlightReview)
         }
         composable(Routes.AdHoc) {
-            AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() })
+            AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, onOpenExistingFlight = ::openFlightReview)
         }
         composable(Routes.AdHocRecovery) { entry ->
-            AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, flightId = entry.arguments?.getString("flightId"))
+            AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, onOpenExistingFlight = ::openFlightReview,
+                flightId = entry.arguments?.getString("flightId"))
         }
         // Retain the previous inbox destination for restored navigation stacks.
         composable(Routes.Notifications) {

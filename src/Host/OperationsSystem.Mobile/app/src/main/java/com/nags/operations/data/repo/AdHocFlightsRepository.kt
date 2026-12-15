@@ -10,6 +10,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -26,6 +27,7 @@ class AdHocFlightsRepository(
     private val fetchContext: suspend () -> AdHocFlightContext,
     private val create: suspend (String, AdHocFlightInput) -> FlightDetail,
     private val update: suspend (String, AdHocFlightInput, String) -> FlightDetail,
+    private val checkDuplicate: suspend (String, AdHocFlightInput) -> Unit,
     private val gate: FlightOperationsGate,
     private val commit: suspend (suspend () -> Unit, suspend () -> Unit, suspend () -> Unit) -> Unit,
     private val holdWork: suspend (String) -> String?,
@@ -143,11 +145,36 @@ class AdHocFlightsRepository(
             isFlight = input.isFlight, fromCache = true)
     }.getOrNull()
 
-    /** The coordinator owns the outer transaction and defers media cleanup until every write commits. */
-    suspend fun save(flight: FlightDetail, raw: AdHocFlightInput, saveSections: suspend () -> Unit) = gate.withLock {
+    suspend fun save(flight: FlightDetail, raw: AdHocFlightInput, saveSections: suspend () -> Unit) {
         val owner = checkNotNull(currentOwner()) { "Sign in to save this flight." }
         raw.validationMessage(flight)?.let { error(it) }
         val input = raw.normalized()
+        // Check before staging, outside the shared write gate. The queued PUT still checks at write time.
+        if (input.isFlight && online() && changesArrival(flight, input)) {
+            try {
+                withTimeoutOrNull(3_000L) { checkDuplicate(flight.id, input) }
+            } catch (error: ApiException) {
+                check(owner == currentOwner()) { "Your session changed. Reopen the flight." }
+                error.duplicateFlight(flight.id)?.let { throw DuplicateFlightException(it) }
+            } catch (_: IOException) {
+                // An unreachable check endpoint must not prevent a durable local save.
+            }
+        }
+        saveLocally(owner, flight, input, saveSections)
+    }
+
+    private suspend fun changesArrival(flight: FlightDetail, input: AdHocFlightInput): Boolean {
+        if (flight.rowVersion == LOCAL_ADHOC_VERSION) return true
+        // A recovered draft displays the edited values. Compare with the last server detail in that case.
+        val recorded = row(flight.id)?.materializedDetailJson?.let { json.decodeFromString<FlightDetail>(it) } ?: flight
+        return !recorded.customerId.equals(input.customerId, ignoreCase = true) ||
+            recorded.adHocPlanningInput().scheduledArrivalUtc != input.scheduledArrivalUtc
+    }
+
+    /** The coordinator owns the outer transaction and defers media cleanup until every write commits. */
+    private suspend fun saveLocally(owner: String, flight: FlightDetail, input: AdHocFlightInput,
+        saveSections: suspend () -> Unit) = gate.withLock {
+        check(owner == currentOwner()) { "Your session changed. Reopen the flight." }
         val previous = row(flight.id)
         val original = previous?.let { json.decodeFromString<AdHocFlightInput>(it.inputJson) }
         val identityChanged = input != original && (previous != null || flight.rowVersion == LOCAL_ADHOC_VERSION ||
@@ -243,9 +270,21 @@ class AdHocFlightsRepository(
                 val transient = acknowledged || error is IOException || error is HttpRequestTimeoutException || error is SerializationException ||
                     error is ApiException && (error.statusCode >= 500 || error.statusCode in listOf(401, 408, 429))
                 val rejected = !acknowledged && error is ApiException && error.statusCode in 400..499 && error.statusCode !in listOf(401, 408, 429)
-                this.row(snapshot.flightId)?.let { current -> dao.put(current.copy(status = if (transient) "pending" else "failed",
-                    error = if (transient) "Saved on this device. Waiting to synchronize the AdHoc flight." else error.userMessage(),
-                    attemptRejected = current.attemptRejected || rejected)) }
+                val duplicate = if (!acknowledged && error is ApiException) error.duplicateFlight(snapshot.flightId) else null
+                val current = this.row(snapshot.flightId) ?: continue
+                if (duplicate != null && current.attemptInputJson != null && current.attemptInputJson != current.inputJson) {
+                    // A lost response froze an earlier request. Only its definitive rejection frees the newer edit.
+                    dao.put(current.copy(status = "pending", error = null, attemptOperation = null, attemptInputJson = null,
+                        attemptRowVersion = null, attemptRejected = false))
+                    retry = true
+                    continue
+                }
+                val (status, message) = when {
+                    transient -> "pending" to "Saved on this device. Waiting to synchronize the AdHoc flight."
+                    duplicate != null -> "conflict" to json.encodeToString(duplicate)
+                    else -> "failed" to error.userMessage()
+                }
+                dao.put(current.copy(status = status, error = message, attemptRejected = current.attemptRejected || rejected))
                 retry = retry || transient
             }
         }

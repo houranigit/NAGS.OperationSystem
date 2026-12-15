@@ -57,7 +57,9 @@ import com.nags.operations.BuildConfig
 import com.nags.operations.R
 import com.nags.operations.data.SharedCatalog
 import com.nags.operations.data.sync.SyncTarget
+import com.nags.operations.data.duplicateFlight
 import com.nags.operations.data.realtime.RealtimeChannelState
+import com.nags.operations.ui.flights.DuplicateFlightNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import java.text.SimpleDateFormat
@@ -205,7 +207,9 @@ fun SyncCenterScreen(
                             com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<com.nags.operations.data.AdHocFlightInput>(row.inputJson)
                         }
                         Text(input.flightNumber ?: stringResource(R.string.flight_non_flight), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                        InlineNotice(row.error ?: stringResource(R.string.adhoc_pending_details),
+                        val duplicate = row.duplicateFlight
+                        if (duplicate != null) DuplicateFlightNotice(duplicate, onReviewFlight)
+                        else InlineNotice(row.error ?: stringResource(R.string.adhoc_pending_details),
                             kind = if (row.status == "pending") InlineNoticeKind.Info else InlineNoticeKind.Warning)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { onOpenAdHoc(row.flightId) }) { Text(stringResource(R.string.flight_review_action)) }

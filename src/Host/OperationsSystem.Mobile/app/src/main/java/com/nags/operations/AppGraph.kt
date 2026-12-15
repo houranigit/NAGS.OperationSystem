@@ -451,7 +451,7 @@ class AppGraph private constructor(context: Context) {
                 val read = flightsRepository.beginExternalScopeRead()
                 api.context().also { context -> flightsRepository.confirmExternalPage(FlightPage(emptyList(), stationId = context.stationId,
                     asOfUtc = context.asOfUtc, windowStartUtc = context.windowStartUtc, windowEndUtc = context.windowEndUtc), read) }
-            }, create = api::create, update = api::update,
+            }, create = api::create, update = api::update, checkDuplicate = api::checkDuplicate,
             gate = flightOperationsSyncMutex, commit = flightOperationsBatches::savePlanning,
             holdWork = flightOperationsBatches::holdForPlanning, releaseWork = flightOperationsBatches::releaseAfterPlanning,
             holdWorkForReview = flightOperationsBatches::holdPlanningWorkForReview,

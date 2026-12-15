@@ -67,9 +67,16 @@ internal static class FlightEndpoints
             return result.ToOk();
         }).RequirePermission(OperationsPermissions.Flights.Operate);
 
-        mobile.MapPut("/adhoc/{id:guid}", async (Guid id, SaveMobileAdHocFlightDetailsRequest request, ISender sender, CancellationToken ct) =>
+        mobile.MapPost("/adhoc/{id:guid}/check", async (Guid id, SaveMobileAdHocFlightDetailsRequest request, ISender sender, CancellationToken ct) =>
         {
-            var result = await sender.Send(new CreateMobileAdHocFlightCommand(id, request), ct);
+            var result = await sender.Send(new CheckMobileAdHocArrivalQuery(id, request), ct);
+            return result.IsFailure ? ApiResults.Problem(result.Error) : Results.NoContent();
+        }).RequirePermission(OperationsPermissions.Flights.Operate);
+
+        mobile.MapPut("/adhoc/{id:guid}", async (Guid id, SaveMobileAdHocFlightDetailsRequest request, ISender sender,
+            CancellationToken ct, bool portal = false) =>
+        {
+            var result = await sender.Send(new CreateMobileAdHocFlightCommand(id, request, portal), ct);
             return result.ToOk();
         }).RequirePermission(OperationsPermissions.Flights.Operate);
 

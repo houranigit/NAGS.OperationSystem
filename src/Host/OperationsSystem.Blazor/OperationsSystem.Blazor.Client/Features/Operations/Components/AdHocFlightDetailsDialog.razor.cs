@@ -34,6 +34,7 @@ public partial class AdHocFlightDetailsDialog
     private Guid? customerId;
     private string? flightNumber;
     private string? error;
+    private DuplicateFlight? existingFlight;
     private bool loading;
     private bool canRetryLoad;
     private bool saving;
@@ -183,6 +184,7 @@ public partial class AdHocFlightDetailsDialog
             return;
 
         error = null;
+        existingFlight = null;
         pendingRequest ??= ReadRequest();
         if (pendingRequest is null)
             return;
@@ -206,6 +208,7 @@ public partial class AdHocFlightDetailsDialog
         {
             pendingRequest = null;
             error = ex.ToDisplayMessage(IsEditing ? "Could not save the flight details." : "Could not create the ad hoc flight.");
+            existingFlight = DuplicateFlight.From(ex);
         }
         catch (ApiException)
         {

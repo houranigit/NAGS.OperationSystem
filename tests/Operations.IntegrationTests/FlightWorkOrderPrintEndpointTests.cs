@@ -20,9 +20,9 @@ public sealed partial class FlightVisibilityScopeTests
         using var operatorClient = operatorAccount.Client;
         var arrivalTime = DateTimeOffset.UtcNow.AddHours(-2);
         var flight = await SchedulePortalFlightAtAsync(admin, refs, "8799", arrivalTime, [viewer.StaffId, operatorAccount.StaffId]);
-        var otherFlight = await SchedulePortalFlightAtAsync(admin, refs, "8798", arrivalTime, [operatorAccount.StaffId]);
+        var otherFlight = await SchedulePortalFlightAtAsync(admin, refs, "8798", arrivalTime.AddMinutes(1), [operatorAccount.StaffId]);
         var outsideWindow = await SchedulePortalFlightAtAsync(admin, refs, "8797", arrivalTime.AddHours(25), [viewer.StaffId]);
-        var discoveryOutsideWindow = await SchedulePortalFlightAtAsync(admin, refs, "8796", arrivalTime.AddHours(25), []);
+        var discoveryOutsideWindow = await SchedulePortalFlightAtAsync(admin, refs, "8796", arrivalTime.AddHours(25).AddMinutes(1), []);
         var path = $"{Base}/flights/{flight}/operations/print";
         var mobilePath = $"{Base}/flights/mobile/{flight}/print";
 

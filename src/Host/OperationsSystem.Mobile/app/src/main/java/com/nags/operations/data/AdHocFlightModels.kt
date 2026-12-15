@@ -1,8 +1,43 @@
 package com.nags.operations.data
 
+import com.nags.operations.data.db.entities.AdHocFlightPendingEntity
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+
+@Serializable
+internal data class DuplicateFlight(
+    val message: String,
+    val existingFlightId: String? = null,
+    val existingFlightNumber: String? = null,
+    val existingFlightCategory: String? = null,
+)
+
+internal class DuplicateFlightException(val duplicate: DuplicateFlight) : IllegalStateException(duplicate.message)
+
+private const val DUPLICATE_FLIGHT_MESSAGE = "A flight already exists for this customer, station and scheduled arrival time."
+
+internal fun ApiException.duplicateFlight(flightId: String): DuplicateFlight? {
+    if (statusCode != 409) return null
+    val problem = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+    fun text(key: String) = (problem[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank)
+    if (text("code") != "Operations.Flight.DuplicateArrival") return null
+    val message = text("detail") ?: DUPLICATE_FLIGHT_MESSAGE
+    val id = text("existingFlightId")
+    val category = text("existingFlightCategory")
+    if (!validArrivalId(id) || id.equals(flightId, ignoreCase = true) ||
+        category !in setOf("MyFlights", "PerLanding", "AdHoc", "Search")) return DuplicateFlight(message)
+    return DuplicateFlight(message, id, text("existingFlightNumber"), category)
+}
+
+/** Only duplicate failures carry structured data. Older and unrelated error values remain plain text. */
+internal val AdHocFlightPendingEntity.duplicateFlight: DuplicateFlight?
+    get() = error?.takeIf { status == "conflict" }?.let {
+        runCatching { Json.decodeFromString<DuplicateFlight>(it) }.getOrElse { DuplicateFlight(DUPLICATE_FLIGHT_MESSAGE) }
+    }
 
 private val flightIdentifier = Regex("[0-9]{1,4}(?:/[0-9]{1,4})?|[0-9]*[A-Za-z][A-Za-z0-9]*")
 private val numericFlightNumber = Regex("[0-9]{1,4}(?:[A-Za-z]|/[0-9]{1,4})?")

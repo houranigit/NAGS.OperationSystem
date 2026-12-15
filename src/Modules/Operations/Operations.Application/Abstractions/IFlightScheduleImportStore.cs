@@ -4,12 +4,12 @@ using Operations.Domain.Flights;
 namespace Operations.Application.Abstractions;
 
 public sealed record FlightScheduleImportKey(
-    Guid StationId, Guid CustomerId, string Number, DateTimeOffset ArrivalUtc, DateTimeOffset DepartureUtc);
+    Guid StationId, Guid CustomerId, DateTimeOffset ArrivalUtc);
 
 public sealed record FlightScheduleImportCandidate(int Row, FlightScheduleImportKey Key, Flight Flight);
 
 public sealed record FlightScheduleImportSaveResult(
-    IReadOnlySet<FlightScheduleImportKey> Matches,
+    IReadOnlyDictionary<FlightScheduleImportKey, Guid[]> Matches,
     IReadOnlyList<int> SavedRows,
     IReadOnlyList<int> PreviouslyImportedRows);
 

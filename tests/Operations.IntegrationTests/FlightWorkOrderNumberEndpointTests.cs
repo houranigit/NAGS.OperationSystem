@@ -21,10 +21,10 @@ public sealed partial class FlightVisibilityScopeTests
         var station = await SetupMasterDataAsync(admin);
         var otherStation = station with { StationId = await CreateStationAsync(admin, station.CountryId) };
         var now = DateTimeOffset.UtcNow;
-        var first = await CancelFlightAsync(station, "8761");
-        var second = await CancelFlightAsync(station, "8762");
-        var third = await CancelFlightAsync(station, "8763");
-        var independent = await CancelFlightAsync(otherStation, "8764");
+        var first = await CancelFlightAsync(station, "8761", now);
+        var second = await CancelFlightAsync(station, "8762", now.AddMinutes(1));
+        var third = await CancelFlightAsync(station, "8763", now.AddMinutes(2));
+        var independent = await CancelFlightAsync(otherStation, "8764", now);
 
         var barrier = new ApprovalSaveBarrier(first.Id, second.Id);
         using var concurrentHost = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -72,9 +72,9 @@ public sealed partial class FlightVisibilityScopeTests
         list.Items.Single(item => item.Id == winner.Id).WorkOrderNumber.ShouldBe(reapproved.WorkOrderNumber);
         list.Items.Single(item => item.Id == third.Id).WorkOrderNumber.ShouldBe(firstNumber);
 
-        async Task<(Guid Id, string Version)> CancelFlightAsync(MasterDataRefs refs, string number)
+        async Task<(Guid Id, string Version)> CancelFlightAsync(MasterDataRefs refs, string number, DateTimeOffset arrival)
         {
-            var id = await SchedulePortalFlightAtAsync(admin, refs, number, now, []);
+            var id = await SchedulePortalFlightAtAsync(admin, refs, number, arrival, []);
             var initial = await PortalOperationsDetailAsync(admin, id);
             using var cancel = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "cancellation",
                 new SaveFlightCancellationRequest(now, "Canceled before service"), initial.RowVersion);

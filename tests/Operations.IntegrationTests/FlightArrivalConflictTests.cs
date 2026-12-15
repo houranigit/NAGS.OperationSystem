@@ -1,0 +1,152 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Operations.Application.Contracts;
+using Shouldly;
+
+namespace Operations.IntegrationTests;
+
+public sealed partial class FlightVisibilityScopeTests
+{
+    [Fact]
+    public async Task Duplicate_arrival_matches_across_sources_and_offset_and_links_only_to_visible_flights()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var staff = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var client = staff.Client;
+        var sta = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var existing = await SchedulePortalFlightAtAsync(admin, refs, "9011", sta, []);
+        var candidate = Guid.NewGuid();
+        var input = AdHocDetails(refs.CustomerId) with
+        {
+            ScheduledArrivalUtc = sta.ToOffset(TimeSpan.FromHours(3)), ScheduledDepartureUtc = sta.AddHours(3)
+        };
+
+        var path = $"{Base}/flights/mobile/adhoc/{candidate}";
+        using var preview = await client.PostAsJsonAsync($"{path}/check", input);
+        var link = await AssertDuplicateAsync(preview, existing, "9011");
+        link.GetProperty("existingFlightCategory").GetString().ShouldBe("Search");
+        using var create = await CreateMobileAdHocAsync(client, candidate, input);
+        await AssertDuplicateAsync(create, existing, "9011");
+        using var portal = await client.PutAsJsonAsync($"{path}?portal=true", input);
+        (await AssertDuplicateAsync(portal, existing, "9011")).GetProperty("existingFlightIsDiscoveryOnly").GetBoolean().ShouldBeTrue();
+        using var adminCreate = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{candidate}",
+            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, "9012", sta, sta.AddHours(2)));
+        await AssertDuplicateAsync(adminCreate, existing, "9011");
+
+        var hidden = await CreateStaffLoginAsync(admin, refs, ["operations.flights.operate"]);
+        using var operatorOnly = hidden.Client;
+        using var rejected = await CreateMobileAdHocAsync(operatorOnly, candidate, input);
+        rejected.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var problem = await rejected.Content.ReadFromJsonAsync<JsonElement>();
+        problem.TryGetProperty("existingFlightId", out _).ShouldBeFalse();
+        problem.TryGetProperty("existingFlightNumber", out _).ShouldBeFalse();
+
+        // A rejected creation did not reserve the device's ID, and a retry of a saved request is idempotent.
+        var shifted = input with { ScheduledArrivalUtc = sta.AddMinutes(1) };
+        using var available = await client.PostAsJsonAsync($"{path}/check", shifted);
+        available.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var created = await CreateMobileAdHocAsync(client, candidate, shifted);
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var saved = (await created.Content.ReadFromJsonAsync<FlightDetailDto>())!;
+        using var replay = await CreateMobileAdHocAsync(client, candidate, shifted);
+        replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var self = await client.PostAsJsonAsync($"{path}/check", shifted);
+        self.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var change = await UpdateMobileAdHocAsync(client, candidate, input, saved.RowVersion);
+        await AssertDuplicateAsync(change, existing, "9011");
+        (await OperationsBatchDetailAsync(client, candidate)).RowVersion.ShouldBe(saved.RowVersion);
+    }
+
+    [Fact]
+    public async Task Duplicate_arrival_rejects_whole_series_and_atomic_rename_but_allows_different_station_or_customer()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var staff = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var client = staff.Client;
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1));
+        var sta = new DateTimeOffset(date.ToDateTime(new TimeOnly(9, 15)), TimeSpan.Zero);
+        var id = Guid.NewGuid();
+        using var created = await CreateMobileAdHocAsync(client, id, AdHocDetails(refs.CustomerId) with
+        {
+            ScheduledArrivalUtc = sta, ScheduledDepartureUtc = sta.AddHours(1)
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var data = new
+        {
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "9021",
+            ScheduledArrivalUtc = sta, ScheduledDepartureUtc = sta.AddHours(2), PlannedServiceIds = new[] { refs.ServiceId }
+        };
+        using var single = await admin.PostAsJsonAsync($"{Base}/flights", data);
+        (await AssertDuplicateAsync(single, id, "FERRY1")).GetProperty("existingFlightCategory").GetString().ShouldBe("AdHoc");
+        using var recurring = await admin.PostAsJsonAsync($"{Base}/flights/bulk", new
+        {
+            data.CustomerId, data.StationId, data.OperationTypeId, data.AircraftTypeId, data.FlightNumber, data.PlannedServiceIds,
+            ScheduledArrivalTimeUtc = new TimeOnly(9, 15), ScheduledDepartureTimeUtc = new TimeOnly(11, 0),
+            SelectedDates = new[] { date.AddDays(-1), date }
+        });
+        await AssertDuplicateAsync(recurring, id, "FERRY1");
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem().Id.ShouldBe(id);
+
+        var original = await SchedulePortalFlightAtAsync(admin, refs, "9022", sta.AddMinutes(5), []);
+        var before = await FlightDeletionDetailAsync(admin, original);
+        using var edit = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/{original}") { Content = JsonContent.Create(data) };
+        edit.Headers.TryAddWithoutValidation("If-Match", before.RowVersion);
+        using var conflict = await admin.SendAsync(edit);
+        await AssertDuplicateAsync(conflict, id, "FERRY1");
+        var after = await FlightDeletionDetailAsync(admin, original);
+        after.FlightNumber.ShouldBe(before.FlightNumber);
+        after.RowVersion.ShouldBe(before.RowVersion);
+
+        using var corrected = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/{original}")
+        {
+            Content = JsonContent.Create(data with { ScheduledArrivalUtc = sta.AddMinutes(10) })
+        };
+        corrected.Headers.TryAddWithoutValidation("If-Match", before.RowVersion);
+        using var updated = await admin.SendAsync(corrected);
+        updated.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var changed = await FlightDeletionDetailAsync(admin, original);
+        changed.FlightNumber.ShouldBe(data.FlightNumber);
+        changed.ScheduledArrivalUtc.ShouldBe(sta.AddMinutes(10));
+
+        var other = await SetupMasterDataAsync(admin);
+        await PostForIdAsync(admin, $"{Base}/flights", data with { StationId = other.StationId });
+        await PostForIdAsync(admin, $"{Base}/flights", data with { CustomerId = other.CustomerId });
+        await PostForIdAsync(admin, $"{Base}/flights", new { data.CustomerId, data.StationId, data.ScheduledArrivalUtc, IsFlight = false });
+    }
+
+    [Fact]
+    public async Task Duplicate_arrival_competing_schedule_and_ad_hoc_writes_commit_once_and_return_the_winner()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var staff = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var client = staff.Client;
+        var input = AdHocDetails(refs.CustomerId);
+        var scratch = Guid.NewGuid();
+        var results = await Task.WhenAll(CreateMobileAdHocAsync(client, scratch, input),
+            admin.PostAsJsonAsync($"{Base}/flights", new
+            {
+                refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "9031",
+                input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, PlannedServiceIds = new[] { refs.ServiceId }
+            }));
+        using var mobile = results[0];
+        using var schedule = results[1];
+        results.Count(response => response.IsSuccessStatusCode).ShouldBe(1);
+        var winner = (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem();
+        await AssertDuplicateAsync(results.Single(response => !response.IsSuccessStatusCode), winner.Id, winner.FlightNumber!);
+    }
+
+    private static async Task<JsonElement> AssertDuplicateAsync(HttpResponseMessage response, Guid id, string number)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        problem.GetProperty("code").GetString().ShouldBe("Operations.Flight.DuplicateArrival");
+        problem.GetProperty("existingFlightId").GetGuid().ShouldBe(id);
+        problem.GetProperty("existingFlightNumber").GetString().ShouldBe(number);
+        return problem;
+    }
+}

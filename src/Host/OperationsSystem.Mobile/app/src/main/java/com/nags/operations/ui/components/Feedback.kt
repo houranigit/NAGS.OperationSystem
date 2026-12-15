@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nags.operations.R
@@ -175,8 +176,18 @@ fun InlineNotice(
     onRetry: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
     icon: ImageVector? = null,
+) = InlineNotice(AnnotatedString(message), modifier, kind, onRetry, onDismiss, icon)
+
+@Composable
+internal fun InlineNotice(
+    message: AnnotatedString,
+    modifier: Modifier = Modifier,
+    kind: InlineNoticeKind = InlineNoticeKind.Info,
+    onRetry: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
+    icon: ImageVector? = null,
 ) {
-    var dismissed by rememberSaveable(message, kind) { mutableStateOf(false) }
+    var dismissed by rememberSaveable(message.text, kind) { mutableStateOf(false) }
     val accent = when (kind) {
         InlineNoticeKind.Error -> MaterialTheme.colorScheme.error
         InlineNoticeKind.Warning -> MaterialTheme.colorScheme.onSurfaceVariant

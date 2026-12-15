@@ -96,6 +96,7 @@
                                                 <strong>@issue.Column</strong>
                                             }
                                             <span>@issue.Message</span>
+                                            <DuplicateFlightLink Flight="@issue.ExistingFlight" Disabled="@isImporting" />
                                         </li>
                                     }
                                 </ul>

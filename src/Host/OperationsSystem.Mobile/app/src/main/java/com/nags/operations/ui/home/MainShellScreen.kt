@@ -56,6 +56,7 @@ import com.nags.operations.data.notifications.NotificationOpenRequest
 import com.nags.operations.ui.AppViewModelFactory
 import com.nags.operations.ui.components.AppHeader
 import com.nags.operations.ui.components.NotificationPermissionPrompt
+import com.nags.operations.ui.flights.ExistingFlightPage
 import com.nags.operations.ui.flights.FlightsScreen
 import com.nags.operations.ui.flights.FlightsViewModel
 import com.nags.operations.ui.flights.SharedFlightsScreen
@@ -74,6 +75,7 @@ fun MainShellScreen(
     onOpenPassword: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onLogout: () -> Unit,
+    onOpenExistingFlight: (String, String) -> Unit,
     externalPendingFlightId: String? = null,
     externalPendingNavigationKey: String? = null,
     onExternalPendingHandled: () -> Unit = {},
@@ -159,11 +161,14 @@ fun MainShellScreen(
         selectedPage = page
     }
 
+    val existingPage = ExistingFlightPage.fromKey(externalPendingNavigationKey)
+    val openInSearch = existingPage == ExistingFlightPage.Search
     LaunchedEffect(externalPendingFlightId, externalPendingNavigationKey) {
         if (externalPendingFlightId != null && externalPendingNavigationKey != null) {
             keyboard?.hide(); focusManager.clearFocus()
-            flights.closeSearch()
-            selectedPage = 0
+            if (!openInSearch) flights.closeSearch()
+            existingPage?.tab?.let { selectedFlightTab = it.ordinal }
+            selectedPage = if (openInSearch) 2 else 0
         }
     }
     LaunchedEffect(notificationOpenRequest) {
@@ -224,13 +229,15 @@ fun MainShellScreen(
                                             bottomContentPadding = if (flightsSearchOpen) 80.dp else maxOf(80.dp, navigationHeight + 10.dp),
                                             notificationOpenRequest = notificationOpenRequest,
                                             onNotificationHandled = onNotificationHandled,
-                                            externalPendingFlightId = externalPendingFlightId,
+                                            onOpenExistingFlight = onOpenExistingFlight,
+                                            externalPendingFlightId = externalPendingFlightId.takeUnless { openInSearch },
                                             externalPendingNavigationKey = externalPendingNavigationKey,
                                             onExternalPendingHandled = onExternalPendingHandled,
                                             interactionEnabled = pageInteractionEnabled,
                                             onPublishShare = { flight, id, message, recipients -> graph.sharedFlightsRepository.publish(flight, id, message, recipients) })
                                     } else if (activePage == 1) {
                                         SharedFlightsScreen(graph, factory, subject,
+                                            onOpenExistingFlight = onOpenExistingFlight,
                                             bottomContentPadding = maxOf(80.dp, navigationHeight + 10.dp),
                                             interactionEnabled = pageInteractionEnabled)
                                     } else if (activePage == 4) {
@@ -245,6 +252,10 @@ fun MainShellScreen(
                                         val sourceFactory = remember(factory, source) { factory.forDiscovery(source) }
                                         val sourceFlights: FlightsViewModel = viewModel(key = "discovery:$subject:${source.key}", factory = sourceFactory)
                                         FlightsScreen(viewModel = sourceFlights, discoverySource = source,
+                                            onOpenExistingFlight = onOpenExistingFlight,
+                                            externalPendingFlightId = externalPendingFlightId.takeIf { openInSearch && activePage == 2 },
+                                            externalPendingNavigationKey = externalPendingNavigationKey,
+                                            onExternalPendingHandled = onExternalPendingHandled,
                                             interactionEnabled = pageInteractionEnabled,
                                             bottomContentPadding = maxOf(80.dp, navigationHeight + 10.dp),
                                             onPublishShare = { flight, id, message, recipients -> graph.sharedFlightsRepository.publish(flight, id, message, recipients) })
