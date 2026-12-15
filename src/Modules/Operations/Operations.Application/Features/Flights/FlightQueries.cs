@@ -123,6 +123,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             {
                 flight.Id,
                 flight.CreatedByUserId,
+                flight.CreatedAtUtc,
                 flight.HasBeenEditedByAnotherUser,
                 FlightNumber = flight.FlightNumber!.Value,
                 CustomerIataCode = flight.Customer.IataCode,
@@ -206,7 +207,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             IsDiscoveryOnly: item.IsDiscoveryOnly, IsFlight: item.IsFlight,
             ToolCount: item.ToolCount, MaterialCount: item.MaterialCount, GeneralSupportCount: item.GeneralSupportCount,
             ScheduledLocalDate: item.ScheduledLocalDate,
-            CreatedByDisplayName: creatorNames?.GetValueOrDefault(item.CreatedByUserId))).ToList();
+            CreatedByDisplayName: creatorNames?.GetValueOrDefault(item.CreatedByUserId),
+            CreatedAtUtc: request.WorkOrdersOnly ? null : item.CreatedAtUtc)).ToList();
         return paging.ToResult(versionedItems, total);
     }
 }

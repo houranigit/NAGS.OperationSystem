@@ -328,7 +328,15 @@
                     <RadzenDataGridColumn TItem="FlightListItem" UniqueID="created-by" Title="Created by"
                                           Width="200px" MinWidth="150px" Sortable="false">
                         <Template Context="flight">
-                            <span title="@flight.CreatedByDisplayName">@(flight.CreatedByDisplayName ?? "—")</span>
+                            <div class="os-role-cell-text">
+                                <span title="@flight.CreatedByDisplayName">@(flight.CreatedByDisplayName ?? "—")</span>
+                                @if (flight.CreatedAtUtc is { } createdAt)
+                                {
+                                    <time class="ofl-order-meta" datetime="@createdAt.ToString("O")">
+                                        @StationTimeZone.FromId(flight.StationTimeZoneId).Format(createdAt, "dd MMM yyyy HH:mm")
+                                    </time>
+                                }
+                            </div>
                         </Template>
                     </RadzenDataGridColumn>
                 }

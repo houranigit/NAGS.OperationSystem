@@ -101,7 +101,8 @@ public sealed record FlightListItem(
     int MaterialCount = 0,
     int GeneralSupportCount = 0,
     DateOnly? ScheduledLocalDate = null,
-    string? CreatedByDisplayName = null)
+    string? CreatedByDisplayName = null,
+    DateTimeOffset? CreatedAtUtc = null)
 {
     internal const string AutoClosedStatus = "AutoClosed";
 

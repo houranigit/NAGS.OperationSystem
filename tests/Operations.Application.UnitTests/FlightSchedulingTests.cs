@@ -208,8 +208,12 @@ public sealed class FlightSchedulingTests
         var result = await new GetFlightsQueryHandler(db, AdminScope(), NoopCustomerLogoReader.Instance,
             new SchedulingMasterDataReader(), userNames: names).Handle(new GetFlightsQuery(), CancellationToken.None);
 
-        result.Value.Items.Single(item => item.Id == first.Id).CreatedByDisplayName.ShouldBe("Alex Smith");
-        result.Value.Items.Single(item => item.Id == second.Id).CreatedByDisplayName.ShouldBeNull();
+        var firstItem = result.Value.Items.Single(item => item.Id == first.Id);
+        firstItem.CreatedByDisplayName.ShouldBe("Alex Smith");
+        firstItem.CreatedAtUtc.ShouldBe(first.CreatedAtUtc);
+        var secondItem = result.Value.Items.Single(item => item.Id == second.Id);
+        secondItem.CreatedByDisplayName.ShouldBeNull();
+        secondItem.CreatedAtUtc.ShouldBe(second.CreatedAtUtc);
     }
 
     [Fact]

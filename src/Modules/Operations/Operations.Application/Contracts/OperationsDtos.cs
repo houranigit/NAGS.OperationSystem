@@ -68,7 +68,9 @@ public sealed record FlightListItemDto(
     int GeneralSupportCount = 0,
     DateOnly? ScheduledLocalDate = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? CreatedByDisplayName = null);
+    string? CreatedByDisplayName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? CreatedAtUtc = null);
 
 public sealed record CalendarFlightDto(
     Guid Id,

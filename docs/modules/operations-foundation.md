@@ -235,7 +235,7 @@ The portal flight register shows the scheduled arrival (STA) and departure (STD)
 
 The **Assigned employee** column shows the first name alphabetically from the flight’s saved roster. Hover, focus, or tap the **+n others** badge to see the remaining names. Flights without an assigned employee show **Unassigned**.
 
-The **Created by** column shows the current display name of the person who created the flight. A dash appears when the name is unavailable. In **Filters**, search **Created by** and select a person to limit the register and exports to flights they created. Choices come from all flights you can view.
+The **Created by** column shows the creator’s current display name with the creation date and time below it in the flight station’s time zone. A dash appears when the name is unavailable. In **Filters**, search **Created by** and select a person to limit the register and exports to flights they created. Choices come from all flights you can view.
 
 **Calendar** under Operations shows the flights you can view in weekly Agenda, Day, and Month views. It filters by station, customer, and operational status and uses the same status labels and colors as the Flights register. Agenda and Day show approval status and place recorded arrival and departure times beside their scheduled times, with signed schedule differences. Flight times and calendar dates use each flight’s station time zone. Selecting a flight opens the Flights register’s schedule editor within Calendar with the same permissions and editing rules. Saving refreshes the current calendar view.
 
