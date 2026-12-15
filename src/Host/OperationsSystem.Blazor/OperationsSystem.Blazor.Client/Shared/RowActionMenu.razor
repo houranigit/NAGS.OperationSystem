@@ -71,7 +71,7 @@
 
     internal void Unregister(RowAction action) => _actions.Remove(action);
 
-    private void ShowMenu(MouseEventArgs args)
+    internal void ShowMenu(MouseEventArgs args)
     {
         if (Disabled || Busy)
             return;

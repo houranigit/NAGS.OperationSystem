@@ -299,7 +299,7 @@
 
 /* Row hover */
 .os-list-grid ::deep .rz-data-row:hover > td {
-    background: var(--os-color-surface-hover);
+    background: var(--rz-grid-hover-background-color);
 }
 
 .os-row-actions {

@@ -331,7 +331,7 @@
     background: color-mix(in srgb, var(--os-color-text-muted) 11%, var(--os-color-surface));
 }
 
-::deep .rz-grid-table tbody > tr.ofl-selected-row > td,
+.os-list-page ::deep .rz-grid-table tbody > tr.ofl-selected-row > td,
 .ofl-phone-flight:has(.ofl-checkbox [aria-checked="true"]) {
     background: var(--os-color-primary-soft);
 }
@@ -391,6 +391,11 @@
     background: var(--ofl-exact-bg);
 }
 
+/* Also cover custom row backgrounds and the frozen checkbox cell. */
+.os-list-page ::deep .rz-grid-table tbody > tr:hover > td {
+    background: var(--rz-grid-hover-background-color);
+}
+
 .ofl-review ::deep .ofl-exact .ofl-match span {
     color: var(--os-color-danger-strong);
     font-weight: 700;
@@ -400,8 +405,8 @@
     border-block-start: 2px solid var(--os-color-border-strong);
 }
 
-.ofl-review ::deep .rz-grid-table tbody > tr.ofl-selected-row > td:first-child,
-.ofl-review .ofl-phone-flight:has(.ofl-checkbox [aria-checked="true"]) {
+.os-list-page ::deep .rz-grid-table tbody > tr.ofl-selected-row > td:first-child,
+.os-list-page .ofl-phone-flight:has(.ofl-checkbox [aria-checked="true"]) {
     box-shadow: inset 3px 0 var(--os-color-primary);
 }
 
@@ -418,12 +423,18 @@
     vertical-align: middle;
 }
 
+/* Let the last row scroll clear of the actions without shrinking the grid. */
+.os-list-page:has(.ofl-selection-bar) ::deep .rz-data-grid-data {
+    padding-block-end: calc(var(--os-space-8) + var(--os-space-4));
+}
+
 .ofl-selection-bar {
-    position: sticky;
-    bottom: var(--os-space-2);
-    z-index: 4;
-    align-self: flex-end;
-    flex-shrink: 0;
+    position: fixed;
+    inset-inline-end: max(var(--os-space-5), env(safe-area-inset-right));
+    /* Keep the pager accessible below the floating actions. */
+    bottom: calc(var(--os-space-8) + var(--os-space-4));
+    z-index: 10;
+    max-width: calc(100vw - 2 * var(--os-space-4));
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -569,6 +580,15 @@
     .ofl-phone-results {
         display: block;
         padding-block-end: var(--os-space-4);
+    }
+
+    .ofl-selection-bar {
+        inset-inline-end: max(var(--os-space-4), env(safe-area-inset-right));
+        bottom: max(var(--os-space-4), env(safe-area-inset-bottom));
+    }
+
+    .os-list-page:has(.ofl-selection-bar) .ofl-phone-results {
+        padding-block-end: calc(2 * var(--os-space-8) + env(safe-area-inset-bottom));
     }
 
     .ofl-phone-result-count {

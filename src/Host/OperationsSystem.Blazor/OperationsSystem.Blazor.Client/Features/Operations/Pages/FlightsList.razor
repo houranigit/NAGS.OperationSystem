@@ -4,7 +4,6 @@
 @inject OperationsApiClient Operations
 @inject MasterDataApiClient MasterData
 @inject DialogService DialogService
-@inject ContextMenuService ContextMenu
 @inject NotificationService Notifications
 @inject GridPreferences GridPrefs
 @inject AuthSession Auth
@@ -613,6 +612,9 @@
             }
         </div>;
 
+    // Phone cards and grid rows render together, with different refresh callbacks.
+    private readonly Dictionary<(Guid FlightId, Func<Task> Changed), RowActionMenu> flightMenus = [];
+
     private RenderFragment FlightActions(FlightListItem flight, Func<Task> changed) =>
         @<text>
             @{
@@ -622,11 +624,13 @@
             }
             @if (showOperations || canEditSchedule || canDelete)
             {
-                <RowActionMenu Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
+                <RowActionMenu @key="(items, flight.Id)" @ref="flightMenus[(flight.Id, changed)]"
+                               Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
                     <ChildContent>
                         @if (CanSelectFlights && IsSelectable(flight))
                         {
                             <RowAction Text="@UiStrings.Flights.Select" Icon="checklist" OnClick="@StartSelection" />
+                            <RowAction Separator="true" />
                         }
                         @if (canEditSchedule)
                         {
@@ -652,22 +656,14 @@
         </text>;
 
     private EventCallback<DataGridCellMouseEventArgs<FlightListItem>> FlightContextMenu =>
-        CanSelectFlights && !IsSelecting
-            ? EventCallback.Factory.Create<DataGridCellMouseEventArgs<FlightListItem>>(this, ShowSelectionMenu)
+        !WorkOrdersOnly && !IsSelecting
+            ? EventCallback.Factory.Create<DataGridCellMouseEventArgs<FlightListItem>>(this, ShowFlightMenu)
             : default;
 
-    private void ShowSelectionMenu(DataGridCellMouseEventArgs<FlightListItem> args)
+    private void ShowFlightMenu(DataGridCellMouseEventArgs<FlightListItem> args)
     {
-        if (args.Data is not { } flight || !IsSelectable(flight))
-            return;
-
-        ContextMenu.Open(args, _ =>
-            @<RowActionPanel>
-                <button type="button" role="menuitem" class="os-row-actions-item" @onclick="@StartSelection">
-                    <RadzenIcon Icon="checklist" />
-                    <span>@UiStrings.Flights.Select</span>
-                </button>
-            </RowActionPanel>);
+        if (args.Data is { } flight && HasFlightActions(flight) && flightMenus.TryGetValue((flight.Id, ReloadAsync), out var menu))
+            menu.ShowMenu(args);
     }
 
     private RenderFragment FlightCheckbox(FlightListItem flight) =>
@@ -1167,6 +1163,7 @@
                     return;
 
                 duplicateMatches = DuplicateFlightMatch.ForPage(groups);
+                flightMenus.Clear();
                 items = groups.Items.SelectMany(group => group.Flights).ToArray();
                 totalCount = (int)groups.TotalCount;
                 statusTimeUtc = DateTimeOffset.UtcNow;
@@ -1182,6 +1179,7 @@
                 return;
 
             statusTimeUtc = DateTimeOffset.UtcNow;
+            flightMenus.Clear();
             items = result.Items;
             totalCount = (int)result.TotalCount;
         }

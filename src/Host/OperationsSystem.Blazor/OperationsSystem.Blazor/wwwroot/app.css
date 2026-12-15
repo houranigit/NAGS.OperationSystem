@@ -45,6 +45,8 @@
 
     --rz-dialog-border-radius: var(--os-radius-lg);
     --rz-grid-header-background-color: var(--os-color-surface-muted);
+    --rz-grid-hover-background-color: var(--os-color-gray-bg);
+    --rz-grid-hover-color: var(--os-color-text);
     --rz-grid-selected-background-color: var(--os-color-primary-soft);
     --rz-grid-selected-color: var(--os-color-text);
 }

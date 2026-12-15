@@ -29,7 +29,6 @@ public partial class FlightsList
 
     private void StartSelection()
     {
-        ContextMenu.Close();
         if (CanSelectFlights && deletingFlightId is null && !deletingSelection)
             selectionActive = true;
     }
