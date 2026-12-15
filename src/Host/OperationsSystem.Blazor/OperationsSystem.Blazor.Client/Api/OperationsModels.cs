@@ -176,7 +176,8 @@ public sealed record FlightDetail(
 internal sealed record AdHocFlightCreationContext(string StationIata, string StationName, string StationTimeZoneId, bool CanCreate);
 
 internal sealed record AdHocFlightDetails(Guid CustomerId, string? FlightNumber,
-    DateTimeOffset? ScheduledArrivalUtc, DateTimeOffset? ScheduledDepartureUtc, bool IsFlight = true);
+    DateTimeOffset? ScheduledArrivalUtc, DateTimeOffset? ScheduledDepartureUtc, bool IsFlight = true,
+    string? ArrivalWarningConfirmation = null);
 
 internal sealed record CreatedAdHocFlight(Guid Id, string? FlightNumber, bool IsFlight = true);
 
@@ -190,7 +191,8 @@ public sealed record ScheduleFlightRequestModel(
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
     IReadOnlyList<Guid> AssignedStaffMemberIds,
-    bool IsFlight = true);
+    bool IsFlight = true,
+    string? ArrivalWarningConfirmation = null);
 
 public sealed record ScheduleFlightsRequestModel(
     Guid CustomerId,
@@ -204,29 +206,42 @@ public sealed record ScheduleFlightsRequestModel(
     IReadOnlyList<Guid> PlannedServiceIds,
     IReadOnlyList<Guid> AssignedStaffMemberIds,
     string? TimeZoneId = null,
-    bool IsFlight = true);
+    bool IsFlight = true,
+    string? ArrivalWarningConfirmation = null);
 
-internal sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<FlightScheduleImportIssue> Issues);
+internal sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<FlightScheduleImportIssue> Issues,
+    string? ArrivalWarningConfirmation = null);
 
 internal sealed record FlightScheduleImportIssue(int? Row, string? Column, string Code, string Message,
     Guid? ExistingFlightId = null, string? ExistingFlightNumber = null, bool ExistingFlightIsDiscoveryOnly = false)
 {
+    internal bool IsArrivalWarning => Code == DuplicateFlight.NearbyArrivalCode;
     internal DuplicateFlight? ExistingFlight =>
-        Code == "Operations.FlightImport.DuplicateExisting" && ExistingFlightId is { } id && id != Guid.Empty
+        (IsArrivalWarning || Code == "Operations.FlightImport.DuplicateExisting") && ExistingFlightId is { } id && id != Guid.Empty
             ? new(id, ExistingFlightNumber, ExistingFlightIsDiscoveryOnly)
             : null;
 }
 
 public sealed record DuplicateFlight(Guid ExistingFlightId, string? ExistingFlightNumber, bool ExistingFlightIsDiscoveryOnly = false)
 {
-    internal static DuplicateFlight? From(ApiException error)
+    internal const string NearbyArrivalCode = "Operations.Flight.NearbyArrival";
+
+    internal static DuplicateFlight? From(ApiException error, out string? warningConfirmation)
     {
-        if (error is not { StatusCode: 409, ProblemCode: "Operations.Flight.DuplicateArrival" })
+        warningConfirmation = null;
+        if (error is not { StatusCode: 409, ProblemCode: "Operations.Flight.DuplicateArrival" or NearbyArrivalCode })
             return null;
 
         try
         {
-            var flight = JsonSerializer.Deserialize<DuplicateFlight>(error.ResponseBody, JsonSerializerOptions.Web);
+            using var document = JsonDocument.Parse(error.ResponseBody);
+            var problem = document.RootElement;
+            if (error.ProblemCode == NearbyArrivalCode &&
+                problem.TryGetProperty("arrivalWarningConfirmation", out var confirmation) &&
+                confirmation.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(confirmation.GetString()))
+                warningConfirmation = confirmation.GetString();
+
+            var flight = problem.Deserialize<DuplicateFlight>(JsonSerializerOptions.Web);
             return flight is not null && flight.ExistingFlightId != Guid.Empty ? flight : null;
         }
         catch (JsonException)
@@ -236,15 +251,20 @@ public sealed record DuplicateFlight(Guid ExistingFlightId, string? ExistingFlig
     }
 }
 
-internal sealed record FlightSchedulePreviewResult(IReadOnlyList<FlightSchedulePreviewRow> Rows, string? ReadyToken);
+internal sealed record FlightSchedulePreviewResult(IReadOnlyList<FlightSchedulePreviewRow> Rows, string? ReadyToken,
+    string? ArrivalWarningConfirmation = null);
 
 internal sealed record FlightScheduleReadyImportResult(
-    int CreatedCount, IReadOnlyList<int> ImportedRows, IReadOnlyList<FlightScheduleImportIssue> Issues, string? FailedToken);
+    int CreatedCount, IReadOnlyList<int> ImportedRows, IReadOnlyList<FlightScheduleImportIssue> Issues, string? FailedToken,
+    string? ArrivalWarningConfirmation = null);
 
 internal sealed record FlightSchedulePreviewRow(
     int Row, string Station, string Customer, string FlightNumber, string OperationType, string AircraftType,
     string ArrivalDate, string ArrivalTime, string DepartureDate, string DepartureTime, IReadOnlyList<string> Services,
-    IReadOnlyList<FlightScheduleImportIssue> Issues);
+    IReadOnlyList<FlightScheduleImportIssue> Issues)
+{
+    internal bool NeedsCorrection => Issues.Any(issue => !issue.IsArrivalWarning);
+}
 
 public sealed record UpdateScheduledFlightRequestModel(
     Guid CustomerId,
@@ -256,7 +276,8 @@ public sealed record UpdateScheduledFlightRequestModel(
     IReadOnlyList<Guid> PlannedServiceIds,
     IReadOnlyList<Guid>? AssignedStaffMemberIds = null,
     bool IsFlight = true,
-    string? FlightNumber = null);
+    string? FlightNumber = null,
+    string? ArrivalWarningConfirmation = null);
 
 public sealed record ChangeFlightNumberRequestModel(string FlightNumber);
 

@@ -63,7 +63,8 @@ public sealed class CheckMobileAdHocArrivalQueryHandler(IOperationsDbContext db,
         var window = MobileAdHocFlights.InWindow(input.Schedule, actor.WindowEndUtc, true);
         if (window.IsFailure) return window.Error;
         var duplicate = await FlightArrivalConflicts.CheckAsync(db, actor.StationId, input.CustomerId,
-            [input.Schedule.Sta!.Value], request.FlightId, actor.OperationsScope, user, actor.AsOfUtc, mobile: true, ct);
+            [input.Schedule.Sta!.Value], request.FlightId, actor.OperationsScope, user, actor.AsOfUtc, mobile: true,
+            request.Input.ArrivalWarningConfirmation, ct);
         return duplicate is null ? true : duplicate;
     }
 }
@@ -83,7 +84,7 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         if (resolved.IsFailure) return resolved.Error;
         var actor = resolved.Value;
         var flight = await CreateAsync(request.FlightId, parsed.Value, actor.StationId, actor.UserId, actor.WindowEndUtc,
-            actor.OperationsScope, mobile: !request.Portal, ct);
+            actor.OperationsScope, mobile: !request.Portal, request.Input.ArrivalWarningConfirmation, ct);
         return flight.IsFailure ? flight.Error : await MobileAdHocFlights.MapAsync(flight.Value, actor, resolver, masterData, userNames, user, ct);
     }
 
@@ -103,12 +104,13 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         if (parsed.IsFailure) return parsed.Error;
         var windowEndUtc = clock.GetUtcNow().AddHours(MobileFlightScopeContext.UnrecordedFlightLookaheadHours);
         var flight = await CreateAsync(request.FlightId, parsed.Value, input.StationId, userId, windowEndUtc,
-            new OperationsScopeContext(UserType.SystemAdministrator, null, null), mobile: false, ct);
+            new OperationsScopeContext(UserType.SystemAdministrator, null, null), mobile: false, input.ArrivalWarningConfirmation, ct);
         return flight.IsFailure ? flight.Error : new CreatedAdHocFlightDto(flight.Value.Id, flight.Value.FlightNumber?.Value, flight.Value.IsFlight);
     }
 
     private async Task<Result<Flight>> CreateAsync(Guid flightId, MobileAdHocFlights.ParsedDetails input,
-        Guid stationId, Guid userId, DateTimeOffset windowEndUtc, OperationsScopeContext? access, bool mobile, CancellationToken ct)
+        Guid stationId, Guid userId, DateTimeOffset windowEndUtc, OperationsScopeContext? access, bool mobile,
+        string? arrivalWarningConfirmation, CancellationToken ct)
     {
         var fingerprint = MobileAdHocFlights.Fingerprint(stationId, input);
         await using var transaction = input.IsFlight ? await db.BeginFlightArrivalWriteAsync(stationId, input.CustomerId, ct) : null;
@@ -125,7 +127,7 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
             input.Schedule, userId, clock.GetUtcNow(), flightId, fingerprint, input.IsFlight);
         if (created.IsFailure) return created.Error;
         if (input.IsFlight && await FlightArrivalConflicts.CheckAsync(db, stationId, input.CustomerId, [input.Schedule.Sta!.Value],
-            null, access, user, clock.GetUtcNow(), mobile, ct) is { } duplicate)
+            null, access, user, clock.GetUtcNow(), mobile, arrivalWarningConfirmation, ct) is { } duplicate)
             return duplicate;
         db.Flights.Add(created.Value);
         await FlightActivityRecorder.TouchAsync(db, userId, flightId, clock.GetUtcNow(), ct);
@@ -224,7 +226,7 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
             ? await db.BeginFlightArrivalWriteAsync(flight.Station.StationId, details.CustomerId, ct) : null;
         if (checkArrival && await FlightArrivalConflicts.CheckAsync(db, flight.Station.StationId, details.CustomerId,
             [details.Schedule.Sta!.Value], flightId, access.PortalScope ?? access.Actor.OperationsScope, user,
-            clock.GetUtcNow(), mobile: !portalOnly, ct) is { } duplicate)
+            clock.GetUtcNow(), mobile: !portalOnly, input.ArrivalWarningConfirmation, ct) is { } duplicate)
             return duplicate;
 
         var changed = flight.UpdateAdHocDetails(references.Value.Customer, references.Value.Number, details.Schedule, access.UserId, clock.GetUtcNow());

@@ -177,8 +177,9 @@ class AdHocFlightsRepository(
         check(owner == currentOwner()) { "Your session changed. Reopen the flight." }
         val previous = row(flight.id)
         val original = previous?.let { json.decodeFromString<AdHocFlightInput>(it.inputJson) }
-        val identityChanged = input != original && (previous != null || flight.rowVersion == LOCAL_ADHOC_VERSION ||
-            input != flight.adHocPlanningInput())
+        val planning = input.planningOnly()
+        val identityChanged = planning != original?.planningOnly() && (previous != null || flight.rowVersion == LOCAL_ADHOC_VERSION ||
+            planning != flight.adHocPlanningInput())
         if (identityChanged) check(flight.canEditFlightDetails && !hasWork(flight.id)) { "Flight details lock after Arrival or work is saved." }
         val needsPlanning = identityChanged || previous?.status != "acknowledged" && previous != null
         if (!needsPlanning) { commit({}, saveSections, {}); return@withLock }
@@ -190,12 +191,15 @@ class AdHocFlightsRepository(
         if (previous == null && flight.rowVersion == LOCAL_ADHOC_VERSION) check(context.canCreate) { "AdHoc creation is not permitted." }
         val detail = flight.copy(customerId = input.customerId, flightNumber = input.flightNumber,
             scheduledArrivalUtc = input.scheduledArrivalUtc, scheduledDepartureUtc = input.scheduledDepartureUtc, isFlight = input.isFlight)
-        val next = previous?.copy(inputJson = json.encodeToString(input), localDetailJson = json.encodeToString(detail),
+        // Saving other sections must not change an already queued, explicitly confirmed request.
+        val payload = if (!identityChanged && input.arrivalWarningConfirmation == null && previous?.status == "pending")
+            previous.inputJson else json.encodeToString(input)
+        val next = previous?.copy(inputJson = payload, localDetailJson = json.encodeToString(detail),
             savedAtUtc = now(), status = "pending", error = null, viewRevoked = false,
             attemptOperation = previous.attemptOperation.takeUnless { previous.attemptRejected },
             attemptInputJson = previous.attemptInputJson.takeUnless { previous.attemptRejected },
             attemptRowVersion = previous.attemptRowVersion.takeUnless { previous.attemptRejected }, attemptRejected = false)
-            ?: AdHocFlightPendingEntity(owner, flight.id, context.stationId, json.encodeToString(input), json.encodeToString(detail),
+            ?: AdHocFlightPendingEntity(owner, flight.id, context.stationId, payload, json.encodeToString(detail),
                 flight.rowVersion, now(), materializedDetailJson = if (flight.rowVersion == LOCAL_ADHOC_VERSION) null else json.encodeToString(flight))
         commit({ check(owner == currentOwner()); dao.put(next); onLocalSaved(detail) }, saveSections, {
             holdWork(flight.id)?.let { version -> row(flight.id)?.let { dao.put(it.copy(operationsBaseVersion = version)) } }
@@ -203,9 +207,17 @@ class AdHocFlightsRepository(
         schedule()
     }
 
-    suspend fun retry(id: String) = gate.withLock {
+    suspend fun retry(id: String, arrivalWarningConfirmation: String? = null) = gate.withLock {
         row(id)?.let { row ->
-            dao.put(row.copy(status = "pending", error = null,
+            val payload = if (arrivalWarningConfirmation == null) row.inputJson else {
+                check(row.attemptRejected && row.attemptInputJson == row.inputJson &&
+                    row.duplicateFlight?.arrivalWarningConfirmation == arrivalWarningConfirmation) {
+                    "This flight changed. Review the latest warning before proceeding."
+                }
+                val input = json.decodeFromString<AdHocFlightInput>(row.inputJson)
+                json.encodeToString(input.copy(arrivalWarningConfirmation = arrivalWarningConfirmation))
+            }
+            dao.put(row.copy(inputJson = payload, status = "pending", error = null,
                 attemptOperation = row.attemptOperation.takeUnless { row.attemptRejected },
                 attemptInputJson = row.attemptInputJson.takeUnless { row.attemptRejected },
                 attemptRowVersion = row.attemptRowVersion.takeUnless { row.attemptRejected }, attemptRejected = false))
@@ -244,7 +256,7 @@ class AdHocFlightsRepository(
                 if (owner != currentOwner()) return@withLock false
                 check(result.id == row.flightId && result.stationId == row.stationId && result.isAdHocFlight) { "AdHoc acknowledgment did not match this flight." }
                 val initialCreation = row.attemptOperation == "create"
-                val samePlanning = result.adHocPlanningInput() == input.normalized()
+                val samePlanning = result.adHocPlanningInput() == input.normalized().planningOnly()
                 val emptyWork = result.canEditFlightDetails && result.arrivalSubmissions.isEmpty() && result.departureSubmissions.isEmpty() &&
                     result.services.isEmpty() && result.tasks.isEmpty() && result.cancellationSubmissions.isEmpty() && !result.hasCancellationSubmission
                 val changedCreation = initialCreation && (!samePlanning || !emptyWork)

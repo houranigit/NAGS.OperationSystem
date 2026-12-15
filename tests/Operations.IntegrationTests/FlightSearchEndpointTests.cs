@@ -25,7 +25,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var anonymous = factory.CreateClient();
         var path = $"{Base}/flights/mobile/details/batch";
         var assigned = await ScheduleFlightAsync(admin, refs.StationId, refs, "8871", [staff.StaffId]);
-        var unassigned = await ScheduleFlightAsync(admin, refs.StationId, refs, "8872");
+        var unassigned = await ScheduleFlightAsync(admin, refs.StationId, refs, "8872", arrivalHours: 3);
         var now = DateTimeOffset.UtcNow;
         Flight Seed(string number, Guid station, int hours) => Flight.ScheduleNew(
             new(refs.CustomerId, null, "Batch customer"), new(station, "TST", "Batch station"),
@@ -101,9 +101,9 @@ public sealed partial class FlightVisibilityScopeTests
         var staff = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view"]);
         using var client = staff.Client;
         var firstId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8881");
-        var secondId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8882");
-        var assignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8883", [staff.StaffId]);
-        await ScheduleFlightAsync(admin, refs.StationId, refs, "8884", perLanding: true);
+        var secondId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8882", arrivalHours: 3);
+        var assignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8883", [staff.StaffId], arrivalHours: 4);
+        await ScheduleFlightAsync(admin, refs.StationId, refs, "8884", perLanding: true, arrivalHours: 5);
         var now = DateTimeOffset.UtcNow;
         Flight Seed(string number, Guid station, bool adHoc = false, int hours = 0) => Flight.ScheduleNew(
             new(refs.CustomerId, null, "Index customer"), new(station, "TST", "Index station"),
@@ -208,7 +208,7 @@ public sealed partial class FlightVisibilityScopeTests
         var staff = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
         using var client = staff.Client;
         var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "8890");
-        await ScheduleFlightAsync(admin, refs.StationId, refs, "8890", perLanding: true);
+        await ScheduleFlightAsync(admin, refs.StationId, refs, "8890", perLanding: true, arrivalHours: 3);
         var detail = await OperationsBatchDetailAsync(client, id);
         detail.IsUnassignedSearchFlight.ShouldBeTrue(); detail.CanAddServices.ShouldBe(true); detail.CanAddTasks.ShouldBe(true);
         var exact = await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/search?flightNumber={Uri.EscapeDataString(" " + detail.FlightNumber.ToLowerInvariant() + " ")}");

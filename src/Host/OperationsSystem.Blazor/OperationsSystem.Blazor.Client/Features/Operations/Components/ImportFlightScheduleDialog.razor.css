@@ -166,6 +166,11 @@
     overflow-wrap: anywhere;
 }
 
+.schedule-import-warning {
+    background: var(--os-color-warning-bg);
+    color: var(--os-color-warning);
+}
+
 .schedule-import-issues-list {
     max-block-size: min(13rem, 33dvh);
     overflow: auto;

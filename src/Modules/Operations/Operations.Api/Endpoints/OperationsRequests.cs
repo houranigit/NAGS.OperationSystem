@@ -12,7 +12,8 @@ public sealed record ScheduleFlightRequest(
     Guid? AircraftTypeId,
     IReadOnlyList<Guid>? PlannedServiceIds,
     IReadOnlyList<Guid>? AssignedStaffMemberIds,
-    bool IsFlight = true);
+    bool IsFlight = true,
+    string? ArrivalWarningConfirmation = null);
 
 public sealed record ScheduleFlightsRequest(
     Guid CustomerId,
@@ -26,7 +27,8 @@ public sealed record ScheduleFlightsRequest(
     IReadOnlyList<Guid>? PlannedServiceIds,
     IReadOnlyList<Guid>? AssignedStaffMemberIds,
     string? TimeZoneId = null,
-    bool IsFlight = true);
+    bool IsFlight = true,
+    string? ArrivalWarningConfirmation = null);
 
 public sealed record UpdateScheduledFlightRequest(
     Guid CustomerId,
@@ -38,7 +40,8 @@ public sealed record UpdateScheduledFlightRequest(
     IReadOnlyList<Guid>? PlannedServiceIds,
     IReadOnlyList<Guid>? AssignedStaffMemberIds = null,
     bool? IsFlight = null,
-    string? FlightNumber = null);
+    string? FlightNumber = null,
+    string? ArrivalWarningConfirmation = null);
 
 public sealed record ChangeFlightNumberRequest(string FlightNumber);
 

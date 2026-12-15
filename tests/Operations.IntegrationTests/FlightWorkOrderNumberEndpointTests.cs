@@ -22,8 +22,8 @@ public sealed partial class FlightVisibilityScopeTests
         var otherStation = station with { StationId = await CreateStationAsync(admin, station.CountryId) };
         var now = DateTimeOffset.UtcNow;
         var first = await CancelFlightAsync(station, "8761", now);
-        var second = await CancelFlightAsync(station, "8762", now.AddMinutes(1));
-        var third = await CancelFlightAsync(station, "8763", now.AddMinutes(2));
+        var second = await CancelFlightAsync(station, "8762", now.AddHours(1));
+        var third = await CancelFlightAsync(station, "8763", now.AddHours(2));
         var independent = await CancelFlightAsync(otherStation, "8764", now);
 
         var barrier = new ApprovalSaveBarrier(first.Id, second.Id);

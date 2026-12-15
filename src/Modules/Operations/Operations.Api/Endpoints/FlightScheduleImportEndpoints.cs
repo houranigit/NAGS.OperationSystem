@@ -112,6 +112,7 @@ internal static class FlightScheduleImportEndpoints
                 "Operations.FlightScheduleImport.UserRequired"));
         }
 
+        var command = read.Value.Command with { ArrivalWarningConfirmation = ReadToken(form, "arrivalWarningConfirmation") };
         if (action == UploadAction.Ready)
         {
             if (ReadToken(form, "readyToken") is not { } readyToken ||
@@ -122,19 +123,19 @@ internal static class FlightScheduleImportEndpoints
             }
 
             var readyResult = await sender.Send(new ImportReadyFlightScheduleCommand(
-                read.Value.Command, readySelection.Rows.ToHashSet(), attemptId), cancellationToken);
+                command, readySelection.Rows.ToHashSet(), attemptId), cancellationToken);
             if (readyResult.IsFailure)
                 return ApiResults.Problem(readyResult.Error);
 
-            var importedRows = readyResult.Value.ImportedRows.ToHashSet();
-            var failedRows = read.Value.Command.Rows.Where(row => !importedRows.Contains(row.RowNumber))
-                .Select(row => row.RowNumber).ToArray();
+            var failedRows = readyResult.Value.Issues.Where(issue => issue.Code != FlightArrivalWarning.Code)
+                .Select(issue => issue.Row).Distinct().ToArray();
             var failedToken = failedRows.Length > 0 ? tokens.IssueFailed(userId, stream, failedRows) : null;
             return Results.Ok(new
             {
                 readyResult.Value.CreatedCount,
                 readyResult.Value.ImportedRows,
                 readyResult.Value.Issues,
+                readyResult.Value.ArrivalWarningConfirmation,
                 FailedToken = failedToken
             });
         }
@@ -152,8 +153,8 @@ internal static class FlightScheduleImportEndpoints
         }
 
         var result = action == UploadAction.Import
-            ? await sender.Send(read.Value.Command, cancellationToken)
-            : await sender.Send(new PreviewFlightScheduleQuery(read.Value.Command), cancellationToken);
+            ? await sender.Send(command, cancellationToken)
+            : await sender.Send(new PreviewFlightScheduleQuery(command), cancellationToken);
         if (result.IsFailure)
             return ApiResults.Problem(result.Error);
 
@@ -161,20 +162,22 @@ internal static class FlightScheduleImportEndpoints
         {
             var issues = result.Value.Issues.ToLookup(issue => issue.Row);
             var rows = read.Value.PreviewRows.Select(row => row with { Issues = issues[row.Row].ToArray() }).ToArray();
-            var readyRows = rows.Where(row => row.Issues.Count == 0).Select(row => row.Row).ToArray();
+            var readyRows = rows.Where(row => row.Issues.All(issue => issue.Code == FlightArrivalWarning.Code))
+                .Select(row => row.Row).ToArray();
             var readyToken = readyRows.Length > 0 ? tokens.IssueReady(userId, stream, readyRows) : null;
-            return Results.Ok(new { Rows = rows, ReadyToken = readyToken });
+            return Results.Ok(new { Rows = rows, ReadyToken = readyToken, result.Value.ArrivalWarningConfirmation });
         }
 
         if (action == UploadAction.FailedRows)
         {
-            if (result.Value.Issues.Count == 0)
+            var failedRows = result.Value.Issues.Where(issue => issue.Code != FlightArrivalWarning.Code)
+                .Select(issue => issue.Row).ToHashSet();
+            if (failedRows.Count == 0)
             {
                 return ApiResults.Problem(Error.Validation("This workbook has no failed rows to download.",
                     "Operations.FlightScheduleImport.NoFailedRows"));
             }
 
-            var failedRows = result.Value.Issues.Select(issue => issue.Row).ToHashSet();
             return DownloadFailedRows(workbook, stream, failedRows, cancellationToken);
         }
 

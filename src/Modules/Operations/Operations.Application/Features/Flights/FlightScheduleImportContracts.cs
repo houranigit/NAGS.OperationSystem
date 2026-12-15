@@ -52,19 +52,22 @@ public sealed record FlightScheduleImportRow(
 public sealed record FlightScheduleImportIssue(int Row, string Column, string Code, string Message,
     Guid? ExistingFlightId = null, string? ExistingFlightNumber = null, bool ExistingFlightIsDiscoveryOnly = false);
 
-public sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<FlightScheduleImportIssue> Issues);
+public sealed record FlightScheduleImportResult(int CreatedCount, IReadOnlyList<FlightScheduleImportIssue> Issues,
+    string? ArrivalWarningConfirmation);
 
 public sealed record ImportFlightScheduleCommand(
     IReadOnlyList<FlightScheduleImportRow> Rows,
     IReadOnlyList<FlightScheduleImportIssue> Issues,
-    IReadOnlyList<string> AdditionalServiceColumns) : ICommand<FlightScheduleImportResult>;
+    IReadOnlyList<string> AdditionalServiceColumns,
+    string? ArrivalWarningConfirmation = null) : ICommand<FlightScheduleImportResult>;
 
 public sealed record PreviewFlightScheduleQuery(ImportFlightScheduleCommand Import) : IQuery<FlightScheduleImportResult>;
 
 public sealed record FlightScheduleReadyImportResult(
     int CreatedCount,
     IReadOnlyList<int> ImportedRows,
-    IReadOnlyList<FlightScheduleImportIssue> Issues);
+    IReadOnlyList<FlightScheduleImportIssue> Issues,
+    string? ArrivalWarningConfirmation);
 
 public sealed record ImportReadyFlightScheduleCommand(
     ImportFlightScheduleCommand Import,

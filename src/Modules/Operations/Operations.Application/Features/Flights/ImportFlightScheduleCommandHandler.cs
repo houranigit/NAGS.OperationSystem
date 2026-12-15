@@ -74,7 +74,7 @@ public sealed class ImportFlightScheduleCommandHandler(
                 issues, user.UserId ?? Guid.Empty, now, flightId);
             if (key is not null)
                 keysByRow.Add((row.RowNumber, key));
-            if (save && key is not null && flight is not null && (attemptFlightIds is null || flightId.HasValue))
+            if (key is not null && flight is not null && (attemptFlightIds is null || flightId.HasValue))
                 candidates.Add(new(row.RowNumber, key, flight));
         }
 
@@ -88,9 +88,10 @@ public sealed class ImportFlightScheduleCommandHandler(
 
         var createdCount = 0;
         var importedRows = new HashSet<int>();
+        string? confirmation = null;
         if (groups.Count > 0 || attemptFlightIds is { Count: > 0 })
         {
-            if (readyImport is not null)
+            if (!save || readyImport is not null)
             {
                 var rowsWithIssues = issues.Select(issue => issue.Row).ToHashSet();
                 candidates.RemoveAll(candidate => rowsWithIssues.Contains(candidate.Row));
@@ -99,26 +100,30 @@ public sealed class ImportFlightScheduleCommandHandler(
                 candidates.Clear();
 
             var saved = await store.CheckAndSaveAsync(groups.Select(group => group.Key).ToArray(), candidates,
-                attemptFlightIds, cancellationToken);
+                attemptFlightIds, save, request.ArrivalWarningConfirmation, cancellationToken);
             if (saved.IsFailure)
                 return saved.Error;
 
             createdCount = saved.Value.SavedRows.Count;
+            confirmation = saved.Value.ArrivalWarningConfirmation;
             importedRows.UnionWith(saved.Value.SavedRows);
             importedRows.UnionWith(saved.Value.PreviouslyImportedRows);
             if (saved.Value.Matches.Count > 0)
             {
                 var access = await scope.ResolveAsync(cancellationToken);
                 if (access.IsFailure) return access.Error;
-                var ids = saved.Value.Matches.Values.SelectMany(matches => matches).ToArray();
+                var ids = saved.Value.Matches.Values.SelectMany(match => match.FlightIds).Distinct().ToArray();
                 var links = await FlightArrivalConflicts.VisibleLinksAsync(db, ids, access.Value, user, now,
                     mobile: false, cancellationToken);
-                foreach (var (key, matches) in saved.Value.Matches)
+                foreach (var (key, match) in saved.Value.Matches)
                 {
-                    var link = matches.Select(id => links.GetValueOrDefault(id)).FirstOrDefault(item => item is not null);
+                    var link = match.FlightIds.Select(id => links.GetValueOrDefault(id)).FirstOrDefault(item => item is not null);
+                    var code = match.IsWarning ? FlightArrivalWarning.Code : "Operations.FlightImport.DuplicateExisting";
+                    var message = match.NearbyRow is { } nearbyRow
+                        ? $"Row {nearbyRow} has the same customer and station with an arrival within {FlightArrivalWarning.WindowMinutes} minutes."
+                        : match.IsWarning ? FlightArrivalWarning.Message : FlightArrivalConflicts.Message;
                     foreach (var row in groups[key].Where(row => !importedRows.Contains(row)))
-                        issues.Add(new(row, Columns.ArrivalTime, "Operations.FlightImport.DuplicateExisting",
-                            FlightArrivalConflicts.Message, link?.Id, link?.Number, link?.DiscoveryOnly ?? false));
+                        issues.Add(new(row, Columns.ArrivalTime, code, message, link?.Id, link?.Number, link?.DiscoveryOnly ?? false));
                 }
             }
         }
@@ -129,7 +134,8 @@ public sealed class ImportFlightScheduleCommandHandler(
             var rowsWithIssues = issues.Select(issue => issue.Row).ToHashSet();
             foreach (var row in request.Rows)
             {
-                if (!importedRows.Contains(row.RowNumber) && !rowsWithIssues.Contains(row.RowNumber))
+                if (!importedRows.Contains(row.RowNumber) && !rowsWithIssues.Contains(row.RowNumber) &&
+                    (confirmation is null || !readyImport.ReadyRows.Contains(row.RowNumber)))
                     issues.Add(new(row.RowNumber, string.Empty, "Operations.FlightImport.ReviewRequired",
                         "Review this row again before importing."));
             }
@@ -146,11 +152,12 @@ public sealed class ImportFlightScheduleCommandHandler(
         return new FlightScheduleReadyImportResult(createdCount, importedRows.Order().ToArray(),
             issues.OrderBy(issue => issue.Row)
                 .ThenBy(issue => columnOrder.GetValueOrDefault(issue.Column, int.MaxValue))
-                .ToArray());
+                .ToArray(), confirmation);
     }
 
     private static Result<FlightScheduleImportResult> ToImportResult(Result<FlightScheduleReadyImportResult> outcome) =>
-        outcome.IsFailure ? outcome.Error : new FlightScheduleImportResult(outcome.Value.CreatedCount, outcome.Value.Issues);
+        outcome.IsFailure ? outcome.Error : new FlightScheduleImportResult(outcome.Value.CreatedCount, outcome.Value.Issues,
+            outcome.Value.ArrivalWarningConfirmation);
 
     private static Guid AttemptFlightId(Guid attemptId, int row)
     {

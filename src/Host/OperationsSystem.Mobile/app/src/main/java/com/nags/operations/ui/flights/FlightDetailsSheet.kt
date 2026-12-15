@@ -156,6 +156,7 @@ internal fun FlightDetailsSheet(
     onOperations: () -> Unit,
     onCanceled: () -> Unit,
     loadCustomerLogo: (String) -> Flow<ByteArray?>,
+    previewOnly: Boolean = false,
 ) {
     val detailsTitle = stringResource(R.string.flights_details)
     val availableActions = buildList {
@@ -165,7 +166,7 @@ internal fun FlightDetailsSheet(
         if (showOperations) add(FlightRecordingAction.Operate)
     }
     val actionMetrics = flightActionMetrics()
-    val exportableFlight = state.detail?.takeUnless { it.rowVersion == LOCAL_ADHOC_VERSION }
+    val exportableFlight = state.detail?.takeUnless { previewOnly || it.rowVersion == LOCAL_ADHOC_VERSION }
     val deletableFlight = exportableFlight?.takeIf { it.canDelete && state.isOnline && !it.fromCache && !state.isLoadingDetail }
     var deleteTarget by remember(state.selectedFlightId) { mutableStateOf<FlightDetail?>(null) }
     var exportOpen by rememberSaveable(state.selectedFlightId) { mutableStateOf(false) }
@@ -282,7 +283,7 @@ internal fun FlightDetailsSheet(
                                     emptyLabel = stringResource(R.string.flights_no_assigned_staff),
                                     expanded = staffExpanded, onToggle = { staffExpanded = !staffExpanded },
                                 )
-                                if (state.canInviteEmployees && !flight.isApprovalLocked) {
+                                if (!previewOnly && state.canInviteEmployees && !flight.isApprovalLocked) {
                                     DetailDivider()
                                     TextButton(onClick = onInvite, enabled = state.isOnline && !flight.fromCache && !state.isInviting && !state.isLoadingDetail,
                                         modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary)) {

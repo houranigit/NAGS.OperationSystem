@@ -649,9 +649,9 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         var (first, firstStaffId) = await CreateStaffLoginAsync(admin, firstRefs);
         var (second, _) = await CreateStaffLoginAsync(admin, secondRefs);
         var assigned = await ScheduleFlightAsync(admin, firstRefs, "3920", assignedStaffIds: [firstStaffId]);
-        var firstPerLanding = await ScheduleFlightAsync(admin, firstRefs, "3921", [WellKnownMasterDataIds.AircraftPerLandingService]);
+        var firstPerLanding = await ScheduleFlightAsync(admin, firstRefs, "3921", [WellKnownMasterDataIds.AircraftPerLandingService], arrivalHours: 3);
         var secondPerLanding = await ScheduleFlightAsync(admin, secondRefs, "3922", [WellKnownMasterDataIds.AircraftPerLandingService]);
-        var unassigned = await ScheduleFlightAsync(admin, secondRefs, "3923");
+        var unassigned = await ScheduleFlightAsync(admin, secondRefs, "3923", arrivalHours: 3);
         (await FlightIdsAsync(first)).ShouldBe([assigned, firstPerLanding], ignoreOrder: true);
         await using var firstLive = await CatalogLiveSubscription.ConnectAsync(factory, first);
         await using var secondLive = await CatalogLiveSubscription.ConnectAsync(factory, second);

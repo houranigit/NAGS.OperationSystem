@@ -14,6 +14,7 @@ internal data class DuplicateFlight(
     val existingFlightId: String? = null,
     val existingFlightNumber: String? = null,
     val existingFlightCategory: String? = null,
+    val arrivalWarningConfirmation: String? = null,
 )
 
 internal class DuplicateFlightException(val duplicate: DuplicateFlight) : IllegalStateException(duplicate.message)
@@ -24,13 +25,19 @@ internal fun ApiException.duplicateFlight(flightId: String): DuplicateFlight? {
     if (statusCode != 409) return null
     val problem = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
     fun text(key: String) = (problem[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank)
-    if (text("code") != "Operations.Flight.DuplicateArrival") return null
-    val message = text("detail") ?: DUPLICATE_FLIGHT_MESSAGE
+    val confirmation = when (text("code")) {
+        "Operations.Flight.DuplicateArrival" -> null
+        "Operations.Flight.NearbyArrival" -> text("arrivalWarningConfirmation")
+        else -> return null
+    }
+    val message = text("detail") ?: if (confirmation == null) DUPLICATE_FLIGHT_MESSAGE
+        else "A flight for this customer at this station is scheduled to arrive within 30 minutes of this arrival."
+    val notice = DuplicateFlight(message, arrivalWarningConfirmation = confirmation)
     val id = text("existingFlightId")
     val category = text("existingFlightCategory")
     if (!validArrivalId(id) || id.equals(flightId, ignoreCase = true) ||
-        category !in setOf("MyFlights", "PerLanding", "AdHoc", "Search")) return DuplicateFlight(message)
-    return DuplicateFlight(message, id, text("existingFlightNumber"), category)
+        category !in setOf("MyFlights", "PerLanding", "AdHoc", "Search")) return notice
+    return notice.copy(existingFlightId = id, existingFlightNumber = text("existingFlightNumber"), existingFlightCategory = category)
 }
 
 /** Only duplicate failures carry structured data. Older and unrelated error values remain plain text. */
@@ -55,7 +62,11 @@ data class AdHocFlightInput(
     val scheduledArrivalUtc: String? = null,
     val scheduledDepartureUtc: String? = null,
     val isFlight: Boolean = true,
+    val arrivalWarningConfirmation: String? = null,
 ) {
+    // Confirmation travels with a queued request, but is never part of the flight's identity.
+    internal fun planningOnly() = copy(arrivalWarningConfirmation = null)
+
     fun normalized() = copy(
         flightNumber = flightNumber?.trim()?.uppercase(Locale.ROOT)?.takeIf(String::isNotEmpty),
         scheduledArrivalUtc = normalizedPlanningTime(scheduledArrivalUtc),

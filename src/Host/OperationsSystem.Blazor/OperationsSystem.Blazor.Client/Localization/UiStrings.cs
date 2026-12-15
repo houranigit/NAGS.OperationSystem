@@ -122,6 +122,8 @@ public static class UiStrings
         public static string OnGroundSince(string date) => string.Format(UiText.Get("Flights.OnGroundSince", "On ground since {0}"), date);
         public static string RtrFor(string duration) => string.Format(UiText.Get("Flights.RtrFor", "RTR {0}"), duration);
         public static string RtrSince(string date) => string.Format(UiText.Get("Flights.RtrSince", "RTR since {0}"), date);
+        public static string PossibleDuplicate => UiText.Get("Flights.PossibleDuplicate", "Possible duplicate");
+        public static string ProceedAnyway => UiText.Get("Flights.ProceedAnyway", "Proceed anyway");
         public static string TotalCount(int count) => string.Format(
             count == 1 ? UiText.Get("Flights.TotalOne", "{0:N0} flight") : UiText.Get("Flights.TotalMany", "{0:N0} flights"),
             count);
@@ -146,6 +148,7 @@ public static class UiStrings
         public static string ImportFlights => UiText.Get("FlightScheduleImport.ImportFlights", "Import flights");
         public static string Importing => UiText.Get("FlightScheduleImport.Importing", "Importing…");
         public static string ImportFailed => UiText.Get("FlightScheduleImport.ImportFailed", "The import could not be confirmed. Check the Flights list before trying again.");
+        public static string ArrivalWarning => UiText.Get("FlightScheduleImport.ArrivalWarning", "Review arrivals within 30 minutes of another flight. Proceeding imports all eligible rows, including those with a warning.");
         public static string ErrorsHeading => UiText.Get("FlightScheduleImport.ErrorsHeading", "Review the workbook");
         public static string ErrorsDescription(string fileName) => string.Format(UiText.Get("FlightScheduleImport.ErrorsDescription", "Correct these issues in {0}, then upload the workbook again."), fileName);
         public static string Workbook => UiText.Get("FlightScheduleImport.Workbook", "Workbook");
@@ -180,6 +183,7 @@ public static class UiStrings
         public static string ImportReadyFlights => UiText.Get("FlightSchedulePreview.ImportReadyFlights", "Import ready flights");
         public static string NeedsCorrection => UiText.Get("FlightSchedulePreview.NeedsCorrection", "Needs correction");
         public static string TotalRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.TotalRows", "Rows reviewed · {0:N0}"), count);
+        public static string WarningRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.WarningRows", "{0:N0} to review"), count);
         public static string ReadyRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.ReadyRows", "{0:N0} ready"), count);
         public static string ImportedRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.ImportedRows", "{0:N0} imported"), count);
         public static string FailedRows(int count) => string.Format(UiText.Get("FlightSchedulePreview.FailedRows", "{0:N0} to correct"), count);

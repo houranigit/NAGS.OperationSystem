@@ -104,8 +104,8 @@ class SyncCenterViewModel internal constructor(
     val pendingAdHoc = (adHoc?.pending ?: flowOf(emptyList()))
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val adHocActionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    fun retryAdHoc(id: String) { scope.launch {
-        try { adHoc?.retry(id); adHocActionError.value = null }
+    fun retryAdHoc(id: String, arrivalWarningConfirmation: String? = null) { scope.launch {
+        try { adHoc?.retry(id, arrivalWarningConfirmation); adHocActionError.value = null }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (failure: Exception) { adHocActionError.value = failure.userMessage() }
     } }

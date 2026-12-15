@@ -354,7 +354,8 @@ internal static class FlightEndpoints
             var result = await sender.Send(new ScheduleFlightCommand(
                 request.CustomerId, request.StationId, request.OperationTypeId, request.FlightNumber,
                 request.ScheduledArrivalUtc, request.ScheduledDepartureUtc, request.AircraftTypeId,
-                request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? [], request.IsFlight), ct);
+                request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? [], request.IsFlight,
+                request.ArrivalWarningConfirmation), ct);
             return result.ToCreated(id => $"/api/v1/operations/flights/{id}");
         }).RequirePermission(OperationsPermissions.Flights.Schedule);
 
@@ -364,7 +365,7 @@ internal static class FlightEndpoints
                 request.CustomerId, request.StationId, request.OperationTypeId, request.FlightNumber,
                 request.ScheduledArrivalTimeUtc, request.ScheduledDepartureTimeUtc, request.SelectedDates ?? [],
                 request.AircraftTypeId, request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? [],
-                request.TimeZoneId, request.IsFlight), ct);
+                request.TimeZoneId, request.IsFlight, request.ArrivalWarningConfirmation), ct);
             return result.ToOk();
         }).RequirePermission(OperationsPermissions.Flights.Schedule);
 
@@ -376,7 +377,7 @@ internal static class FlightEndpoints
             var result = await sender.Send(new UpdateScheduledFlightCommand(
                 id, request.CustomerId, request.StationId, request.OperationTypeId, request.ScheduledArrivalUtc,
                 request.ScheduledDepartureUtc, request.AircraftTypeId, request.PlannedServiceIds ?? [], rowVersion,
-                request.AssignedStaffMemberIds, request.IsFlight, request.FlightNumber), ct);
+                request.AssignedStaffMemberIds, request.IsFlight, request.FlightNumber, request.ArrivalWarningConfirmation), ct);
             return result.ToNoContent();
         }).RequirePermission(OperationsPermissions.Flights.Update);
 

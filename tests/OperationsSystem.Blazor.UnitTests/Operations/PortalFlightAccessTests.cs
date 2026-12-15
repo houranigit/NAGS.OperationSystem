@@ -32,10 +32,11 @@ public sealed class PortalFlightAccessTests
 
         html.ShouldContain("Open existing flight SV100");
         html.ShouldContain("type=\"button\"");
+        (issue with { Code = "Operations.Flight.NearbyArrival" }).ExistingFlight.ShouldBe(issue.ExistingFlight);
         (issue with { Code = "Operations.FlightImport.DuplicateWorkbook" }).ExistingFlight.ShouldBeNull();
         (issue with { ExistingFlightId = null }).ExistingFlight.ShouldBeNull();
-        DuplicateFlight.From(new ApiException(409, """{"code":"Operations.Flight.DuplicateArrival"}""")).ShouldBeNull();
-        DuplicateFlight.From(new ApiException(409, """{"code":"Operations.Flight.DuplicateArrival","existingFlightId":"bad"}""")).ShouldBeNull();
+        DuplicateFlight.From(new ApiException(409, """{"code":"Operations.Flight.DuplicateArrival"}"""), out _).ShouldBeNull();
+        DuplicateFlight.From(new ApiException(409, """{"code":"Operations.Flight.DuplicateArrival","existingFlightId":"bad"}"""), out _).ShouldBeNull();
     }
 
     [Theory]
@@ -74,10 +75,54 @@ public sealed class PortalFlightAccessTests
         (await ReadAdHocRequestAsync(customer, "NEW-123", true, saved)).ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Ad_hoc_warning_without_a_visible_match_requires_explicit_confirmation_on_the_same_flight(
+        bool admin, bool edit)
+    {
+        var details = Flight(false) with { IsAdHocFlight = true, CanEditFlightDetails = true };
+        var runtime = new FlightRuntime(details);
+        await using var services = new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(runtime).AddPortalClientServices().BuildServiceProvider();
+        await using var dialog = new AdHocFlightDetailsDialog();
+        ConfigureAdHoc(dialog, new CustomerOption(details.CustomerId, "SV", "Customer"), "SV120", true, edit ? details : null);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(AdHocFlightDetailsDialog);
+        type.GetProperty("Operations", flags)!.SetValue(dialog, services.GetRequiredService<OperationsApiClient>());
+        type.GetProperty(nameof(AdHocFlightDetailsDialog.AdministratorEntry))!.SetValue(dialog, admin);
+        type.GetField("stationId", flags)!.SetValue(dialog, details.StationId);
+
+        await Invoke("SaveAsync");
+        await Invoke("SaveAsync");
+        runtime.AdHocRequests.Count.ShouldBe(1);
+        var first = runtime.AdHocRequests[0];
+        first.Request.GetProperty("arrivalWarningConfirmation").ValueKind.ShouldBe(JsonValueKind.Null);
+        type.GetField("existingFlight", flags)!.GetValue(dialog).ShouldBeNull();
+        await Invoke("ProceedAsync");
+        var confirmed = runtime.AdHocRequests[1];
+        confirmed.Path.ShouldBe(first.Path);
+        confirmed.Request.GetProperty("arrivalWarningConfirmation").GetString().ShouldBe("nearby");
+        type.GetMethod("ChangeCustomer", flags)!.Invoke(dialog, null);
+        await Invoke("ProceedAsync");
+        runtime.AdHocRequests.Count.ShouldBe(2);
+
+        Task Invoke(string method) => (Task)type.GetMethod(method, flags)!.Invoke(dialog, null)!;
+    }
+
     private static async Task<AdHocFlightDetails?> ReadAdHocRequestAsync(CustomerOption customer, string number, bool isFlight,
         PortalFlightOperations? editing = null)
     {
         await using var dialog = new AdHocFlightDetailsDialog();
+        ConfigureAdHoc(dialog, customer, number, isFlight, editing);
+        return (AdHocFlightDetails?)typeof(AdHocFlightDetailsDialog)
+            .GetMethod("ReadRequest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(dialog, null);
+    }
+
+    private static void ConfigureAdHoc(AdHocFlightDetailsDialog dialog, CustomerOption customer, string number, bool isFlight,
+        PortalFlightOperations? editing)
+    {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var type = typeof(AdHocFlightDetailsDialog);
         var zone = StationTimeZone.FromId("UTC");
@@ -89,8 +134,6 @@ public sealed class PortalFlightAccessTests
         type.GetField("isFlight", flags)!.SetValue(dialog, isFlight);
         type.GetField("arrivalTime", flags)!.SetValue(dialog, new PortalOperationTime(zone, arrival));
         type.GetField("departureTime", flags)!.SetValue(dialog, new PortalOperationTime(zone, arrival.AddHours(1)));
-
-        return (AdHocFlightDetails?)type.GetMethod("ReadRequest", flags)!.Invoke(dialog, null);
     }
 
     [Theory]
@@ -252,12 +295,20 @@ public sealed class PortalFlightAccessTests
 
     private sealed class FlightRuntime(PortalFlightOperations details) : IJSRuntime
     {
+        public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
+
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
             identifier.ShouldBe("operationsSystem.api.request");
+            if (args is ["PUT", string route, var body, ..] && route.Contains("/adhoc/", StringComparison.Ordinal))
+            {
+                AdHocRequests.Add((route, JsonSerializer.SerializeToElement(body, JsonSerializerOptions.Web)));
+                throw new ApiException(409, """{"code":"Operations.Flight.NearbyArrival","arrivalWarningConfirmation":"nearby","detail":"Check the arrival."}""");
+            }
+
             var response = (string)args![1]! switch
             {
                 "/identity/auth/refresh" => JsonSerializer.Serialize(new AccessTokenResponse("test", DateTimeOffset.UtcNow.AddMinutes(5))),

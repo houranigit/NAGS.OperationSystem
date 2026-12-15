@@ -82,8 +82,8 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         using var colleagueClient = colleague.Client;
 
         var discoveryId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4101", [colleague.StaffId]);
-        var assignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4102", [colleague.StaffId, reader.StaffId]);
-        var perLandingId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4103", perLanding: true);
+        var assignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4102", [colleague.StaffId, reader.StaffId], arrivalHours: 3);
+        var perLandingId = await ScheduleFlightAsync(admin, refs.StationId, refs, "4103", perLanding: true, arrivalHours: 4);
         var savedFlight = (await client.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/{assignedId}"))!;
         var names = savedFlight.AssignedEmployees.Select(assignment => assignment.FullName).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         names.Length.ShouldBe(2);
@@ -571,7 +571,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         var me = await client.GetFromJsonAsync<JsonElement>($"{IdentityBase}/me");
         var userId = me.GetProperty("id").GetGuid();
         var assignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "6100", [staff.StaffId]);
-        var unassignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "6200");
+        var unassignedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "6200", arrivalHours: 3);
         var now = DateTimeOffset.UtcNow;
 
         Flight SeedFlight(string number, bool perLanding = false, bool adHoc = false,
@@ -722,7 +722,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         corrected.Submission.AircraftTailNumber.ShouldBe("HZ-NEW");
         corrected.Submission.UpdatedAtUtc.ShouldNotBeNull();
 
-        var concurrentId = await ScheduleFlightAsync(admin, refs.StationId, refs, "7101", [first.StaffId, second.StaffId]);
+        var concurrentId = await ScheduleFlightAsync(admin, refs.StationId, refs, "7101", [first.StaffId, second.StaffId], arrivalHours: 3);
         var concurrent = (await firstClient.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/mobile/{concurrentId}"))!;
         async Task<HttpStatusCode> Race(HttpClient client)
         {
@@ -1149,7 +1149,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
 
     private static async Task<Guid> ScheduleFlightAsync(
         HttpClient client, Guid stationId, MasterDataRefs refs, string flightNumber,
-        IReadOnlyList<Guid>? assignedStaffIds = null, bool perLanding = false)
+        IReadOnlyList<Guid>? assignedStaffIds = null, bool perLanding = false, int arrivalHours = 2)
     {
         var response = await client.PostAsJsonAsync($"{Base}/flights", new
         {
@@ -1157,8 +1157,8 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             stationId,
             operationTypeId = refs.OperationTypeId,
             flightNumber,
-            scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
-            scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
+            scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours),
+            scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours + 2),
             aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = new[] { perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId },
             assignedStaffMemberIds = assignedStaffIds ?? []

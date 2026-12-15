@@ -55,15 +55,21 @@
     @if (issues.Count > 0)
     {
         <section class="schedule-import-issues" aria-labelledby="schedule-import-issues-heading">
-            <div role="alert" class="schedule-import-issues-heading">
+            <div role="alert" class="schedule-import-issues-heading @(arrivalWarningConfirmation is not null ? "schedule-import-warning" : null)">
                 <h2 id="schedule-import-issues-heading">@ImportText.ErrorsHeading</h2>
-                <p>@ImportText.ErrorsDescription(workbook!.Name)</p>
+                <p>@(arrivalWarningConfirmation is null ? ImportText.ErrorsDescription(workbook!.Name) : ImportText.ArrivalWarning)</p>
             </div>
             <ul @key="firstIssueIndex" class="schedule-import-issues-list" tabindex="0" aria-labelledby="schedule-import-issues-heading">
                 @foreach (var issue in VisibleIssues)
                 {
                     <li>
-                        <span class="schedule-import-issue-location">@GetIssueLocation(issue)</span>
+                        <span class="schedule-import-issue-location">
+                            @GetIssueLocation(issue)
+                            @if (issue.IsArrivalWarning)
+                            {
+                                <span class="os-pill os-pill--warning">@UiStrings.Flights.PossibleDuplicate</span>
+                            }
+                        </span>
                         <span>@issue.Message <DuplicateFlightLink Flight="@issue.ExistingFlight" Disabled="@IsBusy" /></span>
                     </li>
                 }
@@ -89,8 +95,9 @@
         <RadzenButton Text="@UiStrings.FlightSchedulePreview.View" Icon="table_view" ButtonStyle="ButtonStyle.Light"
                       Disabled="@(workbook is null || IsBusy)" IsBusy="@isOpeningPreview" BusyText="@UiStrings.Common.Loading"
                       Click="@OpenPreviewAsync" />
-        <RadzenButton Text="@ImportText.ImportFlights" Icon="upload_file" ButtonStyle="ButtonStyle.Primary"
-                      Disabled="@(workbook is null || IsBusy || issues.Count > 0)" IsBusy="@isImporting"
+        <RadzenButton Text="@(arrivalWarningConfirmation is null ? ImportText.ImportFlights : UiStrings.Flights.ProceedAnyway)"
+                      Icon="upload_file" ButtonStyle="ButtonStyle.Primary"
+                      Disabled="@(workbook is null || IsBusy || issues.Count > 0 && arrivalWarningConfirmation is null)" IsBusy="@isImporting"
                       BusyText="@ImportText.Importing" Click="@ImportAsync" />
     </div>
 </div>

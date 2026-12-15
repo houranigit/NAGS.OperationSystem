@@ -20,6 +20,87 @@ class AdHocFlightsRepositoryTest {
     private val duplicateProblem = """{"code":"Operations.Flight.DuplicateArrival","detail":"This flight already exists.",
         "existingFlightId":"$existingId","existingFlightNumber":"SV123","existingFlightCategory":"Search"}"""
 
+    private val nearbyProblem = """{"code":"Operations.Flight.NearbyArrival","detail":"Nearby flight.",
+        "existingFlightId":"$existingId","existingFlightNumber":"SV123","existingFlightCategory":"AdHoc",
+        "arrivalWarningConfirmation":"first"}"""
+
+    @Test fun nearbyArrivalRequiresExplicitConfirmationAndKeepsTheSameRequestAcrossRestarts() = runBlocking {
+        for (isEdit in listOf(false, true)) {
+            val f = Fixture()
+            val repo = f.repository()
+            repo.refreshContext()
+            val input = f.input.copy(scheduledArrivalUtc = "2026-11-13T10:30:00Z")
+            val flight = if (isEdit) f.ack(f.id, f.input, f.v1) else repo.newFlight(f.id, input)
+            val checks = mutableListOf<String?>()
+            f.checkHandler = { _, proposed ->
+                checks += proposed.arrivalWarningConfirmation
+                if (proposed.arrivalWarningConfirmation != "first") throw ApiException(409, nearbyProblem)
+            }
+            val rejected = runCatching { repo.save(flight, input) { fail("Staged before confirmation") } }
+            val warning = (rejected.exceptionOrNull() as DuplicateFlightException).duplicate
+            assertEquals(DuplicateFlight("Nearby flight.", existingId, "SV123", "AdHoc", "first"), warning)
+            assertNull(repo.row(f.id))
+            assertEquals(0, f.scheduled)
+
+            val confirmed = input.copy(arrivalWarningConfirmation = warning.arrivalWarningConfirmation)
+            repo.save(flight, confirmed) { f.work[f.id] = flight.rowVersion }
+            assertEquals(listOf(null, "first"), checks)
+            val restarted = f.repository()
+            assertFalse(restarted.syncPending())
+            if (isEdit) assertEquals(Triple(f.id, confirmed, f.v1), f.updates.single())
+            else assertEquals(f.id to confirmed, f.creates.single())
+            assertEquals("acknowledged", restarted.row(f.id)!!.status)
+            assertEquals(flight.rowVersion, f.releases.single().second)
+            assertTrue(f.heldReviews.isEmpty())
+        }
+    }
+
+    @Test fun exactConflictsCannotBeConfirmedAndNearbyConfirmationDoesNotRequireALink() {
+        val exact = ApiException(409, nearbyProblem.replace("NearbyArrival", "DuplicateArrival")).duplicateFlight("draft")!!
+        assertNull(exact.arrivalWarningConfirmation)
+        val hidden = ApiException(409, """{"code":"Operations.Flight.NearbyArrival","arrivalWarningConfirmation":"ok"}""")
+            .duplicateFlight("draft")!!
+        assertNull(hidden.existingFlightId)
+        assertEquals("ok", hidden.arrivalWarningConfirmation)
+        assertNull(ApiException(409, """{"code":"Operations.Flight.NearbyArrival"}""")
+            .duplicateFlight("draft")!!.arrivalWarningConfirmation)
+    }
+
+    @Test fun queuedNearbyWarningWaitsForTheCurrentDecisionAndReplaysOnlyTheConfirmedAttempt() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        f.online = false
+        val draft = repo.newFlight(f.id, f.input)
+        repo.save(draft, f.input) { f.work[f.id] = draft.rowVersion }
+        f.online = true
+        f.createHandler = { _, _ -> throw ApiException(409, nearbyProblem) }
+        assertFalse(repo.syncPending())
+        val restarted = f.repository()
+        val warning = restarted.pending.first().single().duplicateFlight!!
+        assertEquals("first", warning.arrivalWarningConfirmation)
+        assertFalse(restarted.syncPending())
+        assertEquals(1, f.creates.size)
+        assertTrue(runCatching { restarted.retry(f.id, "stale") }.isFailure)
+        assertEquals("conflict", restarted.row(f.id)!!.status)
+
+        restarted.retry(f.id, warning.arrivalWarningConfirmation)
+        f.createHandler = { _, _ -> throw ApiException(409, nearbyProblem.replace("first", "second")) }
+        assertFalse(restarted.syncPending())
+        assertTrue(runCatching { restarted.retry(f.id, warning.arrivalWarningConfirmation) }.isFailure)
+        assertTrue(f.releases.isEmpty())
+        val updated = restarted.pending.first().single().duplicateFlight!!
+        assertEquals("second", updated.arrivalWarningConfirmation)
+        restarted.retry(f.id, updated.arrivalWarningConfirmation)
+        f.createHandler = { _, _ -> throw IOException("Lost response") }
+        assertTrue(restarted.syncPending())
+        f.createHandler = { id, input -> f.ack(id, input, f.v1) }
+        assertFalse(f.repository().syncPending())
+        assertEquals(listOf(null, "first", "second", "second"), f.creates.map { it.second.arrivalWarningConfirmation })
+        assertEquals(listOf(Triple(f.id, draft.rowVersion, f.v1)), f.releases)
+        assertTrue(f.heldReviews.isEmpty())
+    }
+
     @Test fun duplicateCheckStopsOnlineCreationAndPlanningEditsBeforeStagingAnyChanges() = runBlocking {
         val f = Fixture()
         val repo = f.repository()

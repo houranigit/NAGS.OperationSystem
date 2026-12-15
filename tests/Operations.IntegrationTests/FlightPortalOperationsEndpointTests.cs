@@ -47,7 +47,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             customerId = refs.CustomerId, refs.StationId,
             operationTypeId = WellKnownMasterDataIds.AdHocOperationType, flightNumber = "8714",
-            ScheduledArrivalUtc = input.ScheduledArrivalUtc!.Value.AddMinutes(1), input.ScheduledDepartureUtc, refs.AircraftTypeId
+            ScheduledArrivalUtc = input.ScheduledArrivalUtc!.Value.AddMinutes(45), input.ScheduledDepartureUtc, refs.AircraftTypeId
         });
         var flightsPath = $"{Base}/flights?pageSize=100";
         var register = (await colleagueClient.GetFromJsonAsync<PagedList<FlightListItemDto>>(flightsPath))!;
@@ -267,7 +267,7 @@ public sealed partial class FlightVisibilityScopeTests
         var reviewerName = (await reviewer.GetFromJsonAsync<JsonElement>($"{IdentityBase}/me")).GetProperty("displayName").GetString();
         var ata = DateTimeOffset.UtcNow.AddHours(-1);
         var id = await SchedulePortalFlightAtAsync(admin, refs, "8721", ata, [operatorLogin.StaffId, reviewerLogin.StaffId]);
-        var outsideScope = await SchedulePortalFlightAtAsync(admin, refs, "8722", ata.AddMinutes(1), [operatorLogin.StaffId]);
+        var outsideScope = await SchedulePortalFlightAtAsync(admin, refs, "8722", ata.AddHours(1), [operatorLogin.StaffId]);
         var aircraft = await OperationsBatchAircraftAsync(admin);
 
         var initial = await PortalOperationsDetailAsync(reviewer, id);

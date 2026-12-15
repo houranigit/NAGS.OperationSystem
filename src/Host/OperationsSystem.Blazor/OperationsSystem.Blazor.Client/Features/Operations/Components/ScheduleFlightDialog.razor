@@ -23,7 +23,15 @@
                 })
             </div>
 
-            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            @if (arrivalWarningConfirmation is not null)
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Warning" Title="@UiStrings.Flights.PossibleDuplicate"
+                                          Role="alert" StateKey="@errorMessage" OnDismiss="@DismissErrorMessage">
+                    @errorMessage
+                    <DuplicateFlightLink Flight="@existingFlight" />
+                </DismissibleDialogMessage>
+            }
+            else if (!string.IsNullOrWhiteSpace(errorMessage))
             {
                 <div class="opf-error-panel" role="alert">
                     <RadzenIcon Icon="error_outline" class="opf-message-icon" />
@@ -53,7 +61,12 @@
                     {
                         <RadzenButton Text="@CloseButtonText" ButtonStyle="ButtonStyle.Light" ButtonType="ButtonType.Button" Click="@(() => DialogService.Close(false))" />
                     }
-                    @if (step < LastStep)
+                    @if (arrivalWarningConfirmation is not null)
+                    {
+                        <RadzenButton Text="@UiStrings.Flights.ProceedAnyway" ButtonType="ButtonType.Button"
+                                      ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" Click="@ProceedAsync" />
+                    }
+                    else if (step < LastStep)
                     {
                         <RadzenButton Text="Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Button" Click="@NextAsync" />
                     }
@@ -86,6 +99,7 @@
     private bool isSubmitting;
     private string? errorMessage;
     private DuplicateFlight? existingFlight;
+    private string? arrivalWarningConfirmation;
     private int step;
     private string serviceSearchTerm = string.Empty;
     private string staffSearchTerm = string.Empty;
@@ -931,14 +945,19 @@
     {
         errorMessage = null;
         existingFlight = null;
+        arrivalWarningConfirmation = null;
     }
 
-    private async Task SubmitAsync()
+    private Task SubmitAsync() => arrivalWarningConfirmation is null ? SaveAsync(null) : Task.CompletedTask;
+
+    private Task ProceedAsync() => arrivalWarningConfirmation is { } confirmation ? SaveAsync(confirmation) : Task.CompletedTask;
+
+    private async Task SaveAsync(string? confirmation)
     {
         if (!CanSubmit || isSubmitting || ScheduleReadOnly && !HasRosterChanges)
             return;
 
-        existingFlight = null;
+        DismissErrorMessage();
         errorMessage = ScheduleReadOnly ? ValidateAssignments() : Validate();
         if (errorMessage is not null)
             return;
@@ -952,15 +971,15 @@
                 if (ScheduleReadOnly)
                     await Operations.AssignFlightEmployeesAsync(id, model.AssignedStaffMemberIds.ToList(), rowVersion!);
                 else
-                    await UpdateAsync(id);
+                    await UpdateAsync(id, confirmation);
             }
             else if (IsBulkCreate)
             {
-                closeResult = await CreateBulkAsync();
+                closeResult = await CreateBulkAsync(confirmation);
             }
             else
             {
-                await CreateAsync();
+                await CreateAsync(confirmation);
             }
 
             DialogService.Close(closeResult);
@@ -968,7 +987,7 @@
         catch (ApiException ex)
         {
             errorMessage = ex.ToDisplayMessage("Could not save the flight.");
-            existingFlight = DuplicateFlight.From(ex);
+            existingFlight = DuplicateFlight.From(ex, out arrivalWarningConfirmation);
         }
         finally
         {
@@ -976,7 +995,7 @@
         }
     }
 
-    private async Task CreateAsync()
+    private async Task CreateAsync(string? confirmation)
     {
         await Operations.ScheduleFlightAsync(new ScheduleFlightRequestModel(
             model.CustomerId,
@@ -988,10 +1007,11 @@
             model.AircraftTypeId,
             model.PlannedServiceIds.ToList(),
             AssignmentIdsForSave(),
-            model.IsFlight));
+            model.IsFlight,
+            confirmation));
     }
 
-    private async Task<int> CreateBulkAsync()
+    private async Task<int> CreateBulkAsync(string? confirmation)
     {
         var ids = await Operations.ScheduleFlightsAsync(new ScheduleFlightsRequestModel(
             model.CustomerId,
@@ -1005,12 +1025,13 @@
             model.PlannedServiceIds.ToList(),
             AssignmentIdsForSave(),
             SelectedTimeZone.Id,
-            model.IsFlight));
+            model.IsFlight,
+            confirmation));
 
         return ids.Count;
     }
 
-    private async Task UpdateAsync(Guid id)
+    private async Task UpdateAsync(Guid id, string? confirmation)
     {
         var numberUnchanged = model.IsFlight && string.Equals(original?.FlightNumber, model.FlightNumber, StringComparison.OrdinalIgnoreCase);
         await Operations.UpdateFlightAsync(id, new UpdateScheduledFlightRequestModel(
@@ -1023,7 +1044,8 @@
             model.PlannedServiceIds.ToList(),
             CanAssignStaff ? AssignmentIdsForSave() : null,
             model.IsFlight,
-            numberUnchanged ? null : NumberForSave), rowVersion!);
+            numberUnchanged ? null : NumberForSave,
+            confirmation), rowVersion!);
     }
 
     private string? NumberForSave => model.IsFlight || !string.IsNullOrWhiteSpace(model.FlightNumber)

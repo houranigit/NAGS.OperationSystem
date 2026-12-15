@@ -23,12 +23,12 @@ public sealed partial class FlightVisibilityScopeTests
         var firstId = Guid.NewGuid(); var otherId = Guid.NewGuid(); var latestId = Guid.NewGuid();
         var firstInput = AdHocDetails(refs.CustomerId) with { FlightNumber = "9001" };
         using (var created = await CreateMobileAdHocAsync(client, firstId, firstInput)) created.StatusCode.ShouldBe(HttpStatusCode.OK);
-        using (var created = await CreateMobileAdHocAsync(other, otherId, AdHocDetails(refs.CustomerId) with { FlightNumber = "9002" }))
+        using (var created = await CreateMobileAdHocAsync(other, otherId, firstInput with { FlightNumber = "9002", ScheduledArrivalUtc = firstInput.ScheduledArrivalUtc!.Value.AddHours(-1) }))
             created.StatusCode.ShouldBe(HttpStatusCode.OK);
         var viewedId = await ScheduleFlightAsync(admin, refs.StationId, refs, "9003", [employee.StaffId]);
         (await client.GetAsync($"{Base}/flights/mobile/{viewedId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await client.GetAsync($"{Base}/flights/mobile/{otherId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        using (var created = await CreateMobileAdHocAsync(client, latestId, AdHocDetails(refs.CustomerId) with { FlightNumber = "9004" }))
+        using (var created = await CreateMobileAdHocAsync(client, latestId, firstInput with { FlightNumber = "9004", ScheduledArrivalUtc = firstInput.ScheduledArrivalUtc!.Value.AddHours(-2) }))
             created.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var secondDevice = factory.CreateClient(); secondDevice.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
         var history = (await secondDevice.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/history?search=900&pageSize=100"))!;

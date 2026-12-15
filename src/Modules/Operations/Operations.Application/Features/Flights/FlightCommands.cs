@@ -29,7 +29,8 @@ public sealed record ScheduleFlightCommand(
     Guid? AircraftTypeId,
     IReadOnlyList<Guid> PlannedServiceIds,
     IReadOnlyList<Guid> AssignedStaffMemberIds,
-    bool IsFlight = true) : ICommand<Guid>;
+    bool IsFlight = true,
+    string? ArrivalWarningConfirmation = null) : ICommand<Guid>;
 
 public sealed class ScheduleFlightCommandValidator : AbstractValidator<ScheduleFlightCommand>
 {
@@ -99,7 +100,8 @@ public sealed class ScheduleFlightCommandHandler(
         await using var transaction = request.IsFlight
             ? await db.BeginFlightArrivalWriteAsync(request.StationId, request.CustomerId, cancellationToken) : null;
         if (request.IsFlight && await FlightArrivalConflicts.CheckAsync(db, request.StationId, request.CustomerId,
-            [b.Schedule.Sta!.Value], null, scopeResult.Value, user, now, mobile: false, cancellationToken) is { } duplicate)
+            [b.Schedule.Sta!.Value], null, scopeResult.Value, user, now, mobile: false,
+            request.ArrivalWarningConfirmation, cancellationToken) is { } duplicate)
             return duplicate;
 
         db.Flights.Add(flight.Value);
@@ -131,7 +133,8 @@ public sealed record ScheduleFlightsCommand(
     IReadOnlyList<Guid> AssignedStaffMemberIds,
     // Retained for older clients; the handler always resolves the station’s configured zone.
     string? TimeZoneId = null,
-    bool IsFlight = true) : ICommand<IReadOnlyList<Guid>>;
+    bool IsFlight = true,
+    string? ArrivalWarningConfirmation = null) : ICommand<IReadOnlyList<Guid>>;
 
 public sealed class ScheduleFlightsCommandValidator : AbstractValidator<ScheduleFlightsCommand>
 {
@@ -251,7 +254,7 @@ public sealed class ScheduleFlightsCommandHandler(
             ? await db.BeginFlightArrivalWriteAsync(request.StationId, request.CustomerId, cancellationToken) : null;
         if (request.IsFlight && await FlightArrivalConflicts.CheckAsync(db, request.StationId, request.CustomerId,
             flights.Select(f => f.Schedule.Sta!.Value).ToArray(), null, scopeResult.Value, user, now, mobile: false,
-            cancellationToken) is { } duplicate)
+            request.ArrivalWarningConfirmation, cancellationToken) is { } duplicate)
             return duplicate;
 
         db.Flights.AddRange(flights);
@@ -322,7 +325,8 @@ public sealed record UpdateScheduledFlightCommand(
     byte[] RowVersion,
     IReadOnlyList<Guid>? AssignedStaffMemberIds = null,
     bool? IsFlight = null,
-    string? FlightNumber = null) : ICommand;
+    string? FlightNumber = null,
+    string? ArrivalWarningConfirmation = null) : ICommand;
 
 public sealed class UpdateScheduledFlightCommandValidator : AbstractValidator<UpdateScheduledFlightCommand>
 {
@@ -417,7 +421,8 @@ public sealed class UpdateScheduledFlightCommandHandler(
         await using var transaction = checkArrival
             ? await db.BeginFlightArrivalWriteAsync(flight.Station.StationId, flight.Customer.CustomerId, cancellationToken) : null;
         if (checkArrival && await FlightArrivalConflicts.CheckAsync(db, flight.Station.StationId, flight.Customer.CustomerId,
-            [schedule.Value.Sta!.Value], flight.Id, scopeResult.Value, user, now, mobile: false, cancellationToken) is { } duplicate)
+            [schedule.Value.Sta!.Value], flight.Id, scopeResult.Value, user, now, mobile: false,
+            request.ArrivalWarningConfirmation, cancellationToken) is { } duplicate)
             return duplicate;
 
         var scheduleChanged = flight.Schedule != schedule.Value;

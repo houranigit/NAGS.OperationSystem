@@ -23,17 +23,23 @@ public sealed partial class FlightSchedulePreviewDialog : IAsyncDisposable
     private HashSet<int> importedRows = [];
     private string? readyToken;
     private string? failedToken;
+    private string? arrivalWarningConfirmation;
     private string? loadError;
     private string? downloadError;
     private string? importError;
     private int failedRows;
+    private int warningRows;
     private bool isLoading = true;
     private bool isDownloading;
     private bool isImporting;
     private bool hasImportResult;
 
-    private int ReadyRows => rows.Count - failedRows - importedRows.Count;
-    private bool CanImport => readyToken is not null && !isLoading && !isImporting && !isDownloading;
+    private int ReadyRows => rows.Count - failedRows - warningRows - importedRows.Count;
+    private bool CanImport => readyToken is not null && !isLoading && !isImporting && !isDownloading &&
+        (warningRows == 0 || arrivalWarningConfirmation is not null);
+    private string ImportLabel => arrivalWarningConfirmation is not null
+        ? Localization.UiStrings.Flights.ProceedAnyway
+        : failedRows > 0 ? PreviewText.ImportReadyFlights : ImportText.ImportFlights;
     private bool CanDownloadFailedRows => failedRows > 0 && (!hasImportResult || failedToken is not null) && !isDownloading && !isImporting;
 
     internal static DialogOptions CreateOptions() => new()
@@ -54,7 +60,7 @@ public sealed partial class FlightSchedulePreviewDialog : IAsyncDisposable
         {
             var result = await Operations.PreviewFlightScheduleAsync(WorkbookContent, FileName, cancellationToken);
             rows = result.Rows ?? [];
-            failedRows = rows.Count(row => row.Issues.Count > 0);
+            ReviewRows(result.ArrivalWarningConfirmation);
             readyToken = result.ReadyToken;
             if (rows.Count == 0)
                 loadError = PreviewText.NoRows;
@@ -74,6 +80,13 @@ public sealed partial class FlightSchedulePreviewDialog : IAsyncDisposable
             if (!cancellationToken.IsCancellationRequested)
                 StateHasChanged();
         }
+    }
+
+    private void ReviewRows(string? confirmation)
+    {
+        failedRows = rows.Count(row => row.NeedsCorrection);
+        warningRows = rows.Count(row => row.Issues.Count > 0) - failedRows;
+        arrivalWarningConfirmation = warningRows > 0 && !string.IsNullOrWhiteSpace(confirmation) ? confirmation : null;
     }
 
     private async Task DownloadFailedRowsAsync()
@@ -113,15 +126,20 @@ public sealed partial class FlightSchedulePreviewDialog : IAsyncDisposable
         var cancellationToken = dialogLifetime.Token;
         try
         {
-            var result = await Operations.ImportReadyFlightScheduleRowsAsync(WorkbookContent, FileName, token, cancellationToken);
+            var result = await Operations.ImportReadyFlightScheduleRowsAsync(WorkbookContent, FileName, token,
+                arrivalWarningConfirmation, cancellationToken);
             if (result.ImportedRows is null || result.Issues is null)
                 throw new JsonException("The import response did not include its row results.");
 
             importedRows = result.ImportedRows.ToHashSet();
             var issuesByRow = result.Issues.ToLookup(issue => issue.Row);
             rows = rows.Select(row => row with { Issues = issuesByRow[row.Row].ToArray() }).ToArray();
-            failedRows = rows.Count - importedRows.Count;
             failedToken = result.FailedToken;
+            ReviewRows(result.ArrivalWarningConfirmation);
+            // A new match pauses the same import attempt until the updated warning is reviewed.
+            if (arrivalWarningConfirmation is not null)
+                return;
+
             readyToken = null;
             hasImportResult = true;
 

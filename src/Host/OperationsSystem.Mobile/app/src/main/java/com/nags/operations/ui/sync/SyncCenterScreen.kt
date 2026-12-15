@@ -213,7 +213,10 @@ fun SyncCenterScreen(
                             kind = if (row.status == "pending") InlineNoticeKind.Info else InlineNoticeKind.Warning)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { onOpenAdHoc(row.flightId) }) { Text(stringResource(R.string.flight_review_action)) }
-                            TextButton(onClick = { viewModel.retryAdHoc(row.flightId) }, enabled = isOnline) { Text(stringResource(R.string.arrival_sync_retry)) }
+                            val confirmation = duplicate?.arrivalWarningConfirmation
+                            TextButton(onClick = { viewModel.retryAdHoc(row.flightId, confirmation) }, enabled = isOnline) {
+                                Text(stringResource(if (confirmation == null) R.string.arrival_sync_retry else R.string.adhoc_proceed_anyway))
+                            }
                             TextButton(onClick = { discardAdHocId = row.flightId }, enabled = row.attemptInputJson == null || row.attemptRejected) { Text(stringResource(R.string.flight_form_discard)) }
                         }
                     }

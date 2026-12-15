@@ -27,6 +27,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
     private IBrowserFile? workbook;
     private byte[]? workbookContent;
     private IReadOnlyList<FlightScheduleImportIssue> issues = [];
+    private string? arrivalWarningConfirmation;
     private int firstIssueIndex;
     private int filePickerRevision;
     private string? fileError;
@@ -152,6 +153,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
     private void ResetWorkbookSelection()
     {
         issues = [];
+        arrivalWarningConfirmation = null;
         firstIssueIndex = 0;
         fileError = null;
         requestError = null;
@@ -161,7 +163,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
 
     private async Task ImportAsync()
     {
-        if (workbook is not { } selectedWorkbook || IsBusy || issues.Count > 0)
+        if (workbook is not { } selectedWorkbook || IsBusy || issues.Count > 0 && arrivalWarningConfirmation is null)
             return;
 
         isImporting = true;
@@ -170,7 +172,7 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
         try
         {
             var content = await ReadWorkbookAsync(selectedWorkbook, cancellationToken);
-            var result = await Operations.ImportFlightScheduleAsync(content, selectedWorkbook.Name, cancellationToken);
+            var result = await Operations.ImportFlightScheduleAsync(content, selectedWorkbook.Name, arrivalWarningConfirmation, cancellationToken);
             if (result is { CreatedCount: > 0, Issues.Count: 0 })
             {
                 DialogService.Close(result.CreatedCount);
@@ -178,6 +180,9 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
             }
 
             issues = result.Issues ?? [];
+            firstIssueIndex = 0;
+            arrivalWarningConfirmation = issues.Count > 0 && issues.All(issue => issue.IsArrivalWarning) &&
+                !string.IsNullOrWhiteSpace(result.ArrivalWarningConfirmation) ? result.ArrivalWarningConfirmation : null;
             if (issues.Count == 0)
                 requestError = ImportText.ImportFailed;
             else

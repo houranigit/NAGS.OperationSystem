@@ -100,7 +100,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val pendingDuplicate = remember(pending) { pending?.duplicateFlight }
     val rejectedInput = remember(pending) {
         if (pendingDuplicate != null && pending != null)
-            com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<AdHocFlightInput>(pending.inputJson)
+            com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<AdHocFlightInput>(pending.inputJson).planningOnly()
         else null
     }
     val requestedInWindow = isWithinFlightPlanningWindow(input.scheduledArrivalUtc, input.scheduledDepartureUtc,
@@ -166,7 +166,9 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         onReviewServices = { viewModel.reviewFlightInput(flight.id) }, onReviewTasks = { viewModel.reviewFlightInput(flight.id) },
         loadServiceAttachment = viewModel::serviceAttachment, loadPendingServiceAttachment = viewModel::pendingServiceAttachment,
         loadTaskAttachment = viewModel::taskAttachment, loadPendingTaskAttachment = viewModel::pendingTaskAttachment,
-        onSaveBatch = { saveSections -> repository.save(saveBase, input, saveSections) },
+        onSaveBatch = { confirmation, saveSections ->
+            repository.save(saveBase, input.copy(arrivalWarningConfirmation = confirmation), saveSections)
+        },
         onSaveReviewed = viewModel::saveReviewed, onDiscardReviewed = { viewModel.discardReviewed(flight.id, it) },
         initialNavigationKey = initialNavigationKey,
         pendingDuplicate = pendingDuplicate?.takeIf { input.normalized() == rejectedInput },

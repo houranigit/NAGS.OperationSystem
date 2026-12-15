@@ -23,7 +23,7 @@ public sealed class FlightNumberDialogTests
     {
         var (dialog, runtime) = CreateDialog(code, input, bulkMode);
 
-        await InvokeAsync(dialog, bulkMode ? "CreateBulkAsync" : "CreateAsync");
+        await InvokeAsync(dialog, bulkMode ? "CreateBulkAsync" : "CreateAsync", [null]);
 
         runtime.ScheduledNumber.ShouldBe(expected);
     }
@@ -41,7 +41,7 @@ public sealed class FlightNumberDialogTests
         var (dialog, runtime) = CreateDialog("XY", input);
         var original = SetOriginal(dialog, "XY", "XY123");
 
-        await InvokeAsync(dialog, "UpdateAsync", original.Id);
+        await InvokeAsync(dialog, "UpdateAsync", original.Id, null);
 
         runtime.Requests.ShouldBe(1);
         runtime.Planning.ShouldNotBeNull().FlightNumber.ShouldBe(expected);
@@ -72,6 +72,43 @@ public sealed class FlightNumberDialogTests
         await InvokeAsync(dialog, "SubmitAsync");
         ReadField<DuplicateFlight?>(dialog, "existingFlight").ShouldBeNull();
         runtime.Requests.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Only_proceed_resends_a_nearby_confirmation_and_a_new_exact_match_stops_the_retry(bool bulk, bool edit)
+    {
+        var (dialog, runtime) = CreateDialog("XY", "123", bulk);
+        if (edit)
+            SetOriginal(dialog, "XY", "XY123");
+        SetModel(dialog, "PlannedServiceIds", new HashSet<Guid> { Guid.NewGuid() });
+        if (bulk)
+            SetModel(dialog, "SelectedScheduleDates", new HashSet<DateOnly> { new(2026, 11, 5) });
+        var existingId = Guid.NewGuid();
+        runtime.Rejection = new ApiException(409, JsonSerializer.Serialize(new
+        {
+            code = "Operations.Flight.NearbyArrival", detail = "Check the scheduled arrival.",
+            existingFlightId = existingId, existingFlightNumber = "XY124", arrivalWarningConfirmation = "nearby"
+        }));
+
+        await InvokeAsync(dialog, "SubmitAsync");
+        ReadField<DuplicateFlight>(dialog, "existingFlight").ExistingFlightId.ShouldBe(existingId);
+        runtime.LastRequest.GetProperty("arrivalWarningConfirmation").ValueKind.ShouldBe(JsonValueKind.Null);
+        await InvokeAsync(dialog, "SubmitAsync");
+        runtime.Requests.ShouldBe(1);
+
+        runtime.Rejection = new ApiException(409, JsonSerializer.Serialize(new
+        {
+            code = "Operations.Flight.DuplicateArrival", detail = "Flight already exists.",
+            existingFlightId = existingId, arrivalWarningConfirmation = "ignore"
+        }));
+        await InvokeAsync(dialog, "ProceedAsync");
+        runtime.LastRequest.GetProperty("arrivalWarningConfirmation").GetString().ShouldBe("nearby");
+        ReadField<string>(dialog, "errorMessage").ShouldBe("Flight already exists.");
+        await InvokeAsync(dialog, "ProceedAsync");
+        runtime.Requests.ShouldBe(2);
     }
 
     [Theory]
@@ -253,7 +290,7 @@ public sealed class FlightNumberDialogTests
         ReadField<int>(dialog, "step").ShouldBe(bulkMode ? 2 : 1);
         ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
 
-        await InvokeAsync(dialog, bulkMode ? "CreateBulkAsync" : "CreateAsync");
+        await InvokeAsync(dialog, bulkMode ? "CreateBulkAsync" : "CreateAsync", [null]);
 
         if (bulkMode)
         {
@@ -302,7 +339,7 @@ public sealed class FlightNumberDialogTests
     {
         var (dialog, runtime) = CreateDialog("XY", "123");
 
-        await InvokeAsync(dialog, "CreateAsync");
+        await InvokeAsync(dialog, "CreateAsync", [null]);
 
         runtime.ScheduledArrivalUtc.ShouldBe(new DateTimeOffset(2026, 11, 5, 7, 0, 0, TimeSpan.Zero));
     }
@@ -315,7 +352,7 @@ public sealed class FlightNumberDialogTests
         SetField(dialog, "stations", new StationOption[] { new(stationId, "ORD", "Chicago", "America/Chicago") });
         SetModel(dialog, "StationId", stationId);
 
-        await InvokeAsync(dialog, "CreateAsync");
+        await InvokeAsync(dialog, "CreateAsync", [null]);
 
         runtime.ScheduledArrivalUtc.ShouldBe(new DateTimeOffset(2026, 11, 5, 16, 0, 0, TimeSpan.Zero));
     }
@@ -325,7 +362,7 @@ public sealed class FlightNumberDialogTests
     {
         var (dialog, runtime) = CreateDialog("XY", "123", bulkMode: true);
 
-        await InvokeAsync(dialog, "CreateBulkAsync");
+        await InvokeAsync(dialog, "CreateBulkAsync", [null]);
 
         runtime.ScheduledTimeZoneId.ShouldBe("Asia/Riyadh");
     }
@@ -397,7 +434,7 @@ public sealed class FlightNumberDialogTests
         return original;
     }
 
-    private static Task InvokeAsync(ScheduleFlightDialog dialog, string method, params object[] arguments) =>
+    private static Task InvokeAsync(ScheduleFlightDialog dialog, string method, params object?[] arguments) =>
         (Task)typeof(ScheduleFlightDialog).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(dialog, arguments)!;
 
     private static T ReadField<T>(ScheduleFlightDialog dialog, string name) =>
@@ -415,6 +452,7 @@ public sealed class FlightNumberDialogTests
     private sealed class FlightRuntime : IJSRuntime
     {
         public ApiException? Rejection { get; set; }
+        public JsonElement LastRequest { get; private set; }
         public UpdateScheduledFlightRequestModel? Planning { get; private set; }
         public ScheduleFlightRequestModel? SingleSchedule { get; private set; }
         public ScheduleFlightsRequestModel? BulkSchedule { get; private set; }
@@ -437,7 +475,10 @@ public sealed class FlightNumberDialogTests
             var response = string.Empty;
             Requests++;
             if (Rejection is not null)
+            {
+                LastRequest = JsonSerializer.SerializeToElement(args[2], JsonSerializerOptions.Web);
                 throw Rejection;
+            }
             if (method == "GET" && path.StartsWith("/masterdata/staff-members/options", StringComparison.Ordinal))
             {
                 response = StaffOptionsResponse is null ? "[]" : await StaffOptionsResponse();

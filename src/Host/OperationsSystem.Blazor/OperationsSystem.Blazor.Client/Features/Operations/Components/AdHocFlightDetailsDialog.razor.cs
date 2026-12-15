@@ -35,6 +35,7 @@ public partial class AdHocFlightDetailsDialog
     private string? flightNumber;
     private string? error;
     private DuplicateFlight? existingFlight;
+    private string? arrivalWarningConfirmation;
     private bool loading;
     private bool canRetryLoad;
     private bool saving;
@@ -155,6 +156,7 @@ public partial class AdHocFlightDetailsDialog
 
     private void ChangeCustomer()
     {
+        ClearMessage();
         validation.ClearField(CustomerField);
         validation.ClearField(NumberField);
     }
@@ -167,6 +169,7 @@ public partial class AdHocFlightDetailsDialog
 
     private void ClearScheduledTimeErrors()
     {
+        ClearMessage();
         validation.ClearField(ArrivalField);
         validation.ClearField(DepartureField);
     }
@@ -178,16 +181,28 @@ public partial class AdHocFlightDetailsDialog
         departureTime = new PortalOperationTime(zone) { Local = departureTime?.Local };
     }
 
-    private async Task SaveAsync()
+    private void ClearMessage()
+    {
+        error = null;
+        existingFlight = null;
+        arrivalWarningConfirmation = null;
+    }
+
+    private Task SaveAsync() => arrivalWarningConfirmation is null ? SubmitAsync(null) : Task.CompletedTask;
+
+    private Task ProceedAsync() => arrivalWarningConfirmation is { } confirmation ? SubmitAsync(confirmation) : Task.CompletedTask;
+
+    private async Task SubmitAsync(string? confirmation)
     {
         if (saving || !HasForm)
             return;
 
-        error = null;
-        existingFlight = null;
+        ClearMessage();
         pendingRequest ??= ReadRequest();
         if (pendingRequest is null)
             return;
+        if (confirmation is not null)
+            pendingRequest = pendingRequest with { ArrivalWarningConfirmation = confirmation };
 
         saving = true;
         try
@@ -208,7 +223,7 @@ public partial class AdHocFlightDetailsDialog
         {
             pendingRequest = null;
             error = ex.ToDisplayMessage(IsEditing ? "Could not save the flight details." : "Could not create the ad hoc flight.");
-            existingFlight = DuplicateFlight.From(ex);
+            existingFlight = DuplicateFlight.From(ex, out arrivalWarningConfirmation);
         }
         catch (ApiException)
         {

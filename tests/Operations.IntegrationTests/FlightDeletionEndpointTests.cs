@@ -103,7 +103,7 @@ public sealed partial class FlightVisibilityScopeTests
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeFalse();
         (await FlightDeletionItemAsync(delegated, refs, id)).CanDelete.ShouldBeTrue();
 
-        var inaccessibleAtSameStation = await ScheduleFlightAsync(admin, refs.StationId, refs, "8944");
+        var inaccessibleAtSameStation = await ScheduleFlightAsync(admin, refs.StationId, refs, "8944", arrivalHours: 3);
         var inaccessibleAtOtherStation = await ScheduleFlightAsync(admin,
             await CreateStationAsync(admin, refs.CountryId), refs, "8945");
         foreach (var hidden in new[] { inaccessibleAtSameStation, inaccessibleAtOtherStation })
@@ -126,7 +126,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var creator = creatorLogin.Client;
         using var colleague = colleagueLogin.Client;
         var ata = DateTimeOffset.UtcNow.AddHours(-1);
-        var id = await SchedulePortalFlightAtAsync(creator, refs, "8946", ata.AddMinutes(-1), [creatorLogin.StaffId, colleagueLogin.StaffId]);
+        var id = await SchedulePortalFlightAtAsync(creator, refs, "8946", ata.AddHours(-1), [creatorLogin.StaffId, colleagueLogin.StaffId]);
         var initial = await FlightDeletionDetailAsync(creator, id);
 
         var ownCancellation = await ReportCancellationAsync(creator, initial, "Own report");

@@ -146,7 +146,8 @@ public sealed class OperationsApiClient(BrowserApiClient api)
     internal Task<CreatedAdHocFlight> CreateAdministratorAdHocFlightAsync(Guid id, Guid stationId, AdHocFlightDetails request,
         CancellationToken ct) =>
         api.PutAsync<object, CreatedAdHocFlight>($"/operations/flights/adhoc/{id}",
-            new { stationId, request.CustomerId, request.FlightNumber, request.ScheduledArrivalUtc, request.ScheduledDepartureUtc, request.IsFlight },
+            new { stationId, request.CustomerId, request.FlightNumber, request.ScheduledArrivalUtc, request.ScheduledDepartureUtc,
+                request.IsFlight, request.ArrivalWarningConfirmation },
             ifMatch: null, ct);
 
     internal Task UpdateAdHocFlightDetailsAsync(Guid id, AdHocFlightDetails request, string rowVersion, CancellationToken ct) =>
@@ -218,18 +219,25 @@ public sealed class OperationsApiClient(BrowserApiClient api)
     internal Task DownloadFlightScheduleTemplateAsync(CancellationToken ct) =>
         api.DownloadFileAsync($"{FlightScheduleImportPath}/template", "flight-schedule-template.xlsx", ct);
 
-    internal Task<FlightScheduleImportResult> ImportFlightScheduleAsync(byte[] content, string fileName, CancellationToken ct) =>
+    internal Task<FlightScheduleImportResult> ImportFlightScheduleAsync(byte[] content, string fileName,
+        string? arrivalWarningConfirmation, CancellationToken ct) =>
         api.UploadFileWithValidationAsync<FlightScheduleImportResult>(FlightScheduleImportPath, content, fileName,
-            ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct);
+            ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct,
+            arrivalWarningConfirmation is null ? null : new Dictionary<string, string> { ["arrivalWarningConfirmation"] = arrivalWarningConfirmation });
 
     internal Task<FlightSchedulePreviewResult> PreviewFlightScheduleAsync(byte[] content, string fileName, CancellationToken ct) =>
         api.UploadFileWithValidationAsync<FlightSchedulePreviewResult>($"{FlightScheduleImportPath}/preview", content, fileName,
             ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct);
 
     internal Task<FlightScheduleReadyImportResult> ImportReadyFlightScheduleRowsAsync(byte[] content, string fileName,
-        string readyToken, CancellationToken ct) =>
-        api.UploadFileWithValidationAsync<FlightScheduleReadyImportResult>($"{FlightScheduleImportPath}/ready", content, fileName,
-            ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct, new Dictionary<string, string> { ["readyToken"] = readyToken });
+        string readyToken, string? arrivalWarningConfirmation, CancellationToken ct)
+    {
+        var fields = new Dictionary<string, string> { ["readyToken"] = readyToken };
+        if (arrivalWarningConfirmation is not null)
+            fields["arrivalWarningConfirmation"] = arrivalWarningConfirmation;
+        return api.UploadFileWithValidationAsync<FlightScheduleReadyImportResult>($"{FlightScheduleImportPath}/ready", content, fileName,
+            ExcelContentType, maximumResponseBytes: 16 * 1024 * 1024, ct, fields);
+    }
 
     internal Task DownloadFailedFlightScheduleRowsAsync(byte[] content, string fileName, string? failedToken, CancellationToken ct) =>
         api.UploadFileForDownloadAsync($"{FlightScheduleImportPath}/failed-rows", content, fileName, ExcelContentType,

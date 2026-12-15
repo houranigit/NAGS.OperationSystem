@@ -63,7 +63,9 @@
 
     @if (error is not null)
     {
-        <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error" OnDismiss="@(() => error = null)">
+        <DismissibleDialogMessage AlertStyle="@(arrivalWarningConfirmation is null ? AlertStyle.Danger : AlertStyle.Warning)"
+                                  Title="@(arrivalWarningConfirmation is null ? null : UiStrings.Flights.PossibleDuplicate)"
+                                  Role="alert" StateKey="@error" OnDismiss="@ClearMessage">
             @error
             <DuplicateFlightLink Flight="@existingFlight" FromWorkOrders="true" />
         </DismissibleDialogMessage>
@@ -75,6 +77,11 @@
         @if (canRetryLoad)
         {
             <RadzenButton Text="Retry" ButtonStyle="ButtonStyle.Primary" Click="@LoadAsync" />
+        }
+        else if (arrivalWarningConfirmation is not null)
+        {
+            <RadzenButton Text="@UiStrings.Flights.ProceedAnyway" ButtonType="ButtonType.Button" ButtonStyle="ButtonStyle.Primary"
+                          Disabled="@saving" Click="@ProceedAsync" />
         }
         else if (HasForm)
         {

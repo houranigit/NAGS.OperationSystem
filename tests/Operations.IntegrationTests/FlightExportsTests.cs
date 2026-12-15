@@ -20,8 +20,8 @@ public sealed partial class FlightVisibilityScopeTests
         using var noExportClient = noExport.Client;
 
         await ScheduleFlightAsync(admin, refs.StationId, refs, "9301");
-        await ScheduleFlightAsync(admin, refs.StationId, refs, "9302");
-        await ScheduleFlightAsync(admin, refs.StationId, refs, "9303", perLanding: true);
+        await ScheduleFlightAsync(admin, refs.StationId, refs, "9302", arrivalHours: 3);
+        await ScheduleFlightAsync(admin, refs.StationId, refs, "9303", perLanding: true, arrivalHours: 4);
         await ScheduleFlightAsync(admin, await CreateStationAsync(admin, refs.CountryId), refs, "9304");
         await SchedulePortalFlightAtAsync(admin, refs, "9305", DateTimeOffset.UtcNow.AddHours(13), []);
 

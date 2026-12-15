@@ -22,7 +22,7 @@ public sealed partial class FlightVisibilityScopeTests
         var assigned = await SchedulePortalFlightAtAsync(admin, refs, "8801", now.AddHours(24), [actor.StaffId]);
         var near = await SchedulePortalFlightAtAsync(admin, refs, "8802", now.AddHours(2), []);
         var overdue = await SchedulePortalFlightAtAsync(admin, refs, "8803", now.AddHours(-24), []);
-        var perLanding = await ScheduleFlightAsync(admin, refs.StationId, refs, "8804", perLanding: true);
+        var perLanding = await ScheduleFlightAsync(admin, refs.StationId, refs, "8804", perLanding: true, arrivalHours: 3);
         var scratch = Guid.NewGuid();
         var scratchInput = AdHocDetails(refs.CustomerId) with { FlightNumber = "8805" };
         using (var create = await CreateMobileAdHocAsync(client, scratch, scratchInput))
@@ -37,7 +37,7 @@ public sealed partial class FlightVisibilityScopeTests
         var scheduledAdHoc = await PostForIdAsync(admin, $"{Base}/flights", new
         {
             refs.CustomerId, refs.StationId, OperationTypeId = WellKnownMasterDataIds.AdHocOperationType, FlightNumber = "8809",
-            ScheduledArrivalUtc = scratchInput.ScheduledArrivalUtc!.Value.AddMinutes(1), scratchInput.ScheduledDepartureUtc, refs.AircraftTypeId
+            ScheduledArrivalUtc = scratchInput.ScheduledArrivalUtc!.Value.AddMinutes(45), scratchInput.ScheduledDepartureUtc, refs.AircraftTypeId
         });
 
         var register = $"{Base}/flights?search=880&sort=flightnumber:asc&pageSize=2";

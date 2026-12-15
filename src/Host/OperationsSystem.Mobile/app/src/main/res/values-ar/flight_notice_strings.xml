@@ -26,6 +26,8 @@
     <string name="flight_delete_refresh">أغلق هذه الرسالة وراجع أحدث التفاصيل أثناء اتصالك بالإنترنت قبل الحذف.</string>
     <string name="flight_deleting">جارٍ الحذف…</string>
     <string name="flight_delete_failed">تعذّر تأكيد الحذف</string>
+    <string name="adhoc_nearby_arrival">رحلة مكررة محتملة</string>
+    <string name="adhoc_proceed_anyway">المتابعة على أي حال</string>
     <string name="adhoc_open_existing">فتح الرحلة الموجودة</string>
     <string name="adhoc_open_existing_number">فتح الرحلة %1$s</string>
     <string name="adhoc_pending_details">محفوظ على هذا الجهاز. بانتظار مزامنة تفاصيل الرحلة.</string>

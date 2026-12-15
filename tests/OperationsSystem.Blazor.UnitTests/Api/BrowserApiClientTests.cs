@@ -53,6 +53,38 @@ public sealed class BrowserApiClientTests
     }
 
     [Fact]
+    public async Task Import_previews_distinguish_nearby_warnings_from_blocked_rows_and_preserve_the_ready_selection_when_confirmed()
+    {
+        var runtime = new CapturingDownloadJsRuntime
+        {
+            Response = """
+                {"readyToken":"selection","arrivalWarningConfirmation":"reviewed","rows":[
+                    {"row":2,"issues":[{"code":"Operations.Flight.NearbyArrival"}]},
+                    {"row":3,"issues":[{"code":"Operations.FlightImport.DuplicateExisting"}]}
+                ]}
+                """
+        };
+        var operations = new OperationsApiClient(NewClient(runtime));
+        byte[] workbook = [1, 2, 3];
+        var preview = await operations.PreviewFlightScheduleAsync(workbook, "test.xlsx", CancellationToken.None);
+        runtime.Arguments![7].ShouldBeNull();
+        preview.Rows[0].NeedsCorrection.ShouldBeFalse();
+        preview.Rows[1].NeedsCorrection.ShouldBeTrue();
+
+        runtime.Response = """{"createdCount":1,"importedRows":[2],"issues":[]}""";
+        await operations.ImportReadyFlightScheduleRowsAsync(workbook, "test.xlsx", preview.ReadyToken!,
+            preview.ArrivalWarningConfirmation, CancellationToken.None);
+        var fields = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(runtime.Arguments[7]);
+        fields["readyToken"].ShouldBe("selection");
+        fields["arrivalWarningConfirmation"].ShouldBe("reviewed");
+
+        await operations.ImportFlightScheduleAsync(workbook, "test.xlsx", "whole-workbook", CancellationToken.None);
+        fields = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(runtime.Arguments[7]);
+        fields.ContainsKey("readyToken").ShouldBeFalse();
+        fields["arrivalWarningConfirmation"].ShouldBe("whole-workbook");
+    }
+
+    [Fact]
     public async Task Flight_grid_query_preserves_filters_and_sort()
     {
         var runtime = new CapturingDownloadJsRuntime { Response = "{\"items\":[],\"page\":1,\"pageSize\":25,\"totalCount\":0}" };
@@ -187,11 +219,17 @@ public sealed class BrowserApiClientTests
         }
     }
 
-    private sealed class CapturingDownloadJsRuntime : IJSRuntime
+    private sealed class CapturingDownloadJsRuntime : IJSRuntime, IJSStreamReference
     {
         public string? Identifier { get; private set; }
         public object?[]? Arguments { get; private set; }
-        public string? Response { get; init; }
+        public string? Response { get; set; }
+        public long Length => System.Text.Encoding.UTF8.GetByteCount(Response!);
+
+        public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Response!)));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -203,6 +241,8 @@ public sealed class BrowserApiClientTests
         {
             Identifier = identifier;
             Arguments = args;
+            if (typeof(TValue) == typeof(IJSStreamReference))
+                return ValueTask.FromResult((TValue)(object)this);
             return ValueTask.FromResult(typeof(TValue) == typeof(string) && Response is not null
                 ? (TValue)(object)Response
                 : default!);

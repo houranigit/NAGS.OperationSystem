@@ -24,6 +24,10 @@
                 {
                     <span class="os-pill os-pill--success">@PreviewText.ReadyRows(ReadyRows)</span>
                 }
+                @if (warningRows > 0)
+                {
+                    <span class="os-pill os-pill--warning">@PreviewText.WarningRows(warningRows)</span>
+                }
                 @if (failedRows > 0)
                 {
                     <span class="os-pill os-pill--danger">@PreviewText.FailedRows(failedRows)</span>
@@ -66,6 +70,13 @@
             </DismissibleDialogMessage>
         }
 
+        @if (arrivalWarningConfirmation is not null)
+        {
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Warning" Role="alert" StateKey="@arrivalWarningConfirmation">
+                @UiStrings.FlightScheduleImport.ArrivalWarning
+            </DismissibleDialogMessage>
+        }
+
         <div class="schedule-preview-grid" aria-label="@PreviewText.GridLabel" role="region">
             <RadzenDataGrid TItem="FlightSchedulePreviewRow" Data="@rows" AllowPaging="true" PageSize="15"
                             PageNumbersCount="3" ShowPagingSummary="true" PagingSummaryFormat="@PreviewText.PageSummary"
@@ -86,7 +97,14 @@
                             }
                             else
                             {
-                                <span class="os-pill os-pill--danger">@PreviewText.NeedsCorrection</span>
+                                @if (entry.NeedsCorrection)
+                                {
+                                    <span class="os-pill os-pill--danger">@PreviewText.NeedsCorrection</span>
+                                }
+                                else
+                                {
+                                    <span class="os-pill os-pill--warning">@UiStrings.Flights.PossibleDuplicate</span>
+                                }
                                 <ul class="schedule-preview-issues">
                                     @foreach (var issue in entry.Issues)
                                     {
@@ -133,7 +151,7 @@
         <RadzenButton Text="@PreviewText.Back" ButtonStyle="ButtonStyle.Light" Disabled="@isImporting" Click="@Back" />
         @if (!hasImportResult)
         {
-            <RadzenButton Text="@(failedRows > 0 ? PreviewText.ImportReadyFlights : UiStrings.FlightScheduleImport.ImportFlights)"
+            <RadzenButton Text="@ImportLabel"
                           Icon="upload_file" ButtonStyle="ButtonStyle.Primary" Disabled="@(!CanImport)"
                           IsBusy="@isImporting" BusyText="@UiStrings.FlightScheduleImport.Importing" Click="@ImportReadyAsync" />
         }

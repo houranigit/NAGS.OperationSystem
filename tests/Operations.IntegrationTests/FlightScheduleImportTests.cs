@@ -286,6 +286,99 @@ public sealed partial class FlightVisibilityScopeTests
     }
 
     [Fact]
+    public async Task Flight_schedule_import_rechecks_nearby_flights_on_confirmation_and_never_overrides_exact_arrivals()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var choices = await ReadImportChoicesAsync(admin, refs);
+        using var template = await DownloadImportWorkbookAsync(admin);
+        using var workbook = new XLWorkbook(template);
+        SetImportRow(workbook.Worksheet(ScheduleSheet), 2, choices, "1123");
+        var bytes = SaveWorkbook(workbook);
+        var arrival = new DateTimeOffset(2030, 4, 2, 10, 0, 0, TimeSpan.Zero);
+        var first = await SchedulePortalFlightAtAsync(admin, refs, "1122", arrival.AddMinutes(-30), []);
+
+        using var response = await UploadImportWorkbookAsync(admin, bytes);
+        var warning = await ReadImportResultAsync(response, HttpStatusCode.UnprocessableEntity);
+        warning.CreatedCount.ShouldBe(0);
+        var issue = warning.Issues.ShouldHaveSingleItem();
+        issue.Code.ShouldBe("Operations.Flight.NearbyArrival");
+        issue.ExistingFlightId.ShouldBe(first);
+        warning.ArrivalWarningConfirmation.ShouldNotBeNullOrWhiteSpace();
+
+        await SchedulePortalFlightAtAsync(admin, refs, "1124", arrival.AddMinutes(30), []);
+        var fields = new Dictionary<string, string> { ["arrivalWarningConfirmation"] = warning.ArrivalWarningConfirmation! };
+        using var stale = await UploadImportWorkbookAsync(admin, bytes, fields: fields);
+        var changed = await ReadImportResultAsync(stale, HttpStatusCode.UnprocessableEntity);
+        changed.ArrivalWarningConfirmation.ShouldNotBeNullOrWhiteSpace();
+        changed.ArrivalWarningConfirmation.ShouldNotBe(warning.ArrivalWarningConfirmation);
+        fields["arrivalWarningConfirmation"] = changed.ArrivalWarningConfirmation!;
+        using var confirmed = await UploadImportWorkbookAsync(admin, bytes, fields: fields);
+        (await ReadImportResultAsync(confirmed, HttpStatusCode.OK)).CreatedCount.ShouldBe(1);
+
+        using var duplicate = await UploadImportWorkbookAsync(admin, bytes, fields: fields);
+        var blocked = await ReadImportResultAsync(duplicate, HttpStatusCode.UnprocessableEntity);
+        blocked.Issues.ShouldHaveSingleItem().Code.ShouldBe("Operations.FlightImport.DuplicateExisting");
+        blocked.ArrivalWarningConfirmation.ShouldBeNull();
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Flight_schedule_import_warns_across_rows_and_holds_ready_rows_for_new_matches_after_preview()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var choices = await ReadImportChoicesAsync(admin, refs);
+        using var template = await DownloadImportWorkbookAsync(admin);
+        using var workbook = new XLWorkbook(template);
+        var sheet = workbook.Worksheet(ScheduleSheet);
+        SetImportRow(sheet, 2, choices, "1130");
+        SetImportRow(sheet, 3, choices, "1131");
+        sheet.Cell("G3").Value = new TimeSpan(10, 30, 0);
+        SetImportRow(sheet, 4, choices, "1132");
+        sheet.Cell("G4").Value = TimeSpan.FromHours(8);
+        SetImportRow(sheet, 5, choices, "BAD%");
+        var bytes = SaveWorkbook(workbook);
+
+        using var response = await UploadImportWorkbookAsync(admin, bytes, $"{ImportPath}/preview");
+        var preview = await ReadPreviewAsync(response);
+        preview.ArrivalWarningConfirmation.ShouldNotBeNullOrWhiteSpace();
+        preview.ReadyToken.ShouldNotBeNullOrWhiteSpace();
+        foreach (var row in preview.Rows.Take(2))
+        {
+            var issue = row.Issues.ShouldHaveSingleItem();
+            issue.Code.ShouldBe("Operations.Flight.NearbyArrival");
+            issue.ExistingFlightId.ShouldBeNull();
+        }
+        preview.Rows[2].Issues.ShouldBeEmpty();
+        var fields = new Dictionary<string, string>
+        {
+            ["readyToken"] = preview.ReadyToken!,
+            ["arrivalWarningConfirmation"] = preview.ArrivalWarningConfirmation!
+        };
+        var existing = await SchedulePortalFlightAtAsync(admin, refs, "1133",
+            new DateTimeOffset(2030, 4, 2, 9, 55, 0, TimeSpan.Zero), []);
+        using var changed = await UploadImportWorkbookAsync(admin, bytes, $"{ImportPath}/ready", fields);
+        var held = await ReadReadyImportAsync(changed);
+        held.CreatedCount.ShouldBe(0);
+        held.ImportedRows.ShouldBeEmpty();
+        held.ArrivalWarningConfirmation.ShouldNotBeNullOrWhiteSpace();
+        held.Issues.ShouldContain(issue => issue.Row == 2 && issue.ExistingFlightId == existing);
+        held.Issues.ShouldNotContain(issue => issue.Row == 4);
+        held.Issues.ShouldContain(issue => issue.Row == 5 && issue.Column == "Flight Number");
+
+        fields["arrivalWarningConfirmation"] = held.ArrivalWarningConfirmation!;
+        using var confirmed = await UploadImportWorkbookAsync(admin, bytes, $"{ImportPath}/ready", fields);
+        var saved = await ReadReadyImportAsync(confirmed);
+        saved.ImportedRows.ShouldBe([2, 3, 4]);
+        saved.Issues.ShouldHaveSingleItem().Row.ShouldBe(5);
+        saved.ArrivalWarningConfirmation.ShouldBeNull();
+        using var retry = await UploadImportWorkbookAsync(admin, bytes, $"{ImportPath}/ready", fields);
+        (await ReadReadyImportAsync(retry)).CreatedCount.ShouldBe(0);
+        (await ImportedFlightsAsync(admin, refs.CustomerId)).Count.ShouldBe(4);
+    }
+
+    [Fact]
     public async Task Flight_schedule_import_enforces_catalog_permissions_station_scope_and_template_issuance()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
@@ -501,11 +594,12 @@ public sealed partial class FlightVisibilityScopeTests
 
     private sealed record ImportOption(Guid Id, string Name, string? IataCode);
     private sealed record ImportChoices(string Station, string Customer, string Service, string OperationType, string? AircraftType = null);
-    private sealed record ImportResult(int CreatedCount, IReadOnlyList<ImportIssue> Issues);
+    private sealed record ImportResult(int CreatedCount, IReadOnlyList<ImportIssue> Issues, string? ArrivalWarningConfirmation);
     private sealed record ImportIssue(int Row, string? Column, string Code, string Message,
         Guid? ExistingFlightId, string? ExistingFlightNumber);
-    private sealed record ImportPreview(IReadOnlyList<ImportPreviewRow> Rows, string? ReadyToken);
+    private sealed record ImportPreview(IReadOnlyList<ImportPreviewRow> Rows, string? ReadyToken, string? ArrivalWarningConfirmation);
     private sealed record ImportPreviewRow(int Row, string? Station, string? FlightNumber, IReadOnlyList<string> Services,
         IReadOnlyList<ImportIssue> Issues);
-    private sealed record ReadyImport(int CreatedCount, IReadOnlyList<int> ImportedRows, IReadOnlyList<ImportIssue> Issues, string? FailedToken);
+    private sealed record ReadyImport(int CreatedCount, IReadOnlyList<int> ImportedRows, IReadOnlyList<ImportIssue> Issues,
+        string? FailedToken, string? ArrivalWarningConfirmation);
 }

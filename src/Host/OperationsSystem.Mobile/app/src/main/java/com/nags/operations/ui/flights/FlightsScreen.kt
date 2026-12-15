@@ -465,7 +465,7 @@ fun FlightsScreen(
                         onReviewTasks = { viewModel.reviewFlightInput(flight.id) },
                         loadTaskAttachment = viewModel::taskAttachment,
                         loadPendingTaskAttachment = viewModel::pendingTaskAttachment,
-                        onSaveBatch = viewModel::saveOperationBatch,
+                        onSaveBatch = { _, save -> viewModel.saveOperationBatch(save) },
                         onReviewServices = { viewModel.reviewFlightInput(flight.id) },
                         loadServiceAttachment = viewModel::serviceAttachment,
                         loadPendingServiceAttachment = viewModel::pendingServiceAttachment,

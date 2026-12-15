@@ -148,7 +148,7 @@ internal fun FlightOperationsForm(
     onReviewServices: suspend () -> FlightDetail = { flight },
     loadServiceAttachment: suspend (String, String, String, String) -> String? = { _, _, _, _ -> null },
     loadPendingServiceAttachment: suspend (String, String, String) -> String? = { _, _, _ -> null },
-    onSaveBatch: suspend (suspend () -> Unit) -> Unit = { save -> save() },
+    onSaveBatch: suspend (String?, suspend () -> Unit) -> Unit = { _, save -> save() },
     pendingTasks: List<FlightTaskPendingEntity> = emptyList(),
     onSaveTasks: suspend (FlightDetail, List<FlightTaskChange>) -> Unit = { _, _ -> },
     onReviewTasks: suspend () -> FlightDetail = { flight },
@@ -298,8 +298,10 @@ internal fun FlightOperationsForm(
     var duplicateJson by rememberSaveable(flight.customerId, flight.scheduledArrivalUtc, flight.isFlight) {
         mutableStateOf<String?>(null)
     }
-    val duplicate = remember(duplicateJson) { duplicateJson?.let { Json.decodeFromString<DuplicateFlight>(it) } } ?: pendingDuplicate
+    val duplicate = remember(duplicateJson) { duplicateJson?.let { Json.decodeFromString<DuplicateFlight>(it) } }
+    val duplicateNotice = duplicate ?: pendingDuplicate
     var confirmCanceledReport by rememberSaveable { mutableStateOf(false) }
+    var canceledReportArrivalConfirmation by rememberSaveable { mutableStateOf<String?>(null) }
     val formScope = rememberCoroutineScope()
     var resourceDraftJson by rememberSaveable(flight.id) { mutableStateOf<String?>(null) }
     var resourceBaseJson by rememberSaveable(flight.id) { mutableStateOf<String?>(null) }
@@ -696,7 +698,7 @@ internal fun FlightOperationsForm(
         }
     }
     val closeForm = { mediaSession.clear(); onClose() }
-    val saveChanges: (Boolean) -> Unit = { acknowledgeConflict ->
+    val saveChanges: (Boolean, String?) -> Unit = { acknowledgeConflict, arrivalConfirmation ->
         validationAttempted = true
         duplicateJson = null
         val identityError = if (flight.isApprovalLocked) null else identityValidation?.invoke()
@@ -759,6 +761,7 @@ internal fun FlightOperationsForm(
             (saveArrivalInput || saveDepartureInput) && flight.cancellationSubmissions.any {
                 !it.submittedByEmployee.staffMemberId.equals(flight.currentStaffMemberId, true)
             } && !acknowledgeConflict) {
+            canceledReportArrivalConfirmation = arrivalConfirmation
             confirmCanceledReport = true
         } else if (anyInput && arrivalValid && departureValid && servicesValid && tasksValid && resourceValid) {
             saving = true; saveError = null
@@ -782,7 +785,7 @@ internal fun FlightOperationsForm(
             formScope.launch {
                 try {
                     // The coordinator validates and commits every section as one durable save.
-                    onSaveBatch {
+                    onSaveBatch(arrivalConfirmation) {
                         suspend fun saveArrival() {
                             onSaveArrival(flight.copy(rowVersion = arrivalVersion,
                                 arrivalSubmissions = Json.decodeFromString<List<FlightArrivalSubmission>>(arrivalReviewedSnapshot)),
@@ -849,7 +852,7 @@ internal fun FlightOperationsForm(
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: DuplicateFlightException) {
                     duplicateJson = Json.encodeToString(error.duplicate)
-                    validationRequest++
+                    if (error.duplicate.arrivalWarningConfirmation == null) validationRequest++
                 }
                 catch (error: Exception) {
                     saveError = error.userMessage()
@@ -1011,7 +1014,7 @@ internal fun FlightOperationsForm(
             departureEnabled && (departureChanged || reviewedDepartureChangeId != null) ||
             servicesEnabled && (servicesChanged || forcedServiceIds.isNotEmpty()) ||
             tasksEnabled && (tasksChanged || forcedTaskIds.isNotEmpty()) || rtrDraft != null && canAddRtr),
-        saveLoading = saving, onSave = { saveChanges(false) }, progressStatus = progressStatus,
+        saveLoading = saving, onSave = { saveChanges(false, null) }, progressStatus = progressStatus,
         compact = true, validationState = validationState,
         identityContent = { positioned ->
             Column(Modifier.fillMaxWidth().then(if (flight.isAdHocFlight)
@@ -1039,9 +1042,9 @@ internal fun FlightOperationsForm(
                 FlightApprovalNote(flight, entryZone)
             }
         }) {
-        if (duplicate != null && saveError == null) {
+        if (duplicateNotice != null && duplicate?.arrivalWarningConfirmation == null && saveError == null) {
             androidx.compose.runtime.key(validationRequest) {
-                DuplicateFlightNotice(duplicate, ::openExistingFlight, Modifier.flightFormNavigationTarget("save-error"))
+                DuplicateFlightNotice(duplicateNotice, ::openExistingFlight, Modifier.flightFormNavigationTarget("save-error"))
             }
         } else saveError?.let {
             InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("save-error"), kind = InlineNoticeKind.Error)
@@ -1387,9 +1390,13 @@ internal fun FlightOperationsForm(
         signature = it
         signatureSignedAtUtc = if (it.isBlank()) null else Instant.now().toString()
     }, onDismiss = { picker = null })
+    duplicate?.arrivalWarningConfirmation?.let { confirmation ->
+        NearbyArrivalDialog(duplicate, onProceed = { saveChanges(false, confirmation) },
+            onCancel = { duplicateJson = null; requestClose() }, onDismiss = { duplicateJson = null })
+    }
     if (confirmCanceledReport) FlightSubmissionConfirmation(
         stringResource(R.string.submission_canceled_warning_title), stringResource(R.string.submission_canceled_warning),
-        stringResource(R.string.submission_save_anyway), onConfirm = { confirmCanceledReport = false; saveChanges(true) },
+        stringResource(R.string.submission_save_anyway), onConfirm = { confirmCanceledReport = false; saveChanges(true, canceledReportArrivalConfirmation) },
         onDismiss = { confirmCanceledReport = false })
     if (pendingTaskEndReviewJson != null) FlightSubmissionConfirmation(
         stringResource(R.string.task_review_end_title), stringResource(R.string.task_review_end_message),
@@ -1424,7 +1431,7 @@ internal fun FlightOperationsForm(
                 pendingInput?.takeIf { !snapshot.reviewMode || pending?.status == "pending" },
                 pendingDepartureInput?.takeIf { !snapshot.reviewMode || pendingDeparture?.status == "pending" },
                 loadCustomerLogo, if (snapshot.isService) onReviewServices else onReviewTasks,
-                onSaveServices, onSaveTasks, onSaveBatch, loadServiceAttachment, loadPendingServiceAttachment,
+                onSaveServices, onSaveTasks, { save -> onSaveBatch(null, save) }, loadServiceAttachment, loadPendingServiceAttachment,
                 loadTaskAttachment, loadPendingTaskAttachment, onClose = { workUpdateSnapshot = null },
                 onSaveReviewed = onSaveReviewed, onDiscardReviewed = onDiscardReviewed,
                 pendingServiceGraph = pendingServices)
