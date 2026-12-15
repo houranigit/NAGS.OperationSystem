@@ -2,6 +2,10 @@ namespace Operations.Api.Endpoints;
 
 public sealed record FlightNotificationTargetsRequest(IReadOnlyList<Guid>? FlightIds);
 
+public sealed record BulkDeleteFlightsRequest(IReadOnlyList<BulkDeleteFlightItem?>? Flights);
+
+public sealed record BulkDeleteFlightItem(Guid FlightId, string? RowVersion);
+
 public sealed record ScheduleFlightRequest(
     Guid CustomerId,
     Guid StationId,

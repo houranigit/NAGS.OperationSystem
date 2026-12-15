@@ -331,6 +331,43 @@
     background: color-mix(in srgb, var(--os-color-text-muted) 11%, var(--os-color-surface));
 }
 
+::deep .rz-grid-table tbody > tr.ofl-selected-row > td,
+.ofl-phone-flight:has(.ofl-checkbox [aria-checked="true"]) {
+    background: var(--os-color-primary-soft);
+}
+
+.ofl-checkbox {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    vertical-align: middle;
+}
+
+.ofl-selection-bar {
+    position: sticky;
+    bottom: var(--os-space-2);
+    z-index: 4;
+    align-self: flex-end;
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--os-space-2);
+    padding: var(--os-space-2);
+    border: 1px solid var(--os-color-border);
+    border-radius: var(--os-radius-lg);
+    background: var(--os-color-surface);
+    box-shadow: var(--os-shadow-md);
+}
+
+.ofl-selection-bar strong {
+    padding-inline: var(--os-space-2);
+    font-size: var(--os-text-sm);
+    color: var(--os-color-primary-strong);
+    font-variant-numeric: tabular-nums;
+}
+
 ::deep .ofl-non-flight-cell .rz-cell-data {
     white-space: normal;
 }

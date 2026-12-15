@@ -4,6 +4,7 @@
 @inject OperationsApiClient Operations
 @inject MasterDataApiClient MasterData
 @inject DialogService DialogService
+@inject ContextMenuService ContextMenu
 @inject NotificationService Notifications
 @inject GridPreferences GridPrefs
 @inject AuthSession Auth
@@ -44,7 +45,8 @@
                       PageSize="@currentPageSize" PageSizeReady="@pageSizeReady" PageSizeChanged="@OnPageSizeChangedAsync"
                       PageSizeText="@UiStrings.Flights.TotalCount(totalCount)"
                       ColumnLayoutKey="@ColumnLayoutKey" PreviousColumnLayoutKeys="@(WorkOrdersOnly ? PreviousWorkOrderLayoutKeys : [])"
-                      CellRender="@RenderFlightCell" RowRender="@RenderFlightRow"
+                      CellRender="@RenderFlightCell" RowRender="@RenderFlightRow" CellContextMenu="@FlightContextMenu"
+                      AllowRowSelectOnRowClick="@(!IsSelecting)" ShowActionsColumn="@(!IsSelecting)"
                       SearchValue="@searchTerm" SearchValueChanged="@(v => searchTerm = v)" OnSearch="@ReloadAsync"
                       SearchPlaceholder="@SearchPlaceholder" SearchFieldLabel="@(WorkOrdersOnly ? UiStrings.Flights.SearchWorkOrders : UiStrings.Flights.SearchFlights)"
                       CountLabel="flights" EmptyText="@EmptyText"
@@ -115,6 +117,10 @@
                             {
                                 <li class="ofl-phone-flight" @key="flight.Id">
                                     <div class="ofl-phone-flight-heading">
+                                        @if (IsSelecting)
+                                        {
+                                            @FlightCheckbox(flight)
+                                        }
                                         <h2>@(flight.FlightNumber ?? UiStrings.Flights.NonFlight)</h2>
                                         @if (!WorkOrdersOnly || IsConflict(flight))
                                         {
@@ -163,7 +169,7 @@
                                             </div>
                                         }
                                     }
-                                    @if (HasFlightActions(flight))
+                                    @if (!IsSelecting && HasFlightActions(flight))
                                     {
                                         <div class="ofl-phone-flight-actions">
                                             <PortalFlightOperationsMenu Flight="@flight" ShowWorkActions="@CanOpenFlightOperations"
@@ -191,6 +197,21 @@
                 </div>
             </AlternateContent>
             <Columns>
+                @if (CanSelectFlights)
+                {
+                    <RadzenDataGridColumn TItem="FlightListItem" Visible="@IsSelecting" Width="48px" OrderIndex="-1"
+                                          Frozen="true" FrozenPosition="FrozenColumnPosition.Left" TextAlign="TextAlign.Center"
+                                          Sortable="false" Filterable="false" Pickable="false" Resizable="false" Reorderable="false">
+                        <HeaderTemplate>
+                            <span class="ofl-checkbox" @onclick:stopPropagation="true" title="@UiStrings.Flights.SelectPage">
+                                <RadzenCheckBox TValue="bool?" Value="@PageSelection" Change="@(_ => TogglePage())"
+                                                Disabled="@(deletingSelection || !items.Any(IsSelectable))"
+                                                aria-label="@UiStrings.Flights.SelectPage" />
+                            </span>
+                        </HeaderTemplate>
+                        <Template Context="flight">@FlightCheckbox(flight)</Template>
+                    </RadzenDataGridColumn>
+                }
                 <RadzenDataGridColumn TItem="FlightListItem" Property="FlightNumber" UniqueID="flight-number" Title="Flight #"
                                       Reorderable="@(!WorkOrdersOnly)" MinWidth="@(WorkOrdersOnly ? "200px" : "120px")">
                     <Template Context="flight">
@@ -343,6 +364,17 @@
             </Columns>
             <RowActions Context="flight">@FlightActions(flight, ReloadAsync)</RowActions>
         </DataListCard>
+        @if (IsSelecting)
+        {
+            <div class="ofl-selection-bar" role="group" aria-label="@UiStrings.Flights.Select">
+                <strong role="status">@UiStrings.Flights.SelectionCount(selectedFlights.Count)</strong>
+                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Disabled="@deletingSelection"
+                              Click="@CancelSelection" />
+                <RadzenButton Text="@UiStrings.Common.Delete" Icon="delete" ButtonStyle="ButtonStyle.Danger"
+                              Disabled="@(selectedFlights.Count == 0 || isLoading || deletingSelection || loadError)"
+                              Click="@DeleteSelectionAsync" />
+            </div>
+        }
     </div>
 </RequirePermission>
 
@@ -403,6 +435,8 @@
     private IReadOnlyList<OperationTypeFilterOption> operationTypeOptions = [];
     private IReadOnlyList<FlightCreatorOption> creatorOptions = [];
     private bool CanEditSchedule => !WorkOrdersOnly && Auth.HasPermission(OperationsPermissions.FlightsUpdate);
+    private bool CanSelectFlights => !WorkOrdersOnly && Auth.HasPermission(OperationsPermissions.FlightsView) &&
+        (Auth.IsSystemAdministrator || Auth.User?.UserType == UserTypes.StationStaff && Auth.HasPermission(OperationsPermissions.FlightsDelete));
     private static bool CanDeleteFlight(FlightListItem flight) => !flight.IsDiscoveryOnly && flight.CanDelete;
     private bool CanCreateAdHocFlight => WorkOrdersOnly &&
         (IsStationFlightOperator || Auth.IsSystemAdministrator && Auth.HasPermission(OperationsPermissions.FlightsOperate));
@@ -498,6 +532,10 @@
             {
                 <RowActionMenu Busy="@(deletingFlightId == flight.Id)" BusyLabel="@UiStrings.Common.Loading">
                     <ChildContent>
+                        @if (CanSelectFlights && IsSelectable(flight))
+                        {
+                            <RowAction Text="@UiStrings.Flights.Select" Icon="checklist" OnClick="@StartSelection" />
+                        }
                         @if (canEditSchedule)
                         {
                             <RowAction Text="Edit schedule" Icon="edit" Permission="@OperationsPermissions.FlightsUpdate"
@@ -521,6 +559,32 @@
             }
         </text>;
 
+    private EventCallback<DataGridCellMouseEventArgs<FlightListItem>> FlightContextMenu =>
+        CanSelectFlights && !IsSelecting
+            ? EventCallback.Factory.Create<DataGridCellMouseEventArgs<FlightListItem>>(this, ShowSelectionMenu)
+            : default;
+
+    private void ShowSelectionMenu(DataGridCellMouseEventArgs<FlightListItem> args)
+    {
+        if (args.Data is not { } flight || !IsSelectable(flight))
+            return;
+
+        ContextMenu.Open(args, _ =>
+            @<RowActionPanel>
+                <button type="button" role="menuitem" class="os-row-actions-item" @onclick="@StartSelection">
+                    <RadzenIcon Icon="checklist" />
+                    <span>@UiStrings.Flights.Select</span>
+                </button>
+            </RowActionPanel>);
+    }
+
+    private RenderFragment FlightCheckbox(FlightListItem flight) =>
+        @<span class="ofl-checkbox" @onclick:stopPropagation="true">
+            <RadzenCheckBox TValue="bool" Value="@selectedFlights.ContainsKey(flight.Id)"
+                            Change="@(value => SetSelected(flight, value))" Disabled="@(deletingSelection || !IsSelectable(flight))"
+                            aria-label="@($"{UiStrings.Flights.Select} {flight.FlightNumber ?? flight.CustomerName} · {flight.StationIataCode}")" />
+        </span>;
+
     private static (string Abbreviation, string Label, string Tone) FlightTypeBadge(FlightListItem flight)
     {
         if (!flight.IsFlight)
@@ -540,13 +604,18 @@
     private static bool ShowsCancellationOrConflict(FlightListItem flight) =>
         flight.HasCancellationSubmission || IsConflict(flight);
 
-    private static void RenderFlightRow(RowRenderEventArgs<FlightListItem> args)
+    private void RenderFlightRow(RowRenderEventArgs<FlightListItem> args)
     {
-        if (args.Data is not { IsFlight: false })
+        if (args.Data is not { } flight)
+            return;
+
+        var selected = IsSelecting && selectedFlights.ContainsKey(flight.Id);
+        if (flight.IsFlight && !selected)
             return;
 
         args.Attributes.TryGetValue("class", out var existing);
-        args.Attributes["class"] = $"ofl-non-flight-row {existing}".TrimEnd();
+        var rowClass = selected ? "ofl-selected-row" : "ofl-non-flight-row";
+        args.Attributes["class"] = $"{rowClass} {existing}".TrimEnd();
     }
 
     private void RenderFlightCell(DataGridCellRenderEventArgs<FlightListItem> args)
@@ -966,6 +1035,7 @@
 
     private async Task ReloadAsync()
     {
+        CancelSelection();
         currentPage = 1;
         if (list is not null)
             await list.ReloadAsync();

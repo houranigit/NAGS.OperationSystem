@@ -19,6 +19,8 @@ public enum FlightReportStatus
 
 public sealed record FlightCreatorOptionDto(Guid Id, string DisplayName);
 
+public sealed record FlightDeletionTarget(Guid FlightId, byte[] RowVersion);
+
 public sealed record FlightListItemDto(
     Guid Id,
     string? FlightNumber,
@@ -70,7 +72,9 @@ public sealed record FlightListItemDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? CreatedByDisplayName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    DateTimeOffset? CreatedAtUtc = null);
+    DateTimeOffset? CreatedAtUtc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? RowVersion = null);
 
 public sealed record CalendarFlightDto(
     Guid Id,

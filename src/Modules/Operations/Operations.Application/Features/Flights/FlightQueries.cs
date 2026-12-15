@@ -122,6 +122,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             select new
             {
                 flight.Id,
+                flight.RowVersion,
                 flight.CreatedByUserId,
                 flight.CreatedAtUtc,
                 flight.HasBeenEditedByAnotherUser,
@@ -208,7 +209,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             ToolCount: item.ToolCount, MaterialCount: item.MaterialCount, GeneralSupportCount: item.GeneralSupportCount,
             ScheduledLocalDate: item.ScheduledLocalDate,
             CreatedByDisplayName: creatorNames?.GetValueOrDefault(item.CreatedByUserId),
-            CreatedAtUtc: request.WorkOrdersOnly ? null : item.CreatedAtUtc)).ToList();
+            CreatedAtUtc: request.WorkOrdersOnly ? null : item.CreatedAtUtc,
+            RowVersion: request.WorkOrdersOnly ? null : Convert.ToBase64String(item.RowVersion))).ToList();
         return paging.ToResult(versionedItems, total);
     }
 }

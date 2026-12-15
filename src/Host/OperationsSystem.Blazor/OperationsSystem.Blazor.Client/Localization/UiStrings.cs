@@ -69,6 +69,12 @@ public static class UiStrings
         public static string NextPage => UiText.Get("Flights.NextPage", "Next");
         public static string PageOf(int page, int count) =>
             string.Format(UiText.Get("Flights.PageOf", "Page {0} of {1}"), page, count);
+        public static string Select => UiText.Get("Flights.Select", "Select");
+        public static string SelectPage => UiText.Get("Flights.SelectPage", "Select all on this page");
+        public static string SelectionCount(int count) => string.Format(UiText.Get("Flights.SelectionCount", "{0} selected"), count);
+        public static string DeleteSelection => UiText.Get("Flights.DeleteSelection", "Delete selected flights?");
+        public static string DeleteSelectionWarning => UiText.Get("Flights.DeleteSelectionWarning", "This will permanently delete the selected flights and their work records and attachments. This cannot be undone.");
+        public static string SelectionDeleted => UiText.Get("Flights.SelectionDeleted", "Selected flights deleted");
         public static string DeleteFlight => UiText.Get("Flights.DeleteFlight", "Delete flight");
         public static string ConfirmDeleteFlight(string flightNumber, string station, string arrival) => string.Format(
             UiText.Get("Flights.ConfirmDeleteFlight", "Permanently delete flight {0} at {1}? Scheduled arrival is {2} local time."),

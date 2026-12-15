@@ -832,6 +832,12 @@
   <data name="Flights.PreviousPage" xml:space="preserve"><value>السابق</value></data>
   <data name="Flights.NextPage" xml:space="preserve"><value>التالي</value></data>
   <data name="Flights.PageOf" xml:space="preserve"><value>الصفحة {0} من {1}</value></data>
+  <data name="Flights.Select" xml:space="preserve"><value>تحديد</value></data>
+  <data name="Flights.SelectPage" xml:space="preserve"><value>تحديد الكل في هذه الصفحة</value></data>
+  <data name="Flights.SelectionCount" xml:space="preserve"><value>عدد العناصر المحددة {0}</value></data>
+  <data name="Flights.DeleteSelection" xml:space="preserve"><value>حذف الرحلات المحددة؟</value></data>
+  <data name="Flights.DeleteSelectionWarning" xml:space="preserve"><value>سيتم حذف الرحلات المحددة وسجلات العمل والمرفقات المرتبطة بها نهائيًا. لا يمكن التراجع عن هذا الإجراء.</value></data>
+  <data name="Flights.SelectionDeleted" xml:space="preserve"><value>تم حذف الرحلات المحددة</value></data>
   <data name="Flights.DeleteFlight" xml:space="preserve"><value>حذف الرحلة</value></data>
   <data name="Flights.ConfirmDeleteFlight" xml:space="preserve"><value>هل تريد حذف الرحلة {0} في محطة {1} نهائيًا؟ موعد الوصول المجدول {2} بالتوقيت المحلي.</value></data>
   <data name="Flights.FlightDeleted" xml:space="preserve"><value>تم حذف الرحلة</value></data>

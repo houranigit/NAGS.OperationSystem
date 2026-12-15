@@ -389,6 +389,13 @@ internal static class FlightEndpoints
             return (await sender.Send(new DeleteFlightCommand(id, rowVersion), ct)).ToNoContent();
         }).RequirePermission(OperationsPermissions.Flights.View);
 
+        flights.MapPost("/bulk-delete", async (BulkDeleteFlightsRequest request, ISender sender, CancellationToken ct) =>
+        {
+            var targets = request.Flights?.Select(item => new FlightDeletionTarget(
+                item?.FlightId ?? Guid.Empty, ETag.Parse(item?.RowVersion) ?? [])).ToArray() ?? [];
+            return (await sender.Send(new BulkDeleteFlightsCommand(targets), ct)).ToNoContent();
+        }).RequirePermission(OperationsPermissions.Flights.View);
+
         flights.MapPost("/{id:guid}/change-number", async (Guid id, ChangeFlightNumberRequest request, HttpRequest http, ISender sender, CancellationToken ct) =>
         {
             if (http.GetIfMatch() is not { } rowVersion)

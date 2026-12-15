@@ -828,6 +828,12 @@
   <data name="Flights.PreviousPage" xml:space="preserve"><value>Previous</value></data>
   <data name="Flights.NextPage" xml:space="preserve"><value>Next</value></data>
   <data name="Flights.PageOf" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="Flights.Select" xml:space="preserve"><value>Select</value></data>
+  <data name="Flights.SelectPage" xml:space="preserve"><value>Select all on this page</value></data>
+  <data name="Flights.SelectionCount" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="Flights.DeleteSelection" xml:space="preserve"><value>Delete selected flights?</value></data>
+  <data name="Flights.DeleteSelectionWarning" xml:space="preserve"><value>This will permanently delete the selected flights and their work records and attachments. This cannot be undone.</value></data>
+  <data name="Flights.SelectionDeleted" xml:space="preserve"><value>Selected flights deleted</value></data>
   <data name="Flights.DeleteFlight" xml:space="preserve"><value>Delete flight</value></data>
   <data name="Flights.ConfirmDeleteFlight" xml:space="preserve"><value>Permanently delete flight {0} at {1}? Scheduled arrival is {2} local time.</value></data>
   <data name="Flights.FlightDeleted" xml:space="preserve"><value>Flight deleted</value></data>

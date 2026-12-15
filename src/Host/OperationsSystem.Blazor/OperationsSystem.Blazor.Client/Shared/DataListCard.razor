@@ -146,7 +146,8 @@
                             PageNumbersCount="5" ShowPagingSummary="true" PagingSummaryFormat="@(PageSizeOptions.Any() ? PagingSummaryFormat : TotalCountText)"
                             AllowSorting="@AllowSorting" LoadData="@LoadData" EmptyText="@(EmptyText ?? UiStrings.Common.NoData)"
                             Template="@RowDetail" ShowExpandColumn="false" ExpandMode="DataGridExpandMode.Single"
-                            RowRender="@RowRender" CellRender="@CellRender"
+                            RowRender="@RowRender" CellRender="@CellRender" CellContextMenu="@CellContextMenu"
+                            AllowRowSelectOnRowClick="@AllowRowSelectOnRowClick"
                             SelectionMode="DataGridSelectionMode.Single" @bind-Value="@selection"
                             GridLines="DataGridGridLines.Horizontal">
                 <Columns>
@@ -190,6 +191,10 @@
     [Parameter] public Action<RowRenderEventArgs<TItem>>? RowRender { get; set; }
 
     [Parameter] public Action<DataGridCellRenderEventArgs<TItem>>? CellRender { get; set; }
+
+    [Parameter] public EventCallback<DataGridCellMouseEventArgs<TItem>> CellContextMenu { get; set; }
+
+    [Parameter] public bool AllowRowSelectOnRowClick { get; set; } = true;
 
     /// <summary>Cell content for the pinned trailing actions column. Omit to hide the column.</summary>
     [Parameter] public RenderFragment<TItem>? RowActions { get; set; }
@@ -280,6 +285,9 @@
 
     protected override void OnParametersSet()
     {
+        if (!AllowRowSelectOnRowClick && selection.Count > 0)
+            selection = [];
+
         if (filterStateInitialized)
             return;
 

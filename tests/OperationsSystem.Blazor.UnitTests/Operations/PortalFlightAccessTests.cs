@@ -9,6 +9,9 @@ using OperationsSystem.Blazor.Client;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Features.Operations.Components;
+using OperationsSystem.Blazor.Client.Features.Operations.Pages;
+using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 using Shouldly;
 
@@ -267,6 +270,83 @@ public sealed class PortalFlightAccessTests
         html.Contains("Cancel flight").ShouldBe(allowed);
     }
 
+    [Theory]
+    [InlineData(UserTypes.SystemAdministrator, true, false, false, true)]
+    [InlineData(UserTypes.SystemAdministrator, true, true, true, false)]
+    [InlineData(UserTypes.StationStaff, true, true, false, true)]
+    [InlineData(UserTypes.StationStaff, true, true, true, false)]
+    [InlineData(UserTypes.StationStaff, true, false, false, false)]
+    [InlineData(UserTypes.StationStaff, false, true, false, false)]
+    [InlineData(UserTypes.ViewerOnly, true, true, false, false)]
+    public async Task Select_requires_bulk_delete_access_and_the_flights_grid(
+        string userType, bool view, bool delete, bool workOrders, bool expected)
+    {
+        var permissions = new List<string>();
+        if (view) permissions.Add(OperationsPermissions.FlightsView);
+        if (delete) permissions.Add(OperationsPermissions.FlightsDelete);
+
+        var actions = await FlightActionsAsync(userType, permissions, workOrders);
+
+        actions.Contains(UiStrings.Flights.Select).ShouldBe(expected);
+        if (userType == UserTypes.StationStaff && view && !delete)
+            actions.ShouldContain(UiStrings.Flights.DeleteFlight);
+    }
+
+    [Theory]
+    [InlineData(false, false, "version")]
+    [InlineData(true, true, "version")]
+    [InlineData(true, false, null)]
+    [InlineData(true, false, " ")]
+    public async Task Select_is_unavailable_for_ineligible_or_unversioned_rows(bool canDelete, bool discoveryOnly, string? version)
+    {
+        var actions = await FlightActionsAsync(UserTypes.StationStaff,
+            [OperationsPermissions.FlightsView, OperationsPermissions.FlightsDelete], false, canDelete, discoveryOnly, version);
+
+        actions.ShouldNotContain(UiStrings.Flights.Select);
+    }
+
+    private static async Task<string?[]> FlightActionsAsync(string userType, IReadOnlyList<string> permissions,
+        bool workOrders, bool canDelete = true, bool discoveryOnly = false, string? version = "version")
+    {
+        var details = Flight(discoveryOnly);
+        var row = new FlightListItem(details.Id, details.FlightNumber, null, details.CustomerName, details.StationIata,
+            null, null, null, false, details.StationTimeZoneId, CanDelete: canDelete, IsDiscoveryOnly: discoveryOnly, RowVersion: version);
+        var user = new AuthenticatedUser(Guid.NewGuid(), "user@example.test", "User", Guid.NewGuid(), "Operations",
+            userType, userType == UserTypes.StationStaff ? details.CurrentStaffMemberId : null, "Direct", false, false, permissions);
+        var probe = new RowActionProbe();
+        await using var services = new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(new FlightRuntime(details, user))
+            .AddSingleton<NavigationManager>(new TestNavigationManager())
+            .AddPortalClientServices().AddSingleton<IComponentActivator>(probe).BuildServiceProvider();
+        var auth = services.GetRequiredService<AuthSession>();
+        await auth.InitializeAsync();
+
+        await using var page = new FlightsList();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(FlightsList).GetProperty("Auth", flags)!.SetValue(page, auth);
+        typeof(FlightsList).GetProperty(nameof(FlightsList.WorkOrdersOnly))!.SetValue(page, workOrders);
+        var actions = (RenderFragment)typeof(FlightsList).GetMethod("FlightActions", flags)!
+            .Invoke(page, [row, (Func<Task>)(() => Task.CompletedTask)])!;
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(RowActionPanel.ChildContent)] = actions });
+        await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<RowActionPanel>(parameters));
+        return probe.Actions.Where(action => action.IsVisible(auth)).Select(action => action.Text).ToArray();
+    }
+
+    // RowAction registers with its menu and renders no markup until the popup opens.
+    private sealed class RowActionProbe : IComponentActivator
+    {
+        public List<RowAction> Actions { get; } = [];
+
+        public IComponent CreateInstance(Type componentType)
+        {
+            var component = (IComponent)Activator.CreateInstance(componentType)!;
+            if (component is RowAction action)
+                Actions.Add(action);
+            return component;
+        }
+    }
+
     private static PortalFlightOperations Flight(bool unassigned) =>
         new(Guid.NewGuid(), "SV100", Guid.NewGuid(), null, "Customer", Guid.NewGuid(), "JED", null, null, null,
             null, null, "version", "UTC", Guid.NewGuid(), IsAdHocFlight: false, IsUnassignedSearchFlight: unassigned,
@@ -293,7 +373,7 @@ public sealed class PortalFlightAccessTests
         public TestNavigationManager() => Initialize("http://localhost/", "http://localhost/");
     }
 
-    private sealed class FlightRuntime(PortalFlightOperations details) : IJSRuntime
+    private sealed class FlightRuntime(PortalFlightOperations details, AuthenticatedUser? user = null) : IJSRuntime
     {
         public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
 
@@ -312,7 +392,7 @@ public sealed class PortalFlightAccessTests
             var response = (string)args![1]! switch
             {
                 "/identity/auth/refresh" => JsonSerializer.Serialize(new AccessTokenResponse("test", DateTimeOffset.UtcNow.AddMinutes(5))),
-                "/identity/me" => JsonSerializer.Serialize(new AuthenticatedUser(Guid.NewGuid(), "staff@example.test", "Operator",
+                "/identity/me" => JsonSerializer.Serialize(user ?? new AuthenticatedUser(Guid.NewGuid(), "staff@example.test", "Operator",
                     Guid.NewGuid(), "Operations", UserTypes.StationStaff, details.CurrentStaffMemberId, "Direct", false, false,
                     [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate])),
                 "/masterdata/aircraft-types/options" or "/masterdata/tools/options" or

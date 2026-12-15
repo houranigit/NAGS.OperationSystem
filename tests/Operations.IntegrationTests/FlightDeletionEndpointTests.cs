@@ -32,6 +32,112 @@ public sealed partial class FlightVisibilityScopeTests
     ];
 
     [Fact]
+    public async Task Flight_bulk_deletion_requires_view_and_delete_even_when_the_creator_can_delete_each_flight()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var creatorLogin = await CreateStaffLoginAsync(admin, refs, FlightCreatorPermissions);
+        var delegatedLogin = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.delete"]);
+        var deleteOnlyLogin = await CreateStaffLoginAsync(admin, refs, ["operations.flights.delete"]);
+        using var creator = creatorLogin.Client;
+        using var delegated = delegatedLogin.Client;
+        using var deleteOnly = deleteOnlyLogin.Client;
+        using var anonymous = factory.CreateClient();
+
+        var assigned = new[] { delegatedLogin.StaffId, deleteOnlyLogin.StaffId };
+        var first = await ScheduleFlightAsync(creator, refs.StationId, refs, "8960", assigned);
+        var second = await ScheduleFlightAsync(creator, refs.StationId, refs, "8961", assigned, arrivalHours: 3);
+        var retained = await ScheduleFlightAsync(creator, refs.StationId, refs, "8962", assigned, arrivalHours: 4);
+        (await FlightDeletionItemAsync(creator, refs, first)).CanDelete.ShouldBeTrue();
+        (await FlightDeletionItemAsync(creator, refs, second)).CanDelete.ShouldBeTrue();
+
+        var grid = (await delegated.GetFromJsonAsync<PagedList<FlightListItemDto>>(
+            $"{Base}/flights?stationId={refs.StationId}"))!;
+        var selection = grid.Items.Where(row => row.Id == first || row.Id == second).ToArray();
+        selection.Length.ShouldBe(2);
+        foreach (var row in selection)
+            row.RowVersion.ShouldBe((await FlightDeletionDetailAsync(delegated, row.Id)).RowVersion);
+
+        await AssertBulkFlightDeleteStatusAsync(anonymous, HttpStatusCode.Unauthorized, selection);
+        await AssertBulkFlightDeleteStatusAsync(creator, HttpStatusCode.Forbidden, selection);
+        await AssertBulkFlightDeleteStatusAsync(deleteOnly, HttpStatusCode.Forbidden, selection);
+        await AssertBulkFlightDeleteStatusAsync(delegated, HttpStatusCode.NoContent, selection);
+
+        var remaining = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>(
+            $"{Base}/flights?stationId={refs.StationId}"))!;
+        remaining.Items.ShouldHaveSingleItem().Id.ShouldBe(retained);
+    }
+
+    [Fact]
+    public async Task Flight_bulk_deletion_rejects_invalid_and_out_of_scope_rows_without_partial_deletion()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var login = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.delete"]);
+        using var delegated = login.Client;
+        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "8963", [login.StaffId]);
+        var discovery = await ScheduleFlightAsync(admin, refs.StationId, refs, "8964", arrivalHours: 3);
+        var other = refs with { StationId = await CreateStationAsync(admin, refs.CountryId) };
+        var hidden = await ScheduleFlightAsync(admin, other.StationId, other, "8965");
+        var selected = await FlightDeletionItemAsync(delegated, refs, id);
+        (await FlightDeletionItemAsync(delegated, refs, discovery)).IsDiscoveryOnly.ShouldBeTrue();
+
+        await AssertBulkFlightDeleteStatusAsync(delegated, HttpStatusCode.BadRequest);
+        await AssertBulkFlightDeleteStatusAsync(delegated, HttpStatusCode.BadRequest, selected, selected);
+        foreach (var version in new string?[] { null, "bad-rowversion", "AQ==" })
+            await AssertBulkFlightDeleteStatusAsync(delegated, HttpStatusCode.BadRequest, selected with { RowVersion = version });
+
+        await AssertBulkFlightDeleteStatusAsync(delegated, HttpStatusCode.NotFound, selected,
+            await FlightDeletionItemAsync(admin, refs, discovery));
+        await AssertBulkFlightDeleteStatusAsync(delegated, HttpStatusCode.NotFound, selected,
+            await FlightDeletionItemAsync(admin, other, hidden));
+        (await FlightDeletionDetailAsync(admin, id)).RowVersion.ShouldBe(selected.RowVersion);
+    }
+
+    [Fact]
+    public async Task Flight_bulk_deletion_preserves_all_rows_on_concurrent_edit_and_allows_admin_after_refresh()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        using var reviewer = await CreatePortalAccountAsync(admin, "SystemAdministrator", ["operations.flights.view"]);
+        var refs = await SetupMasterDataAsync(admin);
+        var firstId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8966");
+        var secondId = await ScheduleFlightAsync(admin, refs.StationId, refs, "8967", arrivalHours: 3);
+        var first = await FlightDeletionItemAsync(reviewer, refs, firstId);
+        var second = await FlightDeletionItemAsync(reviewer, refs, secondId);
+        var before = await FlightDeletionDetailAsync(admin, secondId);
+
+        var barrier = new FlightDeletionSaveBarrier(secondId);
+        using var deleteHost = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddDbContext<OperationsDbContext>(options => options.AddInterceptors(barrier))));
+        using var deleteClient = deleteHost.CreateClient();
+        deleteClient.DefaultRequestHeaders.Authorization = reviewer.DefaultRequestHeaders.Authorization;
+        var deleting = AssertBulkFlightDeleteStatusAsync(deleteClient, HttpStatusCode.Conflict, first, second);
+        try
+        {
+            await barrier.DeleteReady.WaitAsync(TimeSpan.FromSeconds(30));
+            await WriteFlightPlanningForDeletionAsync(admin, before, HttpMethod.Post, "change-number",
+                new { flightNumber = "8968" });
+        }
+        finally
+        {
+            barrier.Release();
+            await deleting;
+        }
+
+        (await FlightDeletionDetailAsync(admin, firstId)).RowVersion.ShouldBe(first.RowVersion);
+        var refreshed = await FlightDeletionItemAsync(reviewer, refs, secondId);
+        refreshed.FlightNumber.ShouldBe("8968");
+        refreshed.RowVersion.ShouldNotBe(second.RowVersion);
+        await AssertBulkFlightDeleteStatusAsync(reviewer, HttpStatusCode.Conflict, first, second);
+        await AssertBulkFlightDeleteStatusAsync(reviewer, HttpStatusCode.NoContent, first, refreshed);
+        foreach (var id in new[] { firstId, secondId })
+        {
+            using var missing = await admin.GetAsync($"{Base}/flights/{id}");
+            missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
     public async Task Flight_deletion_allows_creator_after_own_edits_and_colleague_no_op_with_current_version()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
@@ -398,6 +504,14 @@ public sealed partial class FlightVisibilityScopeTests
     {
         var list = (await client.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{Base}/flights?stationId={refs.StationId}"))!;
         return list.Items.Single(item => item.Id == id);
+    }
+
+    private static async Task AssertBulkFlightDeleteStatusAsync(HttpClient client, HttpStatusCode status,
+        params FlightListItemDto[] selected)
+    {
+        var flights = selected.Select(row => new { flightId = row.Id, row.RowVersion }).ToArray();
+        using var response = await client.PostAsJsonAsync($"{Base}/flights/bulk-delete", new { flights });
+        response.StatusCode.ShouldBe(status, await response.Content.ReadAsStringAsync());
     }
 
     private static async Task AssertFlightDeleteStatusAsync(HttpClient client, Guid id, string? version, HttpStatusCode status)

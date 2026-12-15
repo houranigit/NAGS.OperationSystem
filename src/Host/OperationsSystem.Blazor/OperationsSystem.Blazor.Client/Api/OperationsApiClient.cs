@@ -156,6 +156,12 @@ public sealed class OperationsApiClient(BrowserApiClient api)
     public Task DeleteFlightAsync(Guid id, string rowVersion, CancellationToken ct = default) =>
         api.DeleteAsync($"/operations/flights/{id}", rowVersion, ct);
 
+    internal Task DeleteFlightsAsync(IReadOnlyList<FlightListItem> rows, CancellationToken ct = default) =>
+        api.PostAsync("/operations/flights/bulk-delete", new
+        {
+            flights = rows.Select(row => new { flightId = row.Id, row.RowVersion }).ToArray()
+        }, ct);
+
     public Task<PortalFlightOperations> GetPortalFlightOperationsAsync(Guid id, CancellationToken ct = default) =>
         api.GetAsync<PortalFlightOperations>(PortalOperationsPath(id), ct);
 
