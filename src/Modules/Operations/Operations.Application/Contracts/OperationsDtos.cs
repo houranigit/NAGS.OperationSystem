@@ -64,7 +64,9 @@ public sealed record FlightListItemDto(
     int ToolCount = 0,
     int MaterialCount = 0,
     int GeneralSupportCount = 0,
-    DateOnly? ScheduledLocalDate = null);
+    DateOnly? ScheduledLocalDate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CreatedByDisplayName = null);
 
 public sealed record CalendarFlightDto(
     Guid Id,

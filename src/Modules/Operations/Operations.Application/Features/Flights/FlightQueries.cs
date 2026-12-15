@@ -51,7 +51,7 @@ public sealed record GetFlightsQuery(
     bool WorkOrdersOnly = false) : IQuery<PagedResult<FlightListItemDto>>;
 
 public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsScope scope, ICustomerLogoReader logos,
-    IMasterDataReader masterData, TimeProvider? timeProvider = null, IUserContext? user = null)
+    IMasterDataReader masterData, TimeProvider? timeProvider = null, IUserContext? user = null, IUserDisplayNameReader? userNames = null)
     : IQueryHandler<GetFlightsQuery, PagedResult<FlightListItemDto>>
 {
     public async Task<Result<PagedResult<FlightListItemDto>>> Handle(GetFlightsQuery request, CancellationToken cancellationToken)
@@ -147,6 +147,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
 
         var items = await query.ToListAsync(cancellationToken);
         ILookup<Guid, string>? assignedEmployeeNames = null;
+        IReadOnlyDictionary<Guid, string>? creatorNames = null;
         if (!request.WorkOrdersOnly)
         {
             var flightIds = items.Select(item => item.Id).ToArray();
@@ -157,6 +158,7 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
                 .Select(assignment => new { assignment.FlightId, assignment.Employee.FullName })
                 .ToListAsync(cancellationToken);
             assignedEmployeeNames = assigned.ToLookup(assignment => assignment.FlightId, assignment => assignment.FullName);
+            creatorNames = await FlightWorkAttribution.NamesAsync(userNames, items.Select(item => (Guid?)item.CreatedByUserId), cancellationToken);
         }
 
         var customerIds = items.Select(item => item.CustomerId).Distinct().ToArray();
@@ -182,7 +184,8 @@ public sealed class GetFlightsQueryHandler(IOperationsDbContext db, IOperationsS
             AssignedEmployeeNames: assignedEmployeeNames?[item.Id].ToArray(),
             IsDiscoveryOnly: item.IsDiscoveryOnly, IsFlight: item.IsFlight,
             ToolCount: item.ToolCount, MaterialCount: item.MaterialCount, GeneralSupportCount: item.GeneralSupportCount,
-            ScheduledLocalDate: item.ScheduledLocalDate)).ToList();
+            ScheduledLocalDate: item.ScheduledLocalDate,
+            CreatedByDisplayName: creatorNames?.GetValueOrDefault(item.CreatedByUserId))).ToList();
         return paging.ToResult(versionedItems, total);
     }
 }

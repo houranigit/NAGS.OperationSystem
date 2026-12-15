@@ -196,6 +196,23 @@ public sealed class FlightSchedulingTests
     }
 
     [Fact]
+    public async Task FlightRegister_MatchesCreatorNamesToFlightsAndAllowsMissingNames()
+    {
+        await using var db = NewDb();
+        var first = NewFlight(Guid.NewGuid(), [], arrivalDay: 1);
+        var second = NewFlight(Guid.NewGuid(), [], arrivalDay: 2);
+        db.Flights.AddRange(first, second);
+        await db.SaveChangesAsync();
+        var names = new WorkUserNames(new() { [first.CreatedByUserId] = "Alex Smith" });
+
+        var result = await new GetFlightsQueryHandler(db, AdminScope(), NoopCustomerLogoReader.Instance,
+            new SchedulingMasterDataReader(), userNames: names).Handle(new GetFlightsQuery(), CancellationToken.None);
+
+        result.Value.Items.Single(item => item.Id == first.Id).CreatedByDisplayName.ShouldBe("Alex Smith");
+        result.Value.Items.Single(item => item.Id == second.Id).CreatedByDisplayName.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GridStationSort_UsesTheColumnPropertyName()
     {
         await using var db = NewDb();

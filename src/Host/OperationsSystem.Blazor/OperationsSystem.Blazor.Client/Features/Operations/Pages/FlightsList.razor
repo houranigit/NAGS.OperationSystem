@@ -320,6 +320,12 @@
                             <FlightAssignedEmployees @key="flight.Id" Names="@flight.AssignedEmployeeNames" />
                         </Template>
                     </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="FlightListItem" UniqueID="created-by" Title="Created by"
+                                          Width="200px" MinWidth="150px" Sortable="false">
+                        <Template Context="flight">
+                            <span title="@flight.CreatedByDisplayName">@(flight.CreatedByDisplayName ?? "—")</span>
+                        </Template>
+                    </RadzenDataGridColumn>
                 }
             </Columns>
             <RowActions Context="flight">@FlightActions(flight, ReloadAsync)</RowActions>

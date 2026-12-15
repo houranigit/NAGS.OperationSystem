@@ -235,6 +235,8 @@ The portal flight register shows the scheduled arrival (STA) and departure (STD)
 
 The **Assigned employee** column shows the first name alphabetically from the flight’s saved roster. Hover, focus, or tap the **+n others** badge to see the remaining names. Flights without an assigned employee show **Unassigned**.
 
+The **Created by** column shows the current display name of the person who created the flight. A dash appears when the name is unavailable.
+
 **Calendar** under Operations shows the flights you can view in weekly Agenda, Day, and Month views. It filters by station, customer, and operational status and uses the same status labels and colors as the Flights register. Agenda and Day show approval status and place recorded arrival and departure times beside their scheduled times, with signed schedule differences. Flight times and calendar dates use each flight’s station time zone. Selecting a flight opens the Flights register’s schedule editor within Calendar with the same permissions and editing rules. Saving refreshes the current calendar view.
 
 **Operations dashboard** under Operations restores the live summary, breakdown charts, flight trends and paged flight register. It uses the current Flights visibility and status rules. The date presets and custom ranges use the dashboard's reporting time zone, and station, customer and performed-service filters apply to both the charts and register. Opening the page requires `operations.dashboard.view-analytics`. Exporting its filtered register requires `operations.dashboard.export` as well. The authenticated SignalR channel sends refresh hints after operations changes; the API applies the same visibility and filters whenever the portal reloads the data.
