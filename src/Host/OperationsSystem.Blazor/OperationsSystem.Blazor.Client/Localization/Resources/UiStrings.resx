@@ -880,16 +880,15 @@
   <data name="Flights.OnGroundSince" xml:space="preserve"><value>On ground since {0}</value></data>
   <data name="Flights.RtrFor" xml:space="preserve"><value>RTR {0}</value></data>
   <data name="Flights.RtrSince" xml:space="preserve"><value>RTR since {0}</value></data>
-  <data name="Flights.DuplicateReview" xml:space="preserve"><value>Possible duplicate flights</value></data>
-  <data name="Flights.DuplicateCriteria" xml:space="preserve"><value>Same customer and station, scheduled arrivals within 30 minutes of each other.</value></data>
+  <data name="Flights.DuplicateReview" xml:space="preserve"><value>Duplicate Flight Review</value></data>
   <data name="Flights.NoDuplicates" xml:space="preserve"><value>No possible duplicate flights found.</value></data>
   <data name="Flights.Finding" xml:space="preserve"><value>Finding</value></data>
   <data name="Flights.Findings" xml:space="preserve"><value>Findings</value></data>
   <data name="Flights.FindingNumber" xml:space="preserve"><value>Finding {0:N0}</value></data>
-  <data name="Flights.ExactCriteria" xml:space="preserve"><value>Same customer, station and scheduled arrival time.</value></data>
   <data name="Flights.SearchFindings" xml:space="preserve"><value>Search flight number, customer or ID</value></data>
   <data name="Flights.Match" xml:space="preserve"><value>Match</value></data>
   <data name="Flights.ExactSta" xml:space="preserve"><value>Exact STA</value></data>
+  <data name="Flights.NearbySta" xml:space="preserve"><value>±30 min</value></data>
   <data name="Flights.ArrivalGap" xml:space="preserve"><value>{0} min apart</value></data>
   <data name="Flights.ReviewWork" xml:space="preserve"><value>Work</value></data>
   <data name="Flights.HasWork" xml:space="preserve"><value>Work recorded</value></data>

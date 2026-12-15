@@ -58,10 +58,10 @@ public sealed partial class FlightVisibilityScopeTests
         var refs = await SetupMasterDataAsync(admin);
         var otherStation = await CreateStationAsync(admin, refs.CountryId);
         async Task<PagedList<DuplicateFlightGroupDto>> Read(int page = 1, int size = 100, Guid? stationId = null,
-            string? search = null, bool exactSta = false) =>
+            string? search = null, bool exactSta = false, bool nearbySta = false) =>
             (await admin.GetFromJsonAsync<PagedList<DuplicateFlightGroupDto>>(
                 $"{DuplicateReviewPath}?page={page}&pageSize={size}&stationId={stationId ?? refs.StationId}" +
-                $"&search={search}&exactSta={exactSta}"))!;
+                $"&search={search}&exactSta={exactSta}&nearbySta={nearbySta}"))!;
 
         var midnight = new DateTimeOffset(2045, 9, 10, 0, 0, 0, TimeSpan.Zero);
         var created = DateTimeOffset.UtcNow;
@@ -93,6 +93,7 @@ public sealed partial class FlightVisibilityScopeTests
             await db.SaveChangesAsync();
         }
 
+        (await admin.GetAsync($"{DuplicateReviewPath}?exactSta=true&nearbySta=true")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var all = await Read();
         all.TotalCount.ShouldBe(3);
         var groups = all.Items;
@@ -119,6 +120,15 @@ public sealed partial class FlightVisibilityScopeTests
         red.TotalCount.ShouldBe(1);
         red.Items.ShouldHaveSingleItem().Flights.Select(flight => flight.Id).ShouldBe([exact.Id, duplicate.Id]);
         (await Read(search: "9121", exactSta: true)).TotalCount.ShouldBe(0);
+
+        // Nearby findings keep all comparison rows, but the other station has only an exact pair.
+        (await Read(stationId: otherStation, nearbySta: true)).TotalCount.ShouldBe(0);
+        var mixed = await Read(search: "9112", nearbySta: true);
+        mixed.TotalCount.ShouldBe(1);
+        mixed.Items.ShouldHaveSingleItem().Flights.Select(flight => flight.Id).ShouldBe([exact.Id, duplicate.Id, neighbour.Id]);
+        var boundary = await Read(page: 3, size: 1, nearbySta: true);
+        boundary.TotalCount.ShouldBe(3);
+        boundary.Items.ShouldHaveSingleItem().Flights.Select(flight => flight.Id).ShouldBe([first.Id, middle.Id, last.Id]);
 
         await AssertBulkFlightDeleteStatusAsync(admin, HttpStatusCode.NoContent, groups[0].Flights[1], groups[2].Flights[1]);
         var refreshed = await Read();

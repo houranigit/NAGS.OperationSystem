@@ -344,16 +344,6 @@
     --ofl-exact-bg: color-mix(in srgb, var(--os-color-danger-bg) 28%, var(--os-color-surface));
 }
 
-.ofl-review-summary {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--os-space-2) var(--os-space-3);
-    margin-bottom: var(--os-space-3);
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
-}
-
 .ofl-review ::deep .os-list-toolbar-filters > .os-filter {
     flex: 1 1 12rem;
     min-width: min(12rem, 100%);
@@ -369,25 +359,6 @@
     .ofl-review ::deep .os-list-toolbar-meta {
         width: auto;
     }
-}
-
-.ofl-exact-key {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--os-space-2);
-    margin-inline-start: auto;
-    font-size: var(--os-text-xs);
-    font-weight: 600;
-    color: var(--os-color-danger-strong);
-}
-
-.ofl-exact-key::before {
-    content: "";
-    width: 0.875rem;
-    height: 0.875rem;
-    background: var(--ofl-exact-bg);
-    border: 1px solid color-mix(in srgb, var(--os-color-danger) 38%, var(--os-color-danger-bg));
-    border-radius: var(--os-space-1);
 }
 
 .ofl-match {

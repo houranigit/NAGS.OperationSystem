@@ -114,13 +114,6 @@
                 }
             </Filters>
             <AlternateContent>
-                @if (DuplicateReview)
-                {
-                    <div class="ofl-review-summary">
-                        <span>@(exactStaOnly ? UiStrings.Flights.ExactCriteria : UiStrings.Flights.DuplicateCriteria)</span>
-                        <span class="ofl-exact-key">@UiStrings.Flights.ExactSta</span>
-                    </div>
-                }
                 <div class="ofl-phone-results" aria-busy="@(isLoading ? "true" : "false")">
                     @if (items.Count == 0)
                     {
@@ -481,7 +474,7 @@
     private IReadOnlyList<FlightListItem> items = [];
     private Dictionary<Guid, DuplicateFlightMatch> duplicateMatches = [];
     private IReadOnlyList<DuplicateFlightStation>? duplicateStations;
-    private bool exactStaOnly;
+    private DuplicateStaFilter duplicateStaFilter;
     private int totalCount;
     private readonly CancellationTokenSource statusClockCancellation = new();
     private Task? statusClockTask;
@@ -581,11 +574,12 @@
         @<div class="ofl-quick-filter">
             @if (DuplicateReview)
             {
-                <RadzenSelectBar TValue="bool" Value="@exactStaOnly" ValueChanged="@OnExactStaChangedAsync"
+                <RadzenSelectBar TValue="DuplicateStaFilter" Value="@duplicateStaFilter" ValueChanged="@OnDuplicateStaChangedAsync"
                                  AriaLabel="@UiStrings.Flights.Match">
                     <Items>
-                        <RadzenSelectBarItem Value="@(false)" Text="@UiStrings.Flights.TypeAll" />
-                        <RadzenSelectBarItem Value="@(true)" Text="@UiStrings.Flights.ExactSta" />
+                        <RadzenSelectBarItem Value="@DuplicateStaFilter.All" Text="@UiStrings.Flights.TypeAll" />
+                        <RadzenSelectBarItem Value="@DuplicateStaFilter.Exact" Text="@UiStrings.Flights.ExactSta" />
+                        <RadzenSelectBarItem Value="@DuplicateStaFilter.Nearby" Text="@UiStrings.Flights.NearbySta" />
                     </Items>
                 </RadzenSelectBar>
             }
@@ -882,7 +876,7 @@
         searchTerm = SearchQuery ?? string.Empty;
         currentPageSize = await GridPrefs.GetPageSizeAsync(GridKey, DuplicateReview ? 10 : currentPageSize, PageSizes);
         if (DuplicateReview && Auth.User is { } user)
-            exactStaOnly = await GridPrefs.GetDuplicateExactStaAsync(user.Id);
+            duplicateStaFilter = await GridPrefs.GetDuplicateStaFilterAsync(user.Id);
         pageSizeReady = true;
         if (!DuplicateReview)
         {
@@ -1079,13 +1073,13 @@
         await ReloadAsync();
     }
 
-    private async Task OnExactStaChangedAsync(bool value)
+    private async Task OnDuplicateStaChangedAsync(DuplicateStaFilter value)
     {
-        if (exactStaOnly == value || !DuplicateReview || Auth.User is not { } user)
+        if (duplicateStaFilter == value || !DuplicateReview || Auth.User is not { } user)
             return;
 
-        exactStaOnly = value;
-        await Task.WhenAll(GridPrefs.SetDuplicateExactStaAsync(user.Id, value), ReloadAsync());
+        duplicateStaFilter = value;
+        await Task.WhenAll(GridPrefs.SetDuplicateStaFilterAsync(user.Id, value), ReloadAsync());
     }
 
     private async Task OnFlightTypeChangedAsync(FlightType value)
@@ -1168,7 +1162,7 @@
             {
                 // Page by whole groups so all neighbours stay together in the grid.
                 duplicateStations ??= await Operations.GetDuplicateFlightStationsAsync();
-                var groups = await Operations.GetDuplicateFlightsAsync(currentPage, currentPageSize, SearchFilter, stationFilter, exactStaOnly);
+                var groups = await Operations.GetDuplicateFlightsAsync(currentPage, currentPageSize, SearchFilter, stationFilter, duplicateStaFilter);
                 if (request != loadRequest)
                     return;
 

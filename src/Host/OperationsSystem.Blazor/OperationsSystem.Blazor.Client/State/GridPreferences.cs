@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.JSInterop;
+using OperationsSystem.Blazor.Client.Api;
 using Radzen;
 
 namespace OperationsSystem.Blazor.Client.State;
@@ -55,25 +56,31 @@ public sealed class GridPreferences(IJSRuntime jsRuntime)
         }
     }
 
-    private static string DuplicateExactStaKey(Guid userId) => $"os:grid:duplicateFlights:exactSta:{userId:N}";
+    private static string DuplicateStaFilterKey(Guid userId) => $"os:grid:duplicateFlights:exactSta:{userId:N}";
 
-    internal async Task<bool> GetDuplicateExactStaAsync(Guid userId)
+    internal async Task<DuplicateStaFilter> GetDuplicateStaFilterAsync(Guid userId)
     {
         try
         {
-            return await jsRuntime.InvokeAsync<string?>("operationsSystem.storage.get", DuplicateExactStaKey(userId)) == "true";
+            var saved = await jsRuntime.InvokeAsync<string?>("operationsSystem.storage.get", DuplicateStaFilterKey(userId));
+            return saved switch
+            {
+                "true" or nameof(DuplicateStaFilter.Exact) => DuplicateStaFilter.Exact, // Previously stored as a boolean.
+                nameof(DuplicateStaFilter.Nearby) => DuplicateStaFilter.Nearby,
+                _ => DuplicateStaFilter.All
+            };
         }
         catch (JSException)
         {
-            return false;
+            return DuplicateStaFilter.All;
         }
     }
 
-    internal async Task SetDuplicateExactStaAsync(Guid userId, bool exactSta)
+    internal async Task SetDuplicateStaFilterAsync(Guid userId, DuplicateStaFilter filter)
     {
         try
         {
-            await jsRuntime.InvokeVoidAsync("operationsSystem.storage.set", DuplicateExactStaKey(userId), exactSta ? "true" : "false");
+            await jsRuntime.InvokeVoidAsync("operationsSystem.storage.set", DuplicateStaFilterKey(userId), filter.ToString());
         }
         catch (JSException)
         {

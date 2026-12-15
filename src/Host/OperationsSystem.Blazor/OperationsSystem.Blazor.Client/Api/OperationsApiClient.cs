@@ -92,10 +92,12 @@ public sealed class OperationsApiClient(BrowserApiClient api)
         api.GetAsync<IReadOnlyList<DuplicateFlightStation>>("/operations/flights/duplicates/stations", ct);
 
     internal Task<PagedResult<DuplicateFlightGroup>> GetDuplicateFlightsAsync(int page, int pageSize, string? search,
-        Guid? stationId, bool exactSta, CancellationToken ct = default)
+        Guid? stationId, DuplicateStaFilter filter, CancellationToken ct = default)
     {
         var query = new QueryBuilder().Add("page", page).Add("pageSize", pageSize)
-            .Add("search", search?.Trim()).Add("stationId", stationId).Add("exactSta", exactSta ? "true" : null).Build();
+            .Add("search", search?.Trim()).Add("stationId", stationId)
+            .Add("exactSta", filter == DuplicateStaFilter.Exact ? "true" : null)
+            .Add("nearbySta", filter == DuplicateStaFilter.Nearby ? "true" : null).Build();
         return api.GetAsync<PagedResult<DuplicateFlightGroup>>($"/operations/flights/duplicates{query}", ct);
     }
 

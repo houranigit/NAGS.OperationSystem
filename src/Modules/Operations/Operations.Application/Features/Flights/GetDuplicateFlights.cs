@@ -14,7 +14,7 @@ using Operations.Domain.Authorization;
 namespace Operations.Application.Features.Flights;
 
 public sealed record GetDuplicateFlightsQuery(int Page, int PageSize, string? Search = null, Guid? StationId = null,
-    bool ExactSta = false) : IQuery<PagedResult<DuplicateFlightGroupDto>>;
+    bool ExactSta = false, bool NearbySta = false) : IQuery<PagedResult<DuplicateFlightGroupDto>>;
 
 public sealed record GetDuplicateFlightStationsQuery : IQuery<IReadOnlyList<DuplicateFlightStationDto>>;
 
@@ -55,9 +55,12 @@ public sealed class GetDuplicateFlightsQueryHandler(IOperationsDbContext db, IOp
         if (resolved.IsFailure)
             return resolved.Error;
 
+        if (request.ExactSta && request.NearbySta)
+            return Error.Validation("Choose either exact or nearby arrivals.", "Operations.Flight.DuplicateFilterInvalid");
+
         var paging = PageRequest.From(request.Page, request.PageSize);
         var term = SearchFilter.Term(request.Search);
-        var filter = new DuplicateFlightFilter(request.StationId, request.ExactSta, term,
+        var filter = new DuplicateFlightFilter(request.StationId, request.ExactSta, request.NearbySta, term,
             term is null ? null : FlightListQuery.CompactFlightSearchTerm(term),
             term is null ? null : FlightListQuery.ParseFlightIdSearchTerm(term));
         var page = await duplicates.ReadAsync(paging, filter, ct);

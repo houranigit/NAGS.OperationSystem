@@ -4,7 +4,8 @@ namespace Operations.Application.Abstractions;
 
 public sealed record DuplicateFlightKey(Guid Id, byte[] RowVersion);
 
-public sealed record DuplicateFlightFilter(Guid? StationId, bool ExactSta, string? Term, string? CompactTerm, Guid? FlightId);
+public sealed record DuplicateFlightFilter(Guid? StationId, bool ExactSta, bool NearbySta,
+    string? Term, string? CompactTerm, Guid? FlightId);
 
 public interface IDuplicateFlightReader
 {

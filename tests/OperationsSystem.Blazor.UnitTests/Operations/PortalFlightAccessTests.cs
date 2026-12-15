@@ -296,22 +296,29 @@ public sealed class PortalFlightAccessTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Duplicate_review_applies_only_the_current_administrators_saved_filter_to_the_first_request(bool sameAccount)
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Duplicate_review_applies_only_the_current_administrators_saved_filter_to_the_first_request(
+        bool sameAccount, bool nearby)
     {
         var user = new AuthenticatedUser(Guid.NewGuid(), "admin@example.test", "Admin", Guid.NewGuid(), "Operations",
             UserTypes.SystemAdministrator, null, "Direct", false, false, [OperationsPermissions.FlightsView]);
         var runtime = new FlightRuntime(Flight(false), user);
-        await new GridPreferences(runtime).SetDuplicateExactStaAsync(sameAccount ? user.Id : Guid.NewGuid(), true);
+        var filter = nearby ? DuplicateStaFilter.Nearby : DuplicateStaFilter.Exact;
+        await new GridPreferences(runtime).SetDuplicateStaFilterAsync(sameAccount ? user.Id : Guid.NewGuid(), filter);
 
         var html = await RenderAsync<DuplicateFlightsPage>(runtime, []);
 
-        runtime.FirstDuplicateReviewPath.ShouldNotBeNull().Contains("exactSta=true").ShouldBe(sameAccount);
+        var path = runtime.FirstDuplicateReviewPath.ShouldNotBeNull();
+        path.Contains("exactSta=true").ShouldBe(sameAccount && !nearby);
+        path.Contains("nearbySta=true").ShouldBe(sameAccount && nearby);
         html.ShouldContain(UiStrings.Flights.SearchFlights);
         html.ShouldContain(UiStrings.OperationsDashboard.AllStations);
         html.ShouldContain(UiStrings.Flights.Findings);
         html.ShouldContain(UiStrings.Flights.ExactSta);
+        System.Net.WebUtility.HtmlDecode(html).ShouldContain(UiStrings.Flights.NearbySta);
     }
 
     [Theory]
