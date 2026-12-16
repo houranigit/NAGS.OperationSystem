@@ -312,7 +312,7 @@ public sealed class FlightReturnToRampPersistenceTests(FlightReturnToRampPersist
         savedFirst.CreatedAtUtc.ShouldBe(Now.AddMinutes(-10));
         savedFirst.UpdatedByUserId.ShouldBe(editor);
         savedFirst.UpdatedAtUtc.ShouldBe(Now.AddMinutes(-8));
-        savedFirst.Details.CustomerSignature.ShouldBe(CustomerSignature.Create("recorded.png", legacyKey, "image/png", 512,
+        savedFirst.Details.CustomerSignature.ShouldNotBeNull().ShouldBe(CustomerSignature.Create("recorded.png", legacyKey, "image/png", 512,
             savedFirst.CreatedAtUtc).Value);
         savedFirst.Details.CustomerSignature.SignedAtUtc.ShouldNotBe(firstLegacySignature.SignedAtUtc);
         savedFirst.Details.CustomerSignature.SignedAtUtc.ShouldNotBe(savedFirst.UpdatedAtUtc!.Value);
@@ -363,8 +363,9 @@ public sealed class FlightReturnToRampPersistenceTests(FlightReturnToRampPersist
         await db.SaveChangesAsync();
         await PreRtrMigrationSeed.InsertDepartureAsync(db, submission);
         var version = flight.RowVersion.ToArray();
-        var legacyKey = invalidData == "oversized-key" ? new string('K', 501) : details.CustomerSignature.StorageKey;
-        var legacyMime = invalidData == "oversized-mime" ? new string('M', 101) : details.CustomerSignature.ContentType;
+        var signature = details.CustomerSignature.ShouldNotBeNull();
+        var legacyKey = invalidData == "oversized-key" ? new string('K', 501) : signature.StorageKey;
+        var legacyMime = invalidData == "oversized-mime" ? new string('M', 101) : signature.ContentType;
         var legacyCreatedAt = invalidData == "default-created-at" ? default : Now;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE [operations].[flight_departure_submissions]
@@ -378,20 +379,21 @@ public sealed class FlightReturnToRampPersistenceTests(FlightReturnToRampPersist
         rejected.Number.ShouldBe(51000);
         rejected.Message.ShouldContain("CustomerSignature unification:");
         (await db.Database.GetAppliedMigrationsAsync()).ShouldBe(previous);
+        // Project only the three signature columns present before the migration.
         var persisted = await db.Set<FlightDepartureSubmission>().Where(item => item.Id == submission.Id)
             .Select(item => new
             {
                 item.FlightId,
-                StaffMemberId = item.SubmittedByEmployee.StaffMemberId,
+                StaffMemberId = EF.Property<Guid?>(item, "SubmittedByStaffMemberId"),
                 item.IsAccepted,
                 item.CreatedByUserId,
                 item.CreatedAtUtc,
                 item.UpdatedByUserId,
                 item.UpdatedAtUtc,
                 item.Details.Atd,
-                item.Details.CustomerSignature.StorageKey,
-                item.Details.CustomerSignature.ContentType,
-                item.Details.CustomerSignature.SizeBytes
+                EF.Property<CustomerSignature>(item.Details, nameof(DepartureDetails.CustomerSignature)).StorageKey,
+                EF.Property<CustomerSignature>(item.Details, nameof(DepartureDetails.CustomerSignature)).ContentType,
+                EF.Property<CustomerSignature>(item.Details, nameof(DepartureDetails.CustomerSignature)).SizeBytes
             }).SingleAsync();
         persisted.FlightId.ShouldBe(flight.Id);
         persisted.StaffMemberId.ShouldBe(submitter.StaffMemberId);
@@ -403,7 +405,7 @@ public sealed class FlightReturnToRampPersistenceTests(FlightReturnToRampPersist
         persisted.Atd.ShouldBe(details.Atd);
         persisted.StorageKey.ShouldBe(legacyKey);
         persisted.ContentType.ShouldBe(legacyMime);
-        persisted.SizeBytes.ShouldBe(details.CustomerSignature.SizeBytes);
+        persisted.SizeBytes.ShouldBe(signature.SizeBytes);
         (await db.Flights.Where(item => item.Id == flight.Id).Select(item => item.RowVersion).SingleAsync()).ShouldBe(version);
         await db.Database.OpenConnectionAsync();
         await using var schemaCheck = db.Database.GetDbConnection().CreateCommand();

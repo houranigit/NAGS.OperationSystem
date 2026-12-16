@@ -69,10 +69,10 @@ public sealed class MobileFlightTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.CanSaveDeparture.ShouldBeTrue();
-        var departures = result.Value.DepartureSubmissions!;
+        var departures = result.Value.DepartureSubmissions.ShouldNotBeNull();
         departures.Select(item => item.Id).ShouldBe([first.Id, second.Id]);
         departures[0].Atd.ShouldBe(Now.AddMinutes(15));
-        departures[0].SubmittedByEmployee.StaffMemberId.ShouldBe(submitter.StaffMemberId);
+        departures[0].SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(submitter.StaffMemberId);
         departures[0].HandledByEmployee.StaffMemberId.ShouldBe(handler.StaffMemberId);
         departures[0].HandledByEmployee.FullName.ShouldBe(handler.FullName);
         departures[0].Remarks.ShouldBe("Corrected departure");
@@ -304,7 +304,7 @@ public sealed class MobileFlightTests
         var list = await new GetMobileFlightsQueryHandler(db, Scope(), NoopCustomerLogoReader.Instance, reader)
             .Handle(new(Category: "MyFlights"), default);
         var search = await new GetMobileFlightSearchQueryHandler(db, Scope(), NoopCustomerLogoReader.Instance, reader)
-            .Handle(new(flight.FlightNumber.Value), default);
+            .Handle(new(flight.FlightNumber.ShouldNotBeNull().Value), default);
         var history = await new GetMobileFlightHistoryQueryHandler(db, Scope(), NoopCustomerLogoReader.Instance, reader)
             .Handle(new(UsedSearchOnly: true), default);
         var detail = await new GetMobileFlightByIdQueryHandler(db, Scope(), reader).Handle(new(flight.Id), default);
@@ -598,7 +598,7 @@ public sealed class MobileFlightTests
 
     // Existing imported Ad Hoc records may already have assigned employees.
     private static void SeedLegacyAdHocOperation(OperationsDbContext db, Flight flight) =>
-        db.Entry(flight.OperationType).Property(item => item.OperationTypeId).CurrentValue = WellKnownMasterDataIds.AdHocOperationType;
+        db.Entry(flight.OperationType.ShouldNotBeNull()).Property(item => item.OperationTypeId).CurrentValue = WellKnownMasterDataIds.AdHocOperationType;
 
     private static Flight FlightFor(string number, bool assigned = false, bool perLanding = false,
         bool adHoc = false, Guid? stationId = null, Guid? createdBy = null, DateTimeOffset? sta = null, DateTimeOffset? std = null) =>

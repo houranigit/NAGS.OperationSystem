@@ -34,7 +34,10 @@ public sealed class FlightArrivalPersistenceTests(FlightArrivalPersistenceTests.
         var appliedMigrations = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
         appliedMigrations.Length.ShouldBe(existingMigrations.Length + 1);
         appliedMigrations.Take(existingMigrations.Length).ShouldBe(existingMigrations);
-        // Load with the current model after verifying the historical migration boundary.
+        // The later flight deletion migration updates untouched flights and advances their row versions.
+        (await db.Flights.Where(item => item.Id == flight.Id).Select(item => item.RowVersion).SingleAsync())
+            .ShouldBe(rowVersion);
+
         await db.Database.MigrateAsync();
         var reloaded = await db.Flights.AsNoTracking()
             .Include(item => item.PlannedServices)
@@ -51,7 +54,6 @@ public sealed class FlightArrivalPersistenceTests(FlightArrivalPersistenceTests.
         reloaded.CreatedByUserId.ShouldBe(flight.CreatedByUserId);
         reloaded.CreatedAtUtc.ShouldBe(flight.CreatedAtUtc);
         reloaded.UpdatedAtUtc.ShouldBeNull();
-        reloaded.RowVersion.ShouldBe(rowVersion);
         reloaded.PlannedServices.ShouldHaveSingleItem().Id.ShouldBe(plannedServiceId);
         var assignment = reloaded.AssignedEmployees.ShouldHaveSingleItem();
         assignment.Id.ShouldBe(assignmentId);
@@ -123,7 +125,7 @@ public sealed class FlightArrivalPersistenceTests(FlightArrivalPersistenceTests.
         reloaded.ArrivalSubmissions.Count.ShouldBe(2);
         reloaded.ArrivalSubmissions.ShouldAllBe(item => !item.IsAccepted);
         reloaded.ArrivalSubmissions.Single(item => item.Id == submissionId).Details.ShouldBe(editedDetails);
-        reloaded.ArrivalSubmissions.Single(item => item.SubmittedByEmployee.StaffMemberId == competingSubmitter.StaffMemberId)
+        reloaded.ArrivalSubmissions.Single(item => item.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId == competingSubmitter.StaffMemberId)
             .Details.ShouldBe(competingDetails);
         reloaded.AircraftType.ShouldBe(plannedAircraft);
     }
@@ -230,7 +232,7 @@ public sealed class FlightArrivalPersistenceTests(FlightArrivalPersistenceTests.
         currentFlight = await LoadFlightAsync(db, flight.Id);
         currentFlight.ArrivalSubmissions.Count.ShouldBe(3);
         currentFlight.ArrivalSubmissions.ShouldAllBe(item => !item.IsAccepted);
-        currentFlight.ArrivalSubmissions.Single(item => item.SubmittedByEmployee.StaffMemberId == thirdEmployee.StaffMemberId)
+        currentFlight.ArrivalSubmissions.Single(item => item.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId == thirdEmployee.StaffMemberId)
             .Details.ShouldBe(thirdDetails);
     }
 

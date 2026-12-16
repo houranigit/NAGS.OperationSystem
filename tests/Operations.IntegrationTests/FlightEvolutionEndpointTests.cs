@@ -57,8 +57,9 @@ public sealed partial class FlightVisibilityScopeTests
         using var response = await SendOperationsBatchAsync(client, id, batch, initial.RowVersion);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await response.Content.ReadFromJsonAsync<FlightDetailDto>())!;
-        saved.ArrivalSubmissions!.Single().AircraftTailNumber.ShouldBe("HZ-AB1");
-        saved.ArrivalSubmissions.Single().CustomerWorkReferenceNumber.ShouldBe("PKG-B");
+        var arrival = saved.ArrivalSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        arrival.AircraftTailNumber.ShouldBe("HZ-AB1");
+        arrival.CustomerWorkReferenceNumber.ShouldBe("PKG-B");
         saved.Services!.Single(item => item.Id == batch.ServiceChanges![0].RecordId).CustomerReferenceNumber.ShouldBe("CUST-A");
         var departure = saved.DepartureSubmissions!.Single();
         departure.HasSignature.ShouldBeFalse(); departure.SignatureVersion.ShouldBeNull();

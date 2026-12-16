@@ -788,7 +788,8 @@ public sealed partial class FlightVisibilityScopeTests
             OperationsBatchInput(arrival with { AcknowledgeConflictingSubmission = true }), saved.RowVersion);
         workResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
         var worked = (await workResponse.Content.ReadFromJsonAsync<FlightDetailDto>())!;
-        worked.ArrivalSubmissions!.ShouldHaveSingleItem().SubmittedByEmployee.StaffMemberId.ShouldBe(worker.StaffId);
+        var workedArrival = worked.ArrivalSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        workedArrival.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(worker.StaffId);
         worked.CanSaveCancellation.ShouldBeFalse();
         await AssertPortalOperationsConflictAsync(
             await WritePortalOperationsAsync(workerClient, id, HttpMethod.Put, "cancellation", input, worked.RowVersion),
@@ -812,7 +813,7 @@ public sealed partial class FlightVisibilityScopeTests
         undo.StatusCode.ShouldBe(HttpStatusCode.OK);
         var restored = await PortalOperationsDetailAsync(reporterClient, id);
         restored.CancellationSubmissions!.ShouldBeEmpty();
-        restored.ArrivalSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(worked.ArrivalSubmissions!.Single().Id);
+        restored.ArrivalSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(workedArrival.Id);
         restored.CanSaveArrival.ShouldBeTrue();
         restored.CanSaveCancellation.ShouldBeTrue();
 
@@ -928,7 +929,7 @@ public sealed partial class FlightVisibilityScopeTests
         adminWork.CanSaveDeparture.ShouldBeTrue();
         adminWork.CanAddServices.ShouldBe(true);
         adminWork.CanAddTasks.ShouldBe(true);
-        adminWork.CanSaveReturnsToRamp.ShouldBeFalse();
+        adminWork.CanSaveReturnsToRamp.ShouldBeTrue();
         adminWork.ArrivalSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(normalArrival.Id);
         adminWork.DepartureSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(normalDeparture.Id);
         var adminService = adminWork.Services!.ShouldHaveSingleItem();
@@ -1096,7 +1097,9 @@ public sealed partial class FlightVisibilityScopeTests
         };
         using var adminRtrCreate = await WritePortalOperationsAsync(admin, id, HttpMethod.Put,
             $"returns-to-ramp/{Guid.NewGuid()}", returning, returned.RowVersion);
-        adminRtrCreate.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        adminRtrCreate.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await adminRtrCreate.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("Operations.ReturnToRamp.ArrivalBeforePreviousDeparture");
         var overlappingRtrService = rtrService with { Performers = [rtrService.Performers.Single() with { Id = Guid.NewGuid() }] };
         using var adminRtrMixed = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, rtrRoute,
             rtrCorrection with { Services = [rtrCorrection.Services!.Single(), new(Guid.NewGuid(), overlappingRtrService)] }, returned.RowVersion);

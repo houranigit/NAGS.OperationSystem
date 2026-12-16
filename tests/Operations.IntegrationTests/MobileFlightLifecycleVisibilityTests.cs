@@ -88,7 +88,8 @@ public sealed partial class FlightVisibilityScopeTests
         foreach (var (kind, visible) in scenarios)
         {
             var matches = seeded.Where(item => item.Kind == kind).ToArray();
-            var search = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{mobile}/search?flightNumber={matches[0].Flight.FlightNumber.Value}"))!;
+            var flightNumber = matches[0].Flight.FlightNumber.ShouldNotBeNull().Value;
+            var search = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{mobile}/search?flightNumber={flightNumber}"))!;
             search.Items.Select(item => item.Id).ShouldBe(visible ? matches.Select(item => item.Flight.Id) : [], ignoreOrder: true);
         }
         using var targets = await client.PostAsJsonAsync($"{mobile}/notification-targets", new { flightIds = seeded.Select(item => item.Flight.Id).ToArray() });

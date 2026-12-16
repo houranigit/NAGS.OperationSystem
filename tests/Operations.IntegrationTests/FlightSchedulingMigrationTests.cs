@@ -127,12 +127,12 @@ public sealed class FlightSchedulingMigrationTests : IAsyncLifetime
             .SingleAsync();
         flight.Id.ShouldBe(flightId);
         flight.IsFlight.ShouldBeTrue();
-        flight.FlightNumber.Value.ShouldBe("BASE100");
+        flight.FlightNumber.ShouldNotBeNull().Value.ShouldBe("BASE100");
         flight.Customer.CustomerId.ShouldBe(customerId);
         flight.Customer.Name.ShouldBe("Baseline Airline");
         flight.Station.StationId.ShouldBe(stationId);
         flight.Station.IataCode.ShouldBe("DMM");
-        flight.OperationType.OperationTypeId.ShouldBe(operationTypeId);
+        flight.OperationType.ShouldNotBeNull().OperationTypeId.ShouldBe(operationTypeId);
         flight.AircraftType!.AircraftTypeId.ShouldBe(aircraftTypeId);
         flight.Schedule.Sta.ShouldBe(arrival);
         flight.Schedule.Std.ShouldBe(departure);

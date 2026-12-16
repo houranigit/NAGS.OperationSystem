@@ -72,14 +72,15 @@ public sealed class FlightDepartureTests
 
         details.Atd.ShouldBe(TestData.Now);
         details.Atd.Offset.ShouldBe(TimeSpan.Zero);
-        details.CustomerSignature.ShouldBe(signature);
-        details.CustomerSignature.ShouldNotBeSameAs(signature);
-        details.CustomerSignature.FileName.ShouldBe("customer.png");
-        details.CustomerSignature.StorageKey.ShouldBe("signatures/customer.png");
-        details.CustomerSignature.ContentType.ShouldBe("Image/PNG");
-        details.CustomerSignature.SizeBytes.ShouldBe(200);
-        details.CustomerSignature.SignedAtUtc.ShouldBe(TestData.Now.AddMinutes(-5));
-        details.CustomerSignature.SignedAtUtc.Offset.ShouldBe(TimeSpan.Zero);
+        var storedSignature = details.CustomerSignature.ShouldNotBeNull();
+        storedSignature.ShouldBe(signature);
+        storedSignature.ShouldNotBeSameAs(signature);
+        storedSignature.FileName.ShouldBe("customer.png");
+        storedSignature.StorageKey.ShouldBe("signatures/customer.png");
+        storedSignature.ContentType.ShouldBe("Image/PNG");
+        storedSignature.SizeBytes.ShouldBe(200);
+        storedSignature.SignedAtUtc.ShouldBe(TestData.Now.AddMinutes(-5));
+        storedSignature.SignedAtUtc.Offset.ShouldBe(TimeSpan.Zero);
         details.HandledByEmployee.ShouldBe(handler);
         details.Remarks.ShouldBe(expectedRemarks);
     }

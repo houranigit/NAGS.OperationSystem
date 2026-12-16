@@ -18,6 +18,22 @@ internal static class PreRtrMigrationSeed
             foreach (var departure in flight.DepartureSubmissions)
                 await InsertDepartureAsync(db, departure);
 
+            // These schemas predate CancellationType and require the original staff snapshot.
+            foreach (var cancellation in flight.CancellationSubmissions)
+            {
+                var submitter = cancellation.SubmittedByEmployee
+                    ?? throw new InvalidOperationException("The published cancellation schema requires a submitting employee.");
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO [operations].[flight_cancellation_submissions]
+                        ([Id], [FlightId], [SubmittedByStaffMemberId], [SubmittedByStaffFullName], [SubmittedByStaffEmployeeId],
+                         [CanceledAtUtc], [Remarks], [IsAccepted], [CreatedByUserId], [CreatedAtUtc], [UpdatedByUserId], [UpdatedAtUtc])
+                    VALUES ({cancellation.Id}, {flight.Id}, {submitter.StaffMemberId}, {submitter.FullName}, {submitter.EmployeeId},
+                        {cancellation.Details.CanceledAtUtc}, {cancellation.Details.Remarks}, {cancellation.IsAccepted},
+                        {cancellation.CreatedByUserId}, {cancellation.CreatedAtUtc}, {cancellation.UpdatedByUserId}, {cancellation.UpdatedAtUtc})
+                    """);
+                MarkSubmissionUnchanged(db.Entry(cancellation), submitter.StaffMemberId);
+            }
+
             foreach (var service in flight.Services)
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -54,6 +70,8 @@ internal static class PreRtrMigrationSeed
     /// <summary>Inserts only the published flight owner columns, leaving compatible children for EF to save.</summary>
     internal static async Task InsertFlightOwnerAsync(OperationsDbContext db, Flight flight, bool includesReturnToRampSequence = false)
     {
+        var operationType = flight.OperationType ?? throw new InvalidOperationException("The published flight schema requires an operation type.");
+        var flightNumber = flight.FlightNumber ?? throw new InvalidOperationException("The published flight schema requires a flight number.");
         if (db.Entry(flight).State == EntityState.Detached) db.Flights.Add(flight);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO [operations].[flights]
@@ -62,7 +80,7 @@ internal static class PreRtrMigrationSeed
                  [AircraftTypeId], [AircraftManufacturer], [AircraftModel], [CreatedByUserId], [CreatedAtUtc], [UpdatedAtUtc])
             VALUES ({flight.Id}, {flight.Customer.CustomerId}, {flight.Customer.IataCode}, {flight.Customer.Name},
                 {flight.Station.StationId}, {flight.Station.IataCode}, {flight.Station.Name},
-                {flight.OperationType.OperationTypeId}, {flight.OperationType.Name}, {flight.FlightNumber.Value},
+                {operationType.OperationTypeId}, {operationType.Name}, {flightNumber.Value},
                 {flight.Schedule.Sta}, {flight.Schedule.Std}, {flight.AircraftType?.AircraftTypeId},
                 {flight.AircraftType?.Manufacturer}, {flight.AircraftType?.Model}, {flight.CreatedByUserId},
                 {flight.CreatedAtUtc}, {flight.UpdatedAtUtc})
@@ -100,12 +118,15 @@ internal static class PreRtrMigrationSeed
     }
 
     internal static void MarkDepartureUnchanged(OperationsDbContext db, FlightDepartureSubmission departure)
+        => MarkSubmissionUnchanged(db.Entry(departure), departure.SubmittedByEmployee?.StaffMemberId);
+
+    private static void MarkSubmissionUnchanged(EntityEntry entry, Guid? staffMemberId)
     {
         // Keep the EF-only index alias aligned with its canonical employee snapshot.
-        var submitter = db.Entry(departure).Property<Guid?>("SubmittedByStaffMemberId");
-        submitter.CurrentValue = departure.SubmittedByEmployee?.StaffMemberId;
-        submitter.OriginalValue = departure.SubmittedByEmployee?.StaffMemberId;
-        MarkOwnerAndReferencesUnchanged(db.Entry(departure));
+        var submitter = entry.Property("SubmittedByStaffMemberId");
+        submitter.CurrentValue = staffMemberId;
+        submitter.OriginalValue = staffMemberId;
+        MarkOwnerAndReferencesUnchanged(entry);
     }
 
     private static void MarkOwnerAndReferencesUnchanged(EntityEntry entry)

@@ -148,7 +148,7 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
         await using var verification = fixture.CreateContext(database);
         (await verification.FlightUserActivities.AsNoTracking().SingleAsync()).LastInteractionAtUtc.ShouldBe(Now);
         (await verification.OutboxMessages.CountAsync()).ShouldBe(0);
-        (await verification.Flights.AsNoTracking().SingleAsync()).FlightNumber.Value.ShouldBe("SV222");
+        (await verification.Flights.AsNoTracking().SingleAsync()).FlightNumber.ShouldNotBeNull().Value.ShouldBe("SV222");
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
             null, [new(Guid.NewGuid(), "Service")], assigned ?? [], creator, Now.AddHours(-11), id).Value;
     private static StaffMemberSnapshot Employee() => new(Guid.NewGuid(), "Employee", "E1");
     private static FlightEmployeeAssigned Assignment(Flight flight, Guid staffId) => new()
-        { FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, StaffMemberId = staffId, OccurredOnUtc = Now };
+        { FlightId = flight.Id, FlightNumber = flight.FlightNumber.ShouldNotBeNull().Value, StaffMemberId = staffId, OccurredOnUtc = Now };
 
     public sealed class DatabaseFixture : IAsyncLifetime
     {

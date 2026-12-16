@@ -83,8 +83,7 @@ public sealed class FlightCancellationPersistenceTests(FlightCancellationPersist
         await db.Database.MigrateAsync(CancellationTypeBaseline);
         var employee = Employee("Submitting engineer", "E100");
         var flight = ScheduleFlight(employee);
-        db.Flights.Add(flight);
-        await db.SaveChangesAsync();
+        await PreRtrMigrationSeed.InsertFlightOwnerAsync(db, flight);
 
         var submissionId = Guid.NewGuid();
         var creatorId = Guid.NewGuid();
@@ -362,7 +361,7 @@ public sealed class FlightCancellationPersistenceTests(FlightCancellationPersist
         currentFlight.CancellationSubmissions.ShouldAllBe(item => !item.IsAccepted);
         currentFlight.CancellationSubmissions.Single(item => item.Id == firstId).Details.ShouldBe(firstDetails);
         var secondPersisted = currentFlight.CancellationSubmissions.Single(
-            item => item.SubmittedByEmployee.StaffMemberId == secondEmployee.StaffMemberId);
+            item => item.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId == secondEmployee.StaffMemberId);
         secondPersisted.Details.ShouldBe(secondDetails);
         secondPersisted.CreatedByUserId.ShouldBe(secondUserId);
         currentFlight.UpdatedAtUtc.ShouldBe(matchingClock);

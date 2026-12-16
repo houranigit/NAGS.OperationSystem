@@ -1080,7 +1080,7 @@ public sealed class FlightServiceSaveTests
         await using var f = await Fixture.CreateAsync(withArrival: false);
         var flight = await f.Db.Flights.SingleAsync();
         f.Db.Entry(flight.Customer).Property(item => item.CustomerId).CurrentValue = WellKnownMasterDataIds.UnknownCustomer;
-        f.Db.Entry(flight.OperationType).Property(item => item.OperationTypeId).CurrentValue = WellKnownMasterDataIds.AdHocOperationType;
+        f.Db.Entry(flight.OperationType.ShouldNotBeNull()).Property(item => item.OperationTypeId).CurrentValue = WellKnownMasterDataIds.AdHocOperationType;
         await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
         var aircraftId = Guid.NewGuid(); f.Reader.AircraftTypes[aircraftId] = new(aircraftId, "Boeing", "737", true);
         var arrival = new SaveFlightArrivalRequest(Now.AddHours(-1), aircraftId, "HZ-A", null, null);

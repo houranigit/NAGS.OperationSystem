@@ -604,7 +604,7 @@ public sealed class FlightReturnToRampTests
         RecordArrival(flight);
         flight.SubmitDeparture(TestData.Staff(), normalDetails, Guid.NewGuid(), TestData.Now).IsSuccess.ShouldBeTrue();
         flight.Approve(Guid.NewGuid(), "Reviewer", TestData.Now, 1).IsSuccess.ShouldBeTrue();
-        var flightSignature = flight.DepartureSubmissions.Single().Details.CustomerSignature;
+        var flightSignature = flight.DepartureSubmissions.Single().Details.CustomerSignature.ShouldNotBeNull();
         var first = Start(flight);
         AddCompletedService(flight, first);
         var firstDeparture = Departure(signature: sharedSignature);

@@ -220,8 +220,8 @@ public sealed partial class FlightVisibilityScopeTests
             new SaveFlightArrivalRequest(DateTimeOffset.UtcNow.AddMinutes(-5), aircraft, "HZ-COLLEAGUE", null, null), before.Detail.RowVersion);
         arrive.StatusCode.ShouldBe(HttpStatusCode.OK);
         var arrived = await OperationsBatchDetailAsync(client, id);
-        var savedArrival = arrived.ArrivalSubmissions!.ShouldHaveSingleItem();
-        savedArrival.SubmittedByEmployee.StaffMemberId.ShouldBe(colleague.StaffId);
+        var savedArrival = arrived.ArrivalSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        savedArrival.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(colleague.StaffId);
         arrived.AssignedEmployees.ShouldBeEmpty(); arrived.CanEditFlightDetails.ShouldBeFalse();
 
         var page = (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile?category=AdHoc"))!;

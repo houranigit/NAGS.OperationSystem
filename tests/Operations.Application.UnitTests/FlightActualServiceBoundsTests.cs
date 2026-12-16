@@ -327,7 +327,7 @@ public sealed class FlightActualServiceBoundsTests
         public async Task<Result<FlightDepartureSavedDto>> SaveDepartureAsync(DateTimeOffset atd, string remarks = "Departure", byte[]? version = null)
         {
             var current = await Db.Flights.Include(f => f.DepartureSubmissions).SingleAsync(f => f.Id == FlightId);
-            var own = current.DepartureSubmissions.Any(d => d.SubmittedByEmployee.StaffMemberId == Actor.StaffMemberId);
+            var own = current.DepartureSubmissions.Any(d => d.SubmittedByEmployee?.StaffMemberId == Actor.StaffMemberId);
             var input = new SaveFlightDepartureRequest(atd, own ? null : Png, own ? null : Now, remarks);
             var handler = new SaveFlightDepartureCommandHandler(Writes, new Scope(Actor), new MasterDataResolver(MasterData),
                 new Clock(), NoopMobileSyncBroadcaster.Instance, Storage, NoopFlightWorkOrderEmailQueue.Instance);

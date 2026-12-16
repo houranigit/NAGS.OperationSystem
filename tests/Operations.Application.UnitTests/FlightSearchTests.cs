@@ -189,10 +189,12 @@ public sealed class FlightSearchTests
         var seeded = await f.SeedForeignWorkAsync(withTask: true);
         var before = (await f.DetailAsync(seeded.FlightId)).Value;
         before.CanSaveArrival.ShouldBeTrue();
-        before.Services!.Single().CanEdit.ShouldBeTrue();
-        before.Services.Single().CanCloseOnly.ShouldBeFalse();
-        before.Tasks!.Single().CanEdit.ShouldBeTrue();
-        before.Tasks.Single().CanCloseOnly.ShouldBeFalse();
+        var originalService = before.Services.ShouldNotBeNull().ShouldHaveSingleItem();
+        originalService.CanEdit.ShouldBeTrue();
+        originalService.CanCloseOnly.ShouldBeFalse();
+        var originalTask = before.Tasks.ShouldNotBeNull().ShouldHaveSingleItem();
+        originalTask.CanEdit.ShouldBeTrue();
+        originalTask.CanCloseOnly.ShouldBeFalse();
         var end = Now.AddMinutes(30);
         var closedService = seeded.Service with
         {
@@ -212,15 +214,18 @@ public sealed class FlightSearchTests
             ServiceChanges: [new(seeded.ServiceId, closedService)], TaskChanges: [new(seeded.TaskId!.Value, closedTask)]));
         result.IsSuccess.ShouldBeTrue(result.Error.ToString());
         var saved = result.Value;
-        saved.ArrivalSubmissions!.Single().Remarks.ShouldBe("Reviewed");
-        saved.ArrivalSubmissions.Single().CreatedByUserId.ShouldBe(f.AuthorUserId);
-        saved.DepartureSubmissions!.Single().HasSignature.ShouldBeFalse();
-        saved.Services!.Single().Performers.ShouldAllBe(p => p.EndUtc == end);
-        saved.Tasks!.Single().Tools.ShouldAllBe(t => t.EndUtc == end);
-        saved.Services.Single().CreatedByUserId.ShouldBe(f.AuthorUserId);
-        saved.Tasks.Single().UpdatedByUserId.ShouldBe(f.Actor.UserId);
-        saved.Services.Single().CanSetEnd.ShouldBeTrue();
-        saved.Tasks.Single().CanSetEnd.ShouldBeTrue();
+        var savedArrival = saved.ArrivalSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        savedArrival.Remarks.ShouldBe("Reviewed");
+        savedArrival.CreatedByUserId.ShouldBe(f.AuthorUserId);
+        saved.DepartureSubmissions.ShouldNotBeNull().ShouldHaveSingleItem().HasSignature.ShouldBeFalse();
+        var savedService = saved.Services.ShouldNotBeNull().ShouldHaveSingleItem();
+        var savedTask = saved.Tasks.ShouldNotBeNull().ShouldHaveSingleItem();
+        savedService.Performers.ShouldAllBe(p => p.EndUtc == end);
+        savedTask.Tools.ShouldAllBe(t => t.EndUtc == end);
+        savedService.CreatedByUserId.ShouldBe(f.AuthorUserId);
+        savedTask.UpdatedByUserId.ShouldBe(f.Actor.UserId);
+        savedService.CanSetEnd.ShouldBeTrue();
+        savedTask.CanSetEnd.ShouldBeTrue();
         saved.AssignedEmployees.ShouldBeEmpty();
         (await f.Db.FlightUserActivities.SingleAsync()).UsedSearch.ShouldBeTrue();
     }

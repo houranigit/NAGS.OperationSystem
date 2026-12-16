@@ -56,10 +56,12 @@ public sealed partial class FlightVisibilityScopeTests
         acknowledged.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = (await acknowledged.Content.ReadFromJsonAsync<FlightDetailDto>())!;
         result.RowVersion.ShouldBe(before.Detail.RowVersion);
-        result.ArrivalSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(onlineArrival.Id);
-        result.DepartureSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(onlineDeparture.Id);
-        result.ArrivalSubmissions.Single().SubmittedByEmployee.StaffMemberId.ShouldBe(author.StaffId);
-        result.DepartureSubmissions.Single().SubmittedByEmployee.StaffMemberId.ShouldBe(author.StaffId);
+        var savedArrival = result.ArrivalSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        var savedDeparture = result.DepartureSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        savedArrival.Id.ShouldBe(onlineArrival.Id);
+        savedDeparture.Id.ShouldBe(onlineDeparture.Id);
+        savedArrival.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(author.StaffId);
+        savedDeparture.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(author.StaffId);
         await AssertOperationsBatchUnchangedAsync(client, id, before);
     }
 
@@ -137,18 +139,18 @@ public sealed partial class FlightVisibilityScopeTests
         using var accepted = await SendOperationsBatchAsync(client, id, correction, before.Detail.RowVersion);
         accepted.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await accepted.Content.ReadFromJsonAsync<FlightDetailDto>())!;
-        saved.ArrivalSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(arrivalId);
-        saved.DepartureSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(departureId);
-        var savedArrival = saved.ArrivalSubmissions.Single();
-        var savedDeparture = saved.DepartureSubmissions.Single();
+        var savedArrival = saved.ArrivalSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        var savedDeparture = saved.DepartureSubmissions.ShouldNotBeNull().ShouldHaveSingleItem();
+        savedArrival.Id.ShouldBe(arrivalId);
+        savedDeparture.Id.ShouldBe(departureId);
         savedArrival.AircraftTailNumber.ShouldBe("HZ-LOCAL");
         savedArrival.CustomerWorkReferenceNumber.ShouldBe("LATEST-ONLINE-REF");
         savedArrival.Remarks.ShouldBe(onlineArrival.Remarks);
-        savedArrival.SubmittedByEmployee.StaffMemberId.ShouldBe(author.StaffId);
+        savedArrival.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(author.StaffId);
         savedArrival.ReceivedByEmployee.ShouldBe(onlineArrival.ReceivedByEmployee);
         savedArrival.CreatedAtUtc.ShouldBe(onlineArrival.CreatedAtUtc);
         savedDeparture.Remarks.ShouldBe("Local departure");
-        savedDeparture.SubmittedByEmployee.StaffMemberId.ShouldBe(author.StaffId);
+        savedDeparture.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(author.StaffId);
         savedDeparture.HandledByEmployee.ShouldBe(onlineDeparture.HandledByEmployee);
         savedDeparture.CreatedAtUtc.ShouldBe(onlineDeparture.CreatedAtUtc);
         savedDeparture.SignatureVersion.ShouldBe(onlineDeparture.SignatureVersion);

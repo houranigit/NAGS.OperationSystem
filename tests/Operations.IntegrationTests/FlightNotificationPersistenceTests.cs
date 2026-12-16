@@ -38,13 +38,15 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         var plannedId = flight.PlannedServices.Single().Id;
         db.ChangeTracker.Clear();
 
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261109164013_Operations_RestoreFlightNotifications");
+        (await db.Flights.Where(item => item.Id == flight.Id).Select(item => item.RowVersion).SingleAsync())
+            .ShouldBe(version);
 
+        await db.Database.MigrateAsync();
         var saved = await db.Flights.AsNoTracking()
             .Include(item => item.AssignedEmployees).Include(item => item.PlannedServices).SingleAsync();
         saved.Id.ShouldBe(flight.Id);
         saved.Schedule.ShouldBe(flight.Schedule);
-        saved.RowVersion.ShouldBe(version);
         saved.AssignedEmployees.Single().Id.ShouldBe(rosterId);
         saved.PlannedServices.Single().Id.ShouldBe(plannedId);
         (await db.OutboxMessages.SingleAsync()).Id.ShouldBe(assignmentEvent.EventId);
@@ -153,7 +155,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         db.ChangeTracker.Clear();
         (await db.OutboxMessages.CountAsync()).ShouldBe(0);
         var saved = await db.Flights.Include(item => item.AssignedEmployees).SingleAsync();
-        saved.FlightNumber.Value.ShouldBe("SV721");
+        saved.FlightNumber.ShouldNotBeNull().Value.ShouldBe("SV721");
         saved.AssignedEmployees.Single().Employee.StaffMemberId.ShouldBe(originalStaffId);
     }
 
@@ -203,7 +205,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
                 editorUserId, Now, submissionId).IsSuccess.ShouldBeTrue();
         var updated = new FlightSubmissionUpdated
         {
-            FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = submissionId,
+            FlightId = flight.Id, FlightNumber = flight.FlightNumber.ShouldNotBeNull().Value, SubmissionId = submissionId,
             SubmissionKind = departure ? FlightSubmissionKind.Departure : FlightSubmissionKind.Arrival,
             SubmittedByStaffMemberId = author.StaffMemberId, SubmittedByUserId = authorUserId,
             UpdatedByStaffMemberId = editor.StaffMemberId, UpdatedByUserId = editorUserId,
@@ -279,7 +281,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
                 [new FlightServicePerformerInput(editor, window, performerId)], editorUserId, Now, editor.StaffMemberId).IsSuccess.ShouldBeTrue();
         db.OutboxMessages.Add(OutboxMessage.Create(new FlightSubmissionUpdated
         {
-            FlightId = flight.Id, FlightNumber = flight.FlightNumber.Value, SubmissionId = id,
+            FlightId = flight.Id, FlightNumber = flight.FlightNumber.ShouldNotBeNull().Value, SubmissionId = id,
             SubmissionKind = task ? FlightSubmissionKind.Task : FlightSubmissionKind.Service,
             Action = delete ? FlightSubmissionAction.Deleted : FlightSubmissionAction.Updated,
             SubmittedByUserId = creatorUserId, SubmittedByStaffMemberId = null,
@@ -303,7 +305,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
     private static FlightEmployeeAssigned Assignment(Flight flight) => new()
     {
         FlightId = flight.Id,
-        FlightNumber = flight.FlightNumber.Value,
+        FlightNumber = flight.FlightNumber.ShouldNotBeNull().Value,
         StaffMemberId = flight.AssignedEmployees.Single().Employee.StaffMemberId,
         OccurredOnUtc = Now
     };

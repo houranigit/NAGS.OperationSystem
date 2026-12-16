@@ -50,7 +50,7 @@ public sealed class FlightSubmissionCorrectionTests
             item.UpdatedAtUtc.ShouldBe(Now);
             item.IsAccepted.ShouldBeTrue();
             item.Details.HandledByEmployee.ShouldBe(fixture.Receiver);
-            item.Details.CustomerSignature.StorageKey.ShouldBe(Fixture.OriginalKey);
+            item.Details.CustomerSignature.ShouldNotBeNull().StorageKey.ShouldBe(Fixture.OriginalKey);
             fixture.Storage.Files.ShouldHaveSingleItem();
             fixture.Storage.SaveCalls.ShouldBe(0);
         }
@@ -260,13 +260,13 @@ public sealed class FlightSubmissionCorrectionTests
         var result = await fixture.Departures.Handle(new(fixture.FlightId, input, Version), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Submission.SubmittedByEmployee.StaffMemberId.ShouldBe(fixture.Author.StaffMemberId);
+        result.Value.Submission.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(fixture.Author.StaffMemberId);
         fixture.Storage.SaveCalls.ShouldBe(1);
         fixture.Storage.Files.ShouldHaveSingleItem();
         fixture.Storage.Files.ShouldNotContainKey(Fixture.OriginalKey);
         var message = await fixture.Db.OutboxMessages.SingleAsync();
         message.Content.ShouldNotContain(".png");
-        (await fixture.ReadAsync()).DepartureSubmissions.Single().Details.CustomerSignature.SignedAtUtc.ShouldBe(Now);
+        (await fixture.ReadAsync()).DepartureSubmissions.Single().Details.CustomerSignature.ShouldNotBeNull().SignedAtUtc.ShouldBe(Now);
     }
 
     [Theory]

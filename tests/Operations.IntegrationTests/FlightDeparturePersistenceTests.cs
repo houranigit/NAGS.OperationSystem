@@ -98,7 +98,7 @@ public sealed class FlightDeparturePersistenceTests(FlightDeparturePersistenceTe
         persisted.SubmittedByEmployee.ShouldBe(submitter);
         persisted.Details.ShouldBe(initialDetails);
         persisted.Details.Atd.Offset.ShouldBe(TimeSpan.Zero);
-        persisted.Details.CustomerSignature.FileName.ShouldBe("departure-original.png");
+        persisted.Details.CustomerSignature.ShouldNotBeNull().FileName.ShouldBe("departure-original.png");
         persisted.Details.CustomerSignature.StorageKey.ShouldBe(signature.StorageKey);
         persisted.Details.CustomerSignature.ContentType.ShouldBe(signature.ContentType);
         persisted.Details.CustomerSignature.SizeBytes.ShouldBe(signature.SizeBytes);
@@ -145,7 +145,7 @@ public sealed class FlightDeparturePersistenceTests(FlightDeparturePersistenceTe
         reloaded.DepartureSubmissions.Count.ShouldBe(2);
         reloaded.DepartureSubmissions.ShouldAllBe(item => !item.IsAccepted);
         reloaded.DepartureSubmissions.Single(item => item.Id == submissionId).Details.ShouldBe(editedDetails);
-        reloaded.DepartureSubmissions.Single(item => item.SubmittedByEmployee.StaffMemberId == competingSubmitter.StaffMemberId)
+        reloaded.DepartureSubmissions.Single(item => item.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId == competingSubmitter.StaffMemberId)
             .Details.ShouldBe(competingDetails);
         reloaded.ArrivalSubmissions.ShouldHaveSingleItem().IsAccepted.ShouldBeTrue();
     }
@@ -265,7 +265,7 @@ public sealed class FlightDeparturePersistenceTests(FlightDeparturePersistenceTe
         currentFlight = await LoadFlightAsync(db, flight.Id);
         currentFlight.DepartureSubmissions.Count.ShouldBe(3);
         currentFlight.DepartureSubmissions.ShouldAllBe(item => !item.IsAccepted);
-        currentFlight.DepartureSubmissions.Single(item => item.SubmittedByEmployee.StaffMemberId == thirdEmployee.StaffMemberId)
+        currentFlight.DepartureSubmissions.Single(item => item.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId == thirdEmployee.StaffMemberId)
             .Details.ShouldBe(thirdDetails);
     }
 

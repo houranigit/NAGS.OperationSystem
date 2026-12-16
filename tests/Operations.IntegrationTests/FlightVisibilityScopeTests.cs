@@ -456,18 +456,18 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         {
             var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
             // Seed the legacy cancellation-plus-service combination that current aggregate writes reject.
-            var legacyService = flights.Single(flight => flight.FlightNumber.Value == "7703")
+            var legacyService = flights.Single(flight => flight.FlightNumber?.Value == "7703")
                 .AddService(new(refs.ServiceId, "Service"), null, TimeWindow.Create(now.AddMinutes(-10), null).Value,
                     null, userId, now).Value;
             db.Flights.AddRange(flights);
             db.Entry(legacyService).Property(service => service.FlightId).CurrentValue =
-                flights.Single(flight => flight.FlightNumber.Value == "7712").Id;
+                flights.Single(flight => flight.FlightNumber?.Value == "7712").Id;
             await db.SaveChangesAsync();
         }
 
         var path = $"{Base}/flights?stationId={refs.StationId}&sort=flightnumber:asc";
         var unfiltered = (await admin.GetFromJsonAsync<PagedList<FlightListItemDto>>($"{path}&pageSize=100"))!;
-        unfiltered.Items.Select(item => (item.FlightNumber, item.Status))
+        unfiltered.Items.Select(item => (item.FlightNumber.ShouldNotBeNull(), item.Status))
             .ShouldBe(scenarios.Select(scenario => (scenario.Number, scenario.Status)));
         unfiltered.Items.Where(item => item.HasOperationalRecords).Select(item => item.FlightNumber)
             .ShouldBe(["7704", "7705", "7706", "7707", "7708", "7709", "7710", "7711", "7712"]);
@@ -691,7 +691,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         using var initial = await Save(firstClient, input, detail.RowVersion);
         initial.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await initial.Content.ReadFromJsonAsync<FlightArrivalSavedDto>())!;
-        saved.Submission.SubmittedByEmployee.StaffMemberId.ShouldBe(first.StaffId);
+        saved.Submission.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(first.StaffId);
         saved.Submission.ReceivedByEmployee.StaffMemberId.ShouldBe(first.StaffId);
         saved.Submission.AircraftTailNumber.ShouldBe("HZ-TEST");
         saved.Submission.CustomerWorkReferenceNumber.ShouldBe("REF-1");
@@ -800,7 +800,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         using var initial = await Save(firstClient, input, detail.RowVersion);
         initial.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await initial.Content.ReadFromJsonAsync<FlightDepartureSavedDto>())!;
-        saved.Submission.SubmittedByEmployee.StaffMemberId.ShouldBe(first.StaffId);
+        saved.Submission.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(first.StaffId);
         saved.Submission.HandledByEmployee.StaffMemberId.ShouldBe(first.StaffId);
         saved.Submission.Remarks.ShouldBe("Departure remarks");
         saved.Submission.IsAccepted.ShouldBeTrue();
@@ -831,7 +831,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         {
             var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
             var stored = (await db.Flights.Include(f => f.DepartureSubmissions).SingleAsync(f => f.Id == id))
-                .DepartureSubmissions.Single().Details.CustomerSignature;
+                .DepartureSubmissions.Single().Details.CustomerSignature.ShouldNotBeNull();
             originalKey = stored.StorageKey;
             stored.SizeBytes.ShouldBe(png.Length);
             stored.ContentType.ShouldBe("image/png");
@@ -874,7 +874,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         {
             var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
             var stored = (await db.Flights.Include(f => f.DepartureSubmissions).SingleAsync(f => f.Id == id))
-                .DepartureSubmissions.Single().Details.CustomerSignature;
+                .DepartureSubmissions.Single().Details.CustomerSignature.ShouldNotBeNull();
             stored.StorageKey.ShouldBe(originalKey);
         }
         // Re-signing stores a new file and releases only an unreferenced previous file.
@@ -886,7 +886,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         {
             var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
             var stored = (await db.Flights.Include(f => f.DepartureSubmissions).SingleAsync(f => f.Id == id))
-                .DepartureSubmissions.Single().Details.CustomerSignature;
+                .DepartureSubmissions.Single().Details.CustomerSignature.ShouldNotBeNull();
             stored.StorageKey.ShouldNotBe(originalKey);
             await using var oldContent = await scope.ServiceProvider.GetRequiredService<IFileStorage>().OpenAsync(originalKey);
             oldContent.ShouldBeNull();
@@ -972,7 +972,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         using var save = await Write(reporterClient, HttpMethod.Put, "/cancellation", input, initial.RowVersion);
         save.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await save.Content.ReadFromJsonAsync<FlightCancellationSavedDto>())!;
-        saved.Submission.SubmittedByEmployee.StaffMemberId.ShouldBe(reporter.StaffId);
+        saved.Submission.SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(reporter.StaffId);
         saved.Submission.Remarks.ShouldBe("Customer canceled");
         using var replay = await Write(reporterClient, HttpMethod.Put, "/cancellation", input, initial.RowVersion);
         (await replay.Content.ReadFromJsonAsync<FlightCancellationSavedDto>())!.ShouldBe(saved);
@@ -994,7 +994,8 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         var arrived = (await arrivalSave.Content.ReadFromJsonAsync<FlightArrivalSavedDto>())!;
         var afterArrival = await Detail(workerClient);
         afterArrival.CancellationSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(saved.Submission.Id);
-        afterArrival.ArrivalSubmissions!.ShouldHaveSingleItem().SubmittedByEmployee.StaffMemberId.ShouldBe(worker.StaffId);
+        afterArrival.ArrivalSubmissions.ShouldNotBeNull().ShouldHaveSingleItem()
+            .SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(worker.StaffId);
         afterArrival.CanSaveCancellation.ShouldBeFalse();
         await AssertConflict(await Write(workerClient, HttpMethod.Put, "/cancellation", input with { AcknowledgeConflictingSubmission = true }, arrived.RowVersion), "Operations.Flight.OwnWorkSubmitted");
         await AssertConflict(await Write(reporterClient, HttpMethod.Delete, $"/cancellation/{saved.Submission.Id}", null, saved.RowVersion), "General.ConcurrencyConflict");
@@ -1021,7 +1022,8 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         departed.StatusCode.ShouldBe(HttpStatusCode.OK);
         var finalRead = await Detail(workerClient);
         finalRead.CancellationSubmissions!.ShouldHaveSingleItem().Id.ShouldBe(replaced.Submission.Id);
-        finalRead.DepartureSubmissions!.ShouldHaveSingleItem().SubmittedByEmployee.StaffMemberId.ShouldBe(worker.StaffId);
+        finalRead.DepartureSubmissions.ShouldNotBeNull().ShouldHaveSingleItem()
+            .SubmittedByEmployee.ShouldNotBeNull().StaffMemberId.ShouldBe(worker.StaffId);
     }
 
     [Fact]

@@ -165,7 +165,7 @@ public sealed class FlightInvitationTests
         db.Flights.Add(flight);
         // Preserve a legacy imported roster without using the current scheduling path to assign it.
         if (!withFingerprint)
-            db.Entry(flight.OperationType).Property(item => item.OperationTypeId).CurrentValue = WellKnownMasterDataIds.AdHocOperationType;
+            db.Entry(flight.OperationType.ShouldNotBeNull()).Property(item => item.OperationTypeId).CurrentValue = WellKnownMasterDataIds.AdHocOperationType;
         await db.SaveChangesAsync();
         var scope = new StaticScope(new OperationsScopeContext(UserType.StationStaff, reader.StationId, Guid.NewGuid(), true));
         var roster = flight.AssignedEmployees.ToArray();

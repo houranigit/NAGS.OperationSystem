@@ -187,8 +187,13 @@ public sealed partial class FlightVisibilityScopeTests
         var before = await OperationsBatchDetailAsync(client, id);
         before.AssignedEmployees.ShouldBeEmpty(); before.IsPerLanding.ShouldBeTrue(); before.IsUnassignedSearchFlight.ShouldBeFalse();
         before.CanAddServices.ShouldBe(true); before.CanAddTasks.ShouldBe(true);
-        before.Services!.Single().CanEdit.ShouldBeTrue(); before.Services.Single().CanDelete.ShouldBeTrue(); before.Services.Single().CanChangeService.ShouldBeTrue();
-        before.Tasks!.Single().CanEdit.ShouldBeTrue(); before.Tasks.Single().CanDelete.ShouldBeTrue();
+        var savedService = before.Services.ShouldNotBeNull().ShouldHaveSingleItem();
+        savedService.CanEdit.ShouldBeTrue();
+        savedService.CanDelete.ShouldBeTrue();
+        savedService.CanChangeService.ShouldBeTrue();
+        var savedTask = before.Tasks.ShouldNotBeNull().ShouldHaveSingleItem();
+        savedTask.CanEdit.ShouldBeTrue();
+        savedTask.CanDelete.ShouldBeTrue();
         using var update = await SendOperationsBatchAsync(client, id, new(ServiceChanges: [new(serviceId, service with { Notes = "Station correction" })],
             TaskChanges: [new(taskId, task with { Notes = "Station task correction" })]), before.RowVersion);
         update.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -211,7 +216,8 @@ public sealed partial class FlightVisibilityScopeTests
         await ScheduleFlightAsync(admin, refs.StationId, refs, "8890", perLanding: true, arrivalHours: 3);
         var detail = await OperationsBatchDetailAsync(client, id);
         detail.IsUnassignedSearchFlight.ShouldBeTrue(); detail.CanAddServices.ShouldBe(true); detail.CanAddTasks.ShouldBe(true);
-        var exact = await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/search?flightNumber={Uri.EscapeDataString(" " + detail.FlightNumber.ToLowerInvariant() + " ")}");
+        var flightNumber = detail.FlightNumber.ShouldNotBeNull().ToLowerInvariant();
+        var exact = await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/search?flightNumber={Uri.EscapeDataString(" " + flightNumber + " ")}");
         exact!.Items.ShouldHaveSingleItem().Id.ShouldBe(id);
         (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile/search?flightNumber=889"))!.Items.ShouldBeEmpty();
         (await client.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile?category=MyFlights"))!.Items.ShouldBeEmpty();

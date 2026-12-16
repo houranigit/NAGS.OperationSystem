@@ -120,7 +120,7 @@ public sealed class FlightUserActivityTests
         await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
         var result = await f.HistoryAsync(new(Search: "SV30"));
         result.Value.TotalCount.ShouldBe(1); result.Value.Items.ShouldHaveSingleItem().Id.ShouldBe(saved.Id);
-        (await f.HistoryAsync(new(Search: viewed.FlightNumber.Value))).Value.TotalCount.ShouldBe(0);
+        (await f.HistoryAsync(new(Search: viewed.FlightNumber.ShouldNotBeNull().Value))).Value.TotalCount.ShouldBe(0);
         (await f.Db.FlightUserActivities.AsNoTracking().CountAsync()).ShouldBe(3);
     }
 
