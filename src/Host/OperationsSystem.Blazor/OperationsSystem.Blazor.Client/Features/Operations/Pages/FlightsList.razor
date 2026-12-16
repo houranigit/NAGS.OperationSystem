@@ -1,4 +1,5 @@
 @page "/operations/flights"
+@using System.Text.Json
 @using OperationsSystem.Blazor.Client.Features.Operations
 @implements IAsyncDisposable
 @inject OperationsApiClient Operations
@@ -1193,7 +1194,8 @@
             duplicateMatches = matches;
             items = rows;
         }
-        catch (ApiException)
+        catch (Exception ex) when (ex is ApiException || (DuplicateReview &&
+            ex is JSException or IOException or JsonException or ArgumentOutOfRangeException or OperationCanceledException))
         {
             if (request == loadRequest)
                 loadError = true;

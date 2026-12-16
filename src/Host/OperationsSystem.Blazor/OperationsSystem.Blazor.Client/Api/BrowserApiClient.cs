@@ -100,7 +100,7 @@ public sealed class BrowserApiClient(IJSRuntime jsRuntime, AuthTokenStore tokenS
             cancellationToken, path, content, fileName, contentType, tokenStore.AccessToken, locale.Language, null, fields, true),
             maximumResponseBytes, cancellationToken);
 
-    // Calendar ranges and import results can exceed a single Blazor Server interop message.
+    // Stream large JSON results that can exceed a single Blazor Server interop message.
     private async Task<TResponse> ReadStreamedJsonAsync<TResponse>(Func<ValueTask<IJSStreamReference>> request,
         long maximumResponseBytes, CancellationToken cancellationToken)
     {

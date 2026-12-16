@@ -98,7 +98,9 @@ public sealed class OperationsApiClient(BrowserApiClient api)
             .Add("search", search?.Trim()).Add("stationId", stationId)
             .Add("exactSta", filter == DuplicateStaFilter.Exact ? "true" : null)
             .Add("nearbySta", filter == DuplicateStaFilter.Nearby ? "true" : null).Build();
-        return api.GetAsync<PagedResult<DuplicateFlightGroup>>($"/operations/flights/duplicates{query}", ct);
+        // The page size counts findings, each of which contains multiple full flight rows.
+        return api.GetStreamedAsync<PagedResult<DuplicateFlightGroup>>($"/operations/flights/duplicates{query}",
+            maximumResponseBytes: 16 * 1024 * 1024, ct);
     }
 
     public Task<PagedResult<FlightListItem>> GetFlightsAsync(

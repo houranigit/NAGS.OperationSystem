@@ -355,6 +355,31 @@ public sealed class PortalFlightAccessTests
     }
 
     [Fact]
+    public async Task Duplicate_review_can_retry_a_failed_stream_and_load_a_large_saved_page()
+    {
+        var admin = new AuthenticatedUser(Guid.NewGuid(), "admin@example.test", "Admin", Guid.NewGuid(), "Operations",
+            UserTypes.SystemAdministrator, null, "Direct", false, false, [OperationsPermissions.FlightsView]);
+        var runtime = new FlightRuntime(Flight(false), admin) { DuplicateCount = 100, FailDuplicateStream = true };
+        await new GridPreferences(runtime).SetPageSizeAsync("operations-duplicate-flights", 100);
+        var probe = new GridProbe();
+        await using var services = GridServices(runtime, probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var page = await renderer.RenderComponentAsync<DuplicateFlightsPage>();
+            var error = probe.Error.ShouldNotBeNull();
+            error.Message.ShouldBe(UiStrings.Errors.LoadFailed);
+
+            runtime.FailDuplicateStream = false;
+            await error.OnRetry.InvokeAsync();
+
+            runtime.Length.ShouldBeGreaterThan(256 * 1024);
+            page.ToHtmlString().ShouldContain(UiStrings.Flights.FindingNumber(100));
+        });
+    }
+
+    [Fact]
     public async Task Duplicate_review_refresh_keeps_the_current_page_or_moves_to_the_last_available_page()
     {
         var admin = new AuthenticatedUser(Guid.NewGuid(), "admin@example.test", "Admin", Guid.NewGuid(), "Operations",
@@ -454,6 +479,7 @@ public sealed class PortalFlightAccessTests
     private sealed class GridProbe : IComponentActivator
     {
         public RadzenDataGrid<FlightListItem>? Grid { get; private set; }
+        public ErrorState? Error { get; private set; }
         public List<RadzenButton> Buttons { get; } = [];
         // RowAction registers with its menu and renders no markup until the popup opens.
         public List<RowAction> Actions { get; } = [];
@@ -465,6 +491,8 @@ public sealed class PortalFlightAccessTests
                 Actions.Add(action);
             if (component is RadzenDataGrid<FlightListItem> grid)
                 Grid = grid;
+            if (component is ErrorState error)
+                Error = error;
             if (component is RadzenButton button)
                 Buttons.Add(button);
             return component;
@@ -501,13 +529,27 @@ public sealed class PortalFlightAccessTests
         protected override void NavigateToCore(string uri, NavigationOptions options) => Uri = ToAbsoluteUri(uri).ToString();
     }
 
-    private sealed class FlightRuntime(PortalFlightOperations details, AuthenticatedUser? user = null) : IJSRuntime
+    private sealed class FlightRuntime(PortalFlightOperations details, AuthenticatedUser? user = null) : IJSRuntime, IJSStreamReference
     {
         public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
         private readonly Dictionary<string, string> storage = [];
         public bool DuplicateStationsRequested { get; private set; }
         public string? FirstDuplicateReviewPath { get; private set; }
         public int DuplicateCount { get; set; }
+        public bool FailDuplicateStream { get; set; }
+        private byte[] duplicateResponse = [];
+        public long Length => duplicateResponse.Length;
+
+        public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize, CancellationToken cancellationToken)
+        {
+            if (FailDuplicateStream)
+                throw new IOException("Interrupted duplicate review response.");
+
+            Length.ShouldBeLessThanOrEqualTo(maxAllowedSize);
+            return ValueTask.FromResult<Stream>(new MemoryStream(duplicateResponse));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -529,17 +571,19 @@ public sealed class PortalFlightAccessTests
                 return ValueTask.FromResult((TValue)(object)"[]");
             }
 
-            if (args is ["GET", string url, ..] && url.StartsWith("/operations/flights/duplicates?", StringComparison.Ordinal))
+            if (args is ["GET", string url, null, _, _, null, true] && url.StartsWith("/operations/flights/duplicates?", StringComparison.Ordinal))
             {
                 FirstDuplicateReviewPath ??= url;
                 var query = QueryHelpers.ParseQuery(new Uri("http://localhost" + url).Query);
                 var page = int.Parse(query["page"].ToString());
                 var size = int.Parse(query["pageSize"].ToString());
-                var row = new FlightListItem(details.Id, $"SV{page}", null, details.CustomerName, details.StationIata,
-                    null, DateTimeOffset.UnixEpoch, null, false, details.StationTimeZoneId);
-                var result = new PagedResult<DuplicateFlightGroup>((page - 1) * size < DuplicateCount
-                    ? [new([row, row with { Id = Guid.NewGuid() }])] : [], page, size, DuplicateCount);
-                return ValueTask.FromResult((TValue)(object)JsonSerializer.Serialize(result));
+                FlightListItem Row(int group) => new(Guid.NewGuid(), $"SV{page}", null, details.CustomerName,
+                    details.StationIata, null, DateTimeOffset.UnixEpoch.AddDays(group), null, false, details.StationTimeZoneId);
+                var groups = Enumerable.Range(0, DuplicateCount).Skip((page - 1) * size).Take(size)
+                    .Select(i => new DuplicateFlightGroup([Row(i), Row(i), Row(i)])).ToArray();
+                var result = new PagedResult<DuplicateFlightGroup>(groups, page, size, DuplicateCount);
+                duplicateResponse = JsonSerializer.SerializeToUtf8Bytes(result, JsonSerializerOptions.Web);
+                return ValueTask.FromResult((TValue)(object)this);
             }
 
             if (args is ["PUT", string route, var body, ..] && route.Contains("/adhoc/", StringComparison.Ordinal))
