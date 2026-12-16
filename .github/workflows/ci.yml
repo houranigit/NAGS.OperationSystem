@@ -83,7 +83,11 @@ jobs:
       - name: Audit for vulnerable packages
         # Fail the job if any restored package has a known vulnerability.
         run: |
-          dotnet list OperationsSystem.slnx package --vulnerable --include-transitive 2>&1 | tee audit.txt
+          set -o pipefail
+          # The Compose project has no NuGet packages and stops dotnet list from auditing the solution.
+          cp OperationsSystem.slnx Audit.slnx
+          dotnet sln Audit.slnx remove docker-compose.dcproj
+          dotnet list Audit.slnx package --vulnerable --include-transitive --no-restore 2>&1 | tee audit.txt
           if grep -q "has the following vulnerable packages" audit.txt; then
             echo "::error::Vulnerable packages detected."
             exit 1

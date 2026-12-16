@@ -49,7 +49,13 @@ test("email export is a single classic-script HTML document", async () => {
   assert.match(html, /<style>[\s\S]+<\/style>/);
   assert.match(html, /<script>[\s\S]+<\/script>/);
   assert.match(html, /data:image\/png;base64,/);
-  assert.match(html, /data:image\/svg\+xml;base64,/);
+  const favicon = html.match(/data:image\/svg\+xml;base64,([\w+/=]+)/);
+  assert.ok(favicon, "The standalone document must embed the favicon.");
+  assert.doesNotMatch(
+    Buffer.from(favicon[1], "base64").toString("utf8"),
+    /\r/,
+    "The embedded favicon must use LF line endings on every platform.",
+  );
   assert.doesNotMatch(html, /data:application\/pdf;base64,/);
   assert.match(html, /Captured from the running applications/);
   assert.ok(

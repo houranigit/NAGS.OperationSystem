@@ -62,7 +62,12 @@ function encodeDataUrl(path, content) {
     throw new Error(`No media type is registered for ${path}.`);
   }
 
-  return `data:${mediaType};base64,${content.toString("base64")}`;
+  // Normalize SVG text before base64 hides checkout-specific line endings.
+  const bytes =
+    mediaType === "image/svg+xml"
+      ? Buffer.from(content.toString("utf8").replace(/\r\n?/g, "\n"))
+      : content;
+  return `data:${mediaType};base64,${bytes.toString("base64")}`;
 }
 
 async function inlineStyleSheets(html, inputDirectory) {
