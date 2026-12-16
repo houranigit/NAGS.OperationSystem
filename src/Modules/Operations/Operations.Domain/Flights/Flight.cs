@@ -422,8 +422,8 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             return Error.Conflict("Select the arrival submission to update.", "Operations.ArrivalSubmission.TargetRequired");
         if (submission is not null && submission.Details == details)
             return submission;
-        if (Schedule.Sta is { } sta && (details.Ata - sta).Duration() > TimeSpan.FromHours(6))
-            return Error.Validation("ATA must be within 6 hours before or after STA.", "Operations.ArrivalDetails.AtaOutsideScheduleWindow");
+        if (Schedule.Sta is { } sta && (details.Ata - sta).Duration() > TimeSpan.FromHours(23))
+            return Error.Validation("ATA must be within 23 hours before or after STA.", "Operations.ArrivalDetails.AtaOutsideScheduleWindow");
 
         if (submission is not null)
         {

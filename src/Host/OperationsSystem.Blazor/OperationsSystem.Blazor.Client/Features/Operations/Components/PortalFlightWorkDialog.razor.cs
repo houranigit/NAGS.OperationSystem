@@ -444,8 +444,8 @@ public partial class PortalFlightWorkDialog
 
         var ata = arrivalTime.Read("Actual time of arrival", errors, ArrivalTimeField, required: true);
         if (ata is { } actual && flight?.ScheduledArrivalUtc is { } scheduled &&
-            (actual - scheduled).Duration() > TimeSpan.FromHours(6))
-            errors.Add(ArrivalTimeField, "ATA must be within 6 hours before or after STA.");
+            (actual - scheduled).Duration() > TimeSpan.FromHours(23))
+            errors.Add(ArrivalTimeField, "ATA must be within 23 hours before or after STA.");
         if (aircraftTypeId is null || aircraftTypeId == Guid.Empty)
             errors.Add(AircraftField, "Aircraft type is required.");
         if (string.IsNullOrWhiteSpace(tailNumber))

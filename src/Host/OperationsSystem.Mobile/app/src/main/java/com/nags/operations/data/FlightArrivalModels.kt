@@ -69,7 +69,7 @@ fun SaveFlightArrivalRequest.validationErrors(rowVersion: String, scheduledArriv
         add(ArrivalInputError.AtaRequired)
     } else if (scheduledArrivalUtc != null) {
         val sta = runCatching { parseFlightInstant(scheduledArrivalUtc) }.getOrNull()
-        if (sta != null && Duration.between(sta, time.toInstant()).abs() > Duration.ofHours(6))
+        if (sta != null && Duration.between(sta, time.toInstant()).abs() > Duration.ofHours(23))
             add(ArrivalInputError.AtaOutsideSchedule)
     }
     if (!validArrivalId(aircraftTypeId)) add(ArrivalInputError.AircraftRequired)

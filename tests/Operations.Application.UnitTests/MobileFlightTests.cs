@@ -295,7 +295,7 @@ public sealed class MobileFlightTests
             }
         }
         db.Flights.Add(flight);
-        // Older arrivals can predate the six-hour window and still determine visibility.
+        // Older arrivals outside the current ATA window still determine visibility.
         if (futureSchedule && flight.ArrivalSubmissions.Count > 0)
             db.Entry(flight.ArrivalSubmissions.Single().Details).Property(item => item.Ata).CurrentValue = Now.AddHours(-2);
         db.FlightUserActivities.Add(FlightUserActivity.Create(UserId, flight.Id, Now, usedSearch: true));

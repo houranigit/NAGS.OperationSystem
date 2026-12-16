@@ -317,28 +317,29 @@ class FlightArrivalsRepositoryTest {
         assertEquals(0, sends)
     }
 
-    @Test fun arrivalWindowIncludesBothSixHourLimitsAcrossOffsets() {
+    @Test fun arrivalWindowIncludesBoth23HourLimitsAcrossOffsets() {
         val sta = "2026-11-09T15:00:00+03:00"
-        for (ata in listOf("2026-11-09T06:00:00Z", "2026-11-09T13:00:00-05:00")) {
+        for (ata in listOf("2026-11-08T13:00:00Z", "2026-11-10T06:00:00-05:00")) {
             assertTrue(input.copy(ata = ata).validationErrors(flight.rowVersion, sta).isEmpty())
         }
-        for (ata in listOf("2026-11-09T05:59:59.999Z", "2026-11-09T18:00:00.001Z")) {
+        for (ata in listOf("2026-11-08T12:59:59.999Z", "2026-11-10T11:00:00.001Z")) {
             assertEquals(setOf(ArrivalInputError.AtaOutsideSchedule), input.copy(ata = ata).validationErrors(flight.rowVersion, sta))
         }
     }
 
     @Test fun offlineArrivalAndCorrectionsOutsideTheWindowNeverReplaceQueuedWork() = runBlocking {
         val repo = repository()
-        val early = input.copy(ata = at.minusSeconds(21601).toString())
+        val limitSeconds = 23L * 3600
+        val early = input.copy(ata = at.minusSeconds(limitSeconds + 1).toString())
         assertTrue(runCatching { repo.save(flight, early) }.isFailure)
         assertTrue(dao.rows(owner.value!!).isEmpty())
 
         val original = submitted.copy(id = "66666666-6666-6666-6666-666666666666")
         val recorded = flight.copy(arrivalSubmissions = listOf(original))
-        val correction = input.copy(targetSubmissionId = original.id, ata = at.plusSeconds(21600).toString())
+        val correction = input.copy(targetSubmissionId = original.id, ata = at.plusSeconds(limitSeconds).toString())
         repo.save(recorded, correction)
         val queued = dao.rows(owner.value!!).single()
-        assertTrue(runCatching { repo.save(recorded, correction.copy(ata = at.plusSeconds(21601).toString())) }.isFailure)
+        assertTrue(runCatching { repo.save(recorded, correction.copy(ata = at.plusSeconds(limitSeconds + 1).toString())) }.isFailure)
         assertEquals(queued, dao.rows(owner.value!!).single())
         assertEquals(1, scheduled)
     }

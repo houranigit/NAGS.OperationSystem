@@ -174,11 +174,11 @@ public sealed class PortalFlightAccessTests
     }
 
     [Theory]
-    [InlineData(-361, false)]
-    [InlineData(-360, true)]
-    [InlineData(360, true)]
-    [InlineData(361, false)]
-    public async Task Arrival_step_allows_six_elapsed_hours_either_side_of_sta_even_across_dst(int minutes, bool allowed)
+    [InlineData(-1381, false)]
+    [InlineData(-1380, true)]
+    [InlineData(1380, true)]
+    [InlineData(1381, false)]
+    public async Task Arrival_step_allows_23_elapsed_hours_either_side_of_sta_even_across_dst(int minutes, bool allowed)
     {
         var sta = new DateTimeOffset(2026, 3, 8, 6, 0, 0, TimeSpan.Zero);
         var details = Flight(unassigned: false) with { ScheduledArrivalUtc = sta, StationTimeZoneId = "America/Chicago" };

@@ -233,11 +233,11 @@ public sealed class FlightArrivalTests
     }
 
     [Theory]
-    [InlineData(-6)]
+    [InlineData(-23)]
     [InlineData(-3)]
     [InlineData(3)]
-    [InlineData(6)]
-    public void SubmitArrival_AllowsUpToSixHoursBeforeOrAfterSta(int hoursFromSta)
+    [InlineData(23)]
+    public void SubmitArrival_AllowsUpTo23HoursBeforeOrAfterSta(int hoursFromSta)
     {
         var flight = ScheduleFlight();
         var ata = flight.Schedule.Sta!.Value.AddHours(hoursFromSta).ToOffset(TimeSpan.FromHours(3));
@@ -253,10 +253,10 @@ public sealed class FlightArrivalTests
     [Theory]
     [InlineData(-1)]
     [InlineData(1)]
-    public void SubmitArrival_RejectsEvenOneTickBeyondSixHoursWithoutChangingTheFlight(int direction)
+    public void SubmitArrival_RejectsEvenOneTickBeyond23HoursWithoutChangingTheFlight(int direction)
     {
         var flight = ScheduleFlight();
-        var ata = flight.Schedule.Sta!.Value.AddHours(6 * direction).AddTicks(direction);
+        var ata = flight.Schedule.Sta!.Value.AddHours(23 * direction).AddTicks(direction);
         var details = ArrivalDetails.Create(null, ata, TestData.AircraftType(), "HZ-ABC", TestData.Staff(), null).Value;
 
         var result = flight.SubmitArrival(TestData.Staff(), details, Guid.NewGuid(), TestData.Now);

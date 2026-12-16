@@ -78,7 +78,7 @@ class FlightArrivalsRepository(
         val observed = generation
         val normalized = input.normalized()
         val errors = normalized.validationErrors(flight.rowVersion, flight.scheduledArrivalUtc)
-        check(ArrivalInputError.AtaOutsideSchedule !in errors) { "ATA must be within 6 hours before or after STA." }
+        check(ArrivalInputError.AtaOutsideSchedule !in errors) { "ATA must be within 23 hours before or after STA." }
         check(errors.isEmpty()) { "Complete the required arrival fields." }
         check(if (normalized.targetSubmissionId == null) flight.arrivalEditable()
             else validArrivalId(normalized.targetSubmissionId) && flight.canUpdateArrivalSubmission(normalized.targetSubmissionId)) {
