@@ -2,20 +2,18 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
-import { unstable_dev } from "wrangler";
+import { preview } from "vite";
 
 test("server-renders the current scheduling guide", async (t) => {
-  // The built entry imports cloudflare:workers, which needs a Workers runtime.
-  const worker = await unstable_dev("dist/server/index.js", {
-    config: "dist/server/wrangler.json",
-    local: true,
-    port: 0,
+  const server = await preview({
+    preview: { host: "127.0.0.1", port: 0 },
     logLevel: "warn",
-    experimental: { watch: false },
   });
-  t.after(() => worker.stop());
+  t.after(() => server.close());
 
-  const response = await worker.fetch("/", { headers: { accept: "text/html" } });
+  const response = await fetch(server.resolvedUrls.local[0], {
+    headers: { accept: "text/html" },
+  });
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
