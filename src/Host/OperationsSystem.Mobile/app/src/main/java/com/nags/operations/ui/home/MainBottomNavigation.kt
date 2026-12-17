@@ -118,7 +118,7 @@ internal fun MainBottomNavigation(
                                 }
                                 .graphicsLayer { alpha = extra }.padding(start = 6.dp, end = 2.dp),
                                 maxLines = 1, overflow = TextOverflow.Clip,
-                                letterSpacing = (-0.15).sp, fontSize = if (expandedWidth < 306.dp) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.15).sp, fontSize = if (expandedWidth < 306.dp) 11.5.sp else 12.sp, fontWeight = FontWeight.SemiBold,
                                 color = tint, lineHeight = 17.sp)
                         }
                         Spacer(sideGap)

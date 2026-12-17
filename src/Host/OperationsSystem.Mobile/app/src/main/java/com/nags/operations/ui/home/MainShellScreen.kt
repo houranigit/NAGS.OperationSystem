@@ -2,15 +2,14 @@ package com.nags.operations.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -47,7 +46,6 @@ import com.nags.operations.ui.flights.FlightsScreen
 import com.nags.operations.ui.flights.FlightsViewModel
 import com.nags.operations.ui.flights.SharedFlightsScreen
 import kotlin.math.abs
-import kotlinx.coroutines.launch
 
 internal const val MePage = 0
 internal const val StationPage = 1
@@ -79,7 +77,6 @@ fun MainShellScreen(
     val headerFlow = remember(graph, subject) { observeMainHeader(graph) }
     val profile by headerFlow.collectAsStateWithLifecycle(initialValue = MainHeaderState(displayName = displayName))
     val mainPager = key(subject) { rememberPagerState { ProfilePage + 1 } }
-    val pageScope = rememberCoroutineScope()
     var historyOpen by rememberSaveable(subject) { mutableStateOf(false) }
     val page = if (historyOpen) HistoryPage else mainPager.settledPage
     var stationTab by rememberSaveable(subject) { mutableIntStateOf(0) }
@@ -90,9 +87,8 @@ fun MainShellScreen(
         keyboard?.hide()
         focus.clearFocus()
         historyOpen = next == HistoryPage
-        if (!historyOpen && (mainPager.currentPage != next || mainPager.currentPageOffsetFraction != 0f || mainPager.isScrollInProgress)) {
-            pageScope.launch { mainPager.animateScrollToPage(next, animationSpec = tween(280)) }
-        }
+        // A tap picks one destination. Only swipes should travel through neighboring pages.
+        if (!historyOpen) mainPager.requestScrollToPage(next)
     }
 
     @Composable
@@ -218,9 +214,7 @@ fun MainShellScreen(
                 displayName = profile.displayName ?: displayName, unreadNotifications = unread,
                 collapseFraction = navigationScrollState.collapseFraction,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
-                    .scrollable(mainPager, Orientation.Horizontal, enabled = pagingEnabled,
-                        reverseDirection = LocalLayoutDirection.current == LayoutDirection.Ltr,
-                        flingBehavior = rememberDockFling(mainPager)))
+                    .dockSwipes(mainPager, pagingEnabled))
         }
     }
 }
@@ -237,7 +231,7 @@ private fun Modifier.settlePageOnRelease(pager: PagerState): Modifier {
                 withFrameNanos { }
                 withFrameNanos { }
                 if (!pressed && !pager.isScrollInProgress && abs(pager.currentPageOffsetFraction) > .0001f) {
-                    launch { pager.animateScrollToPage(pager.currentPage, animationSpec = tween(180)) }
+                    pager.requestScrollToPage(pager.currentPage)
                 }
             }
     }
@@ -262,26 +256,20 @@ private fun feedForPage(page: Int): FlightFeed? = when (page) {
     else -> null
 }
 
-/**
- * The dock is outside HorizontalPager's pointer detector. Its release must use the current
- * displacement, not the previous page gesture stored by PagerDefaults.flingBehavior.
- */
+// Wait for a real drag even during a pager fling, so a tap still reaches the selected button.
 @Composable
-private fun rememberDockFling(pager: PagerState): FlingBehavior {
+private fun Modifier.dockSwipes(pager: PagerState, enabled: Boolean): Modifier {
     val density = LocalDensity.current.density
-    return remember(pager, density) {
-        object : FlingBehavior {
-            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-                val position = pager.currentPage + pager.currentPageOffsetFraction
-                val destination = dockSnapPage(position, initialVelocity / density)
-                val distance = (destination - position) * pager.layoutInfo.pageSize
-                if (abs(distance) < 0.5f) return 0f
-                var consumed = 0f
-                animate(0f, distance, animationSpec = tween(210, easing = LinearOutSlowInEasing)) { value, _ ->
-                    consumed += scrollBy(value - consumed)
-                }
-                return 0f
-            }
-        }
-    }
+    return draggable(
+        state = rememberDraggableState { pager.dispatchRawDelta(it) },
+        orientation = Orientation.Horizontal,
+        enabled = enabled,
+        reverseDirection = LocalLayoutDirection.current == LayoutDirection.Ltr,
+        onDragStarted = { pager.stopScroll() },
+        onDragStopped = { velocity ->
+            val position = pager.currentPage + pager.currentPageOffsetFraction
+            pager.animateScrollToPage(dockSnapPage(position, velocity / density),
+                animationSpec = tween(210, easing = LinearOutSlowInEasing))
+        },
+    )
 }
