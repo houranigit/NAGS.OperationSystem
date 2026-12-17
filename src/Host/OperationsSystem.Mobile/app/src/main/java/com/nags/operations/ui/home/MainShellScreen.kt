@@ -1,6 +1,7 @@
 package com.nags.operations.ui.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,7 +22,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -77,17 +80,26 @@ fun MainShellScreen(
     val headerFlow = remember(graph, subject) { observeMainHeader(graph) }
     val profile by headerFlow.collectAsStateWithLifecycle(initialValue = MainHeaderState(displayName = displayName))
     val mainPager = key(subject) { rememberPagerState { ProfilePage + 1 } }
+    val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    var entrance by remember(mainPager) { mutableStateOf(Animatable(0f)) }
+    LaunchedEffect(entrance) {
+        if (entrance.value != 0f) entrance.animateTo(0f, tween(220, easing = LinearOutSlowInEasing))
+    }
     var historyOpen by rememberSaveable(subject) { mutableStateOf(false) }
     val page = if (historyOpen) HistoryPage else mainPager.settledPage
     var stationTab by rememberSaveable(subject) { mutableIntStateOf(0) }
     val savedPages = rememberSaveableStateHolder()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    fun selectPage(next: Int) {
+    fun selectPage(next: Int, fromDock: Boolean = false) {
         keyboard?.hide()
         focus.clearFocus()
         historyOpen = next == HistoryPage
-        // A tap picks one destination. Only swipes should travel through neighboring pages.
+        // Animate only the destination's appearance. Never scroll through intervening pages.
+        if (fromDock && next != mainPager.currentPage && motionScale?.scaleFactor != 0f) {
+            entrance = Animatable(if (next > mainPager.currentPage) forward else -forward)
+        }
         if (!historyOpen) mainPager.requestScrollToPage(next)
     }
 
@@ -203,14 +215,19 @@ fun MainShellScreen(
             HorizontalPager(state = mainPager, key = { "$subject:$it" },
                 userScrollEnabled = pagingEnabled, flingBehavior = fling,
                 pageNestedScrollConnection = categoryHandoff,
-                modifier = Modifier.fillMaxSize().nestedScroll(navigationScrollConnection)) { destination ->
+                modifier = Modifier.fillMaxSize().nestedScroll(navigationScrollConnection)
+                    .graphicsLayer {
+                        val offset = entrance.value
+                        alpha = 1f - .75f * abs(offset)
+                        translationX = 12.dp.toPx() * offset
+                    }) { destination ->
                 Destination(destination)
             }
         }
         if (historyOpen) {
             savedPages.SaveableStateProvider("$subject:history") { Destination(HistoryPage) }
         } else if (!searching) {
-            MainBottomNavigation(selectedPage = mainPager.currentPage, onSelectPage = ::selectPage,
+            MainBottomNavigation(selectedPage = mainPager.currentPage, onSelectPage = { selectPage(it, fromDock = true) },
                 displayName = profile.displayName ?: displayName, unreadNotifications = unread,
                 collapseFraction = navigationScrollState.collapseFraction,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
