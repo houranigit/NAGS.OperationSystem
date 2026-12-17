@@ -1,0 +1,23 @@
+<resources>
+    <string name="dock_me">Me</string>
+    <string name="dock_profile">Profile</string>
+    <string name="dock_non_flights">Non-Flights</string>
+    <string name="dock_requests">Requests</string>
+    <string name="profile_history_title">Work history</string>
+    <string name="profile_logout_title">Log out</string>
+    <string name="profile_synced">Synced</string>
+    <string name="profile_review_count">%1$d to review</string>
+    <string name="profile_pending_count">%1$d pending</string>
+    <string name="requests_you">You</string>
+    <string name="requests_to_you">you</string>
+    <string name="requests_everyone">All station employees</string>
+    <string name="picker_selected">%1$d selected</string>
+    <string name="picker_available">%1$d available</string>
+    <string name="picker_search">Search employees</string>
+    <string name="picker_matches">%1$d matches</string>
+    <string name="picker_clear">Clear search</string>
+    <plurals name="request_other_recipients">
+        <item quantity="one">and %1$d other</item>
+        <item quantity="other">and %1$d others</item>
+    </plurals>
+</resources>

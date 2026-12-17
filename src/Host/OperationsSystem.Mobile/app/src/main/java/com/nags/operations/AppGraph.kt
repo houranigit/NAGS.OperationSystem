@@ -87,7 +87,7 @@ class AppGraph private constructor(context: Context) {
     val operationsApi: OperationsApi = OperationsApi(tokenStore, httpClient)
     private val notificationsApi: NotificationsApi = NotificationsApi(tokenStore, httpClient)
     val notificationPreferences = NotificationPreferencesRepository(context.applicationContext, tokenStore, notificationsApi)
-    private val sharedCatalogsApi = SharedCatalogsApi(tokenStore, httpClient)
+    internal val sharedCatalogsApi = SharedCatalogsApi(tokenStore, httpClient)
     private val database = NotificationsDatabase.get(context.applicationContext)
     private val catalogDatabase = CatalogDatabase.get(context.applicationContext)
 

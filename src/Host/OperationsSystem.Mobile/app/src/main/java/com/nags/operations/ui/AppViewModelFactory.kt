@@ -6,6 +6,8 @@ import com.nags.operations.AppGraph
 import com.nags.operations.data.FlightDiscoverySource
 import com.nags.operations.ui.account.AccountViewModel
 import com.nags.operations.ui.flights.FlightsViewModel
+import com.nags.operations.ui.flights.FlightFeed
+import com.nags.operations.ui.flights.FlightFeedReader
 import com.nags.operations.ui.flights.SharedFlightsViewModel
 import com.nags.operations.ui.login.LoginViewModel
 import com.nags.operations.ui.notifications.NotificationsViewModel
@@ -41,7 +43,17 @@ class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Facto
         }
     }
 
-    private fun flights(source: FlightDiscoverySource? = null) = FlightsViewModel(
+    fun forFeed(feed: FlightFeed): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            require(modelClass == FlightsViewModel::class.java)
+            val reader = FlightFeedReader(feed, graph.flightsRepository, graph.discoveryFlights,
+                graph.tokenStore::getCacheSessionSubject)
+            return flights(reader = reader) as T
+        }
+    }
+
+    private fun flights(source: FlightDiscoverySource? = null, reader: FlightFeedReader? = null) = FlightsViewModel(
         graph.flightsRepository, graph.authRepository, graph.networkMonitor, graph.sharedCatalogsRepository, graph.flightArrivals, graph.flightDepartures,
         graph.tokenStore.displayNameFlow, graph.departureSignaturePreviews::load, graph.flightCancellations,
         graph.flightServices, graph::loadServiceAttachment, graph::loadPendingServiceAttachment, graph::saveFlightOperationBatch,
@@ -53,10 +65,15 @@ class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Facto
         loadPendingReturnToRampAttachment = graph::loadPendingReturnToRampAttachment,
         pendingFlightResources = graph.pendingFlightResources,
         stageFlightResources = graph::stageFlightResources,
-        sourcePage = if (source == null) null else { page, size, query ->
+        operationTypes = graph.sharedCatalogsApi::operationTypes,
+        sourcePage = if (reader != null) { _, _, _ ->
+            checkNotNull(reader.read(cached = false)) { "Flight data is unavailable." }
+        } else if (source == null) null else { page, size, query ->
             graph.discoveryFlights.page(source, query.orEmpty(), page, size)
         },
-        sourceCachedPage = if (source == null) null else { page, size, query ->
+        sourceCachedPage = if (reader != null) { _, _, _ ->
+            reader.read(cached = true)
+        } else if (source == null) null else { page, size, query ->
             graph.discoveryFlights.cachedPage(source, query.orEmpty(), page, size)
         },
     )

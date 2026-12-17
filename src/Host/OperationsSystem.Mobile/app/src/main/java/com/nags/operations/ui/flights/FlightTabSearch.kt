@@ -99,6 +99,7 @@ internal fun FlightTabSearchHeader(
     showDividers: Boolean = true,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onSearchBoundsChanged: (Rect) -> Unit = {},
+    trailing: (@Composable () -> Unit)? = null,
     tabs: @Composable () -> Unit,
 ) {
     val transition = updateTransition(isSearchOpen, label = "Flight search")
@@ -135,16 +136,21 @@ internal fun FlightTabSearchHeader(
         if (showDividers) HorizontalDivider(color = foreground.copy(alpha = 0.1f))
         BoxWithConstraints(Modifier.fillMaxWidth().height(collapsedHeight + (48.dp - collapsedHeight) * progress)) {
             if (showDividers) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = foreground.copy(alpha = 0.1f))
+            val trailingSpace = if (trailing != null) 48.dp * (1f - progress) else 0.dp
             val controlWidth = 48.dp + (maxWidth - 32.dp - 48.dp) * progress
             val tabPlacement = if (searchAtPhysicalRight) {
                 Modifier.align(AbsoluteAlignment.BottomLeft).fillMaxWidth().absolutePadding(right = 72.dp)
             } else {
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(end = 72.dp)
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(end = 72.dp + trailingSpace)
             }
             val searchPlacement = if (searchAtPhysicalRight) {
                 Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = 16.dp)
             } else {
-                Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)
+                Modifier.align(Alignment.CenterEnd).padding(end = 16.dp + trailingSpace)
+            }
+            if (trailing != null && !isSearchOpen) {
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)
+                    .graphicsLayer { alpha = 1f - progress }) { trailing() }
             }
             Box(tabPlacement
                 .graphicsLayer { alpha = 1f - progress }
@@ -155,6 +161,7 @@ internal fun FlightTabSearchHeader(
                 Box(Modifier.weight(1f).height(48.dp).clipToBounds()
                     .onGloballyPositioned { onSearchBoundsChanged(it.boundsInWindow()) }) {
                     Box(Modifier.fillMaxSize().padding(horizontal = 6.dp * (1f - progress), vertical = 6.dp)
+                        .graphicsLayer { alpha = if (trailing == null) 1f else progress }
                         .background(searchSurface, RoundedCornerShape(24.dp)))
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         if (isSearchOpen) {

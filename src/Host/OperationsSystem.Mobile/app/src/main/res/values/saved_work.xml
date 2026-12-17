@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hub_search_ready">Available for offline search</string>
+    <string name="hub_ready">Offline data ready</string>
+    <string name="hub_last_sync">Last sync · %1$s</string>
+    <string name="hub_last_event">Last event · %1$s</string>
+    <string name="hub_view_all">View all</string>
+    <string name="hub_show_less">Show less</string>
+    <string name="hub_review">Review</string>
+    <string name="hub_adhoc_create">New Ad Hoc</string>
+    <string name="hub_nonflight_create">New non-flight</string>
+    <string name="hub_adhoc_edit">Ad Hoc edit</string>
+    <string name="hub_nonflight_edit">Non-flight edit</string>
+    <string name="hub_arrival">Arrival</string>
+    <string name="hub_departure">Departure</string>
+    <string name="hub_resources">Resources</string>
+    <string name="hub_service">Service</string>
+    <string name="hub_task">Task</string>
+    <string name="hub_major">Major task</string>
+    <string name="hub_minor">Minor task</string>
+    <string name="hub_return">Return to ramp</string>
+    <string name="hub_numbered_return">Return to ramp #%1$d</string>
+    <string name="hub_cancel">Cancellation</string>
+    <string name="hub_resource_wait">Waiting for the work order to be created before uploading resources.</string>
+    <string name="hub_wait">Saved on this device. Waiting to upload.</string>
+    <string name="hub_check">Compare the saved change with the latest online record.</string>
+    <string name="hub_locked">An earlier upload is still unconfirmed. Keep the local change until its outcome is known.</string>
+    <string name="hub_discard_combined">Discard this saved change? For a combined save, this removes every section saved together. Online records stay unchanged.</string>
+    <string name="hub_discard_new">Discard this new order, including its saved work and media on this device? Online records stay unchanged.</string>
+    <string name="hub_discard_title">Discard saved change?</string>
+</resources>

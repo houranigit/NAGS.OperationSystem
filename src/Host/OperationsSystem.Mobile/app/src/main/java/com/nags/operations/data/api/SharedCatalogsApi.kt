@@ -1,6 +1,8 @@
 package com.nags.operations.data.api
 
 import com.nags.operations.data.ApiException
+import com.nags.operations.data.api.HttpClientFactory.bodyOrThrow
+import kotlinx.serialization.Serializable
 import com.nags.operations.data.SharedCatalog
 import com.nags.operations.data.StaffCatalogItem
 import com.nags.operations.data.StationStaffCatalogSnapshot
@@ -13,9 +15,15 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 
+@Serializable
+data class OperationTypeOption(val id: String, val name: String)
+
 /** Uses the current API server's canonical, permission-checked MasterData options routes. */
 class SharedCatalogsApi internal constructor(private val client: HttpClient) {
     constructor(tokenStore: TokenStore, client: HttpClient = HttpClientFactory.create(tokenStore)) : this(client)
+
+    suspend fun operationTypes(): List<OperationTypeOption> =
+        client.get(HttpClientFactory.url("api/v1/masterdata/operation-types/options")).bodyOrThrow()
 
     suspend fun catalog(kind: SharedCatalog): String {
         val response = client.get(HttpClientFactory.url(kind.endpointPath)) {

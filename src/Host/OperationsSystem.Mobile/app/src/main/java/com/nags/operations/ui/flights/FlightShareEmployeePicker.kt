@@ -1,68 +1,48 @@
 package com.nags.operations.ui.flights
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nags.operations.R
+import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.StaffCatalogItem
 import com.nags.operations.ui.components.InitialsAvatarStack
+import com.nags.operations.ui.components.customerDisplayName
 import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
-import kotlinx.coroutines.flow.first
 
 internal data class FlightShareEmployeeGroup(val letter: String, val employees: List<StaffCatalogItem>)
 
@@ -98,197 +78,139 @@ internal fun flightShareEmployeeGroups(stationStaff: List<StaffCatalogItem>, sta
         }
 }
 
-/** Search and selected recipients stay fixed above the independently scrolling contact list. */
+/** Invite and Share have separate eligibility and submission rules, but the same employee chooser. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FlightShareEmployeePicker(
-    stationStaff: List<StaffCatalogItem>,
-    stationId: String,
+internal fun EmployeePickerSheet(
+    flight: FlightDetail,
+    staff: List<StaffCatalogItem>,
     selected: Set<String>,
-    search: String,
-    onSearchChange: (String) -> Unit,
     onToggle: (String) -> Unit,
+    onDismiss: () -> Unit,
     enabled: Boolean,
-    modifier: Modifier = Modifier,
-    listViewportModifier: Modifier = Modifier,
-    onSearchFocusChanged: (Boolean) -> Unit = {},
-    onSearchBoundsChanged: (Rect) -> Unit = {},
+    busy: Boolean,
+    action: String,
+    canSubmit: Boolean,
+    onSubmit: () -> Unit,
+    onRefresh: (() -> Unit)? = null,
+    available: Set<String>? = null,
+    message: String? = null,
+    onMessage: (String) -> Unit = {},
+    notice: @Composable ColumnScope.() -> Unit = {},
 ) {
-    val ground = flightPickerPageBackground()
+    val inviting = message == null
+    val title = stringResource(if (inviting) R.string.flights_invite_employees else R.string.flight_share_title)
+    var search by rememberSaveable(flight.id) { mutableStateOf("") }
     val locale = LocalLocale.current.platformLocale
-    val groups = remember(stationStaff, stationId, search, locale) {
-        flightShareEmployeeGroups(stationStaff, stationId, search, locale)
+    val rows = remember(staff, search, flight.stationId, locale) {
+        flightShareEmployeeGroups(staff, flight.stationId, search, locale).flatMap { it.employees }
     }
-    val groupIndexes = remember(groups) {
-        var next = 0
-        groups.associate { group -> group.letter to next.also { next += 1 + group.employees.size } }
-    }
+    val isBusy by rememberUpdatedState(busy)
+    val state = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { !isBusy || it != SheetValue.Hidden },
+    )
     val list = rememberLazyListState()
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(search) { list.scrollToItem(0) }
-    val currentLetter by remember(list, groupIndexes) {
-        derivedStateOf { groupIndexes.entries.lastOrNull { it.value <= list.firstVisibleItemIndex }?.key }
-    }
-    Column(modifier.background(ground)) {
-        val findEmployees = stringResource(R.string.flight_share_find_employee)
-        FlightTabSearchHeader(isSearchOpen = true, query = search, onQueryChange = onSearchChange,
-            onOpenSearch = {}, onCloseSearch = {}, modifier = Modifier.fillMaxWidth(),
-            searchDescription = findEmployees, placeholder = findEmployees,
-            showCloseButton = false, autoFocusOnOpen = false, interactionEnabled = enabled,
-            onSearchFocusChanged = onSearchFocusChanged, onSearchBoundsChanged = onSearchBoundsChanged,
-            showDividers = false, searchSurface = flightPickerCardBackground(), tabs = {})
-        if (selected.isNotEmpty()) FlightShareSelectedEmployees(
-            stationStaff = stationStaff.filter { it.stationId.equals(stationId, true) }, selected = selected,
-            onRemove = onToggle, enabled = enabled,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
-                .background(flightPickerCardBackground(), RoundedCornerShape(20.dp)))
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).then(listViewportModifier)) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                if (groups.isEmpty()) item(key = "no-employees", contentType = "empty") {
-                    Text(stringResource(R.string.flight_share_no_employees), Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                groups.forEach { group ->
-                    item(key = "letter:${group.letter}", contentType = "letter") {
-                        Text(group.letter, Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 6.dp)
-                            .semantics { heading() }, style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = state,
+        dragHandle = null, containerColor = colors.background, sheetGesturesEnabled = !busy,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.83f).imePadding()) {
+            Column(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 12.dp).padding(top = 7.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(36.dp, 4.dp).background(colors.outlineVariant, CircleShape))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss, enabled = !busy) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.account_back))
                     }
-                    itemsIndexed(group.employees, key = { _, employee -> "employee:${employee.id}" },
-                        contentType = { _, _ -> "employee" }) { index, employee ->
-                        val first = index == 0
-                        val last = index == group.employees.lastIndex
-                        val panelShape = RoundedCornerShape(
-                            topStart = if (first) 20.dp else 0.dp, topEnd = if (first) 20.dp else 0.dp,
-                            bottomStart = if (last) 20.dp else 0.dp, bottomEnd = if (last) 20.dp else 0.dp)
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                            .clip(panelShape).background(flightPickerCardBackground())) {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                .toggleable(value = employee.id in selected, enabled = enabled, role = Role.Checkbox,
-                                    onValueChange = { onToggle(employee.id) })
-                                .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.clearAndSetSemantics { }) {
-                                    InitialsAvatarStack(listOf(employee.fullName), avatarSize = 32.dp, colorOffset = employee.id.hashCode())
-                                }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(employee.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
-                                        fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(employee.manpowerTypeName.ifBlank { employee.employeeId },
-                                        style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, lineHeight = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                                FlightPickerSelectionMark(employee.id in selected, enabled)
-                            }
-                            if (!last) HorizontalDivider(Modifier.padding(start = 60.dp, end = 12.dp), thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    if (onRefresh != null) IconButton(onClick = onRefresh, enabled = enabled) {
+                        Icon(Icons.Outlined.Refresh, stringResource(R.string.flights_invite_refresh), Modifier.size(20.dp))
+                    } else Spacer(Modifier.size(48.dp))
+                }
+                Text(listOfNotNull(flight.flightNumber?.takeIf { it.isNotBlank() }, customerDisplayName(flight.customerName))
+                    .joinToString(" · "), fontSize = 13.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                PickerField(search, { search = it.take(100) }, enabled = !busy)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(if (search.isBlank()) R.string.picker_available else R.string.picker_matches, rows.size),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(if (!inviting && selected.isEmpty()) stringResource(R.string.requests_everyone)
+                        else stringResource(R.string.picker_selected, selected.size),
+                        style = MaterialTheme.typography.bodySmall, color = colors.primary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { notice() }
+            LazyColumn(Modifier.weight(1f).padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(17.dp))
+                .background(colors.surface), state = list) {
+                if (rows.isEmpty() && !busy) item {
+                    Text(stringResource(if (inviting && search.isEmpty()) R.string.flights_invite_empty else R.string.flight_share_no_employees),
+                        Modifier.fillMaxWidth().padding(16.dp), color = colors.onSurfaceVariant, fontSize = 14.sp)
+                }
+                itemsIndexed(rows, key = { _, person -> person.id }) { index, person ->
+                    val checked = person.id in selected
+                    val allowed = available == null || person.id in available
+                    val selectable = enabled && (allowed || checked)
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), thickness = 0.7.dp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).toggleable(checked, selectable, Role.Checkbox) {
+                        onToggle(person.id)
+                    }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InitialsAvatarStack(listOf(person.fullName), avatarSize = 32.dp, colorOffset = person.id.hashCode(),
+                            flightPalette = true)
+                        Column(Modifier.weight(1f)) {
+                            Text(person.fullName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp,
+                                color = if (checked) colors.primary else colors.onSurface)
+                            if (person.manpowerTypeName.isNotBlank()) Text(customerDisplayName(person.manpowerTypeName),
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            if (!allowed) Text(stringResource(R.string.flights_invite_unavailable),
+                                style = MaterialTheme.typography.labelSmall, color = colors.error)
                         }
+                        Checkbox(checked, onCheckedChange = null, enabled = selectable)
                     }
                 }
             }
-            FlightListIndex(groups.map { it.letter }, currentLetter, enabled) { letter ->
-                focus.clearFocus()
-                keyboard?.hide()
-                list.requestScrollToItem(groupIndexes.getValue(letter))
-            }
-        }
-    }
-}
-
-/** The same selected-avatar tiles serve the picker strip and five-column message-page recipient group. */
-@Composable
-internal fun FlightShareSelectedEmployees(
-    stationStaff: List<StaffCatalogItem>,
-    selected: Set<String>,
-    onRemove: (String) -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onAdd: (() -> Unit)? = null,
-    wrap: Boolean = false,
-) {
-    if (selected.isEmpty() && onAdd == null) return
-    val byId = remember(stationStaff) { stationStaff.associateBy { it.id } }
-    val fallback = stringResource(R.string.flight_share_employee)
-    if (wrap) {
-        val slots = buildList<String?> {
-            if (onAdd != null) add(null)
-            addAll(selected)
-        }
-        Column(modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            slots.chunked(5).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    // Empty trailing slots retain the same column alignment on the final row.
-                    repeat(5) { column ->
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (column < row.size) {
-                                val id = row[column]
-                                if (id == null) onAdd?.let { FlightShareAddEmployeesTile(it, enabled) }
-                                else FlightShareSelectedEmployeeTile(byId[id]?.fullName?.takeIf { it.isNotBlank() } ?: fallback,
-                                    id, enabled, onRemove = { onRemove(id) })
-                            }
-                        }
-                    }
+            Column(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (message != null) PickerField(message, onMessage, enabled = enabled, isMessage = true)
+                Button(onClick = onSubmit, enabled = canSubmit, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text(action, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-    } else {
-        val orderedIds = selected.toList()
-        val selectedList = rememberLazyListState()
-        var previousIds by remember { mutableStateOf(orderedIds.toSet()) }
-        LaunchedEffect(orderedIds) {
-            val added = orderedIds.lastOrNull { it !in previousIds }
-            previousIds = orderedIds.toSet()
-            if (added != null) {
-                // Wait for the new tile's layout; removals and unrelated recompositions never reposition the strip.
-                val itemCount = orderedIds.size + if (onAdd != null) 1 else 0
-                snapshotFlow { selectedList.layoutInfo.totalItemsCount }.first { it >= itemCount }
-                selectedList.animateScrollToItem(orderedIds.indexOf(added))
-            }
-        }
-        LazyRow(modifier, state = selectedList, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(orderedIds, key = { it }) { id ->
-                FlightShareSelectedEmployeeTile(byId[id]?.fullName?.takeIf { it.isNotBlank() } ?: fallback,
-                    id, enabled, onRemove = { onRemove(id) })
-            }
-            if (onAdd != null) item(key = "add-employees") { FlightShareAddEmployeesTile(onAdd, enabled) }
-        }
     }
 }
 
 @Composable
-private fun FlightShareSelectedEmployeeTile(name: String, id: String, enabled: Boolean, onRemove: () -> Unit) {
-    val remove = stringResource(R.string.flight_share_remove_employee, name)
-    val firstName = remember(name) { name.trim().split(Regex("[\\p{Z}\\s]+"), limit = 2).firstOrNull().orEmpty() }
-    Column(Modifier.width(60.dp).clickable(enabled = enabled, role = Role.Button, onClickLabel = remove, onClick = onRemove)
-        .padding(vertical = 4.dp).semantics(mergeDescendants = true) { contentDescription = remove },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.size(44.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-            InitialsAvatarStack(listOf(name), avatarSize = 40.dp, colorOffset = id.hashCode(), modifier = Modifier.clearAndSetSemantics { })
-            Box(Modifier.align(Alignment.TopEnd).size(18.dp)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
-                .border(2.dp, flightPickerCardBackground(), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Close, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.surface)
+private fun PickerField(value: String, onValueChange: (String) -> Unit, enabled: Boolean, isMessage: Boolean = false) {
+    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val label = stringResource(if (isMessage) R.string.flight_share_message else R.string.picker_search)
+    val expanded = isMessage && (focused || value.isNotEmpty())
+    BasicTextField(value = value, onValueChange = onValueChange, singleLine = !isMessage, maxLines = if (isMessage) 4 else 1,
+        enabled = enabled, textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface, fontSize = 16.sp),
+        cursorBrush = SolidColor(colors.primary), modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = label },
+        keyboardOptions = KeyboardOptions(imeAction = if (isMessage) ImeAction.Default else ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        decorationBox = { inner ->
+            Row(Modifier.fillMaxWidth().background(colors.background, RoundedCornerShape(if (expanded) 17.dp else 22.dp))
+                .heightIn(min = if (expanded) 84.dp else 44.dp).padding(start = 14.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (isMessage) Icons.Outlined.Edit else Icons.Outlined.Search, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+                Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    if (value.isEmpty()) Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    inner()
+                }
+                if (value.isNotEmpty() && !isMessage) IconButton(onClick = { onValueChange("") }, enabled = enabled) {
+                    Icon(Icons.Outlined.Close, stringResource(R.string.picker_clear), Modifier.size(18.dp))
+                }
             }
-        }
-        Text(firstName, modifier = Modifier.clearAndSetSemantics { }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
-private fun FlightShareAddEmployeesTile(onAdd: () -> Unit, enabled: Boolean) {
-    val label = stringResource(R.string.flight_share_add_employees)
-    Column(Modifier.width(60.dp).clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onAdd)
-        .padding(vertical = 4.dp).semantics(mergeDescendants = true) { contentDescription = label },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp).background(FlightPickerActionGreen.copy(alpha = if (enabled) 1f else 0.38f), CircleShape),
-                contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(22.dp), tint = Color.White)
-            }
-        }
-        Text(stringResource(R.string.flight_share_add_label), modifier = Modifier.clearAndSetSemantics { }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp, lineHeight = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface)
-    }
+        })
 }

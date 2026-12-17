@@ -8,12 +8,12 @@ val BrandRedDark = Color(0xFF5A0E0E)
 val BrandRedLight = Color(0xFFA52828)
 val BrandRedTint = Color(0xFFFFE9E9)
 
-// Neutral surfaces tuned to the brand red so cards never look cold.
-val SurfaceWarm = Color(0xFFFFFAFA)
-val SurfaceMuted = Color(0xFFF6EDED)
-val OutlineSoft = Color(0xFFE3D5D5)
-val OnSurfacePrimary = Color(0xFF1A1416)
-val OnSurfaceSecondary = Color(0xFF5C4B4D)
+// Shared list background, controls and text on light surfaces.
+val SurfaceWarm = Color(0xFFF3F5F8)
+val SurfaceMuted = Color(0xFFF5F7FA)
+val OutlineSoft = Color(0xFFE0E5EC)
+val OnSurfacePrimary = Color(0xFF161B25)
+val OnSurfaceSecondary = Color(0xFF5C6572)
 
 // Semantic accents kept consistent with the portal's status colors.
 val AccentBlue = Color(0xFF1E5BB8)

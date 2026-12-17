@@ -1,0 +1,23 @@
+<resources>
+    <string name="feed_my_flights">My Flights</string>
+    <string name="feed_non_flights">Non Flights</string>
+    <string name="feed_no_date">No scheduled date</string>
+    <string name="feed_search">Flight or customer</string>
+    <string name="feed_all">All</string>
+    <string name="feed_filters">Filters</string>
+    <string name="feed_reset">Reset</string>
+    <string name="feed_clear">Clear</string>
+    <string name="feed_results">Show results (%1$d)</string>
+    <string name="feed_operation">Operation type</string>
+    <string name="feed_my_role">My role</string>
+    <string name="feed_assigned">Assigned to me</string>
+    <string name="feed_created">Created by me</string>
+    <string name="feed_sync">Sync status</string>
+    <string name="feed_status">Flight status</string>
+    <string name="feed_operation_unavailable">Operation types unavailable</string>
+    <string name="feed_clear_search_and_filters">Clear search and filters</string>
+    <string name="feed_no_results">No matching results</string>
+    <string name="feed_no_scheduled">No scheduled flights</string>
+    <string name="feed_me_empty_hint">You’ll see flights assigned to you and any AdHoc flights or non-flights you create.</string>
+    <string name="feed_adhoc">Ad Hoc</string>
+</resources>

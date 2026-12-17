@@ -6,6 +6,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.nags.operations.ui.flights.LocalFlightUserId
+import com.nags.operations.ui.flights.ExistingFlightPage
+import com.nags.operations.ui.flights.FlightsScreen
+import com.nags.operations.ui.flights.FlightsViewModel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -160,7 +163,7 @@ fun OperationsApp() {
         composable(Routes.Flights) {
             MainShellScreen(graph = graph, factory = factory, subject = subject,
                 onCreateAdHoc = { navController.navigate(Routes.AdHoc) { launchSingleTop = true } },
-                onOpenAccount = { navController.navigate(Routes.Account) { launchSingleTop = true } },
+                onOpenNotifications = { navController.navigate(Routes.Notifications) { launchSingleTop = true } },
                 onOpenSyncCenter = { navController.navigate(Routes.SyncCenter) { launchSingleTop = true } },
                 onOpenPassword = { navController.navigate(Routes.Password) { launchSingleTop = true } },
                 onOpenNotificationSettings = { navController.navigate(Routes.NotificationSettings) { launchSingleTop = true } },
@@ -207,8 +210,26 @@ fun OperationsApp() {
         }
         composable(Routes.SyncCenter) {
             val model: SyncCenterViewModel = viewModel(key = "sync:$subject", factory = factory)
+            var reviewing by rememberSaveable(subject) { mutableStateOf(false) }
+            var reviewId by rememberSaveable(subject) { mutableStateOf<String?>(null) }
+            var section by rememberSaveable(subject) { mutableStateOf<String?>(null) }
             SyncCenterScreen(viewModel = model, onBack = { navController.popBackStack() },
-                onOpenAdHoc = { id -> navController.navigate("adhoc-edit/$id") }, onReviewFlight = ::openFlightReview)
+                onOpenAdHoc = { id -> navController.navigate("adhoc-edit/$id") },
+                onReviewFlight = { id, target ->
+                    if (ExistingFlightPage.fromKey(target) != null) openFlightReview(id, target)
+                    else {
+                        reviewId = id
+                        section = target
+                        reviewing = true
+                    }
+                })
+            if (reviewing) {
+                val reviewModel: FlightsViewModel = viewModel(key = "sync-flight:$subject", factory = factory)
+                FlightsScreen(viewModel = reviewModel, customFeed = { _, _, _ -> }, onOpenExistingFlight = ::openFlightReview,
+                    externalPendingFlightId = reviewId, externalPendingNavigationKey = section,
+                    onExternalPendingHandled = { reviewId = null; section = null },
+                    onExternalReviewClosed = { reviewing = false })
+            }
         }
         composable(Routes.AdHoc) {
             AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, onOpenExistingFlight = ::openFlightReview)
@@ -217,7 +238,6 @@ fun OperationsApp() {
             AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, onOpenExistingFlight = ::openFlightReview,
                 flightId = entry.arguments?.getString("flightId"))
         }
-        // Retain the previous inbox destination for restored navigation stacks.
         composable(Routes.Notifications) {
             val model: NotificationsViewModel = viewModel(key = "notifications:$subject", factory = factory)
             NotificationsScreen(viewModel = model, onBack = { navController.popBackStack() },

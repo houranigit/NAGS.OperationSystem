@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
@@ -39,29 +40,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.outlined.Delete
+import com.nags.operations.ui.account.ProfilePageHeader
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
-import com.nags.operations.ui.components.FeedDateHeading
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -69,20 +64,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -108,7 +101,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.nags.operations.R
-import com.nags.operations.ui.flights.FlightFormGround
 import com.nags.operations.ui.theme.isDark
 import com.nags.operations.data.notifications.NotificationDto
 import com.nags.operations.data.notifications.NotificationOpenRequest
@@ -166,42 +158,16 @@ fun NotificationsScreen(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Scaffold(
             topBar = {
-                if (embedded) {
-                    NotificationsTabHeader(
-                        clearEnabled = state.items.isNotEmpty() && !state.isArchivingAll,
-                        onClear = { confirmClear = true },
-                    )
-                } else TopAppBar(
-                    expandedHeight = 56.dp,
-                    windowInsets = TopAppBarDefaults.windowInsets,
-                    title = { Text(stringResource(R.string.notifications_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                        fontWeight = FontWeight.SemiBold) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.notifications_back))
-                        }
-                    },
-                    actions = {
-                        NotificationDeleteAllButton(stringResource(R.string.notifications_delete_all_messages),
-                            onClick = { confirmClear = true }, enabled = state.items.isNotEmpty() && !state.isArchivingAll,
-                            modifier = Modifier.padding(end = 16.dp))
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = notificationInk(),
-                        navigationIconContentColor = notificationInk(),
-                        actionIconContentColor = notificationDeleteTextColor(),
-                    ),
-                )
+                ProfilePageHeader(stringResource(R.string.inbox_heading), onBack) {
+                    NotificationDeleteAllButton(stringResource(R.string.inbox_delete_all),
+                        onClick = { confirmClear = true },
+                        enabled = state.items.isNotEmpty() && !state.isArchivingAll)
+                }
             },
-            containerColor = FlightFormGround,
+            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = if (embedded) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                if (!embedded) HorizontalDivider(color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-                    MaterialTheme.colorScheme.outlineVariant else Color(0xFFE3E6EB))
                 val listState = rememberLazyListState()
                 NotificationList(state, viewModel, listState,
                     embedded = embedded, bottomContentPadding = bottomContentPadding,
@@ -238,28 +204,10 @@ private fun NotificationDeleteAllButton(
 ) {
     TextButton(onClick = onClick, enabled = enabled, modifier = modifier,
         colors = ButtonDefaults.textButtonColors(contentColor = notificationDeleteTextColor())) {
-        Text(text, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+        Icon(Icons.Outlined.Delete, null, Modifier.size(17.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun NotificationsTabHeader(clearEnabled: Boolean, onClear: () -> Unit) {
-    val foreground = MaterialTheme.colorScheme.onSurface
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-        HorizontalDivider(color = foreground.copy(alpha = 0.1f))
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = foreground.copy(alpha = 0.1f))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.notifications_title),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f))
-                NotificationDeleteAllButton(stringResource(R.string.notifications_delete_all_messages), onClear, enabled = clearEnabled)
-            }
-        }
     }
 }
 
@@ -324,14 +272,14 @@ private fun NotificationList(
                         onRetry = { viewModel.refresh(userInitiated = true) })
                 }
                 state.items.isEmpty() -> Box(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center,
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter,
                 ) {
-                    EmptyState(icon = Icons.Default.DoneAll, title = stringResource(R.string.notifications_empty_title),
+                    EmptyState(icon = Icons.Outlined.NotificationsNone, title = stringResource(R.string.notifications_empty_title),
                         message = stringResource(R.string.notifications_empty_body))
                 }
                 else -> LazyColumn(state = listState,
-                    contentPadding = PaddingValues(bottom = bottomContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxSize()) {
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = bottomContentPadding),
+                    verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxSize()) {
                     state.error?.let { message ->
                         item(key = "refresh-error") {
                             InlineNotice(message, kind = InlineNoticeKind.Error,
@@ -339,9 +287,12 @@ private fun NotificationList(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                         }
                     }
-                    items(rows, key = { it.key }, contentType = { if (it is NotificationFeedRow.Heading) "heading" else "notification" }) { row ->
+                    items(rows, key = { it.key }, contentType = {
+                        if (it is NotificationFeedRow.Heading) "heading" else "notification"
+                    }) { row ->
                         when (row) {
-                            is NotificationFeedRow.Heading -> FeedDateHeading(row.label)
+                            is NotificationFeedRow.Heading -> Text(row.label, Modifier.padding(start = 3.dp, top = 7.dp),
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             is NotificationFeedRow.Item -> NotificationCard(row.notification, now,
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160),
                                     placementSpec = spring(dampingRatio = 1f, stiffness = 450f)),
@@ -382,7 +333,9 @@ private fun NotificationCard(notification: NotificationDto, now: Instant, isNew:
     val scope = rememberCoroutineScope()
     var deleteRequested by remember(notification.id) { mutableStateOf(false) }
     val deleteLabel = stringResource(R.string.notifications_delete_accessibility)
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RectangleShape)) {
+    val shape = RoundedCornerShape(17.dp)
+    BoxWithConstraints(modifier.fillMaxWidth().clip(shape)
+        .border(.6.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
         val width = constraints.maxWidth.toFloat()
         val actionWidth = with(LocalDensity.current) { 80.dp.toPx() }
         val swipe = remember(notification.id, width, actionWidth) {
@@ -429,16 +382,17 @@ private fun NotificationCard(notification: NotificationDto, now: Instant, isNew:
         }
         val offset = swipe.requireOffset()
         val busy = deleteRequested || archiving
-        Box(Modifier.matchParentSize().background(FlightFormGround), contentAlignment = Alignment.CenterEnd) {
-            if (offset < -1f) Box(Modifier.width(80.dp), contentAlignment = Alignment.Center) {
-                Button(onClick = requestDelete, enabled = !busy,
-                    modifier = Modifier.width(64.dp).height(34.dp), shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NotificationDeleteRed, contentColor = Color.White,
-                        disabledContainerColor = NotificationDeleteRed.copy(alpha = 0.65f), disabledContentColor = Color.White),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = LoadingIndicatorGray, strokeWidth = 2.dp)
-                    else Text(stringResource(R.string.notifications_delete), style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (offset < -1f) Box(Modifier.matchParentSize().background(NotificationDeleteRed),
+            contentAlignment = Alignment.CenterEnd) {
+            Column(Modifier.width(80.dp).fillMaxHeight()
+                .clickable(enabled = !busy, role = Role.Button, onClick = requestDelete),
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                else {
+                    Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp), tint = Color.White)
+                    Text(stringResource(R.string.notifications_delete), style = MaterialTheme.typography.bodySmall,
+                        color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -448,12 +402,12 @@ private fun NotificationCard(notification: NotificationDto, now: Instant, isNew:
                 flingBehavior = fling)
             .semantics { customActions = listOf(CustomAccessibilityAction(deleteLabel) { requestDelete(); true }) }
             .background(if (isNew) notificationUnreadFill() else MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            .heightIn(min = 82.dp).padding(horizontal = 13.dp, vertical = 15.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
             val appearance = notificationAppearance(notification.kind)
             val baseAccent = Color(appearance.accentArgb)
             val accent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) lerp(baseAccent, Color.White, 0.45f) else baseAccent
-            Box(Modifier.size(40.dp).background(accent.copy(alpha = 0.1f), RoundedCornerShape(20.dp)),
+            Box(Modifier.size(37.dp).background(accent.copy(alpha = 0.1f), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center) {
                 Icon(painterResource(appearance.iconResource), contentDescription = null,
                     tint = accent, modifier = Modifier.size(22.dp))
@@ -471,8 +425,7 @@ private fun NotificationCard(notification: NotificationDto, now: Instant, isNew:
                     }
                 }
                 Text(title, style = MaterialTheme.typography.titleSmall, color = notificationInk(),
-                    fontWeight = if (isNew) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, lineHeight = 19.sp, letterSpacing = (-.2).sp)
                 val age = relativeNotificationAge(notification.createdAtUtc, now)
                 val body = notification.bodyEn.trimEnd()
                 val flightRanges = remember(body, flightNumber) { notificationFlightNumberRanges(body, flightNumber) }
@@ -481,18 +434,18 @@ private fun NotificationCard(notification: NotificationDto, now: Instant, isNew:
                     flightRanges.forEach { range -> addStyle(flightStyle, range.first, range.last + 1) }
                     if (age.isNotEmpty()) {
                         append("  ")
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(age) }
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp)) { append(age) }
                     }
-                }, style = MaterialTheme.typography.bodySmall, color = notificationSecondaryInk())
+                }, fontSize = 13.sp, lineHeight = 18.sp, color = notificationSecondaryInk())
             }
-            if (canOpen) Box(Modifier.width(64.dp).height(48.dp).clip(RoundedCornerShape(8.dp))
+            if (canOpen) Box(Modifier.width(58.dp).height(48.dp).clip(RoundedCornerShape(16.dp))
                 .clickable(enabled = !busy, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 28.dp)
+                Box(Modifier.fillMaxWidth().heightIn(min = 31.dp)
                     .background(if (busy) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                        else MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)),
+                        else MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.notifications_open), style = MaterialTheme.typography.bodySmall,
-                        color = if (busy) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onPrimary,
+                    Text(stringResource(R.string.notifications_open), fontSize = 13.sp, lineHeight = 17.sp,
+                        color = if (busy) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }

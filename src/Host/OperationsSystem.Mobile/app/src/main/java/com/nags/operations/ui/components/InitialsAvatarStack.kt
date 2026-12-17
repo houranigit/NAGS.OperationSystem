@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +33,20 @@ private val AvatarPalette = listOf(
     Color(0xFFEBEFF5) to Color(0xFF46546A),
     Color(0xFFFFE9DD) to Color(0xFF8C4325),
 )
+private val LightFlightPalette = listOf(
+    Color(0xFFDAE9FD) to Color(0xFF284D79),
+    Color(0xFFEBE4FC) to Color(0xFF563D80),
+    Color(0xFFDCF1E7) to Color(0xFF275C4B),
+    Color(0xFFFCE4D2) to Color(0xFF784427),
+    Color(0xFFFCE0E6) to Color(0xFF863651),
+)
+private val DarkFlightPalette = listOf(
+    Color(0xFF314B6D) to Color(0xFFC9E4FF),
+    Color(0xFF503F6A) to Color(0xFFE5D6FF),
+    Color(0xFF275145) to Color(0xFFC3F4DD),
+    Color(0xFF614030) to Color(0xFFFFDCC2),
+    Color(0xFF5D3543) to Color(0xFFFFCEDC),
+)
 private val NameSeparators = Regex("[\\p{Z}\\s]+")
 
 /**
@@ -45,25 +60,34 @@ fun InitialsAvatarStack(
     maxVisible: Int = 4,
     avatarSize: Dp = 32.dp,
     colorOffset: Int = 0,
+    flightPalette: Boolean = false,
 ) {
     if (names.isEmpty()) return
     val visibleNames = names.take(maxVisible.coerceAtLeast(1))
     val remaining = names.size - visibleNames.size
     val size = avatarSize.coerceAtLeast(20.dp)
     val outline = MaterialTheme.colorScheme.surface
+    val dark = outline.luminance() < .5f
+    val palette = when {
+        !flightPalette -> AvatarPalette
+        dark -> DarkFlightPalette
+        else -> LightFlightPalette
+    }
     Row(
         modifier = modifier.clearAndSetSemantics {
             contentDescription = names.joinToString(", ") { it.trim().ifEmpty { "?" } }
         },
-        horizontalArrangement = Arrangement.spacedBy(-size * 0.28f),
+        horizontalArrangement = Arrangement.spacedBy(-size * if (flightPalette) .2f else .28f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         visibleNames.forEachIndexed { index, name ->
-            val (background, foreground) = AvatarPalette[Math.floorMod(colorOffset + index, AvatarPalette.size)]
+            val (background, foreground) = palette[Math.floorMod(colorOffset + index, palette.size)]
             InitialsAvatar(avatarInitials(name), size, background, foreground, outline)
         }
         if (remaining > 0) {
-            val (background, foreground) = AvatarPalette[Math.floorMod(colorOffset + visibleNames.size, AvatarPalette.size)]
+            val (background, foreground) = if (flightPalette) {
+                (if (dark) Color(0xFF363D47) else Color(0xFFE9EDF4)) to MaterialTheme.colorScheme.onSurface
+            } else AvatarPalette[Math.floorMod(colorOffset + visibleNames.size, AvatarPalette.size)]
             InitialsAvatar("+$remaining", size, background, foreground, outline)
         }
     }

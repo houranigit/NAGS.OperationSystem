@@ -16,13 +16,15 @@ internal sealed interface FlightDiscoveryFeedRow {
 }
 
 /** Group in feed order by operational date, independent of the device's time zone. */
-internal fun flightDiscoveryRows(items: List<FlightListItem>, groupDates: Boolean): List<FlightDiscoveryFeedRow> {
+internal fun flightDiscoveryRows(items: List<FlightListItem>, groupDates: Boolean, history: Boolean = false): List<FlightDiscoveryFeedRow> {
     val unique = items.distinctBy { it.id }
     if (!groupDates) return unique.map(FlightDiscoveryFeedRow::Flight)
     return buildList {
         unique.groupBy { flight ->
-            val date = runCatching { parseFlightInstant(flight.scheduledArrivalUtc)
+            val time = if (history) flight.lastInteractionAtUtc else flight.scheduledArrivalUtc
+            val date = runCatching { parseFlightInstant(time)
                 .atZone(ZoneId.of(flight.stationTimeZoneId)).toLocalDate() }.getOrNull()
+                ?: flight.scheduledLocalDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             FlightDiscoveryFeedRow.Heading(date, flight.stationTimeZoneId)
         }.forEach { (heading, flights) ->
             add(heading)

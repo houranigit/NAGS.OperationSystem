@@ -180,7 +180,7 @@ class FlightsRepository internal constructor(
     suspend fun flights(category: FlightCategory, page: Int = 1, pageSize: Int = 20, search: String? = null): FlightPage =
         flightsPage(category, page, pageSize, search)
 
-    internal suspend fun cachedFlights(category: FlightCategory, page: Int, pageSize: Int, search: String?): FlightPage? =
+    internal suspend fun cachedFlights(category: FlightCategory?, page: Int, pageSize: Int, search: String?): FlightPage? =
         withContext(Dispatchers.Default) {
             val session = captureSession() ?: return@withContext null
             cachedPageOrNull(session, category, page, pageSize, search)?.takeIf { isCurrent(session) }

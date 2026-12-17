@@ -44,7 +44,7 @@ internal fun flightTypeBadgeTextStyle(): TextStyle = MaterialTheme.typography.la
     fontWeight = FontWeight.Black, textDirection = TextDirection.Ltr,
 )
 
-internal val FlightTypeBadgeOverlap = 1.dp
+internal val FlightTypeBadgeOverlap = (-2).dp
 internal val FlightApprovalLockWidth = 16.dp
 
 @Composable
@@ -57,7 +57,7 @@ internal fun flightTypeBadgeDiameter(): Dp {
 @Composable
 internal fun FlightNumberWithTypeBadge(number: String, isPerLanding: Boolean, isAdHoc: Boolean,
     style: TextStyle, modifier: Modifier = Modifier, showApprovalLock: Boolean = false,
-    onNumberPositioned: ((Float, Int) -> Unit)? = null, isFlight: Boolean = true) {
+    onNumberPositioned: ((Float, Int) -> Unit)? = null, isFlight: Boolean = true, floating: Boolean = false) {
     Layout(modifier = modifier, content = {
         Text(number, Modifier.onGloballyPositioned {
             onNumberPositioned?.invoke(it.positionInWindow().y, it.size.height)
@@ -68,12 +68,12 @@ internal fun FlightNumberWithTypeBadge(number: String, isPerLanding: Boolean, is
     }) { measurables, constraints ->
         val badge = if (isFlight) measurables[1].measure(Constraints()) else null
         val lock = measurables.getOrNull(if (isFlight) 2 else 1)?.measure(Constraints())
-        val overlap = FlightTypeBadgeOverlap.roundToPx()
-        val badgeWidth = ((badge?.width ?: 0) - overlap).coerceAtLeast(0)
+        val overlap = if (floating) 1.dp.roundToPx() else FlightTypeBadgeOverlap.roundToPx()
+        val badgeWidth = if (badge == null) 0 else badge.width - overlap
         val extraWidth = badgeWidth + if (lock != null) FlightApprovalLockWidth.roundToPx() else 0
         val numberPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0,
             maxWidth = (constraints.maxWidth - extraWidth).coerceAtLeast(0)))
-        val topInset = (badge?.height ?: 0) / 3
+        val topInset = if (floating) (badge?.height ?: 0) / 3 else 0
         val width = (numberPlaceable.width + extraWidth).coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = maxOf(numberPlaceable.height + topInset, badge?.height ?: 0)
             .coerceIn(constraints.minHeight, constraints.maxHeight)

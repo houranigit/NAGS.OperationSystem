@@ -39,14 +39,16 @@ internal fun FlightSheetReturnsToRamp(flight: FlightDetail) {
             }
             val items = occurrence.services.map { service ->
                 FlightSheetWorkItem("service:${service.id}", FlightSheetWorkKind.Service, service.serviceName,
-                    service.startUtc, service.endUtc, service.performers.map { it.staffMemberId.lowercase() }.distinct().size, sync)
+                    service.startUtc, service.endUtc, service.performers.map { it.staffMemberId.lowercase() }.distinct().size, sync,
+                    performers = service.performers.map { WorkPerformer(it.staffMemberId, it.fullName, it.startUtc, it.endUtc) })
             } + occurrence.tasks.map { task ->
                 FlightSheetWorkItem("task:${task.id}", when (task.taskType) {
                     0 -> FlightSheetWorkKind.MajorTask
                     1 -> FlightSheetWorkKind.MinorTask
                     else -> FlightSheetWorkKind.Task
                 }, "", task.startUtc, task.endUtc, task.performers.map { it.staffMemberId.lowercase() }.distinct().size,
-                    sync, ataCode = task.ataChapterCode.orEmpty(), ataTitle = task.ataChapterTitle.orEmpty())
+                    sync, ataCode = task.ataChapterCode.orEmpty(), ataTitle = task.ataChapterTitle.orEmpty(),
+                    performers = task.performers.map { WorkPerformer(it.staffMemberId, it.fullName, it.startUtc, it.endUtc) })
             }
             FlightSheetWork(flightId = "${flight.id}:rtr:${occurrence.id}", items = items.sortedWith(compareBy<FlightSheetWorkItem> {
                 runCatching { parseOffsetDateTime(it.startUtc).toInstant() }.getOrDefault(Instant.MAX)

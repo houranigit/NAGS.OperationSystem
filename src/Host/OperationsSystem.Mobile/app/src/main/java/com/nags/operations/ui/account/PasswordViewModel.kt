@@ -20,11 +20,18 @@ internal data class PasswordUiState(
 )
 
 internal enum class PasswordProblem { CurrentRequired, Policy, Confirmation }
+internal enum class PasswordRule(val matches: (String) -> Boolean) {
+    Length({ it.length in 8..128 }),
+    Uppercase({ it.any(Char::isUpperCase) }),
+    Lowercase({ it.any(Char::isLowerCase) }),
+    Number({ it.any(Char::isDigit) }),
+    Symbol({ value -> value.any { !it.isLetterOrDigit() } }),
+}
+
 internal fun passwordProblems(state: PasswordUiState): Set<PasswordProblem> = buildSet {
     if (state.current.isEmpty()) add(PasswordProblem.CurrentRequired)
     val value = state.replacement
-    if (value.length !in 8..128 || value.none(Char::isUpperCase) || value.none(Char::isLowerCase) ||
-        value.none(Char::isDigit) || value.none { !it.isLetterOrDigit() }) add(PasswordProblem.Policy)
+    if (!PasswordRule.entries.all { it.matches(value) }) add(PasswordProblem.Policy)
     if (state.confirmation != value || state.confirmation.isEmpty()) add(PasswordProblem.Confirmation)
 }
 

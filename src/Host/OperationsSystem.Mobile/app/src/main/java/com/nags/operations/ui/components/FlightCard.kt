@@ -125,7 +125,7 @@ fun FlightCard(
                                 isAdHoc = flight.isAdHocFlight || flight.isMyAdHocFlight,
                                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold).cardScale(scale),
                                 showApprovalLock = flight.isApprovalLocked,
-                                isFlight = flight.isFlight,
+                                isFlight = flight.isFlight, floating = true,
                                 modifier = Modifier.weight(1f), onNumberPositioned = onFlightNumberPositioned,
                             )
                             FlightReportBadge(reportStatus, Modifier.widthIn(max = badgeWidth), compact = compact)
@@ -373,7 +373,7 @@ private fun cardStaSummary(age: CardStaAge): String = when (age) {
 }
 
 /** Scale layout typography in sp, retaining the current font family and device accessibility scaling. */
-private fun TextStyle.cardScale(scale: Float): TextStyle = if (scale == 1f) this else copy(
+internal fun TextStyle.cardScale(scale: Float): TextStyle = if (scale == 1f) this else copy(
     fontSize = fontSize * scale,
     lineHeight = lineHeight * scale,
 )

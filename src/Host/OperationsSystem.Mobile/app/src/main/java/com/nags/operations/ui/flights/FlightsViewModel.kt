@@ -6,6 +6,7 @@ import com.nags.operations.data.ApiException
 import com.nags.operations.data.AircraftTypeCatalogItem
 import com.nags.operations.data.AuthenticatedUser
 import com.nags.operations.data.AssignedEmployee
+import com.nags.operations.data.api.OperationTypeOption
 import com.nags.operations.data.FlightCategory
 import com.nags.operations.data.isInFlightWindow
 import com.nags.operations.data.matches
@@ -172,6 +173,7 @@ class FlightsViewModel internal constructor(
     private val readCachedPage: suspend (FlightCategory, Int, Int, String?) -> FlightPage? = { _, _, _, _ -> null },
     private val readCachedFlight: suspend (String) -> FlightDetail? = { null },
     val pendingFlightResources: Flow<List<com.nags.operations.data.PendingFlightResources>> = flowOf(emptyList()),
+    val operationTypes: suspend () -> List<OperationTypeOption> = { emptyList() },
     val stageFlightResources: suspend (FlightDetail, com.nags.operations.data.FlightResourceCollections, com.nags.operations.data.FlightResourceCollections) -> Unit =
         { _, _, _ -> error("Work order resources cannot be saved.") },
 ) : ViewModel() {
@@ -197,11 +199,13 @@ class FlightsViewModel internal constructor(
         loadPendingReturnToRampAttachment: suspend (String, String, String) -> String? = { _, _, _ -> null },
         sourceCachedPage: (suspend (Int, Int, String?) -> FlightPage?)? = null,
         pendingFlightResources: Flow<List<com.nags.operations.data.PendingFlightResources>> = flowOf(emptyList()),
+        operationTypes: suspend () -> List<OperationTypeOption> = { emptyList() },
         stageFlightResources: suspend (FlightDetail, com.nags.operations.data.FlightResourceCollections, com.nags.operations.data.FlightResourceCollections) -> Unit =
             { _, _, _ -> error("Work order resources cannot be saved.") },
     ) : this(
         pendingFlightResources = pendingFlightResources,
         stageFlightResources = stageFlightResources,
+        operationTypes = operationTypes,
         returnsToRamp = returnToRampRepository,
         loadReturnToRampSignature = loadReturnToRampSignature,
         loadPendingReturnToRampAttachment = loadPendingReturnToRampAttachment,
@@ -476,6 +480,8 @@ class FlightsViewModel internal constructor(
             current.copy(retainedTabs = tabs.mapValues { (_, tab) -> tab.copy(needsRefresh = true) })
         }
     }
+
+    suspend fun cachedCardDetail(id: String): FlightDetail? = previewCache { readCachedFlight(id) }
 
     fun customerLogo(customerId: String): Flow<ByteArray?> = observeCustomerLogo(customerId)
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +38,6 @@ import com.nags.operations.R
 import com.nags.operations.data.notifications.NotificationPreferenceKey
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
-import com.nags.operations.ui.flights.FlightFormGround
 import com.nags.operations.ui.theme.LoadingIndicatorGray
 import com.nags.operations.ui.theme.isDark
 
@@ -51,7 +51,7 @@ fun NotificationSettingsScreen(viewModel: NotificationSettingsViewModel, onBack:
         viewModel.refresh()
         onPauseOrDispose { }
     }
-    val ground = FlightFormGround
+    val ground = MaterialTheme.colorScheme.background
     val isSaving = state.savingKey != null || state.isSavingWorkOrderEmail
     val busyMessage = stringResource(if (isSaving) R.string.notification_settings_saving
         else R.string.notification_settings_loading)
@@ -67,7 +67,7 @@ fun NotificationSettingsScreen(viewModel: NotificationSettingsViewModel, onBack:
         } }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (!state.isOnline) InlineNotice(stringResource(R.string.notification_settings_offline))
                 state.error?.let { message ->
                     InlineNotice(message, kind = InlineNoticeKind.Error,
@@ -79,7 +79,7 @@ fun NotificationSettingsScreen(viewModel: NotificationSettingsViewModel, onBack:
                         NotificationSwitchRow(stringResource(R.string.notification_settings_allow), values.enabled,
                             state.canEdit, onChange = { viewModel.setPreference(NotificationPreferenceKey.Enabled, it) })
                     }
-                    Text(stringResource(R.string.notification_settings_scope), Modifier.padding(horizontal = 14.dp),
+                    Text(stringResource(R.string.notification_settings_scope), Modifier.padding(horizontal = 4.dp),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val categoriesEnabled = state.canEdit && values.enabled
                     SettingsSection(stringResource(R.string.notification_settings_flights)) {
@@ -123,13 +123,14 @@ fun NotificationSettingsScreen(viewModel: NotificationSettingsViewModel, onBack:
                             viewModel::refreshWorkOrderEmail else null)
                 }
                 SettingsSection(stringResource(R.string.notification_settings_device)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         .clickable(role = Role.Button) { openNotificationPreferences(context) }
                         .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.PhoneAndroid, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(stringResource(R.string.notification_settings_android), style = settingsLabelStyle(),
-                                fontWeight = FontWeight.Bold)
+                                fontWeight = FontWeight.Medium)
                             Text(stringResource(if (systemAllowed) R.string.notification_settings_device_allowed
                                 else R.string.notification_settings_device_blocked), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -143,13 +144,13 @@ fun NotificationSettingsScreen(viewModel: NotificationSettingsViewModel, onBack:
 }
 
 @Composable
-private fun settingsLabelStyle() = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp)
+private fun settingsLabelStyle() = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp)
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, Modifier.padding(horizontal = 14.dp).semantics { heading() }, style = settingsLabelStyle(),
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, Modifier.padding(horizontal = 3.dp).semantics { heading() }, style = settingsLabelStyle(),
+            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
         SettingsGroup(content)
     }
 }
@@ -174,28 +175,21 @@ private fun NotificationSwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val switchColors = if (colors.isDark) SwitchDefaults.colors(
-        checkedTrackColor = Color(0xFF81C995),
-        checkedThumbColor = Color(0xFF08240F),
-        uncheckedTrackColor = colors.surfaceContainerHighest,
-        uncheckedThumbColor = colors.onSurfaceVariant,
-    ) else SwitchDefaults.colors(
-        checkedTrackColor = Color(0xFF248A3D), checkedThumbColor = Color.White,
+    val switchColors = SwitchDefaults.colors(
+        checkedTrackColor = Color(0xFF24B668), checkedThumbColor = Color.White,
         checkedBorderColor = Color.Transparent,
-        uncheckedTrackColor = LoadingIndicatorGray, uncheckedThumbColor = Color.White,
-        uncheckedBorderColor = Color.Transparent,
-        disabledCheckedTrackColor = LoadingIndicatorGray, disabledCheckedThumbColor = Color.White,
-        disabledCheckedBorderColor = Color.Transparent,
-        disabledUncheckedTrackColor = LoadingIndicatorGray, disabledUncheckedThumbColor = Color.White,
-        disabledUncheckedBorderColor = Color.Transparent,
+        uncheckedTrackColor = if (colors.isDark) colors.surfaceContainerHighest else Color(0xffd6dae0),
+        uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
+        disabledCheckedTrackColor = Color(0xFF24B668).copy(alpha = .42f),
+        disabledCheckedThumbColor = Color.White, disabledCheckedBorderColor = Color.Transparent,
     )
     val toggle = if (checked != null) Modifier.toggleable(checked, enabled = enabled, role = Role.Switch,
         onValueChange = onChange) else Modifier
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(toggle)
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).then(toggle)
         .padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = settingsLabelStyle(), fontWeight = FontWeight.Bold,
+            Text(label, style = settingsLabelStyle(), fontWeight = FontWeight.Medium,
                 color = colors.onSurface.copy(alpha = if (enabled || checked == null) 1f else 0.5f))
             if (summary != null)
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

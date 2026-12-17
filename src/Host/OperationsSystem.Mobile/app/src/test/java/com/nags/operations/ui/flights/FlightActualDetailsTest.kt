@@ -43,6 +43,8 @@ class FlightActualDetailsTest {
             assertEquals("B737", actuals.aircraftModel)
             assertEquals("NEW", actuals.tailNumber)
             assertEquals(listOf(actor.fullName), actuals.employeeNames)
+            assertEquals(actor.fullName, actuals.receivedBy)
+            assertEquals(actor.fullName, actuals.departedBy)
             assertTrue(actuals.savedLocally)
         }
         assertEquals(listOf(arrival), flight.arrivalSubmissions)
@@ -55,6 +57,8 @@ class FlightActualDetailsTest {
         assertEquals(localArrival.ata, arrived.ata)
         assertEquals(departure.atd, arrived.atd)
         assertEquals(listOf(actor.fullName, other.fullName), arrived.employeeNames)
+        assertEquals(actor.fullName, arrived.receivedBy)
+        assertEquals(other.fullName, arrived.departedBy)
         val departed = flight.actualDetails(pendingDeparture = pendingDeparture, stationStaff = staff, youLabel = "You")!!
         assertEquals(arrival.ata, departed.ata)
         assertEquals(localDeparture.atd, departed.atd)
@@ -70,6 +74,8 @@ class FlightActualDetailsTest {
         assertEquals(localDeparture.atd, actuals.atd)
         assertEquals(listOf("Cached name"), actuals.employeeNames)
         assertNull(actuals.ata)
+        assertNull(actuals.receivedBy)
+        assertEquals("Cached name", actuals.departedBy)
     }
 
     @Test fun discardAndServerAcknowledgmentReplaceTheOverlay() {

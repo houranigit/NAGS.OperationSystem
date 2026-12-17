@@ -24,8 +24,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import com.nags.operations.data.FlightDetail
 
-/** Read-only flight/catalog cache snapshots and shared live connection diagnostics. */
+/** Owner-scoped saved work, cache readiness and live connection diagnostics. */
 class SyncCenterViewModel internal constructor(
     statuses: Flow<List<CatalogSyncStatus>>,
     val isSyncing: StateFlow<Boolean>,
@@ -48,6 +54,8 @@ class SyncCenterViewModel internal constructor(
     pendingFlightResources: Flow<List<PendingFlightResources>> = flowOf(emptyList()),
     private val retryFlightResources: suspend (String) -> Unit = {},
     private val discardFlightResources: suspend (String) -> Unit = {},
+    private val flightCache: FlightsRepository? = null,
+    private val catalogCache: SharedCatalogsRepository? = null,
 ) : ViewModel() {
     constructor(
         catalogs: SharedCatalogsRepository,
@@ -85,6 +93,7 @@ class SyncCenterViewModel internal constructor(
         flightPreparing = flights.isSyncing,
         pendingFlightResources = pendingFlightResources,
         retryFlightResources = retryFlightResources, discardFlightResources = discardFlightResources,
+        flightCache = flights, catalogCache = catalogs,
     )
 
     private val scope = coroutineScope ?: viewModelScope
@@ -101,8 +110,6 @@ class SyncCenterViewModel internal constructor(
     val rows: StateFlow<List<SyncRowState>> = combine(statuses, flightStatuses, nowTick, flightPreparing, ::mobileSyncRows)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), mobileSyncRows(emptyList(), FlightSyncStatus(), clock()))
 
-    val pendingAdHoc = (adHoc?.pending ?: flowOf(emptyList()))
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val adHocActionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     fun retryAdHoc(id: String, arrivalWarningConfirmation: String? = null) { scope.launch {
         try { adHoc?.retry(id, arrivalWarningConfirmation); adHocActionError.value = null }
@@ -115,7 +122,6 @@ class SyncCenterViewModel internal constructor(
         catch (failure: Exception) { adHocActionError.value = failure.userMessage() }
     } }
 
-    val pendingResources = pendingFlightResources.stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val resourceActionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     fun retryResources(id: String) = resourceAction { retryFlightResources(id) }
     fun discardResources(id: String) = resourceAction { discardFlightResources(id) }
@@ -125,15 +131,7 @@ class SyncCenterViewModel internal constructor(
         catch (failure: Exception) { resourceActionError.value = failure.userMessage() }
     }
 
-    val pendingArrivals = (arrivals?.changes ?: flowOf(emptyList()))
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val arrivalActionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val pendingDepartures = (departures?.changes ?: flowOf(emptyList()))
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
-    val pendingCancellations = (cancellations?.changes ?: flowOf(emptyList()))
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
-    val pendingServices = (services?.changes ?: flowOf(emptyList()))
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val serviceActionFailed = kotlinx.coroutines.flow.MutableStateFlow(false)
     fun retryService(flightId: String, recordId: String) = serviceAction { services?.retry(flightId, recordId) }
     fun discardService(flightId: String, recordId: String) = serviceAction { services?.discard(flightId, recordId); requestRefresh() }
@@ -142,8 +140,6 @@ class SyncCenterViewModel internal constructor(
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { serviceActionFailed.value = true }
     }
-    val pendingTasks = (tasks?.changes ?: flowOf(emptyList()))
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val taskActionFailed = kotlinx.coroutines.flow.MutableStateFlow(false)
     fun retryTask(flightId: String, recordId: String) = taskAction { tasks?.retry(flightId, recordId) }
     fun discardTask(flightId: String, recordId: String) = taskAction { tasks?.discard(flightId, recordId); requestRefresh() }
@@ -152,8 +148,6 @@ class SyncCenterViewModel internal constructor(
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { taskActionFailed.value = true }
     }
-    val pendingReturnsToRamp = (returnsToRamp?.changes ?: flowOf(emptyList()))
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val returnToRampActionFailed = kotlinx.coroutines.flow.MutableStateFlow(false)
     fun retryReturnToRamp(flightId: String, occurrenceId: String) = returnToRampAction { returnsToRamp?.retry(flightId, occurrenceId) }
     fun discardReturnToRamp(flightId: String, occurrenceId: String) = returnToRampAction {
@@ -188,6 +182,62 @@ class SyncCenterViewModel internal constructor(
         try { arrivalActionError.value = null; action() }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { arrivalActionError.value = "Could not update the saved arrival. Please try again." }
+    }
+
+    // Project all eight queues independently of the current flight list or its filters.
+    internal val savedWork: StateFlow<List<SavedWork>?> = combine(listOf(
+        (adHoc?.pending ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
+        pendingFlightResources.map { rows -> rows.map { it.savedWork() } },
+        (arrivals?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
+        (services?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
+        (tasks?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
+        (departures?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
+        (returnsToRamp?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
+        (cancellations?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
+    )) { groups -> groups.flatMap { it } }.flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    internal val serviceNames = (catalogCache?.servicesFlow() ?: flowOf(emptyList()))
+        .map { rows -> rows.associate { it.id.lowercase() to it.name } }.flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyMap())
+    internal val chapterNames = (catalogCache?.ataChaptersFlow() ?: flowOf(emptyList()))
+        .map { rows -> rows.associate { it.id.lowercase() to "${it.code} · ${it.title}" } }.flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyMap())
+
+    internal fun customerLogo(id: String): Flow<ByteArray?> = flightCache?.customerLogo(id) ?: flowOf(null)
+    internal fun cachedDetail(id: String): Flow<FlightDetail?> = (flightCache?.cacheChanges ?: flowOf())
+        .onStart { emit(Unit) }.map {
+            try { flightCache?.cachedFlightForDisplay(id) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null } // A missing display snapshot must never hide the queued work.
+        }
+
+    internal fun retry(row: SavedWork) {
+        if (!row.canRetry(isOnline.value) || row !in savedWork.value.orEmpty()) return
+        when (row.section) {
+            SavedSection.AdHoc -> retryAdHoc(row.flightId, row.duplicate?.arrivalWarningConfirmation)
+            SavedSection.Resources -> retryResources(row.flightId)
+            SavedSection.Arrival -> retryArrival(row.flightId)
+            SavedSection.Service -> retryService(row.flightId, checkNotNull(row.recordId))
+            SavedSection.Task -> retryTask(row.flightId, checkNotNull(row.recordId))
+            SavedSection.Departure -> retryDeparture(row.flightId)
+            SavedSection.Return -> retryReturnToRamp(row.flightId, checkNotNull(row.recordId))
+            SavedSection.Cancellation -> retryCancellation(row.flightId)
+        }
+    }
+
+    internal fun discard(row: SavedWork) {
+        if (!row.canDiscard || row !in savedWork.value.orEmpty()) return
+        when (row.section) {
+            SavedSection.AdHoc -> discardAdHoc(row.flightId)
+            SavedSection.Resources -> discardResources(row.flightId)
+            SavedSection.Arrival -> discardArrival(row.flightId)
+            SavedSection.Service -> discardService(row.flightId, checkNotNull(row.recordId))
+            SavedSection.Task -> discardTask(row.flightId, checkNotNull(row.recordId))
+            SavedSection.Departure -> discardDeparture(row.flightId)
+            SavedSection.Return -> discardReturnToRamp(row.flightId, checkNotNull(row.recordId))
+            SavedSection.Cancellation -> discardCancellation(row.flightId)
+        }
     }
 
     fun refreshNow() {

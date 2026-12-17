@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_in_brand">NAGS Operations</string>
+    <string name="sign_in_employee">Sign in with your employee account</string>
+    <string name="sign_in_email">Email</string>
+    <string name="sign_in_password">Password</string>
+    <string name="sign_in_code">Authenticator code</string>
+    <string name="sign_in_email_hint">Enter email</string>
+    <string name="sign_in_password_hint">Enter password</string>
+    <string name="sign_in_code_hint">Enter your code</string>
+    <string name="sign_in_action">Sign in</string>
+    <string name="sign_in_busy">Signing in…</string>
+    <string name="sign_in_help_title">Need access?</string>
+    <string name="sign_in_help">Ask your supervisor to add you in the portal under Settings → System → Employees.</string>
+    <string name="manage_current_hint">Enter current password</string>
+    <string name="manage_new_hint">Enter new password</string>
+    <string name="manage_confirm_hint">Re-enter new password</string>
+    <string name="manage_sign_out">You’ll sign out on all devices</string>
+    <string name="manage_sign_in_again">Sign in again with your new password. Your saved work stays on this device.</string>
+    <string name="manage_length">8–128 characters</string>
+    <string name="manage_upper">Uppercase letter</string>
+    <string name="manage_lower">Lowercase letter</string>
+    <string name="manage_number">Number</string>
+    <string name="manage_symbol">Symbol</string>
+    <string name="manage_met">Met</string>
+    <string name="manage_missing">Required</string>
+    <string name="manage_updating">Updating password…</string>
+    <string name="inbox_heading">Notification</string>
+    <string name="inbox_delete_all">Delete all</string>
+</resources>

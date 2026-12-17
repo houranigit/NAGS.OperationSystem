@@ -1,9 +1,12 @@
 package com.nags.operations.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -18,13 +21,41 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nags.operations.R
 import com.nags.operations.ui.flights.FlightCardReportStatus
+
+@Composable
+internal fun flightStatusName(status: FlightCardReportStatus): String =
+    if (status == FlightCardReportStatus.OnGround) stringResource(R.string.card_status_ground) else flightReportLabel(status)
+
+@Composable
+internal fun FlightStatusLabel(status: FlightCardReportStatus, modifier: Modifier = Modifier, compact: Boolean = false,
+    duration: String? = null, sequence: Int? = null) {
+    val colors = flightStatusColors(status)
+    val name = flightStatusName(status)
+    val label = listOfNotNull(name, duration, sequence?.let { "#$it" }).joinToString(" ")
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        when {
+            status == FlightCardReportStatus.Conflict ->
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(14.dp), tint = colors.foreground)
+            status == FlightCardReportStatus.ReturnedToRamp || sequence != null ->
+                Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(14.dp), tint = colors.foreground)
+            else -> Box(Modifier.size(7.dp).background(colors.stripe, CircleShape))
+        }
+        Text(label, Modifier.weight(1f, fill = false), color = colors.foreground,
+            style = flightStatusLabelTextStyle(compact), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun flightStatusLabelTextStyle(compact: Boolean = false): TextStyle =
+    MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 11.sp else 12.sp,
+        lineHeight = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
 
 @Composable
 internal fun FlightReportBadge(status: FlightCardReportStatus, modifier: Modifier = Modifier, compact: Boolean = false) {

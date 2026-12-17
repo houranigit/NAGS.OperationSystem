@@ -102,6 +102,8 @@ internal data class FlightActualDetails(
     val atd: String?,
     val employeeNames: List<String>,
     val savedLocally: Boolean,
+    val receivedBy: String? = null,
+    val departedBy: String? = null,
 )
 
 internal fun FlightDetail.actualDetails(
@@ -160,5 +162,6 @@ internal fun FlightDetail.actualDetails(
     } else arrival?.aircraftTypeModel
     return FlightActualDetails(model, localArrival?.aircraftTailNumber ?: arrival?.aircraftTailNumber, ata, atd,
         listOfNotNull(receiver, handler).distinctBy { it.first.lowercase(Locale.ROOT) }.map { it.second },
-        savedLocally = localArrival != null || localDeparture != null)
+        savedLocally = localArrival != null || localDeparture != null,
+        receivedBy = receiver?.second, departedBy = handler?.second)
 }
