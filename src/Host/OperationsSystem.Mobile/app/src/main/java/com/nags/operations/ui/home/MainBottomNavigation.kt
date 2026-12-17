@@ -68,7 +68,8 @@ internal fun MainBottomNavigation(
     val inactive = if (colors.isDark) Color(0xFFBCBCBC) else Color(0xFF5C4B4D)
     BoxWithConstraints(modifier.padding(horizontal = 8.dp)) {
         val expandedWidth = minOf(maxWidth, 316.dp)
-        val dockWidth = 228.dp + (expandedWidth - 228.dp) * expansion
+        val activeGap = 4.dp + (if (expandedWidth < 306.dp) 0.dp else 4.dp) * expansion
+        val dockWidth = 228.dp + (expandedWidth - 228.dp) * expansion + activeGap * 2
         val highlightHeight = 36.dp + 4.dp * expansion
         val showLabel = expandedWidth >= 262.dp && LocalDensity.current.fontScale < 1.6f
         Row(Modifier.width(dockWidth).height(48.dp + 6.dp * expansion)
@@ -80,11 +81,12 @@ internal fun MainBottomNavigation(
                 val count = if (index == ProfilePage && !selected) unreadNotifications else 0
                 val description = if (count > 0) label + ", " +
                     pluralStringResource(R.plurals.notifications_bell_with_count, count, count) else label
-                val active by animateFloatAsState(if (selected && showLabel) 1f else 0f,
+                val active by animateFloatAsState(if (selected) 1f else 0f,
                     animationSpec = spring(dampingRatio = 1f, stiffness = 640f), label = "Active destination width")
-                val extra = active * expansion
+                val extra = if (showLabel) active * expansion else 0f
                 val highlight by animateColorAsState(if (selected) colors.primary else Color.Transparent, label = "Selection")
                 val tint = if (selected) colors.onPrimary else inactive
+                if (index > 0) Spacer(Modifier.width(activeGap * active))
                 Box(Modifier.weight(1f + extra * 1.34f).fillMaxHeight()
                     .clip(CircleShape)
                     .selectable(selected, role = Role.Tab, onClick = { onSelectPage(index) })
@@ -122,6 +124,7 @@ internal fun MainBottomNavigation(
                         Spacer(sideGap)
                     }
                 }
+                if (index < labels.lastIndex) Spacer(Modifier.width(activeGap * active))
             }
         }
     }
