@@ -2,6 +2,10 @@ package com.nags.operations.ui.flights
 
 import com.nags.operations.ui.theme.LoadingIndicatorGray
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -41,6 +45,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -76,13 +81,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -268,14 +276,30 @@ internal fun FlightsScreen(
                     filters.matches(flight, subject, operations, reportStatuses.getValue(flight.id), savedChanges[flight.id])
             }
         }
-        val applyFilters: (FlightFilters) -> Unit = {
-            preferences.apply(index, it)
+        val listState = listStates[index]
+        val motionScale = pagerScope.coroutineContext[MotionDurationScale]
+        var statusChange by remember(preferences, listState, state.isSearchOpen, interactionEnabled) {
+            mutableStateOf<StatusChange?>(null)
+        }
+        val change = statusChange
+        LaunchedEffect(change) {
+            if (change == null) return@LaunchedEffect
+            // Give the old rows a measured frame with their animation modifiers attached.
+            if (change.resetScroll) change.opacity.animateTo(0f, tween(100)) else withFrameNanos { }
+            listState.requestScrollToItem(0)
+            change.previous = null
+            change.opacity.animateTo(1f, tween(180, delayMillis = if (change.resetScroll) 0 else 70,
+                easing = LinearOutSlowInEasing))
+            statusChange = null
+        }
+        val applyFilters: (FlightFilters) -> Unit = { filters ->
+            statusChange = null
+            preferences.apply(index, filters)
             filtersVisible = false
-            pagerScope.launch { listStates[index].scrollToItem(0) }
+            pagerScope.launch { listState.scrollToItem(0) }
         }
         if (filtersVisible) FlightFilterSheet(tab, selected, operations,
             count = { visible(index, it).size }, onApply = applyFilters, onClose = { filtersVisible = false })
-        val listState = listStates[index]
         val header = rememberFeedHeader(listState, state.isSearchOpen, feed == FlightFeed.Station, interactionEnabled, onListAtTop)
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding().nestedScroll(header)) {
             Column(header.placement(listState.isScrollInProgress)) {
@@ -288,7 +312,17 @@ internal fun FlightsScreen(
                         if (!state.isSearchOpen) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     AnimatedVisibility(visible = !state.isSearchOpen && feed != FlightFeed.NonFlights) {
-                        key(index) { QuickStatuses(tab, selected, applyFilters) }
+                        key(index) {
+                            QuickStatuses(tab, selected) { filters ->
+                                val applied = preferences.selections[index].value
+                                if (filters == applied) return@QuickStatuses
+                                if ((feed == FlightFeed.Me || feed == FlightFeed.Station) &&
+                                    preferences.ready && motionScale?.scaleFactor != 0f) {
+                                    statusChange = StatusChange(statusChange?.previous ?: applied, listState)
+                                    preferences.apply(index, filters)
+                                } else applyFilters(filters)
+                            }
+                        }
                     }
                 }
             }
@@ -298,13 +332,15 @@ internal fun FlightsScreen(
             }
             HorizontalPager(state = pagerState, userScrollEnabled = tabCount > 1, overscrollEffect = null,
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().then(tabTap?.modifier ?: Modifier)) { page ->
-                val filters = preferences.selections[page].value
+                val transition = change.takeIf { page == index }
+                val filters = transition?.previous ?: preferences.selections[page].value
                 val items = remember(rows, page, filters, reportStatuses, subject, operations, savedChanges) { visible(page, filters) }
                 val category = FlightCategory.entries.getOrNull(page - 1)
                     ?: if (feed == FlightFeed.NonFlights) FlightCategory.NonFlights else FlightCategory.MyFlights
                 FlightListPage(state.copy(items = items, category = category, search = activeQuery),
                     viewModel, listStates[page], bottomContentPadding, interactionEnabled && page == pagerState.settledPage,
                     onPendingClick = ::openPending, feed = feed, cardNow = now, savedChanges = savedChanges,
+                    statusChange = transition,
                     filtering = filters.active || activeQuery.isNotBlank(),
                     scheduledTab = feed == FlightFeed.Station && page == 1,
                     onClearFilters = {
@@ -527,6 +563,27 @@ internal fun FlightsScreen(
 
 }
 
+private class StatusChange(filters: FlightFilters, listState: LazyListState) {
+    var previous by mutableStateOf<FlightFilters?>(filters)
+    val resetScroll = listState.canScrollBackward
+    val visibleKeys = listState.layoutInfo.visibleItemsInfo.mapTo(mutableSetOf()) { it.key }
+    val opacity = Animatable(if (resetScroll) 1f else 0f)
+}
+
+private fun LazyItemScope.statusMotion(change: StatusChange?, key: String): Modifier {
+    if (change == null) return Modifier
+    // Rows that used to be far below the viewport should fade in where they land.
+    // An explicit scroll reset also discards the lazy layout's previous positions.
+    if (change.resetScroll || (change.previous == null && key !in change.visibleKeys)) {
+        return Modifier.graphicsLayer { alpha = change.opacity.value }
+    }
+    return Modifier.animateItem(
+        fadeOutSpec = tween(110),
+        fadeInSpec = null,
+        placementSpec = tween(250, easing = FastOutSlowInEasing),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FlightListPage(
@@ -539,6 +596,7 @@ private fun FlightListPage(
     feed: FlightFeed,
     cardNow: Instant,
     savedChanges: Map<String, SavedChange>,
+    statusChange: StatusChange?,
     filtering: Boolean,
     scheduledTab: Boolean,
     onClearFilters: () -> Unit,
@@ -585,36 +643,37 @@ private fun FlightListPage(
                 InlineNotice(message = state.loadMoreError, modifier = Modifier.padding(16.dp),
                     kind = InlineNoticeKind.Error, onRetry = onLoadMore)
             }
-            state.items.isEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-                EmptyState(icon = when {
-                    filtering -> Icons.Outlined.Search
-                    feed == FlightFeed.History -> Icons.Outlined.History
-                    state.category == FlightCategory.NonFlights -> Icons.Outlined.Handyman
-                    else -> Icons.Outlined.FlightTakeoff
-                },
-                    title = stringResource(if (filtering) R.string.feed_no_results
-                        else if (scheduledTab) R.string.feed_no_scheduled
-                        else if (feed == FlightFeed.History) R.string.flight_history_empty
-                        else when (state.category) {
-                            FlightCategory.PerLanding -> R.string.flights_per_landing_empty
-                            FlightCategory.AdHoc -> R.string.flights_adhoc_empty
-                            FlightCategory.NonFlights -> R.string.flights_non_flights_empty
-                            FlightCategory.MyFlights -> R.string.flights_empty
-                        }),
-                    message = when {
-                        filtering -> ""
-                        feed == FlightFeed.History -> stringResource(R.string.flight_history_empty_hint)
-                        feed == FlightFeed.Me -> stringResource(R.string.feed_me_empty_hint)
-                        else -> ""
-                    },
-                    actionLabel = if (filtering) stringResource(R.string.feed_clear_search_and_filters) else null,
-                    onAction = onClearFilters)
-            }
             else -> LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = if (state.items.size == 1) 10.dp else 0.dp, bottom = bottomContentPadding),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                val emptyKey = if (filtering) "no-matches" else "empty-flights"
+                if (state.items.isEmpty()) item(key = emptyKey, contentType = "empty") {
+                    EmptyState(modifier = statusMotion(statusChange, emptyKey), icon = when {
+                        filtering -> Icons.Outlined.Search
+                        feed == FlightFeed.History -> Icons.Outlined.History
+                        state.category == FlightCategory.NonFlights -> Icons.Outlined.Handyman
+                        else -> Icons.Outlined.FlightTakeoff
+                    },
+                        title = stringResource(if (filtering) R.string.feed_no_results
+                            else if (scheduledTab) R.string.feed_no_scheduled
+                            else if (feed == FlightFeed.History) R.string.flight_history_empty
+                            else when (state.category) {
+                                FlightCategory.PerLanding -> R.string.flights_per_landing_empty
+                                FlightCategory.AdHoc -> R.string.flights_adhoc_empty
+                                FlightCategory.NonFlights -> R.string.flights_non_flights_empty
+                                FlightCategory.MyFlights -> R.string.flights_empty
+                            }),
+                        message = when {
+                            filtering -> ""
+                            feed == FlightFeed.History -> stringResource(R.string.flight_history_empty_hint)
+                            feed == FlightFeed.Me -> stringResource(R.string.feed_me_empty_hint)
+                            else -> ""
+                        },
+                        actionLabel = if (filtering) stringResource(R.string.feed_clear_search_and_filters) else null,
+                        onAction = onClearFilters)
+                }
                 state.error?.let { error ->
                     item(key = "list-error") {
                         InlineNotice(error, kind = InlineNoticeKind.Error, onRetry = onRefresh, modifier = Modifier.padding(12.dp))
@@ -630,7 +689,7 @@ private fun FlightListPage(
                                 today.minusDays(1) -> stringResource(R.string.feed_yesterday)
                                 else -> row.date.format(DateTimeFormatter.ofPattern("d MMM yyyy", LocalLocale.current.platformLocale))
                             }
-                            Text(label, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                            Text(label, statusMotion(statusChange, row.key).fillMaxWidth().background(MaterialTheme.colorScheme.background)
                                 .padding(start = 15.dp, end = 15.dp, top = 3.dp, bottom = 9.dp),
                                 fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 13.sp, lineHeight = 18.sp)
@@ -655,7 +714,7 @@ private fun FlightListPage(
                         }
                         val cardDetail = remember(detail, change) { change?.cardDetail(detail) ?: detail }
                         FlightListCard(flight = flight, now = cardNow, detail = cardDetail,
-                            modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 9.dp),
+                            modifier = statusMotion(statusChange, row.key).padding(horizontal = 12.dp).padding(bottom = 9.dp),
                             arrivalAtUtc = arrival?.ata, arrivalAircraft = arrival?.aircraftTypeModel.takeIf { change?.arrival != null },
                             pendingSyncLabel = pendingLabel, hasSyncError = change?.status == "review",
                             onReviewClick = navigateToPending, onPendingClick = navigateToPending,
@@ -668,7 +727,7 @@ private fun FlightListPage(
                             }, loadCustomerLogo = viewModel::customerLogo)
                     }
                 }
-                if (state.isLoadingMore) {
+                if (state.isLoadingMore && state.items.isNotEmpty()) {
                     item(key = "loading-flights") { FlightCardSkeleton() }
                 }
                 state.loadMoreError?.let { error ->
