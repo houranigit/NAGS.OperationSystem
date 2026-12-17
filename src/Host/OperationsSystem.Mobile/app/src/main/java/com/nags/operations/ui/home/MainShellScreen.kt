@@ -1,7 +1,6 @@
 package com.nags.operations.ui.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -22,9 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -40,9 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nags.operations.AppGraph
+import com.nags.operations.data.FlightCategory
 import com.nags.operations.data.notifications.NotificationOpenRequest
 import com.nags.operations.ui.AppViewModelFactory
 import com.nags.operations.ui.components.NotificationPermissionPrompt
+import com.nags.operations.ui.components.rememberPagerTapTransition
 import com.nags.operations.ui.flights.ExistingFlightPage
 import com.nags.operations.ui.flights.FlightFeed
 import com.nags.operations.ui.flights.FlightsScreen
@@ -80,15 +79,11 @@ fun MainShellScreen(
     val headerFlow = remember(graph, subject) { observeMainHeader(graph) }
     val profile by headerFlow.collectAsStateWithLifecycle(initialValue = MainHeaderState(displayName = displayName))
     val mainPager = key(subject) { rememberPagerState { ProfilePage + 1 } }
-    val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
-    val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-    var entrance by remember(mainPager) { mutableStateOf(Animatable(0f)) }
-    LaunchedEffect(entrance) {
-        if (entrance.value != 0f) entrance.animateTo(0f, tween(220, easing = LinearOutSlowInEasing))
-    }
+    val dockTap = rememberPagerTapTransition(mainPager)
     var historyOpen by rememberSaveable(subject) { mutableStateOf(false) }
     val page = if (historyOpen) HistoryPage else mainPager.settledPage
-    var stationTab by rememberSaveable(subject) { mutableIntStateOf(0) }
+    // Taps, swipes, Back and external navigation share one selection, including while Flights is offscreen.
+    val stationTabs = key(subject) { rememberPagerState { FlightCategory.entries.size + 1 } }
     val savedPages = rememberSaveableStateHolder()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -96,11 +91,8 @@ fun MainShellScreen(
         keyboard?.hide()
         focus.clearFocus()
         historyOpen = next == HistoryPage
-        // Animate only the destination's appearance. Never scroll through intervening pages.
-        if (fromDock && next != mainPager.currentPage && motionScale?.scaleFactor != 0f) {
-            entrance = Animatable(if (next > mainPager.currentPage) forward else -forward)
-        }
-        if (!historyOpen) mainPager.requestScrollToPage(next)
+        if (historyOpen) return
+        if (fromDock) dockTap.select(next) else mainPager.requestScrollToPage(next)
     }
 
     @Composable
@@ -112,7 +104,7 @@ fun MainShellScreen(
     val flightState = flights?.state?.collectAsStateWithLifecycle()?.value
     val searching = flightState?.isSearchOpen == true
     val showingFlight = flightState?.selectedFlightId != null
-    val currentTab = if (page == StationPage) stationTab else 0
+    val currentTab = if (page == StationPage) stationTabs.settledPage else 0
     var navigationScrollState by remember(subject, page, currentTab) { mutableStateOf(NavigationScrollState()) }
     val navigationScrollEnabled by rememberUpdatedState(!searching && !showingFlight && !historyOpen)
     val density = LocalDensity.current
@@ -146,7 +138,8 @@ fun MainShellScreen(
     LaunchedEffect(externalPendingFlightId, externalPendingNavigationKey) {
         if (externalPendingFlightId != null && externalPendingNavigationKey != null) {
             flights?.closeSearch()
-            stationTab = target?.tab?.ordinal?.plus(1) ?: if (target == ExistingFlightPage.Search) 1 else 0
+            val tab = target?.tab?.ordinal?.plus(1) ?: if (target == ExistingFlightPage.Search) 1 else 0
+            stationTabs.requestScrollToPage(tab)
             selectPage(StationPage)
         }
     }
@@ -159,7 +152,7 @@ fun MainShellScreen(
     BackHandler(enabled = !searching && !showingFlight && page != MePage) {
         when {
             page == HistoryPage -> selectPage(ProfilePage)
-            page == StationPage && stationTab != 0 -> stationTab = 0
+            page == StationPage && currentTab != 0 -> stationTabs.requestScrollToPage(0)
             else -> selectPage(MePage)
         }
     }
@@ -180,8 +173,7 @@ fun MainShellScreen(
                     val feed = checkNotNull(feedForPage(destination))
                     FlightsScreen(
                         viewModel = model(feed), feed = feed, interactionEnabled = active,
-                        selectedTab = if (feed == FlightFeed.Station) stationTab else 0,
-                        onSelectTab = { if (feed == FlightFeed.Station) stationTab = it },
+                        stationTabs = stationTabs.takeIf { feed == FlightFeed.Station },
                         onHistoryBack = { selectPage(ProfilePage) }, onCreateAdHoc = onCreateAdHoc,
                         onListAtTop = { if (active) navigationScrollState = NavigationScrollState() },
                         bottomContentPadding = bottomSpace,
@@ -216,11 +208,7 @@ fun MainShellScreen(
                 userScrollEnabled = pagingEnabled, flingBehavior = fling,
                 pageNestedScrollConnection = categoryHandoff,
                 modifier = Modifier.fillMaxSize().nestedScroll(navigationScrollConnection)
-                    .graphicsLayer {
-                        val offset = entrance.value
-                        alpha = 1f - .75f * abs(offset)
-                        translationX = 12.dp.toPx() * offset
-                    }) { destination ->
+                    .then(dockTap.modifier)) { destination ->
                 Destination(destination)
             }
         }

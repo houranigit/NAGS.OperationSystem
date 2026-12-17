@@ -22,8 +22,6 @@ import com.nags.operations.ui.components.NagsLogo
 import com.nags.operations.data.FlightListItem
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -123,9 +121,9 @@ import com.nags.operations.ui.components.EmptyState
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.ui.components.FlightListCard
+import com.nags.operations.ui.components.rememberPagerTapTransition
 import com.nags.operations.ui.invite.InviteEmployeesDialog
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -144,8 +142,7 @@ internal fun FlightsScreen(
     onExternalReviewClosed: (() -> Unit)? = null,
     notificationOpenRequest: NotificationOpenRequest? = null,
     onNotificationHandled: (String?) -> Unit = {},
-    selectedTab: Int = 0,
-    onSelectTab: (Int) -> Unit = {},
+    stationTabs: PagerState? = null,
     bottomContentPadding: Dp = 80.dp,
     discoverySource: FlightDiscoverySource? = null,
     onOpenExistingFlight: (String, String) -> Unit,
@@ -174,17 +171,10 @@ internal fun FlightsScreen(
         viewModel.closeSearch()
     }
     BackHandler(enabled = interactionEnabled && state.isSearchOpen && state.selectedFlightId == null) { closeSearch() }
-    val tabCount = if (feed == FlightFeed.Station) 5 else 1
-    val pagerState = rememberPagerState(initialPage = selectedTab.coerceIn(0, tabCount - 1)) { tabCount }
+    val pagerState = stationTabs ?: rememberPagerState { 1 }
+    val tabCount = pagerState.pageCount
+    val tabTap = stationTabs?.let { rememberPagerTapTransition(it) }
     val pagerScope = rememberCoroutineScope()
-    val notifyTabSelection by rememberUpdatedState(onSelectTab)
-    LaunchedEffect(pagerState, selectedTab) {
-        if (pagerState.settledPage != selectedTab && selectedTab in 0 until tabCount)
-            pagerState.animateScrollToPage(selectedTab, animationSpec = tween(TAB_SLIDE_MILLIS, easing = FastOutSlowInEasing))
-    }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.drop(1).distinctUntilChanged().collect { notifyTabSelection(it) }
-    }
     // A newly visible pager neighbor can start its cache read during the swipe.
     // Do not restart that read when the page settles and its controls become active.
     LifecycleResumeEffect(viewModel) {
@@ -219,12 +209,6 @@ internal fun FlightsScreen(
         onExternalReviewClosed?.invoke()
     }
 
-    val selectTab: (Int) -> Unit = { page ->
-        pagerScope.launch {
-            pagerState.animateScrollToPage(page,
-                animationSpec = tween(TAB_SLIDE_MILLIS, easing = FastOutSlowInEasing))
-        }
-    }
     fun openPending(flightId: String, targetKey: String) {
         keyboard?.hide()
         focusManager.clearFocus()
@@ -299,8 +283,8 @@ internal fun FlightsScreen(
                     preferences.ready, viewModel::openSearch, ::closeSearch, { query = it },
                     { filtersVisible = true }, onHistoryBack, onCreateAdHoc)
                 Column(Modifier.nestedScroll(FilterRowScroll)) {
-                    if (feed == FlightFeed.Station) {
-                        FlightsPageTabs(pagerState, selectTab, enabled = interactionEnabled)
+                    if (tabTap != null) {
+                        FlightsPageTabs(pagerState, tabTap.select, enabled = interactionEnabled)
                         if (!state.isSearchOpen) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     AnimatedVisibility(visible = !state.isSearchOpen && feed != FlightFeed.NonFlights) {
@@ -313,7 +297,7 @@ internal fun FlightsScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), kind = InlineNoticeKind.Info)
             }
             HorizontalPager(state = pagerState, userScrollEnabled = tabCount > 1, overscrollEffect = null,
-                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) { page ->
+                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().then(tabTap?.modifier ?: Modifier)) { page ->
                 val filters = preferences.selections[page].value
                 val items = remember(rows, page, filters, reportStatuses, subject, operations, savedChanges) { visible(page, filters) }
                 val category = FlightCategory.entries.getOrNull(page - 1)
@@ -755,8 +739,6 @@ private object FilterRowScroll : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(available.x, 0f)
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
 }
-
-private const val TAB_SLIDE_MILLIS = 240
 
 @Composable
 private fun FlightsPageTabs(
