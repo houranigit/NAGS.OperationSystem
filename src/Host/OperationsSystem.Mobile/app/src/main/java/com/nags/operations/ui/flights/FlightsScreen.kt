@@ -69,6 +69,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -171,18 +172,9 @@ internal fun FlightsScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val savedChanges = rememberSavedChanges(viewModel)
-    var query by rememberSaveable { mutableStateOf("") }
-    fun closeSearch() {
-        keyboard?.hide()
-        focusManager.clearFocus()
-        query = ""
-        viewModel.closeSearch()
-    }
-    BackHandler(enabled = interactionEnabled && state.isSearchOpen && state.selectedFlightId == null) { closeSearch() }
     val pagerState = stationTabs ?: rememberPagerState { 1 }
     val tabCount = pagerState.pageCount
     val tabTap = stationTabs?.let { rememberPagerTapTransition(it) }
-    val pagerScope = rememberCoroutineScope()
     // A newly visible pager neighbor can start its cache read during the swipe.
     // Do not restart that read when the page settles and its controls become active.
     LifecycleResumeEffect(viewModel) {
@@ -250,9 +242,12 @@ internal fun FlightsScreen(
         val tab = FlightCategory.entries.getOrNull(index - 1)
         val selected = preferences.selections[index].value
         val operations = preferences.operations
-        val normalLists = key(state.stationId, state.permissionDenied) { List(tabCount) { rememberLazyListState() } }
-        val searchLists = key(state.stationId, query) { List(tabCount) { rememberLazyListState() } }
-        val listStates = if (state.isSearchOpen && query.isNotBlank()) searchLists else normalLists
+        // Keep each tab's lazy layout alive across edits so matching cards can move in place.
+        val listStates = key(state.stationId, state.permissionDenied) { List(tabCount) { rememberLazyListState() } }
+        var query by rememberSaveable(subject, state.permissionDenied) { mutableStateOf("") }
+        var beforeSearch by rememberSaveable(state.stationId, state.permissionDenied) {
+            mutableStateOf(emptyList<Pair<Int, Int>>())
+        }
         val activeQuery = if (state.isSearchOpen) query else ""
         var filtersVisible by remember(state.stationId, feed, index) { mutableStateOf(false) }
         var now by remember { mutableStateOf(Instant.now()) }
@@ -265,46 +260,95 @@ internal fun FlightsScreen(
                 }
             }
         }
-        val rows = remember(state.items, savedChanges, activeQuery) {
-            state.items.filter { it.matchesFeedQuery(activeQuery) }.map { savedChanges[it.id]?.project(it) ?: it }
+        val rows = remember(state.items, savedChanges) {
+            state.items.map { savedChanges[it.id]?.project(it) ?: it }
         }
         val reportStatuses = remember(rows, now) { rows.associate { it.id to it.cardReportStatus(now = now) } }
-        fun visible(page: Int, filters: FlightFilters): List<FlightListItem> {
+        fun visible(page: Int, filters: FlightFilters, search: String): List<FlightListItem> {
             val category = FlightCategory.entries.getOrNull(page - 1)
             return rows.filter { flight ->
                 (category == null || flight.feedCategory == category) &&
+                    flight.matchesFeedQuery(search) &&
                     filters.matches(flight, subject, operations, reportStatuses.getValue(flight.id), savedChanges[flight.id])
             }
         }
         val listState = listStates[index]
-        val motionScale = pagerScope.coroutineContext[MotionDurationScale]
-        var statusChange by remember(preferences, listState, state.isSearchOpen, interactionEnabled) {
-            mutableStateOf<StatusChange?>(null)
+        val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+        var resultChange by remember(preferences, listState, interactionEnabled) {
+            mutableStateOf<ResultChange?>(null)
         }
-        val change = statusChange
+        DisposableEffect(preferences, listState, interactionEnabled) {
+            onDispose {
+                // A tab switch can interrupt the exit before the old tab's position is restored.
+                resultChange?.takeIf { it.previous != null }?.let { it.moveToResults(listState) }
+            }
+        }
+        val change = resultChange
         LaunchedEffect(change) {
             if (change == null) return@LaunchedEffect
             // Give the old rows a measured frame with their animation modifiers attached.
-            if (change.resetScroll) change.opacity.animateTo(0f, tween(100)) else withFrameNanos { }
-            listState.requestScrollToItem(0)
-            change.previous = null
-            change.opacity.animateTo(1f, tween(180, delayMillis = if (change.resetScroll) 0 else 70,
+            if (change.crossfade) change.opacity.animateTo(0f, tween(100)) else withFrameNanos { }
+            change.moveToResults(listState)
+            // Start the entrance clock after composing the new rows, even for a large result set.
+            withFrameNanos { }
+            change.opacity.animateTo(1f, tween(180, delayMillis = if (change.crossfade) 0 else 70,
                 easing = LinearOutSlowInEasing))
-            statusChange = null
+            resultChange = null
+        }
+        fun updateResults(text: String = query, filters: FlightFilters = preferences.selections[index].value) {
+            val current = FeedCriteria(query.trim(), preferences.selections[index].value)
+            query = text
+            val term = text.trim()
+            val filtersChanged = filters != current.filters
+            if (filtersChanged) preferences.apply(index, filters)
+            if (current.term.equals(term, ignoreCase = true) && !filtersChanged) return
+
+            // Search is shared across categories. Clearing it restores each tab independently.
+            val pending = resultChange
+            val previous = pending?.previous ?: current
+            if (current.term.isEmpty() && term.isNotEmpty() && previous.term.isEmpty()) {
+                beforeSearch = listStates.map { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset }
+            }
+            val restore = if (term.isEmpty() && current.term.isNotEmpty()) beforeSearch else emptyList()
+            if (current.term != term) listStates.forEachIndexed { page, list ->
+                if (page != index) {
+                    val (item, offset) = restore.getOrNull(page) ?: (0 to 0)
+                    list.requestScrollToItem(item, offset)
+                }
+            }
+            val destination = if (filtersChanged) 0 to 0 else restore.getOrNull(index) ?: (0 to 0)
+            if (interactionEnabled && (feed == FlightFeed.Me || feed == FlightFeed.Station) &&
+                motionScale?.scaleFactor != 0f) {
+                // Edits during the exit share that exit and reveal only the latest query.
+                if (pending?.previous == null || pending.position != destination) {
+                    resultChange = ResultChange(previous, listState, destination)
+                }
+            } else {
+                resultChange = null
+                listState.requestScrollToItem(destination.first, destination.second)
+            }
+        }
+        fun closeSearch(filters: FlightFilters = preferences.selections[index].value) {
+            keyboard?.hide()
+            focusManager.clearFocus()
+            updateResults("", filters)
+            viewModel.closeSearch()
+        }
+        BackHandler(enabled = interactionEnabled && state.isSearchOpen && state.selectedFlightId == null) { closeSearch() }
+        LaunchedEffect(state.isSearchOpen) {
+            if (!state.isSearchOpen && query.isNotEmpty()) updateResults("")
         }
         val applyFilters: (FlightFilters) -> Unit = { filters ->
-            statusChange = null
-            preferences.apply(index, filters)
             filtersVisible = false
-            pagerScope.launch { listState.scrollToItem(0) }
+            updateResults(filters = filters)
         }
         if (filtersVisible) FlightFilterSheet(tab, selected, operations,
-            count = { visible(index, it).size }, onApply = applyFilters, onClose = { filtersVisible = false })
+            count = { visible(index, it, activeQuery).size }, onApply = applyFilters, onClose = { filtersVisible = false })
         val header = rememberFeedHeader(listState, state.isSearchOpen, feed == FlightFeed.Station, interactionEnabled, onListAtTop)
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding().nestedScroll(header)) {
             Column(header.placement(listState.isScrollInProgress)) {
                 FeedHeading(feed, state.isSearchOpen, activeQuery, selected, interactionEnabled,
-                    preferences.ready, viewModel::openSearch, ::closeSearch, { query = it },
+                    preferences.ready, viewModel::openSearch, { closeSearch() }, { updateResults(it) },
                     { filtersVisible = true }, onHistoryBack, onCreateAdHoc)
                 Column(Modifier.nestedScroll(FilterRowScroll)) {
                     if (tabTap != null) {
@@ -312,17 +356,7 @@ internal fun FlightsScreen(
                         if (!state.isSearchOpen) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     AnimatedVisibility(visible = !state.isSearchOpen && feed != FlightFeed.NonFlights) {
-                        key(index) {
-                            QuickStatuses(tab, selected) { filters ->
-                                val applied = preferences.selections[index].value
-                                if (filters == applied) return@QuickStatuses
-                                if ((feed == FlightFeed.Me || feed == FlightFeed.Station) &&
-                                    preferences.ready && motionScale?.scaleFactor != 0f) {
-                                    statusChange = StatusChange(statusChange?.previous ?: applied, listState)
-                                    preferences.apply(index, filters)
-                                } else applyFilters(filters)
-                            }
-                        }
+                        key(index) { QuickStatuses(tab, selected, applyFilters) }
                     }
                 }
             }
@@ -333,20 +367,20 @@ internal fun FlightsScreen(
             HorizontalPager(state = pagerState, userScrollEnabled = tabCount > 1, overscrollEffect = null,
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().then(tabTap?.modifier ?: Modifier)) { page ->
                 val transition = change.takeIf { page == index }
-                val filters = transition?.previous ?: preferences.selections[page].value
-                val items = remember(rows, page, filters, reportStatuses, subject, operations, savedChanges) { visible(page, filters) }
+                val filters = transition?.previous?.filters ?: preferences.selections[page].value
+                val search = transition?.previous?.term ?: activeQuery.trim()
+                val items = remember(rows, page, filters, search, reportStatuses, subject, operations, savedChanges) {
+                    visible(page, filters, search)
+                }
                 val category = FlightCategory.entries.getOrNull(page - 1)
                     ?: if (feed == FlightFeed.NonFlights) FlightCategory.NonFlights else FlightCategory.MyFlights
-                FlightListPage(state.copy(items = items, category = category, search = activeQuery),
+                FlightListPage(state.copy(items = items, category = category, search = search),
                     viewModel, listStates[page], bottomContentPadding, interactionEnabled && page == pagerState.settledPage,
                     onPendingClick = ::openPending, feed = feed, cardNow = now, savedChanges = savedChanges,
-                    statusChange = transition,
-                    filtering = filters.active || activeQuery.isNotBlank(),
+                    resultChange = transition,
+                    filtering = filters.active || search.isNotBlank(),
                     scheduledTab = feed == FlightFeed.Station && page == 1,
-                    onClearFilters = {
-                        closeSearch()
-                        applyFilters(FlightFilters())
-                    })
+                    onClearFilters = { closeSearch(FlightFilters()) })
             }
         }
     }
@@ -563,18 +597,26 @@ internal fun FlightsScreen(
 
 }
 
-private class StatusChange(filters: FlightFilters, listState: LazyListState) {
-    var previous by mutableStateOf<FlightFilters?>(filters)
-    val resetScroll = listState.canScrollBackward
+private data class FeedCriteria(val term: String, val filters: FlightFilters)
+
+private class ResultChange(criteria: FeedCriteria, listState: LazyListState, val position: Pair<Int, Int>) {
+    var previous by mutableStateOf<FeedCriteria?>(criteria)
+        private set
+    val crossfade = listState.canScrollBackward || position.first != 0 || position.second != 0
     val visibleKeys = listState.layoutInfo.visibleItemsInfo.mapTo(mutableSetOf()) { it.key }
-    val opacity = Animatable(if (resetScroll) 1f else 0f)
+    val opacity = Animatable(if (crossfade) 1f else 0f)
+
+    fun moveToResults(listState: LazyListState) {
+        listState.requestScrollToItem(position.first, position.second)
+        previous = null
+    }
 }
 
-private fun LazyItemScope.statusMotion(change: StatusChange?, key: String): Modifier {
+private fun LazyItemScope.resultMotion(change: ResultChange?, key: String): Modifier {
     if (change == null) return Modifier
     // Rows that used to be far below the viewport should fade in where they land.
     // An explicit scroll reset also discards the lazy layout's previous positions.
-    if (change.resetScroll || (change.previous == null && key !in change.visibleKeys)) {
+    if (change.crossfade || (change.previous == null && key !in change.visibleKeys)) {
         return Modifier.graphicsLayer { alpha = change.opacity.value }
     }
     return Modifier.animateItem(
@@ -596,7 +638,7 @@ private fun FlightListPage(
     feed: FlightFeed,
     cardNow: Instant,
     savedChanges: Map<String, SavedChange>,
-    statusChange: StatusChange?,
+    resultChange: ResultChange?,
     filtering: Boolean,
     scheduledTab: Boolean,
     onClearFilters: () -> Unit,
@@ -650,7 +692,7 @@ private fun FlightListPage(
             ) {
                 val emptyKey = if (filtering) "no-matches" else "empty-flights"
                 if (state.items.isEmpty()) item(key = emptyKey, contentType = "empty") {
-                    EmptyState(modifier = statusMotion(statusChange, emptyKey), icon = when {
+                    EmptyState(modifier = resultMotion(resultChange, emptyKey), icon = when {
                         filtering -> Icons.Outlined.Search
                         feed == FlightFeed.History -> Icons.Outlined.History
                         state.category == FlightCategory.NonFlights -> Icons.Outlined.Handyman
@@ -689,7 +731,7 @@ private fun FlightListPage(
                                 today.minusDays(1) -> stringResource(R.string.feed_yesterday)
                                 else -> row.date.format(DateTimeFormatter.ofPattern("d MMM yyyy", LocalLocale.current.platformLocale))
                             }
-                            Text(label, statusMotion(statusChange, row.key).fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                            Text(label, resultMotion(resultChange, row.key).fillMaxWidth().background(MaterialTheme.colorScheme.background)
                                 .padding(start = 15.dp, end = 15.dp, top = 3.dp, bottom = 9.dp),
                                 fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 13.sp, lineHeight = 18.sp)
@@ -714,7 +756,7 @@ private fun FlightListPage(
                         }
                         val cardDetail = remember(detail, change) { change?.cardDetail(detail) ?: detail }
                         FlightListCard(flight = flight, now = cardNow, detail = cardDetail,
-                            modifier = statusMotion(statusChange, row.key).padding(horizontal = 12.dp).padding(bottom = 9.dp),
+                            modifier = resultMotion(resultChange, row.key).padding(horizontal = 12.dp).padding(bottom = 9.dp),
                             arrivalAtUtc = arrival?.ata, arrivalAircraft = arrival?.aircraftTypeModel.takeIf { change?.arrival != null },
                             pendingSyncLabel = pendingLabel, hasSyncError = change?.status == "review",
                             onReviewClick = navigateToPending, onPendingClick = navigateToPending,

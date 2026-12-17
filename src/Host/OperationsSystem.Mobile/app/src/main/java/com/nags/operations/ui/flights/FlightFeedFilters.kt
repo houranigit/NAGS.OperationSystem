@@ -41,6 +41,7 @@ import com.nags.operations.data.api.OperationTypeOption
 import com.nags.operations.ui.components.flightStatusName
 import com.nags.operations.ui.components.flightStatusColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -200,8 +201,11 @@ private fun Set<String>.toggle(key: String) = if (key in this) minus(key) else p
 internal fun FlightFilterSheet(tab: FlightCategory?, applied: FlightFilters, operations: List<OperationTypeOption>,
     count: (FlightFilters) -> Int, onApply: (FlightFilters) -> Unit, onClose: () -> Unit) {
     var draft by remember { mutableStateOf(applied) }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var applying by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, sheetGesturesEnabled = !applying,
         containerColor = colors.surface, dragHandle = { BottomSheetDefaults.DragHandle() }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.flights_cancel)) }
@@ -254,7 +258,21 @@ internal fun FlightFilterSheet(tab: FlightCategory?, applied: FlightFilters, ope
             }
         }
         HorizontalDivider(Modifier.padding(top = 10.dp))
-        Button(onClick = { onApply(draft) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).heightIn(min = 46.dp),
+        Button(onClick = {
+            if (!applying) {
+                applying = true
+                val selection = draft
+                scope.launch {
+                    try {
+                        // Reveal the current cards before animating the new result set.
+                        sheet.hide()
+                        onApply(selection)
+                    } finally {
+                        applying = false
+                    }
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).heightIn(min = 46.dp),
             shape = RoundedCornerShape(14.dp)) {
             Text(stringResource(R.string.feed_results, count(draft)), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
