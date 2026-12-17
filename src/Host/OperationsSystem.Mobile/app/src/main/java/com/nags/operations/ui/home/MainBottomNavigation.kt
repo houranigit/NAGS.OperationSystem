@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -27,7 +29,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import com.nags.operations.R
 import com.nags.operations.ui.components.avatarInitials
@@ -56,16 +60,17 @@ internal fun MainBottomNavigation(
     val colors = MaterialTheme.colorScheme
     val icons = listOf(Icons.Outlined.PersonOutline, Icons.Outlined.FlightTakeoff,
         Icons.Outlined.Handyman, Icons.Outlined.Share, Icons.Outlined.PersonOutline)
-    val labels = listOf(R.string.dock_me, R.string.home_nav_flights, R.string.dock_non_flights,
+    val labels = listOf(R.string.feed_my_flights, R.string.home_nav_flights, R.string.dock_non_flights,
         R.string.dock_requests, R.string.dock_profile)
-    val expansion by animateFloatAsState(1f - collapseFraction, spring(dampingRatio = 1f, stiffness = 500f),
+    val expansion by animateFloatAsState(1f - collapseFraction, spring(dampingRatio = 1f, stiffness = 680f), visibilityThreshold = .001f,
         label = "Dock size")
     val surface = if (colors.isDark) Color(0xFF252525) else colors.surface
     val inactive = if (colors.isDark) Color(0xFFBCBCBC) else Color(0xFF5C4B4D)
     BoxWithConstraints(modifier.padding(horizontal = 8.dp)) {
-        val dockWidth = minOf(maxWidth, 228.dp + 88.dp * expansion)
-        val room = (dockWidth - 8.dp - 176.dp).coerceAtLeast(44.dp)
-        val showLabel = collapseFraction == 0f && room >= 78.dp && LocalDensity.current.fontScale < 1.6f
+        val expandedWidth = minOf(maxWidth, 316.dp)
+        val dockWidth = 228.dp + (expandedWidth - 228.dp) * expansion
+        val highlightHeight = 36.dp + 4.dp * expansion
+        val showLabel = expandedWidth >= 262.dp && LocalDensity.current.fontScale < 1.6f
         Row(Modifier.width(dockWidth).height(48.dp + 6.dp * expansion)
             .shadow(6.dp, CircleShape).background(surface.copy(alpha = 0.56f + 0.44f * expansion), CircleShape)
             .padding(horizontal = 4.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
@@ -75,17 +80,21 @@ internal fun MainBottomNavigation(
                 val count = if (index == ProfilePage && !selected) unreadNotifications else 0
                 val description = if (count > 0) label + ", " +
                     pluralStringResource(R.plurals.notifications_bell_with_count, count, count) else label
-                val wide = selected && showLabel
-                val extra by animateFloatAsState(if (wide) 1f else 0f, label = "Active destination width")
+                val active by animateFloatAsState(if (selected && showLabel) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 640f), label = "Active destination width")
+                val extra = active * expansion
                 val highlight by animateColorAsState(if (selected) colors.primary else Color.Transparent, label = "Selection")
                 val tint = if (selected) colors.onPrimary else inactive
-                Box(Modifier.weight(1f + extra * (if (index == MePage) 0.60f else 1.34f)).fillMaxHeight()
+                Box(Modifier.weight(1f + extra * 1.34f).fillMaxHeight()
                     .clip(CircleShape)
                     .selectable(selected, role = Role.Tab, onClick = { onSelectPage(index) })
                     .clearAndSetSemantics { contentDescription = description },
                     contentAlignment = Alignment.Center) {
-                    Row(Modifier.fillMaxSize().padding(vertical = 4.dp).background(highlight, CircleShape),
+                    Row(Modifier.height(highlightHeight).widthIn(min = highlightHeight).background(highlight, CircleShape),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        // Keep the full tab tappable and let the side gaps shrink before the label.
+                        val sideGap = Modifier.weight(1f, fill = false).width(8.dp * extra)
+                        Spacer(sideGap)
                         if (index == ProfilePage) {
                             BadgedBox(badge = { NotificationCount(count) }) {
                                 Box(Modifier.size(29.dp).background(if (selected) Color.White else BrandRed, CircleShape),
@@ -97,12 +106,20 @@ internal fun MainBottomNavigation(
                         } else {
                             Icon(icons[index], null, Modifier.size(21.dp + 2.dp * expansion), tint = tint)
                         }
-                        if (wide) {
-                            Text(label, modifier = Modifier.padding(start = 6.dp, end = 2.dp)
-                                .graphicsLayer { alpha = extra }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                letterSpacing = (-0.15).sp, fontSize = if (dockWidth < 306.dp) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold,
+                        if (extra > 0f) {
+                            Text(label, modifier = Modifier.clipToBounds()
+                                .layout { measurable, constraints ->
+                                    // Reveal the label at its full text size, keeping the icon centered throughout.
+                                    val text = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+                                    val width = (text.width * extra).roundToInt().coerceAtMost(constraints.maxWidth)
+                                    layout(width, text.height) { text.placeRelative(0, 0) }
+                                }
+                                .graphicsLayer { alpha = extra }.padding(start = 6.dp, end = 2.dp),
+                                maxLines = 1, overflow = TextOverflow.Clip,
+                                letterSpacing = (-0.15).sp, fontSize = if (expandedWidth < 306.dp) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold,
                                 color = tint, lineHeight = 17.sp)
                         }
+                        Spacer(sideGap)
                     }
                 }
             }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Engineering
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,5 +81,4 @@ private fun ReturnToRampSummary(occurrence: FlightReturnToRampRecord, zone: Zone
                 style = label, color = if (occurrence.localStatus == "pending") muted else MaterialTheme.colorScheme.error)
         }
     }
-    HorizontalDivider(thickness = .5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .06f))
 }

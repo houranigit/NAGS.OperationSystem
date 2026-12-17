@@ -1,5 +1,4 @@
 <resources>
-    <string name="dock_me">Me</string>
     <string name="dock_profile">Profile</string>
     <string name="dock_non_flights">Non-Flights</string>
     <string name="dock_requests">Requests</string>

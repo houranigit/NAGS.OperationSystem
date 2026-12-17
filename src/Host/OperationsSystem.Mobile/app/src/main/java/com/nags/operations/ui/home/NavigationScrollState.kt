@@ -1,22 +1,35 @@
 package com.nags.operations.ui.home
 
-private const val NAVIGATION_DIRECTION_THRESHOLD_DP = 6f
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
-/** A short deliberate reversal changes the target; long drags do not build up reversal debt. */
+/** Finger travel controls the visible fraction. Only the release chooses a resting position. */
 internal data class NavigationScrollState(
-    val isCompact: Boolean = false,
+    val collapseFraction: Float = 0f,
     private val directionDistanceDp: Float = 0f,
 ) {
-    fun onConsumedScroll(consumedYDp: Float): NavigationScrollState {
-        if (!consumedYDp.isFinite() || consumedYDp == 0f) return this
-        val continuesDirection = (consumedYDp > 0f) == (directionDistanceDp > 0f)
-        val distance = ((if (continuesDirection) directionDistanceDp else 0f) + consumedYDp)
-            .coerceIn(-NAVIGATION_DIRECTION_THRESHOLD_DP, NAVIGATION_DIRECTION_THRESHOLD_DP)
-        val compact = when {
-            distance <= -NAVIGATION_DIRECTION_THRESHOLD_DP -> true
-            distance >= NAVIGATION_DIRECTION_THRESHOLD_DP -> false
-            else -> isCompact
-        }
-        return copy(isCompact = compact, directionDistanceDp = distance)
+    fun onConsumedScroll(consumedYDp: Float, travelDp: Float = 82f): NavigationScrollState {
+        if (!consumedYDp.isFinite() || consumedYDp == 0f || !travelDp.isFinite() || travelDp <= 0f) return this
+        val sameDirection = (consumedYDp > 0f) == (directionDistanceDp > 0f)
+        val distance = (if (sameDirection) directionDistanceDp else 0f) + consumedYDp
+        return NavigationScrollState(
+            (collapseFraction - consumedYDp / travelDp).coerceIn(0f, 1f),
+            distance.coerceIn(-travelDp, travelDp),
+        )
+    }
+
+    fun settled(atTop: Boolean = false, stops: List<Float> = listOf(0f, 1f)): NavigationScrollState {
+        if (atTop || directionDistanceDp >= 12f) return NavigationScrollState()
+        val nearest = stops.minBy { abs(it - collapseFraction) }
+        return NavigationScrollState(nearest.coerceIn(0f, 1f))
     }
 }
+
+/** A flick chooses the adjoining page in its direction. A slow release takes the nearest page. */
+internal fun dockSnapPage(position: Float, velocityDp: Float): Int = when {
+    velocityDp > 400f -> ceil(position).toInt()
+    velocityDp < -400f -> floor(position).toInt()
+    else -> position.roundToInt()
+}.coerceIn(MePage, ProfilePage)

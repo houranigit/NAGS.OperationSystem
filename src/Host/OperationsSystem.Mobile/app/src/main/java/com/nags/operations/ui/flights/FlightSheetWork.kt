@@ -109,12 +109,14 @@ internal fun FlightSheetWork(
         if (closed.isNotEmpty()) stringResource(R.string.detail_closed, closed.size) else null,
     ).joinToString(" · ").ifEmpty { stringResource(R.string.flight_card_no_work) }
     Column(modifier.fillMaxWidth()) {
-        SheetSection(flightId, title, label, closed.isNotEmpty(), {
-            if (items.isNotEmpty()) FlightWorkMeters(serviceDone, services.size, closed.size - serviceDone, items.size - services.size)
-        }) { expanded ->
-            summaryHeader?.invoke()
-            (if (expanded) active + closed else active).forEach { item ->
-                key(item.key) { WorkSummaryRow(item, zone) }
+        SheetSection(flightId, title, label, items.isNotEmpty(), summaryHeader, meters = {
+            FlightWorkMeters(serviceDone, services.size, closed.size - serviceDone, items.size - services.size)
+        }) {
+            (active + closed).forEachIndexed { index, item ->
+                key(item.key) {
+                    if (index > 0) EntryDivider()
+                    WorkSummaryRow(item, zone)
+                }
             }
         }
     }
@@ -122,8 +124,9 @@ internal fun FlightSheetWork(
 
 @Composable
 private fun SheetSection(id: String, title: String, summary: String, expandable: Boolean,
-    meters: @Composable () -> Unit, entries: @Composable (Boolean) -> Unit) {
-    var expanded by rememberSaveable(id) { mutableStateOf(false) }
+    summaryHeader: @Composable (() -> Unit)? = null,
+    meters: @Composable () -> Unit, entries: @Composable () -> Unit) {
+    var expanded by rememberSaveable(id, expandable) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().revealFlightSection(expanded)) {
         Column(Modifier.fillMaxWidth().then(if (expandable) Modifier.clickable(role = Role.Button) { expanded = !expanded } else Modifier)
             .padding(bottom = 10.dp)) {
@@ -133,11 +136,17 @@ private fun SheetSection(id: String, title: String, summary: String, expandable:
                 Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 if (expandable) DetailChevron(expanded)
             }
-            meters()
+            if (expandable) meters()
         }
-        entries(expanded)
+        summaryHeader?.invoke()
+        if (expandable && expanded) entries()
     }
     HorizontalDivider()
+}
+
+@Composable
+private fun EntryDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))
 }
 
 @Composable
@@ -178,7 +187,6 @@ private fun WorkSummaryRow(item: FlightSheetWorkItem, zone: ZoneId) {
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
     val overnight = spansDates(item.startUtc, item.endUtc, zone)
     val end = item.endUtc?.let { formatIsoTimeForDisplay(it, zone) } ?: stringResource(R.string.sheet_work_ongoing)
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))
     Column(Modifier.fillMaxWidth().revealFlightSection(expanded)) {
         Row(Modifier.fillMaxWidth().then(if (people.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) {
             expanded = !expanded
@@ -250,8 +258,8 @@ internal fun FlightSheetResources(flight: FlightDetail, zone: ZoneId) {
         entries.size == 1 -> stringResource(R.string.detail_one_item)
         else -> stringResource(R.string.detail_items, entries.size)
     }
-    SheetSection(flight.id, stringResource(R.string.detail_resources), count, rest.isNotEmpty(), {
-        if (entries.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    SheetSection(flight.id, stringResource(R.string.detail_resources), count, entries.isNotEmpty(), meters = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             groups.forEach { (label, resources) ->
                 Row(Modifier.weight(1f).background(FlightFormGround, RoundedCornerShape(10.dp)).padding(9.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -261,8 +269,9 @@ internal fun FlightSheetResources(flight: FlightDetail, zone: ZoneId) {
                 }
             }
         }
-    }) { expanded ->
-        (if (expanded) active + rest else active).forEach { (label, entry) ->
+    }) {
+        (active + rest).forEachIndexed { index, (label, entry) ->
+            if (index > 0) EntryDivider()
             ResourceLine(entry, label, zone, flight.scheduledArrivalUtc)
         }
     }
@@ -276,7 +285,6 @@ private fun ResourceLine(resource: FlightTaskResourceRecord, group: Int, zone: Z
     val dated = scheduled == null || spansDates(start, scheduled, zone) || spansDates(start, end, zone)
     val time = if (start == null) "" else " · " + stationStamp(start, zone, dated) +
         if (end == null) "" else " → " + stationStamp(end, zone, dated)
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Icon(when (group) {

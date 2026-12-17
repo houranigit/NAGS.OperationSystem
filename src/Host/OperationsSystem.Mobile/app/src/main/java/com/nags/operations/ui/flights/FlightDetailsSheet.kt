@@ -76,7 +76,8 @@ internal fun FlightDetailsSheet(
     val deletableFlight = exportableFlight?.takeIf { it.canDelete && state.isOnline && !it.fromCache && !state.isLoadingDetail }
     var deleteTarget by remember(state.selectedFlightId) { mutableStateOf<FlightDetail?>(null) }
     var exportOpen by rememberSaveable(state.selectedFlightId) { mutableStateOf(false) }
-    FlightDetailsSheetFrame(onClose, onClose, isFlight = state.detail?.isFlight != false) { scroll, expanded, showReport ->
+    FlightDetailsSheetFrame(onClose, onClose, recordId = state.detail?.id,
+        isFlight = state.detail?.isFlight != false) { scroll, fillViewport ->
         key(state.selectedFlightId) {
             val flight = state.detail
             when {
@@ -90,7 +91,7 @@ internal fun FlightDetailsSheet(
                     val canInvite = !previewOnly && regular && state.canInviteEmployees && !flight.isApprovalLocked
                     val inviteEnabled = state.isOnline && !flight.fromCache && !state.isInviting && !state.isLoadingDetail
                     FlightIdentity(flight, reportStatus, listItem, loadCustomerLogo, onClose)
-                    Column(Modifier.fillMaxWidth().weight(1f, fill = expanded).verticalScroll(scroll).padding(bottom = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().weight(1f, fill = fillViewport).verticalScroll(scroll).padding(bottom = 8.dp)) {
                         if (state.invitationSent) InlineNotice(stringResource(R.string.flights_invite_sent))
                         if (flight.fromCache && (!state.isOnline || !state.isLoadingDetail)) {
                             InlineNotice(stringResource(R.string.flights_cached_detail))
@@ -98,7 +99,7 @@ internal fun FlightDetailsSheet(
                         if (syncStatus != null && syncTarget != null) {
                             SavedChangeBanner(syncTarget, syncStatus, syncError, workItems, onSyncClick)
                         }
-                        FlightActualSummary(flight, actuals, zone, showReport)
+                        FlightActualSummary(flight, actuals, zone)
                         FlightSheetCancellationTypes(flight, pendingCancellation)
                         FlightSheetWork(flight.id, workItems, zone)
                         FlightSheetResources(flight, zone)

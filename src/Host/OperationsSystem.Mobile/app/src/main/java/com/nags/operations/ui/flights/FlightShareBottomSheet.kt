@@ -3,8 +3,6 @@ package com.nags.operations.ui.flights
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import com.nags.operations.R
 import com.nags.operations.data.ApiException
@@ -49,8 +47,6 @@ internal fun FlightShareBottomSheet(flight: FlightDetail, stationStaff: List<Sta
     val frozen = attemptJson != null
     val canPublish = online && !busy && !closing && (frozen || flight.canShowShareAction()) && message.length <= 2000
     val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
     fun publish() {
         if (!canPublish) return
         val attempt = attemptJson?.let { Json.decodeFromString<FlightShareAttempt>(it) }
@@ -61,8 +57,6 @@ internal fun FlightShareBottomSheet(flight: FlightDetail, stationStaff: List<Sta
         val requestFlight = attemptedFlight?.let { Json.decodeFromString<FlightDetail>(it) } ?: flight
         busy = true
         error = null
-        focus.clearFocus()
-        keyboard?.hide()
         scope.launch {
             try {
                 onPublish(requestFlight, attempt.id, attempt.message, attempt.staffMemberIds)

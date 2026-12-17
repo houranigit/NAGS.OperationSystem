@@ -3,10 +3,8 @@ package com.nags.operations.ui.flights
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -38,16 +35,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,22 +51,20 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
-import kotlin.math.roundToInt
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -80,6 +73,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.nags.operations.R
 import com.nags.operations.ui.theme.isDark
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -87,13 +81,13 @@ private val LocalRevealSection = staticCompositionLocalOf<suspend () -> Unit> { 
 
 /** Wait for the new rows to be measured, then expose the section in the scrollable sheet body. */
 @Composable
-internal fun Modifier.revealFlightSection(open: Boolean): Modifier {
+internal fun Modifier.revealFlightSection(open: Boolean, expandSheet: Boolean = true): Modifier {
     val requester = remember { BringIntoViewRequester() }
     val reveal = LocalRevealSection.current
     LaunchedEffect(open) {
         if (open) {
             withFrameNanos { }
-            reveal()
+            if (expandSheet) reveal()
             requester.bringIntoView()
         }
     }
@@ -106,8 +100,9 @@ internal fun Modifier.revealFlightSection(open: Boolean): Modifier {
 internal fun FlightDetailsSheetFrame(
     onClose: () -> Unit,
     onBack: () -> Unit,
+    recordId: String?,
     isFlight: Boolean,
-    content: @Composable (scroll: ScrollState, expanded: Boolean, showReport: Boolean) -> Unit,
+    content: @Composable (scroll: ScrollState, fillViewport: Boolean) -> Unit,
 ) {
     val headerDrag = remember { FlightSheetDragReversal() }
     // Native settling favors total displacement; veto a lower anchor after a deliberate reversal.
@@ -144,24 +139,9 @@ internal fun FlightDetailsSheetFrame(
     val headerHeight = 28.dp
     val detailsTitle = stringResource(R.string.flights_details)
     val expanded = sheetState.targetValue == SheetValue.Expanded
-    var sectionExpandedSheet by remember { mutableStateOf(false) }
-    var collapseCount by remember { mutableIntStateOf(0) }
     val reveal: suspend () -> Unit = {
-        if (isFlight && scroll.maxValue > 0 && sheetState.targetValue == SheetValue.PartiallyExpanded) {
-            sectionExpandedSheet = true
-            sheetState.expand()
-        }
-    }
-    LaunchedEffect(sheetState, scroll) {
-        var previous = sheetState.currentValue
-        snapshotFlow { sheetState.currentValue }.collect { current ->
-            if (previous == SheetValue.Expanded && current == SheetValue.PartiallyExpanded) {
-                sectionExpandedSheet = false
-                collapseCount++
-                scroll.scrollTo(0)
-            }
-            previous = current
-        }
+        if (isFlight && scroll.maxValue > 0 && !scroll.isScrollInProgress &&
+            sheetState.targetValue == SheetValue.PartiallyExpanded) sheetState.expand()
     }
     val toggleLabel = stringResource(if (expanded) R.string.flight_sheet_collapse else R.string.flight_sheet_expand)
     val stateLabel = stringResource(if (expanded) R.string.flights_section_expanded else R.string.flights_section_collapsed)
@@ -203,10 +183,16 @@ internal fun FlightDetailsSheetFrame(
         ) {
             val expandedHeight = (maxHeight - 24.dp).coerceAtLeast(0.dp)
             val maximumPeek = (maxHeight * 0.82f).coerceAtMost(expandedHeight)
-            var naturalHeight by remember(maxHeight, maxWidth) { mutableStateOf(maximumPeek) }
-            val peekHeight = naturalHeight.coerceIn(minOf(maximumPeek, 180.dp), maximumPeek)
+            // Fit the initial record once. Recomputing the anchor from a moving viewport
+            // changes the drag destination mid-gesture and can reset the body scroll.
+            var compactHeight by remember(recordId, maxHeight, maxWidth, density) { mutableStateOf<Dp?>(null) }
+            val fillViewport = compactHeight != null
+            val peekHeight = compactHeight ?: maximumPeek
+            val measureCompact = if (fillViewport) Modifier else Modifier.onSizeChanged { size ->
+                compactHeight = with(density) { size.height.toDp() }.coerceIn(minOf(maximumPeek, 180.dp), maximumPeek)
+            }
             val fullHeight = maxHeight
-            val canExpand = isFlight || naturalHeight >= maximumPeek
+            val canExpand = isFlight || peekHeight >= maximumPeek
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
                 sheetPeekHeight = peekHeight,
@@ -222,17 +208,15 @@ internal fun FlightDetailsSheetFrame(
                         Modifier.fillMaxWidth().heightIn(max = expandedHeight)
                             // Keep the footer at the visible bottom, even between the native anchors.
                             .layout { measurable, constraints ->
+                                val peek = peekHeight.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+                                val sheetHeight = if (canExpand) constraints.maxHeight else peek
                                 val offset = runCatching { sheetState.requireOffset() }.getOrNull()
-                                val visible = offset?.let { fullHeight.roundToPx() - it.roundToInt() }
-                                    ?.coerceIn(maximumPeek.roundToPx(), constraints.maxHeight)
-                                    ?: maximumPeek.roundToPx()
+                                val visible = if (offset == null || !fillViewport) peek
+                                    else (fullHeight.roundToPx() - offset.roundToInt()).coerceIn(peek, sheetHeight)
                                 val child = measurable.measure(constraints.copy(minHeight = 0, maxHeight = visible))
-                                // A short work order needs only one visible anchor.
-                                val sheetHeight = if (isFlight || child.height >= maximumPeek.roundToPx()) constraints.maxHeight
-                                    else child.height.coerceIn(constraints.minHeight, constraints.maxHeight)
                                 layout(child.width, sheetHeight) { child.place(0, 0) }
                             }
-                            .onSizeChanged { measured -> naturalHeight = with(density) { measured.height.toDp() } }
+                            .then(measureCompact)
                             .nestedScroll(contentFlingBoundary)
                             .pointerInput(sheetState, headerDrag, headerHeight) {
                                 try {
@@ -258,47 +242,38 @@ internal fun FlightDetailsSheetFrame(
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                             .semantics { paneTitle = detailsTitle },
                     ) {
-                        // Drive the same content state from the stationary chrome so a downward
-                        // drag reaches the content's top before native nested scroll moves the sheet.
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Box(
-                                Modifier.fillMaxWidth().height(headerHeight)
-                                    .scrollable(scroll, Orientation.Vertical, reverseDirection = true),
-                            ) {
-                                Box(
-                                    Modifier.fillMaxSize()
-                                        .clickable(
-                                            role = Role.Button,
-                                            onClickLabel = toggleLabel,
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            enabled = canExpand,
-                                            onClick = toggleSheet,
-                                        )
-                                        .semantics {
-                                            if (canExpand) {
-                                                contentDescription = toggleLabel
-                                                stateDescription = stateLabel
-                                                if (expanded) collapse(toggleLabel) { toggleSheet(); true }
-                                                else expand(toggleLabel) { toggleSheet(); true }
-                                            }
-                                            dismiss(closeLabel) {
-                                                headerDrag.clear()
-                                                scope.launch { sheetState.hide() }
-                                                true
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(Modifier.size(width = 34.dp, height = 4.dp)
-                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f), CircleShape))
-                                }
-                            }
+                        // The grip drags the native sheet directly. Only the body owns its scroll state.
+                        Box(
+                            Modifier.fillMaxWidth().height(headerHeight)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = toggleLabel,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = canExpand,
+                                    onClick = toggleSheet,
+                                )
+                                .semantics {
+                                    if (canExpand) {
+                                        contentDescription = toggleLabel
+                                        stateDescription = stateLabel
+                                        if (expanded) collapse(toggleLabel) { toggleSheet(); true }
+                                        else expand(toggleLabel) { toggleSheet(); true }
+                                    }
+                                    dismiss(closeLabel) {
+                                        headerDrag.clear()
+                                        scope.launch { sheetState.hide() }
+                                        true
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(width = 34.dp, height = 4.dp)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f), CircleShape))
                         }
-                        Box(Modifier.weight(1f, fill = expanded).fillMaxWidth()) {
+                        Box(Modifier.weight(1f, fill = fillViewport).fillMaxWidth()) {
                             CompositionLocalProvider(LocalRevealSection provides reveal) {
-                                // Close nested disclosures together when the user returns to compact height.
-                                key(collapseCount) { content(scroll, expanded, expanded && !sectionExpandedSheet) }
+                                content(scroll, fillViewport)
                             }
                         }
                     }

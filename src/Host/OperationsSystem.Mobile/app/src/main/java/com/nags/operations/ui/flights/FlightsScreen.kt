@@ -2,7 +2,10 @@ package com.nags.operations.ui.flights
 
 import com.nags.operations.ui.theme.LoadingIndicatorGray
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -137,6 +140,7 @@ internal fun FlightsScreen(
     feed: FlightFeed = FlightFeed.Station,
     onCreateAdHoc: () -> Unit = {},
     onHistoryBack: () -> Unit = {},
+    onListAtTop: () -> Unit = {},
     onExternalReviewClosed: (() -> Unit)? = null,
     notificationOpenRequest: NotificationOpenRequest? = null,
     onNotificationHandled: (String?) -> Unit = {},
@@ -181,6 +185,8 @@ internal fun FlightsScreen(
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.drop(1).distinctUntilChanged().collect { notifyTabSelection(it) }
     }
+    // A newly visible pager neighbor can start its cache read during the swipe.
+    // Do not restart that read when the page settles and its controls become active.
     LifecycleResumeEffect(viewModel) {
         if (customFeed == null) viewModel.refreshSilently()
         onPauseOrDispose { }
@@ -286,31 +292,34 @@ internal fun FlightsScreen(
         if (filtersVisible) FlightFilterSheet(tab, selected, operations,
             count = { visible(index, it).size }, onApply = applyFilters, onClose = { filtersVisible = false })
         val listState = listStates[index]
-        val header = rememberFeedHeader(listState, state.isSearchOpen, feed == FlightFeed.Station)
+        val header = rememberFeedHeader(listState, state.isSearchOpen, feed == FlightFeed.Station, interactionEnabled, onListAtTop)
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding().nestedScroll(header)) {
             Column(header.placement(listState.isScrollInProgress)) {
                 FeedHeading(feed, state.isSearchOpen, activeQuery, selected, interactionEnabled,
                     preferences.ready, viewModel::openSearch, ::closeSearch, { query = it },
                     { filtersVisible = true }, onHistoryBack, onCreateAdHoc)
-                if (feed == FlightFeed.Station) {
-                    FlightsPageTabs(pagerState, selectTab)
-                    if (!state.isSearchOpen) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-                AnimatedVisibility(visible = !state.isSearchOpen && feed != FlightFeed.NonFlights) {
-                    key(index) { QuickStatuses(tab, selected, applyFilters) }
+                Column(Modifier.nestedScroll(FilterRowScroll)) {
+                    if (feed == FlightFeed.Station) {
+                        FlightsPageTabs(pagerState, selectTab, enabled = interactionEnabled)
+                        if (!state.isSearchOpen) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    AnimatedVisibility(visible = !state.isSearchOpen && feed != FlightFeed.NonFlights) {
+                        key(index) { QuickStatuses(tab, selected, applyFilters) }
+                    }
                 }
             }
             if (cacheNoticeVisible) {
                 InlineNotice(checkNotNull(cacheNotice), onDismiss = { cacheNoticeDismissed = true },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), kind = InlineNoticeKind.Info)
             }
-            HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) { page ->
+            HorizontalPager(state = pagerState, userScrollEnabled = tabCount > 1, overscrollEffect = null,
+                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) { page ->
                 val filters = preferences.selections[page].value
                 val items = remember(rows, page, filters, reportStatuses, subject, operations, savedChanges) { visible(page, filters) }
                 val category = FlightCategory.entries.getOrNull(page - 1)
                     ?: if (feed == FlightFeed.NonFlights) FlightCategory.NonFlights else FlightCategory.MyFlights
                 FlightListPage(state.copy(items = items, category = category, search = activeQuery),
-                    viewModel, listStates[page], bottomContentPadding, page == pagerState.settledPage,
+                    viewModel, listStates[page], bottomContentPadding, interactionEnabled && page == pagerState.settledPage,
                     onPendingClick = ::openPending, feed = feed, cardNow = now, savedChanges = savedChanges,
                     filtering = filters.active || activeQuery.isNotBlank(),
                     scheduledTab = feed == FlightFeed.Station && page == 1,
@@ -739,6 +748,12 @@ private fun FeedHeading(
                 }
             }
         }, tabs = { Title() })
+}
+
+// Dragging a strip never changes the top-level page, even at its horizontal limits.
+private object FilterRowScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(available.x, 0f)
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
 }
 
 private const val TAB_SLIDE_MILLIS = 240

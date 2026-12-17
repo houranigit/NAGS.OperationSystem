@@ -51,9 +51,8 @@ internal fun elapsedLabel(start: String?, end: String?): String? {
 }
 
 @Composable
-internal fun FlightActualSummary(flight: FlightDetail, actuals: FlightActualDetails?, zone: ZoneId, expanded: Boolean) {
+internal fun FlightActualSummary(flight: FlightDetail, actuals: FlightActualDetails?, zone: ZoneId) {
     var report by rememberSaveable(flight.id) { mutableStateOf(false) }
-    LaunchedEffect(expanded) { report = expanded }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val scheduled = flight.aircraftTypeModel?.takeIf { it.isNotBlank() }
     val model = actuals?.aircraftModel?.takeIf { it.isNotBlank() }
@@ -66,7 +65,7 @@ internal fun FlightActualSummary(flight: FlightDetail, actuals: FlightActualDeta
         runCatching { parseInUserZone(stamp, zone).toLocalDate() }.getOrNull()
     }.distinct().size > 1
     val panel = if (MaterialTheme.colorScheme.isDark) Color(0xFF262B34) else Color(0xFFF5F7FA)
-    Column(Modifier.fillMaxWidth().revealFlightSection(report).background(panel, RoundedCornerShape(19.dp)).padding(horizontal = 15.dp)) {
+    Column(Modifier.fillMaxWidth().revealFlightSection(report, expandSheet = false).background(panel, RoundedCornerShape(19.dp)).padding(horizontal = 15.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(Icons.Outlined.LocationOn, null, Modifier.size(15.dp), tint = muted)
