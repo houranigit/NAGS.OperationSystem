@@ -3,16 +3,15 @@
     <string name="flight_submission_note_updated_by">\u0020وتم تحديثه بواسطة\u0020</string>
     <string name="flight_work_pending_delete_note">الحذف محفوظ على هذا الجهاز وبانتظار المزامنة.</string>
     <string name="flight_work_failed_delete_note">الحذف محفوظ على هذا الجهاز ويحتاج إلى مراجعة قبل المزامنة.</string>
-    <string name="review_offline_save_hint">احفظ على هذا الجهاز وزامن عند الاتصال.</string>
+    <string name="review_offline_save_hint">تتم مزامنة التغييرات المحفوظة عند عودة الاتصال.</string>
     <string name="review_done">تم</string>
     <string name="review_no_online">لا يوجد سجل على الخادم بعد</string>
     <string name="review_check_details">تحقق من التفاصيل المحفوظة قبل إعادة إرسالها.</string>
     <string name="review_signature">التوقيع</string>
     <string name="review_try_again">إعادة المحاولة</string>
     <string name="review_back_flight">العودة إلى الرحلة</string>
-    <string name="review_offline">غير متصل</string>
-    <string name="review_offline_cached">نعرض آخر مزامنة. سنتحقق مجددًا عند عودة الاتصال.</string>
-    <string name="review_offline_missing">لا توجد نسخة محمّلة من هذا السجل على الجهاز.</string>
+    <string name="review_offline_cached">نعرض آخر نسخة تمت مزامنتها.</string>
+    <string name="review_offline_missing">نعرض إدخالك المحفوظ.</string>
     <string name="review_last_sync">آخر مزامنة</string>
     <string name="review_online">على الخادم</string>
     <string name="review_yours">نسختك</string>
@@ -71,6 +70,7 @@
     <string name="review_resources_reload_title">إعادة تحميل الموارد؟</string>
     <string name="review_resources_confirm">ستحل أحدث موارد الخادم محل القيم في النموذج. سيبقى التغيير المحفوظ على الجهاز حتى تحفظه مجددًا.</string>
     <string name="review_resources_online">أعد تحميل أحدث الموارد لتعديلها. ستُستبدل القيم في النموذج.</string>
+    <string name="review_resources_reconnect">أعد الاتصال لإعادة تحميل الموارد.</string>
     <string name="review_resources_offline">اتصل بالشبكة لإعادة تحميل أحدث أمر عمل. ستبقى تغييراتك محفوظة على الجهاز.</string>
     <string name="review_resources_locked">يجب أن يكون أمر العمل قابلاً للتعديل قبل إعادة تحميل الموارد.</string>
     <string name="review_resources_loaded">تم تحميل أحدث الموارد</string>

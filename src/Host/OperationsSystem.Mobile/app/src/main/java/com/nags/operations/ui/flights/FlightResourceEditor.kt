@@ -33,6 +33,7 @@ import com.nags.operations.data.SaveFlightTaskResourceRequest
 import com.nags.operations.data.saveInput
 import com.nags.operations.data.taskCalculationType
 import com.nags.operations.data.validateResourceCollection
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.sync.savedWork
 import com.nags.operations.ui.util.operationLocalTime
 import java.time.LocalDate
@@ -180,11 +181,9 @@ internal fun FlightResourceSections(
                     stringResource(R.string.review_unconfirmed_hint), Icons.Outlined.Lock, ReviewTone.Danger)
                 else {
                     FlightReviewIntro(stringResource(if (removal) R.string.review_removal else R.string.review_resources),
-                        stringResource(when {
-                            !online -> R.string.review_resources_offline
-                            !reloadAllowed -> R.string.review_resources_locked
-                            else -> R.string.review_resources_online
-                        }), Icons.Outlined.Build)
+                        if (!online) "" else stringResource(if (reloadAllowed) R.string.review_resources_online
+                            else R.string.review_resources_locked), Icons.Outlined.Build)
+                    if (!online) ConnectionNotice(stringResource(R.string.review_resources_reconnect))
                     Button(onClick = { confirm = true }, enabled = canReload, modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(
                             containerColor = ReviewTone.Danger.fill(), contentColor = MaterialTheme.colorScheme.primary)) {

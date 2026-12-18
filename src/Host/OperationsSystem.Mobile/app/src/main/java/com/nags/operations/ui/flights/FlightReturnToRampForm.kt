@@ -260,6 +260,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
 internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRampRecord,
     catalogs: FlightOperationsCatalogs, loadLogo: (String) -> Flow<ByteArray?>,
     pending: FlightReturnToRampPendingEntity?,
+    connected: Boolean,
     loadInput: suspend () -> SaveFlightReturnToRampRequest?, loadSignature: suspend (FlightDetail) -> ByteArray?,
     loadAttachment: suspend (String, String, String, String) -> String?,
     onSave: suspend (FlightDetail, String, SaveFlightReturnToRampRequest, FlightReturnToRampRecord) -> Unit,
@@ -394,7 +395,6 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
             else -> Icons.Filled.Check
         },
         tone = if (done || readOnly) ReviewTone.Neutral else ReviewTone.Success,
-        hint = if (cachedReview && ready && !done && !readOnly) stringResource(R.string.review_offline_save_hint) else null,
         onDiscard = if (ready && !localDiscarded && pending.attemptInputJson == null) ::discardSavedReturn else null,
         discardMessage = stringResource(R.string.rtr_review_discard, record.sequence),
         hideAction = !ready && error == null,
@@ -460,11 +460,12 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
         }
         if (ready) CompositionLocalProvider(LocalFlightMediaSession provides media) content@{
             if (reviewing) {
+                if (!done) FlightReviewConnection(connected, cachedReview, hasPublishedTarget = onlineRecord != null, editable = !readOnly)
                 if (localDiscarded) Column(Modifier.flightFormNavigationTarget("rtr-discarded")) {
                     FlightReviewDiscarded(onlineRecord != null)
                 } else {
                     val display = if (readOnly) record.rtrDraft(catalogs, zone) else draft
-                    FlightRtrReviewSummary(reviewed, onlineRecord, display, catalogs, zone, cachedReview,
+                    FlightRtrReviewSummary(reviewed, onlineRecord, display, catalogs, zone, cachedReview || !connected,
                         readOnly, checkNotNull(pending), onlineSignature, localSignature.takeIf { useLocalSignature }) {
                         FlightRtrReadOnlyReview(reviewed, it, catalogs, onlineSignature, loadAttachment)
                     }

@@ -73,7 +73,6 @@ internal fun FlightRtrReviewSummary(
     pending: FlightReturnToRampPendingEntity, onlineSignature: ByteArray?, savedSignature: ByteArray?,
     onlineContent: @Composable (FlightReturnToRampRecord) -> Unit,
 ) {
-    if (cached) FlightReviewOffline(online != null)
     val status = if (draft.departure.start.isBlank()) FlightSequenceStatus.Open else FlightSequenceStatus.Closed
     when {
         pending.attemptInputJson != null -> FlightReviewIntro(stringResource(R.string.review_unconfirmed),

@@ -45,6 +45,7 @@ import com.nags.operations.data.cancellationEditable
 import com.nags.operations.data.db.entities.FlightCancellationPendingEntity
 import com.nags.operations.data.ownCancellation
 import com.nags.operations.data.userMessage
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.FlightCard
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
@@ -223,11 +224,6 @@ internal fun FlightCancellationForm(
             revert -> Icons.AutoMirrored.Outlined.Undo
             else -> Icons.Filled.Check
         },
-        hint = when {
-            !online && needsReview -> stringResource(R.string.cancel_review_connect)
-            !online && enabled -> stringResource(R.string.review_offline_save_hint)
-            else -> null
-        },
         tone = if (readOnly) ReviewTone.Neutral else ReviewTone.Success,
     ) else null
     FlightRecordingFormScaffold(flight, review?.title ?: stringResource(R.string.cancellation_title), stringResource(R.string.cancellation_save),
@@ -246,6 +242,8 @@ internal fun FlightCancellationForm(
         },
         progressStatus = progressStatus, compact = true, review = review, identityContent = { identity(it) }) {
         if (reviewing) {
+            if (!online && (needsReview || enabled)) ConnectionNotice(stringResource(
+                if (needsReview) R.string.cancel_review_connect else R.string.review_offline_save_hint))
             CancellationReviewIntro(needsReview, revert, clearOnly, readOnly, flight.isApprovalLocked,
                 otherArrival, otherDeparture)
             if (needsReview && pending.status == "failed") pending.error?.takeIf(String::isNotBlank)?.let {

@@ -118,6 +118,7 @@ internal fun FlightWorkSubmissionUpdateForm(
     loadTaskAttachment: suspend (String, String, String, String) -> String?,
     loadPendingTaskAttachment: suspend (String, String, String) -> String?,
     onClose: () -> Unit,
+    connected: Boolean,
     onSaveReviewed: suspend (FlightDetail, FlightOperationReviewTarget, suspend () -> Unit) -> Unit = { _, _, _ -> error("Review saving is unavailable.") },
     onDiscardReviewed: suspend (FlightOperationReviewTarget) -> Unit = { error("Review discard is unavailable.") },
     pendingServiceGraph: List<FlightServicePendingEntity> = emptyList(),
@@ -437,7 +438,6 @@ internal fun FlightWorkSubmissionUpdateForm(
             WorkReviewAction.Delete -> ReviewTone.Danger
             else -> ReviewTone.Success
         },
-        hint = if (cached && action == WorkReviewAction.Save) stringResource(R.string.review_offline_save_hint) else null,
         onDiscard = if (!unconfirmed && !localDiscarded && reviewCardChangeId != null) ::discardSaved else null,
         discardMessage = stringResource(R.string.work_review_discard, workName),
     )
@@ -477,11 +477,11 @@ internal fun FlightWorkSubmissionUpdateForm(
             }) { Text(stringResource(if (isService) R.string.service_review else R.string.task_review)) }
         }
         if (reviewing) {
+            if (!localDiscarded || changed) FlightReviewConnection(connected, cached, hasPublishedTarget, editable)
             if (localDiscarded) {
                 FlightReviewDiscarded(hasPublishedTarget)
                 if (!editable) return@FlightRecordingFormScaffold
             } else {
-                if (cached) FlightReviewOffline(hasPublishedTarget)
                 val rejectedReason = (if (isService) pendingService?.error else pendingTask?.error)
                     ?.takeIf { pendingStatus == "failed" && it.isNotBlank() && !it.isArrivalWindowRejection() }
                 val mixedSave = batch?.revisions?.keys?.any { !it.startsWith(if (isService) "service:" else "task:") } == true
@@ -519,7 +519,7 @@ internal fun FlightWorkSubmissionUpdateForm(
                 CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
                     if (removed && metadata != null) WorkReviewReadOnlyCard(onlineDisplayDraft, metadata, snapshot, catalogs, zone)
                     else if (metadata != null) FlightReviewComparison(
-                        workReviewDifferences(onlineDisplayDraft, draft, reviewed.currentStaffMemberId), cached
+                        workReviewDifferences(onlineDisplayDraft, draft, reviewed.currentStaffMemberId), cached || !connected
                     ) { WorkReviewReadOnlyCard(onlineDisplayDraft, metadata, snapshot, catalogs, zone) }
                 }
             }

@@ -54,7 +54,7 @@
     <string name="notifications_clear_confirm_action" translatable="false">Delete</string>
     <string name="notifications_cancel" translatable="false">Cancel</string>
     <string name="notifications_retry" translatable="false">Try again</string>
-    <string name="notifications_cached_list" translatable="false">Showing saved notifications. Reconnect to check for changes.</string>
+    <string name="notifications_cached_list">New notifications may be missing.</string>
     <string name="notifications_load_error" translatable="false">Couldn’t load notifications</string>
     <string name="notifications_bell" translatable="false">Open notifications</string>
     <plurals name="notifications_bell_with_count" translatable="false">
@@ -125,7 +125,7 @@
     <string name="flight_wo_next_page">Next page</string>
     <string name="flight_wo_download">Download</string>
     <string name="flight_wo_share">Share</string>
-    <string name="flight_wo_online_required">Connect to the internet to export the Work Order.</string>
+    <string name="flight_wo_online_required">Connect to export the work order.</string>
     <string name="flight_wo_preparing">Preparing PDF…</string>
     <string name="flight_wo_saving">Saving PDF…</string>
     <string name="flight_wo_saved">Work Order PDF saved.</string>
@@ -246,11 +246,14 @@
         <item quantity="one">%d row cached</item>
         <item quantity="other">%d rows cached</item>
     </plurals>
-    <string name="flights_cached_list">Showing saved flights. Reconnect to check for changes.</string>
-    <string name="flights_cached_list_online">Showing saved flights.</string>
-    <string name="flights_cached_detail">Saved details from the last successful read.</string>
-    <string name="flights_offline_hint">Offline. Saved flights are available; invitations require a connection.</string>
-    <string name="flights_invite_online_required">Connect to load current flight details and invite employees.</string>
+    <string name="connection_invite_cached">Reopen the flight to check who you can invite.</string>
+    <string name="connection_requests">Connect to check for new requests.</string>
+    <string name="connection_saved_copy">Saved copy</string>
+    <string name="flights_cached_list">Updates resume when you reconnect.</string>
+    <string name="flights_cached_list_online">Pull down to check for updates.</string>
+    <string name="flights_cached_detail">These details may be out of date.</string>
+    <string name="flights_offline_hint">Reconnect to refresh this list.</string>
+    <string name="flights_invite_online_required">Connect to invite employees.</string>
     <string name="flights_sync_failed">Could not refresh flights. Saved data is kept; try again when connected.</string>
     <string name="flight_form_date_time">Date and time</string>
     <string name="operations_arrival">Arrival</string>
@@ -598,11 +601,11 @@
     <string name="flight_share_find_employee">Find station employees</string>
     <string name="flight_share_jump_to_letter">Jump to %1$s</string>
     <string name="flight_share_no_employees">No matching station employees.</string>
-    <string name="flight_share_online_required">Connect to publish a share. Saved shared flights remain available offline.</string>
+    <string name="flight_share_online_required">Connect to share this flight.</string>
     <string name="flight_share_retry_hint">Sharing could not be confirmed. Retry the same post, or check Shared Flights before sharing again.</string>
     <string name="flight_share_retry">Retry sharing</string>
     <string name="flight_share_publish">Share</string>
-    <string name="flight_shares_cached">Showing saved shared flights.</string>
+    <string name="flight_shares_cached">Pull down to check for new requests.</string>
     <string name="flight_share_clear_recipients">Clear selected employees</string>
     <string name="flight_shares_empty">No shared flights yet</string>
     <string name="flight_shares_empty_hint">Flights shared by you, with you, or with your station appear here.</string>

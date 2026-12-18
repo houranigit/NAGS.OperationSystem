@@ -55,6 +55,7 @@ import com.nags.operations.ui.sync.notice
 import com.nags.operations.ui.sync.savedWork
 import com.nags.operations.data.*
 import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.CustomerLogo
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
@@ -206,7 +207,6 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
                 readOnly -> null
                 issue == SavedWorkNotice.Duplicate -> stringResource(R.string.review_plan_exact)
                 !edited && !near -> stringResource(R.string.review_plan_edit)
-                !current.isOnline -> stringResource(R.string.review_offline_save_hint)
                 else -> null
             }))
     FlightOperationsForm(flight, aircraft, viewModel::customerLogo, onClose, catalogs = catalogs.forStation(flight.stationId),
@@ -254,6 +254,9 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
             else customerError ?: numberError ?: input.validationMessage(saveBase) ?: if (!requestedInWindow) windowValidation else null },
         identityContent = if (!reviewing && (operationalFlight || !initialFlight.canEditFlightDetails && !newFlight)) null else { { onSwitchToFlight ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!current.isOnline && planning?.canSave == true && !readOnly && issue != SavedWorkNotice.Duplicate) {
+                    ConnectionNotice(stringResource(R.string.review_offline_save_hint))
+                }
                 if (issue != null && (readOnly || issue != SavedWorkNotice.Duplicate && issue != SavedWorkNotice.Nearby)) {
                     val reason = readOnly && !issue.locked
                     FlightReviewIntro(stringResource(if (reason) R.string.review_plan_saved else issue.title),

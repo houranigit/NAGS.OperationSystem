@@ -73,6 +73,7 @@ import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightDiscoverySource
 import com.nags.operations.data.FlightSharePost
 import com.nags.operations.ui.AppViewModelFactory
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.EmptyState
 import com.nags.operations.ui.components.FlightListCard
 import com.nags.operations.ui.components.InlineNotice
@@ -164,7 +165,8 @@ private fun SharedFlightsFeed(viewModel: SharedFlightsViewModel, bottomContentPa
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomContentPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!state.online || state.fromCache && !state.loading && !state.refreshing) item(key = "cached") {
-                InlineNotice(stringResource(R.string.flight_shares_cached), kind = InlineNoticeKind.Info)
+                ConnectionNotice(stringResource(if (state.online) R.string.flight_shares_cached
+                    else R.string.connection_requests), offline = !state.online)
             }
             state.error?.let { error -> item(key = "error") {
                 InlineNotice(error, kind = InlineNoticeKind.Error, onRetry = { viewModel.refresh() })

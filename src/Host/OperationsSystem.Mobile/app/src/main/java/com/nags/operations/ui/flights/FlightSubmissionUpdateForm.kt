@@ -216,6 +216,7 @@ internal fun FlightSubmissionUpdateForm(
     onSaveArrival: suspend (FlightDetail, SaveFlightArrivalRequest) -> Unit,
     onSaveDeparture: suspend (FlightDetail, SaveFlightDepartureRequest) -> Unit,
     onClose: () -> Unit,
+    connected: Boolean,
     reviewMode: Boolean = false,
     cachedReview: Boolean = false,
     reviewBatch: com.nags.operations.ui.sync.SavedBatch? = null,
@@ -454,7 +455,6 @@ internal fun FlightSubmissionUpdateForm(
             isArrival -> R.string.review_save_arrival
             else -> R.string.review_save_departure
         }),
-        hint = if (!done && cached) stringResource(R.string.review_offline_save_hint) else null,
         tone = if (done) ReviewTone.Neutral else ReviewTone.Success,
         onDiscard = if (!localDiscarded && !unconfirmed && !arrivalRequiredByWork && reviewCardChangeId != null)
             ({ discard(reviewCardChangeId) }) else null)
@@ -485,11 +485,11 @@ internal fun FlightSubmissionUpdateForm(
         val selected = aircraftTypes.firstOrNull { it.id.equals(aircraftId, true) }?.model
             ?: arrival?.takeIf { it.aircraftTypeId.equals(aircraftId, true) }?.aircraftTypeModel.orEmpty()
         if (reviewing) {
-            val online = if (isArrival) arrival != null else departure != null
+            val hasPublishedTarget = if (isArrival) arrival != null else departure != null
             val savedAt = if (isArrival) arrivalPending?.savedAtUtc else departurePending?.savedAtUtc
-            if (localDiscarded) FlightReviewDiscarded(online)
+            if (!localDiscarded || changed) FlightReviewConnection(connected, cached, hasPublishedTarget, editable = !locked)
+            if (localDiscarded) FlightReviewDiscarded(hasPublishedTarget)
             else {
-                if (cached) FlightReviewOffline(online)
                 if (batch != null && !unconfirmed && !checkArrivalTime && batch.revisions.size > 1) {
                     FlightReviewStrip(stringResource(R.string.hub_saved_together),
                         stringResource(R.string.hub_combined_hint), ReviewTone.Neutral)
@@ -513,7 +513,7 @@ internal fun FlightSubmissionUpdateForm(
                         FlightReviewIntro(stringResource(if (isArrival) R.string.review_arrival_row else R.string.review_departure_row),
                         (if (isArrival) arrivalPending?.error else departurePending?.error)?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.review_check_details), Icons.Outlined.WarningAmber)
-                    !online -> FlightReviewIntro(stringResource(R.string.review_no_online),
+                    !hasPublishedTarget -> FlightReviewIntro(stringResource(R.string.review_no_online),
                         stringResource(R.string.review_check_details), Icons.Outlined.PhoneAndroid, ReviewTone.Info)
                     else -> {
                         val updateName = if (isArrival) arrival?.updatedByDisplayName else departure?.updatedByDisplayName
@@ -531,7 +531,7 @@ internal fun FlightSubmissionUpdateForm(
                     }
                 }
                 if (isArrival && arrivalTimes != null) ArrivalReviewContext(arrivalTimes, zone, missing = false)
-                if (online) {
+                if (hasPublishedTarget) {
                     val oldTime = if (isArrival) arrival?.ata else departure?.atd
                     val fields = buildList {
                         add(reviewActualTime(stringResource(if (isArrival) R.string.operations_arrival else R.string.operations_departure),
@@ -548,7 +548,7 @@ internal fun FlightSubmissionUpdateForm(
                         add(ReviewDifference(stringResource(R.string.review_remarks),
                             if (isArrival) arrival?.remarks else departure?.remarks, remarks))
                     }
-                    FlightReviewComparison(fields, cached) {
+                    FlightReviewComparison(fields, cached || !connected) {
                         if (isArrival && arrival != null) {
                             FlightSavedDetailsCard { FlightArrivalSummary(arrival, zone) }
                             arrival.AttributionNote(zone, flight.currentStaffMemberId)

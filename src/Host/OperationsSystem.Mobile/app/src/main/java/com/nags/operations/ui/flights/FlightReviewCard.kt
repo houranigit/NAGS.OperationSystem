@@ -34,6 +34,7 @@ import com.nags.operations.R
 import com.nags.operations.data.arrivalInputTime
 import com.nags.operations.data.arrivalScheduleTolerance
 import com.nags.operations.data.parseFlightInstant
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.theme.isDark
 import java.time.Instant
 import java.time.ZoneId
@@ -177,8 +178,16 @@ internal fun FlightReviewStrip(title: String, description: String, tone: ReviewT
 }
 
 @Composable
-internal fun FlightReviewOffline(hasOnline: Boolean) = FlightReviewStrip(stringResource(R.string.review_offline),
-    stringResource(if (hasOnline) R.string.review_offline_cached else R.string.review_offline_missing))
+internal fun FlightReviewConnection(connected: Boolean, cached: Boolean, hasPublishedTarget: Boolean, editable: Boolean) {
+    // Reconnecting does not replace the record being compared while the editor is open.
+    if (connected && !cached) return
+    val message = when {
+        !connected && editable -> R.string.review_offline_save_hint
+        hasPublishedTarget -> R.string.review_offline_cached
+        else -> R.string.review_offline_missing
+    }
+    ConnectionNotice(stringResource(message), offline = !connected)
+}
 
 @Composable
 internal fun FlightReviewDiscarded(hasOnline: Boolean) = FlightReviewStrip(stringResource(R.string.review_discarded),

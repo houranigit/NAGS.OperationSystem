@@ -95,8 +95,8 @@ internal fun FlightDetailsSheet(
                     FlightIdentity(flight, reportStatus, listItem, loadCustomerLogo, onClose)
                     Column(Modifier.fillMaxWidth().weight(1f, fill = fillViewport).verticalScroll(scroll).padding(bottom = 8.dp)) {
                         if (state.invitationSent) InlineNotice(stringResource(R.string.flights_invite_sent))
-                        if (flight.fromCache && (!state.isOnline || !state.isLoadingDetail)) {
-                            InlineNotice(stringResource(R.string.flights_cached_detail))
+                        if (!state.isOnline || flight.fromCache && !state.isLoadingDetail) {
+                            ConnectionNotice(stringResource(R.string.flights_cached_detail), offline = !state.isOnline)
                         }
                         if (syncStatus != null && syncTarget != null) {
                             SavedChangeBanner(syncTarget, syncStatus, syncError, workItems, onSyncClick)

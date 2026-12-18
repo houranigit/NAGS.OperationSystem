@@ -20,7 +20,7 @@
     <string name="notification_settings_android">Android notification settings</string>
     <string name="notification_settings_device_allowed">Notifications allowed · Sound and permissions</string>
     <string name="notification_settings_device_blocked">Notifications blocked · Open device settings to allow</string>
-    <string name="notification_settings_offline">Connect to change your account preferences. Saved settings are shown when available.</string>
+    <string name="notification_settings_offline">Connect to change account preferences.</string>
     <string name="notification_settings_loading">Loading preferences…</string>
     <string name="notification_settings_saving">Saving preference…</string>
     <string name="notification_sync_issue_title">Saved work needs attention</string>

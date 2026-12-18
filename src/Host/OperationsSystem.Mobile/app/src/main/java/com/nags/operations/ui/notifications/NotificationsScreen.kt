@@ -54,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import androidx.compose.material3.TextButton
@@ -248,8 +249,8 @@ private fun NotificationList(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
         if (state.isFromCache) {
-            InlineNotice(stringResource(R.string.notifications_cached_list),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            ConnectionNotice(stringResource(R.string.notifications_cached_list),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), offline = false)
         }
         val refreshState = rememberPullToRefreshState()
         PullToRefreshBox(isRefreshing = state.isRefreshing, state = refreshState,

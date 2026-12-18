@@ -9,6 +9,7 @@ import com.nags.operations.data.ApiException
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.StaffCatalogItem
 import com.nags.operations.data.userMessage
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import java.util.UUID
@@ -84,7 +85,7 @@ internal fun FlightShareBottomSheet(flight: FlightDetail, stationStaff: List<Sta
         canSubmit = canPublish, onSubmit = {
             if (selected.isEmpty() && !frozen) confirmStation = true else publish()
         }, message = message, onMessage = { if (it.length <= 2000) message = it }) {
-        if (!online) InlineNotice(stringResource(R.string.flight_share_online_required), kind = InlineNoticeKind.Warning)
+        if (!online) ConnectionNotice(stringResource(R.string.flight_share_online_required))
         error?.let { InlineNotice(it, kind = InlineNoticeKind.Error) }
         if (frozen && !busy) InlineNotice(stringResource(R.string.flight_share_retry_hint), kind = InlineNoticeKind.Warning)
     }

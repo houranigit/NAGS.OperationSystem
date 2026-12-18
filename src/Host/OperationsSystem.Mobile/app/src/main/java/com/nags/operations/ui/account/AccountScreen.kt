@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nags.operations.R
 import com.nags.operations.ui.components.AppProfileAvatar
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 
@@ -50,7 +51,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit, onLogout: () 
             }
             state.error?.let { InlineNotice(it, kind = InlineNoticeKind.Error,
                 onRetry = if (state.isOnline && !state.isLoading) viewModel::refresh else null) }
-            if (!state.isOnline) InlineNotice(stringResource(R.string.account_profile_offline))
+            if (!state.isOnline) ConnectionNotice(stringResource(R.string.account_profile_offline))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)) {
                 ProfileMenuRow(Icons.Outlined.Sync, stringResource(R.string.profile_sync_hub),
                     subtitle = stringResource(R.string.profile_sync_description), onClick = onOpenSyncCenter)

@@ -127,6 +127,7 @@ import java.time.format.DateTimeFormatter
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.notifications.NotificationOpenRequest
 import com.nags.operations.ui.components.EmptyState
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.ui.components.FlightListCard
@@ -232,8 +233,6 @@ internal fun FlightsScreen(
         state.isUsingCachedList && !state.isRefreshing -> stringResource(R.string.flights_cached_list_online)
         else -> null
     }
-    var cacheNoticeDismissed by rememberSaveable(cacheNotice, state.stationId) { mutableStateOf(false) }
-    val cacheNoticeVisible = cacheNotice != null && !cacheNoticeDismissed
     if (customFeed != null) customFeed(viewModel::openFlight, ::openPending, savedChanges)
     else {
         val preferences = rememberFeedPreferences(viewModel, feed, state)
@@ -360,9 +359,9 @@ internal fun FlightsScreen(
                     }
                 }
             }
-            if (cacheNoticeVisible) {
-                InlineNotice(checkNotNull(cacheNotice), onDismiss = { cacheNoticeDismissed = true },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), kind = InlineNoticeKind.Info)
+            if (cacheNotice != null) key(state.stationId) {
+                ConnectionNotice(cacheNotice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    offline = !state.isOnline)
             }
             HorizontalPager(state = pagerState, userScrollEnabled = tabCount > 1, overscrollEffect = null,
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().then(tabTap?.modifier ?: Modifier)) { page ->

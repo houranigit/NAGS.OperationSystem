@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nags.operations.R
 import com.nags.operations.data.notifications.NotificationPreferenceKey
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.ui.theme.LoadingIndicatorGray
@@ -68,7 +69,7 @@ fun NotificationSettingsScreen(viewModel: NotificationSettingsViewModel, onBack:
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (!state.isOnline) InlineNotice(stringResource(R.string.notification_settings_offline))
+                if (!state.isOnline) ConnectionNotice(stringResource(R.string.notification_settings_offline))
                 state.error?.let { message ->
                     InlineNotice(message, kind = InlineNoticeKind.Error,
                         onRetry = if (state.isOnline && !state.isLoading && state.savingKey == null) viewModel::refreshNotifications else null)

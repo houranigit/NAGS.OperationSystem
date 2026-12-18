@@ -20,7 +20,7 @@
     <string name="notification_settings_android">إعدادات إشعارات أندرويد</string>
     <string name="notification_settings_device_allowed">الإشعارات مسموحة · الصوت والأذونات</string>
     <string name="notification_settings_device_blocked">الإشعارات محظورة · افتح إعدادات الجهاز للسماح بها</string>
-    <string name="notification_settings_offline">اتصل بالإنترنت لتغيير تفضيلات حسابك. تُعرض الإعدادات المحفوظة عند توفرها.</string>
+    <string name="notification_settings_offline">اتصل بالإنترنت لتغيير تفضيلات الحساب.</string>
     <string name="notification_settings_loading">جارٍ تحميل التفضيلات…</string>
     <string name="notification_settings_saving">جارٍ حفظ التفضيل…</string>
     <string name="notification_sync_issue_title">العمل المحفوظ يحتاج إلى متابعة</string>

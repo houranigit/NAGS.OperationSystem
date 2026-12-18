@@ -811,8 +811,9 @@ class FlightsViewModel internal constructor(
             detailReadSucceeded = true
             _state.update { it.copy(detail = flight) }
             if (flight.fromCache || !online.value) {
+                // The picker already explains why invitations are unavailable in this state.
                 _state.update { it.copy(isLoadingInvitations = false, invitationOptionsLoaded = false,
-                    invitationError = INVITE_ONLINE_MESSAGE) }
+                    invitationError = null) }
                 return
             }
             val options = fetchInvitationOptions(id)
@@ -1003,6 +1004,5 @@ class FlightsViewModel internal constructor(
         const val INVITE_PERMISSION = "operations.flights.invite"
         const val VIEW_PERMISSION = "operations.flights.view"
         const val VIEW_PERMISSION_MESSAGE = "Flights require an active staff account linked to a station and permission to view flights."
-        const val INVITE_ONLINE_MESSAGE = "Connect to load current flight details and invite employees."
     }
 }

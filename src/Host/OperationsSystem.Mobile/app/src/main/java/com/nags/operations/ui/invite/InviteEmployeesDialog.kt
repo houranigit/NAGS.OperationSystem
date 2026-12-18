@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nags.operations.R
 import com.nags.operations.data.StaffCatalogItem
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.ui.flights.EmployeePickerSheet
@@ -39,8 +40,10 @@ fun InviteEmployeesDialog(state: FlightsUiState, viewModel: FlightsViewModel) {
         action = stringResource(R.string.flights_invite_send), canSubmit = canSend,
         onSubmit = viewModel::inviteSelectedEmployees, onRefresh = viewModel::refreshInvitations,
         available = state.availableInvitationIds) {
-        if (!state.isOnline || flight.fromCache)
-            InlineNotice(stringResource(R.string.flights_invite_online_required), kind = InlineNoticeKind.Warning)
+        if (!state.isOnline || flight.fromCache) {
+            ConnectionNotice(stringResource(if (state.isOnline) R.string.connection_invite_cached
+                else R.string.flights_invite_online_required), offline = !state.isOnline)
+        }
         if (state.invitationStale)
             InlineNotice(stringResource(R.string.flights_invite_stale), kind = InlineNoticeKind.Warning)
         state.invitationError?.takeIf { !state.invitationStale || !state.invitationOptionsLoaded }?.let {

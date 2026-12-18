@@ -3,16 +3,15 @@
     <string name="flight_submission_note_updated_by">\u0020and updated by\u0020</string>
     <string name="flight_work_pending_delete_note">Deletion saved on this device. Pending sync.</string>
     <string name="flight_work_failed_delete_note">Your deletion is saved on this device and needs review before syncing.</string>
-    <string name="review_offline_save_hint">Save on this device and sync when online.</string>
+    <string name="review_offline_save_hint">Saved changes sync when you reconnect.</string>
     <string name="review_done">Done</string>
     <string name="review_no_online">No online record yet</string>
     <string name="review_check_details">Check your saved details before sending them again.</string>
     <string name="review_signature">Signature</string>
     <string name="review_try_again">Try again</string>
     <string name="review_back_flight">Back to flight</string>
-    <string name="review_offline">Offline</string>
-    <string name="review_offline_cached">Showing the last sync. We’ll check again when you reconnect.</string>
-    <string name="review_offline_missing">This device has no downloaded record for this entry.</string>
+    <string name="review_offline_cached">Showing the last synced version.</string>
+    <string name="review_offline_missing">Showing your saved entry.</string>
     <string name="review_last_sync">Last sync</string>
     <string name="review_online">Online</string>
     <string name="review_yours">Yours</string>
@@ -73,6 +72,7 @@
     <string name="review_resources_reload_title">Reload resources?</string>
     <string name="review_resources_confirm">This replaces the values in the form with the latest online resources. Your saved change stays on this device until you save again.</string>
     <string name="review_resources_online">Reload the latest resources to edit them. This replaces the values in the form.</string>
+    <string name="review_resources_reconnect">Reconnect to reload resources.</string>
     <string name="review_resources_offline">Connect to reload the latest work order. Your saved changes stay on this device.</string>
     <string name="review_resources_locked">This work order must be editable before you can reload resources.</string>
     <string name="review_resources_loaded">Latest resources loaded</string>

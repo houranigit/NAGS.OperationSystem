@@ -29,6 +29,7 @@ import com.nags.operations.AppGraph
 import com.nags.operations.R
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.repo.FlightWorkOrderPdf
+import com.nags.operations.ui.components.ConnectionNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -84,17 +85,13 @@ internal fun FlightWorkOrderExportDialog(flight: FlightDetail, online: Boolean, 
 
     val file = pdf
     if (file == null || pageCount == 0) {
-        val problem = when {
-            !online && file == null -> R.string.flight_wo_online_required
-            loadFailed -> R.string.flight_wo_export_failed
-            else -> null
-        }
         AlertDialog(
             onDismissRequest = onDismiss,
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.flight_wo_preview)) },
             text = {
-                if (problem != null) Text(stringResource(problem))
+                if (!online && file == null) ConnectionNotice(stringResource(R.string.flight_wo_online_required), dismissible = false)
+                else if (loadFailed) Text(stringResource(R.string.flight_wo_export_failed))
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text(stringResource(R.string.flight_wo_preparing))

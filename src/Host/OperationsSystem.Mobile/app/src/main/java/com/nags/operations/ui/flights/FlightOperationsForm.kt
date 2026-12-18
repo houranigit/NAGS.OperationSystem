@@ -52,6 +52,7 @@ import com.nags.operations.data.PendingFlightResources
 import com.nags.operations.data.resourceCollections
 import com.nags.operations.data.canEditReturnToRamp
 import com.nags.operations.data.departureOverlapsFirstReturn
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.FlightListCard
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.ui.unit.sp
@@ -1135,8 +1136,7 @@ internal fun FlightOperationsForm(
         saveEnabled = if (planningReview?.readOnly == true) !saving else saveEnabled && planningReview?.canSave != false,
         saveLoading = saving, onSave = if (planningReview?.readOnly == true) requestClose else saveForm,
         progressStatus = progressStatus, review = planningReview?.bar ?: if (arrivalRecoveryPage)
-            FlightReviewBar(stringResource(R.string.review_record_arrival), stringResource(R.string.review_save_arrival),
-                hint = if (!online) stringResource(R.string.review_offline_save_hint) else null) else null,
+            FlightReviewBar(stringResource(R.string.review_record_arrival), stringResource(R.string.review_save_arrival)) else null,
         savedMessage = savedMessage,
         compact = true, planning = identityContent != null, validationState = validationState,
         identityContent = { positioned ->
@@ -1181,6 +1181,7 @@ internal fun FlightOperationsForm(
                 FlightApprovalNote(flight, entryZone)
             }
         }) {
+        if (arrivalRecoveryPage && !online) ConnectionNotice(stringResource(R.string.review_offline_save_hint))
         reviewedSave?.let { (remaining, label) ->
             val next = reviewTargets.firstOrNull { remaining[it.navigationKey()] == it.changeId }
             Column(Modifier.flightFormNavigationTarget("review-saved"), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1585,7 +1586,7 @@ internal fun FlightOperationsForm(
         val rtrPending = remember(rtrUpdatePendingJson) { rtrUpdatePendingJson?.let { Json.decodeFromString<FlightReturnToRampPendingEntity>(it) } }
         androidx.compose.runtime.key(occurrence.id, rtrPending?.changeId) {
             FlightRtrUpdateForm(snapshot, occurrence, catalogs, loadCustomerLogo,
-                pending = rtrPending,
+                pending = rtrPending, connected = online,
                 loadInput = { loadReturnToRampInput(occurrence.id, rtrPending?.changeId) },
                 loadSignature = { recorded -> loadReturnToRampSignature(recorded, occurrence.id) },
                 loadAttachment = { kind, record, attachment, version -> loadReturnToRampAttachment(occurrence.id, kind, record, attachment, version) },
@@ -1683,7 +1684,7 @@ internal fun FlightOperationsForm(
             FlightSubmissionUpdateForm(snapshot, sectionToUpdate.substringAfter(":"), sectionToUpdate.startsWith("arrival:"),
                 aircraftTypes, loadCustomerLogo, pending, pendingDeparture, loadSignature, onReviewArrival,
                 onSaveArrival, onSaveDeparture, onClose = { updateSection = null; updateSnapshot = null },
-                reviewMode = updateReviewMode, cachedReview = updateReviewCached,
+                connected = online, reviewMode = updateReviewMode, cachedReview = updateReviewCached,
                 reviewBatch = reviewBatch, arrivalTimes = arrivalTimes,
                 currentApprovalLocked = flight.isApprovalLocked, onSaveReviewed = ::saveReviewedSection, onDiscardReviewed = onDiscardReviewed,
                 pendingReturns = pendingReturnsToRamp.filter { it.status == "pending" },
@@ -1702,7 +1703,7 @@ internal fun FlightOperationsForm(
                 onSaveServices, onSaveTasks, { save -> onSaveBatch(null, save) }, loadServiceAttachment, loadPendingServiceAttachment,
                 loadTaskAttachment, loadPendingTaskAttachment, onClose = { workUpdateSnapshot = null },
                 onSaveReviewed = ::saveReviewedSection, onDiscardReviewed = onDiscardReviewed,
-                pendingServiceGraph = pendingServices, pendingTaskGraph = pendingTasks, reviewBatch = reviewBatch)
+                connected = online, pendingServiceGraph = pendingServices, pendingTaskGraph = pendingTasks, reviewBatch = reviewBatch)
         }
     }
 }

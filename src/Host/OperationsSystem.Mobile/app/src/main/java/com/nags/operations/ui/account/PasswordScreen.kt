@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nags.operations.R
+import com.nags.operations.ui.components.ConnectionNotice
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
 
@@ -71,7 +72,7 @@ internal fun PasswordScreen(viewModel: PasswordViewModel, onBack: () -> Unit, on
                             fontSize = 13.sp, lineHeight = 18.sp)
                     }
                 }
-                if (!state.isOnline) InlineNotice(stringResource(R.string.password_offline), kind = InlineNoticeKind.Warning)
+                if (!state.isOnline) ConnectionNotice(stringResource(R.string.password_offline))
                 state.error?.let { InlineNotice(it, kind = InlineNoticeKind.Error) }
                 CredentialField(stringResource(R.string.password_current), stringResource(R.string.manage_current_hint),
                     Icons.Outlined.Key, state.current, viewModel::current, !state.isSaving, Modifier.focusRequester(currentFocus),

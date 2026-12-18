@@ -12,7 +12,7 @@
     <string name="profile_theme_dark">داكن</string>
     <string name="profile_sign_out_warning">زامن عملك قبل تسجيل الخروج. يؤدي تسجيل الخروج إلى مسح العمل والبيانات المحفوظة لهذا الحساب من هذا الجهاز.</string>
     <string name="password_change_notice">يؤدي تحديث كلمة المرور إلى تسجيل الخروج من جميع الجلسات، بما فيها هذا الجهاز. سجّل الدخول مجددًا بكلمة المرور الجديدة. يبقى العمل المحفوظ على هذا الجهاز.</string>
-    <string name="password_offline">اتصل لتحديث كلمة المرور. يبقى عمل الرحلات المحفوظ كما هو.</string>
+    <string name="password_offline">اتصل بالإنترنت لتحديث كلمة المرور.</string>
     <string name="password_current">كلمة المرور الحالية</string>
     <string name="password_new">كلمة المرور الجديدة</string>
     <string name="password_confirm">تأكيد كلمة المرور الجديدة</string>

@@ -12,7 +12,7 @@
     <string name="profile_theme_dark">Dark</string>
     <string name="profile_sign_out_warning">Sync your work before signing out. Sign out clears this account’s saved work and cached data from this device.</string>
     <string name="password_change_notice">Updating your password signs out all sessions, including this device. Sign in again with the new password. Saved work stays on this device.</string>
-    <string name="password_offline">Connect to update your password. Your saved flight work is unchanged.</string>
+    <string name="password_offline">Connect to update your password.</string>
     <string name="password_current">Current password</string>
     <string name="password_new">New password</string>
     <string name="password_confirm">Confirm new password</string>
