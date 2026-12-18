@@ -179,28 +179,26 @@ public sealed class PortalWorkValidationTests
     }
 
     [Fact]
-    public void Departure_requires_planned_services_in_the_effective_normal_work()
+    public void Departure_requires_a_started_planned_service_and_its_performers_to_finish()
     {
         var planned = new PlannedServiceModel(ServiceId, "Planned service", false);
-        var perLanding = new PlannedServiceModel(Guid.NewGuid(), "Aircraft Per Landing", true);
-        var unstarted = PortalWorkDraft.FromPlan(planned, null, null, Zone);
-        var removed = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)), Zone);
-        removed.Deleted = true;
-        var replacement = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)), Zone);
-        replacement.ServiceId = Guid.NewGuid();
+        var service = PortalWorkDraft.FromPlan(planned, Guid.NewGuid(), null, Zone);
+        service.Start.Local = Zone.ToLocalDateTime(Hour);
+        service.Performers.Single().Start.Local = service.Start.Local;
         var errors = new PortalFlightValidation();
         const string field = "departure-time";
 
-        PortalWorkDraft.ValidatePlannedServicesForDeparture([planned, perLanding], [unstarted, removed, replacement], errors, field);
-
+        PortalWorkDraft.ValidateDeparturePeriods([service], [], errors, field);
         errors.HasError(field).ShouldBeTrue();
-        errors.Messages.Single().ShouldContain(planned.Name);
-        errors.Messages.Single().ShouldNotContain(perLanding.Name);
 
-        var completed = Service(Hour, Hour.AddHours(1));
+        service.End.Local = Zone.ToLocalDateTime(Hour.AddHours(1));
         errors = new();
-        PortalWorkDraft.ValidatePlannedServicesForDeparture([planned, perLanding], [completed], errors, field);
+        PortalWorkDraft.ValidateDeparturePeriods([service], [], errors, field);
+        errors.HasError(field).ShouldBeTrue();
 
+        service.Performers.Single().End.Local = service.End.Local;
+        errors = new();
+        PortalWorkDraft.ValidateDeparturePeriods([service], [], errors, field);
         errors.Count.ShouldBe(0);
     }
 

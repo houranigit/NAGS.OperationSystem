@@ -245,7 +245,7 @@ public sealed class FlightActualServiceBoundsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Departure_requires_every_planned_service_as_normal_work_before_writing(bool rtrOnly)
+    public async Task New_or_changed_departure_allows_unrecorded_planned_services(bool rtrOnly)
     {
         await using var fixture = await Fixture.CreateAsync(existingDeparture: rtrOnly,
             work: rtrOnly ? Work.Rtr : Work.Normal, missingPlannedService: true);
@@ -253,18 +253,16 @@ public sealed class FlightActualServiceBoundsTests
 
         var result = await fixture.SaveDepartureAsync(atd);
 
-        result.Error.Code.ShouldBe("Operations.Departure.PlannedServicesMissing");
-        var message = result.Error.Failures!["PlannedServices"].ShouldHaveSingleItem();
-        message.ShouldContain(rtrOnly ? "Service" : "Another scheduled service");
-        fixture.Writes.SaveCalls.ShouldBe(0);
-        fixture.Storage.SaveCalls.ShouldBe(0);
+        result.IsSuccess.ShouldBeTrue();
+        fixture.Writes.SaveCalls.ShouldBe(1);
+        fixture.Storage.SaveCalls.ShouldBe(rtrOnly ? 0 : 1);
         var retained = await fixture.ReadAsync();
-        if (rtrOnly) retained.DepartureSubmissions.ShouldHaveSingleItem().Details.Atd.ShouldBe(fixture.InitialDeparture);
-        else retained.DepartureSubmissions.ShouldBeEmpty();
+        retained.DepartureSubmissions.ShouldHaveSingleItem().Details.Atd.ShouldBe(atd);
+        retained.Services.Count.ShouldBe(rtrOnly ? 0 : 1);
     }
 
     [Fact]
-    public async Task Exact_departure_replay_acknowledges_legacy_departure_with_a_missing_planned_service()
+    public async Task Exact_departure_replay_acknowledges_departure_with_an_unrecorded_planned_service()
     {
         await using var fixture = await Fixture.CreateAsync(work: Work.None, missingPlannedService: true);
         await fixture.ChangeVersionAsync();

@@ -439,26 +439,12 @@ public sealed partial class FlightVisibilityScopeTests
             ReceivedByStaffMemberId: receiver.StaffId);
         var departure = new SaveFlightDepartureRequest(ata.AddMinutes(35), ServicePng(), ata.AddMinutes(33), null,
             HandledByStaffMemberId: handler.StaffId);
+        var plannedRecordId = Guid.NewGuid();
         var input = OperationsBatchInput(arrival, departure,
-            [new(serviceId, OperationsBatchClosedService(unrestrictedServiceId, receiver.StaffId, ata.AddMinutes(5), ata.AddMinutes(20)))],
+            [new(serviceId, OperationsBatchClosedService(unrestrictedServiceId, receiver.StaffId, ata.AddMinutes(5), ata.AddMinutes(20))),
+                new(plannedRecordId, OperationsBatchClosedService(refs.ServiceId, receiver.StaffId, ata.AddMinutes(15), ata.AddMinutes(30)))],
             [new(taskId, OperationsBatchClosedTask(handler.StaffId, ata.AddMinutes(18), ata.AddMinutes(30)))]);
 
-        var beforeDeparture = await OperationsBatchSnapshotAsync(receiverClient, id);
-        using (var missingPlanned = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch", input, initial.RowVersion))
-        {
-            missingPlanned.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-            var problem = await missingPlanned.Content.ReadFromJsonAsync<JsonElement>();
-            problem.GetProperty("code").GetString().ShouldBe("Operations.Departure.PlannedServicesMissing");
-            problem.GetProperty("errors").GetProperty("PlannedServices")[0].GetString()!
-                .ShouldContain(initial.PlannedServices.ShouldHaveSingleItem().Name);
-        }
-        await AssertOperationsBatchUnchangedAsync(receiverClient, id, beforeDeparture);
-        var plannedRecordId = Guid.NewGuid();
-        input = input with
-        {
-            ServiceChanges = [.. input.ServiceChanges!, new(plannedRecordId,
-                OperationsBatchClosedService(refs.ServiceId, receiver.StaffId, ata.AddMinutes(15), ata.AddMinutes(30)))]
-        };
         using var response = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch", input, initial.RowVersion);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await response.Content.ReadFromJsonAsync<FlightDetailDto>())!;
@@ -479,20 +465,14 @@ public sealed partial class FlightVisibilityScopeTests
 
         var correctionInput = OperationsBatchInput(
             arrival with { Remarks = "Administrator arrival correction", ReceivedByStaffMemberId = handler.StaffId },
-            departure with { Remarks = "Administrator departure correction", SignatureContent = null, SignatureSignedAtUtc = null });
-        var beforeCorrection = await OperationsBatchSnapshotAsync(receiverClient, id);
-        using (var removePlanned = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch",
-            correctionInput with { ServiceChanges = [new(plannedRecordId, null)] }, saved.RowVersion))
-        {
-            removePlanned.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-            (await removePlanned.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
-                .ShouldBe("Operations.Departure.PlannedServicesMissing");
-        }
-        await AssertOperationsBatchUnchangedAsync(receiverClient, id, beforeCorrection);
+            departure with { Remarks = "Administrator departure correction", SignatureContent = null, SignatureSignedAtUtc = null },
+            services: [new(plannedRecordId, null)]);
         using var correction = await WritePortalOperationsAsync(admin, id, HttpMethod.Put, "batch", correctionInput, saved.RowVersion);
         correction.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var portalDetail = await PortalOperationsDetailAsync(receiverClient, id);
+        portalDetail.PlannedServices.ShouldHaveSingleItem().ServiceId.ShouldBe(refs.ServiceId);
+        portalDetail.Services!.ShouldHaveSingleItem().ServiceId.ShouldBe(unrestrictedServiceId);
         var recordedArrival = portalDetail.ArrivalSubmissions!.ShouldHaveSingleItem();
         var recordedDeparture = portalDetail.DepartureSubmissions!.ShouldHaveSingleItem();
         recordedArrival.Id.ShouldBe(arrivalId);

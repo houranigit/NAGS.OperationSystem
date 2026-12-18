@@ -213,6 +213,28 @@ public sealed partial class FlightVisibilityScopeTests
         rootAudit.Action.ShouldBe(AuditActions.Updated);
     }
 
+    [Fact]
+    public async Task Operations_batch_allows_departure_without_starting_any_planned_service()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var actor = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
+        using var client = actor.Client;
+        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "8771", [actor.StaffId]);
+        await SeedWorkArrivalAsync(admin, client, id);
+        var before = await OperationsBatchDetailAsync(client, id);
+        var atd = before.ArrivalSubmissions!.ShouldHaveSingleItem().Ata.AddMinutes(30);
+
+        using var response = await SendOperationsBatchAsync(client, id,
+            OperationsBatchInput(departure: new(atd, null, null, null)), before.RowVersion);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var saved = await OperationsBatchDetailAsync(client, id);
+        saved.DepartureSubmissions!.ShouldHaveSingleItem().Atd.ShouldBe(atd);
+        saved.PlannedServices.ShouldHaveSingleItem().ServiceId.ShouldBe(refs.ServiceId);
+        saved.Services!.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

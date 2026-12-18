@@ -214,20 +214,10 @@ private fun effectiveServiceInputs(saved: List<FlightServiceRecord>, pending: Li
     }
 }
 
-internal data class DepartureServiceValidation(
-    val missingPlannedServices: List<String>,
-    val completionErrors: Map<String, Map<String, Int>>,
-)
-
-internal fun validateDepartureServices(flight: FlightDetail, pending: List<FlightServicePendingEntity>,
-    changes: List<FlightServiceChange> = emptyList()): DepartureServiceValidation {
-    val effective = effectiveServiceInputs(flight.services, pending.filter { it.status == "pending" }, changes)
-    val recordedIds = effective.values.filterNotNull().filter { it.startUtc.isNotBlank() }
-        .map { it.serviceId.lowercase() }.toSet()
-    val missing = flight.plannedServices.filter { flight.isFlight && !it.isAircraftPerLanding && it.serviceId.lowercase() !in recordedIds }
-        .map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
-    return DepartureServiceValidation(missing, serviceCompletionErrors(effective))
-}
+/** A departure checks the work that will be recorded after this save. Planned rows are optional. */
+internal fun validateDepartureServices(saved: List<FlightServiceRecord>, pending: List<FlightServicePendingEntity>,
+    changes: List<FlightServiceChange> = emptyList()): Map<String, Map<String, Int>> =
+    serviceCompletionErrors(effectiveServiceInputs(saved, pending.filter { it.status == "pending" }, changes))
 
 /** Departure requires every recorded or started service and performer period to be closed. */
 internal fun departureServiceCompletionValidation(items: List<FlightServiceDraft>, saved: List<FlightServiceRecord>,

@@ -369,9 +369,8 @@ internal fun FlightSubmissionUpdateForm(
     val changesRecordedDeparture = !isArrival && (reviewedDeparture == null ||
         !runCatching { OffsetDateTime.parse(inputTime).isEqual(OffsetDateTime.parse(reviewedDeparture.atd)) }.getOrDefault(false) ||
         departureValue().remarks != reviewedDeparture.remarks || signature.isNotBlank() || applyLocalSignature)
-    val departureServices = if (changesRecordedDeparture) validateDepartureServices(reviewed, pendingServices, correction.services) else null
-    val missingPlannedServices = departureServices?.missingPlannedServices.orEmpty()
-    val plannedServicesMessage = stringResource(R.string.departure_planned_services_missing, missingPlannedServices.joinToString())
+    val incompleteServices = changesRecordedDeparture &&
+        validateDepartureServices(reviewed.services, pendingServices, correction.services).isNotEmpty()
     val serviceCompletionMessage = stringResource(R.string.departure_services_incomplete)
     LaunchedEffect(reviewedDeparture, previewRetry) {
         if (reviewing && !isArrival && reviewedDeparture?.hasSignature == true) {
@@ -400,8 +399,8 @@ internal fun FlightSubmissionUpdateForm(
             validationRequest++
             return
         }
-        if (missingPlannedServices.isNotEmpty() || departureServices?.completionErrors.orEmpty().isNotEmpty()) {
-            saveError = if (missingPlannedServices.isNotEmpty()) plannedServicesMessage else serviceCompletionMessage
+        if (incompleteServices) {
+            saveError = serviceCompletionMessage
             validationRequest++
             return
         }

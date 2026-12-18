@@ -200,6 +200,37 @@ public sealed class PortalFlightAccessTests
     }
 
     [Fact]
+    public async Task Departure_can_be_saved_with_unstarted_and_omitted_planned_services()
+    {
+        var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
+        var ata = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var atd = ata.AddHours(1);
+        var details = Flight(unassigned: false) with
+        {
+            CurrentStaffMemberId = staff.StaffMemberId,
+            PlannedServices = [new(Guid.NewGuid(), "Transit", false), new(Guid.NewGuid(), "Inspection", false)],
+            ArrivalSubmissions = [new(Guid.NewGuid(), staff, ata, Guid.NewGuid(), "A320", "HZ-100", null, staff, null, true, ata)]
+        };
+        var zone = StationTimeZone.FromId(details.StationTimeZoneId);
+        await using var dialog = new PortalFlightWorkDialog();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(PortalFlightWorkDialog);
+        type.GetField("flight", flags)!.SetValue(dialog, details);
+        type.GetField("zone", flags)!.SetValue(dialog, zone);
+        type.GetMethod("SetArrival", flags)!.Invoke(dialog, [details.ArrivalSubmissions.Single()]);
+        type.GetField("departureTime", flags)!.SetValue(dialog, new PortalOperationTime(zone) { Local = zone.ToLocalDateTime(atd) });
+        var services = (List<PortalWorkDraft>)type.GetField("services", flags)!.GetValue(dialog)!;
+        services.Add(PortalWorkDraft.FromPlan(details.PlannedServices[0], staff.StaffMemberId, null, zone));
+
+        var request = (PortalWorkBatchRequest)type.GetMethod("ReadNormalWork", flags)!.Invoke(dialog, null)!;
+
+        var validation = (PortalFlightValidation)type.GetField("validation", flags)!.GetValue(dialog)!;
+        validation.Count.ShouldBe(0);
+        request.Departure.ShouldNotBeNull().Atd.ShouldBe(atd);
+        request.ServiceChanges.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task New_flight_allows_going_straight_to_resources_while_other_steps_follow_arrival()
     {
         var details = Flight(unassigned: true) with { CanSaveFlightResources = true };

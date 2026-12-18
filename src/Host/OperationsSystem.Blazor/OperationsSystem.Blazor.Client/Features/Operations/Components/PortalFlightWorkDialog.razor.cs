@@ -475,8 +475,6 @@ public partial class PortalFlightWorkDialog
             errors.Add(DepartureTimeField, UiStrings.ReturnsToRamp.FlightDepartureBeforeFirstArrival);
         if (AdministratorEntry && (handledByStaffMemberId is null || handledByStaffMemberId == Guid.Empty))
             errors.Add(HandlerField, "Handling employee is required.");
-        if (!IsNonFlight)
-            PortalWorkDraft.ValidatePlannedServicesForDeparture(flight!.PlannedServices, services, errors, DepartureTimeField);
         PortalWorkDraft.ValidateDeparturePeriods(services, tasks, errors, DepartureTimeField);
         var signedAt = signature.Bytes is null ? null : atd;
         return new(atd.GetValueOrDefault(), signature.Bytes, signedAt,

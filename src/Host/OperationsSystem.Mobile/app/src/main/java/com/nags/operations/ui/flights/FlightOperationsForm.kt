@@ -653,10 +653,6 @@ internal fun FlightOperationsForm(
     val departureChronologyMessage = stringResource(R.string.flight_departure_before_arrival)
     val departureSaveRequested = departureEnabled && (departureChanged || reviewedDepartureChangeId != null)
     val departureServiceChanges = if (servicesEnabled && (servicesChanged || forcedServiceIds.isNotEmpty())) serviceChanges else emptyList()
-    val departureServices = if (departureSaveRequested)
-        validateDepartureServices(flight, pendingServices, departureServiceChanges) else null
-    val missingPlannedServices = departureServices?.missingPlannedServices.orEmpty()
-    val plannedServicesMessage = stringResource(R.string.departure_planned_services_missing, missingPlannedServices.joinToString())
     val proposedDeparture = SaveFlightDepartureRequest(departureTime).takeIf { departureSaveRequested }
     val departureBeforeFirstReturn = proposedDeparture?.let {
         flight.departureOverlapsFirstReturn(it, pendingRtrOccurrences)
@@ -668,7 +664,7 @@ internal fun FlightOperationsForm(
     val changedServiceSaves = serviceChanges.filter { it.input != null }.map { it.serviceRecordId }.toSet()
     val overlapErrors = serviceOverlapValidation(workDrafts.services, entryZone, changedServiceSaves)
     val serviceCompletionErrors = when {
-        departureServices != null -> departureServices.completionErrors
+        departureSaveRequested -> validateDepartureServices(flight.services, pendingServices, departureServiceChanges)
         actualDepartureForServices?.isNotBlank() == true && changedServiceSaves.isNotEmpty() ->
             departureServiceCompletionValidation(workDrafts.services, flight.services, pendingServices, serviceChanges, entryZone, changedServiceSaves)
         else -> emptyMap()
@@ -749,7 +745,7 @@ internal fun FlightOperationsForm(
         val arrivalValid = !saveArrivalInput || aircraftAvailable && arrivalValue.validationErrors(arrivalVersion, flight.scheduledArrivalUtc).isEmpty() &&
             arrivalRemarksValid && parentBoundsErrors.isEmpty() && taskParentBoundsErrors.isEmpty()
         val departureValid = !saveDepartureInput || departureTime.isNotBlank() && !departureBeforeArrival && !departureBeforeFirstReturn && !departureNeedsReview &&
-            missingPlannedServices.isEmpty() && parentBoundsErrors.isEmpty() && taskParentBoundsErrors.isEmpty() &&
+            parentBoundsErrors.isEmpty() && taskParentBoundsErrors.isEmpty() &&
             serviceCompletionErrors.isEmpty() && taskCompletionErrors.isEmpty()
         val checkedServices = serviceChanges.mapNotNull { change -> change.input?.let { value ->
             workDrafts.services.firstOrNull { it.id == change.serviceRecordId }?.let { draft ->
@@ -785,8 +781,6 @@ internal fun FlightOperationsForm(
             saveError = actualBoundsMessage
         } else if (taskParentBoundsErrors.isNotEmpty()) {
             saveError = taskActualBoundsMessage
-        } else if (saveDepartureInput && missingPlannedServices.isNotEmpty()) {
-            saveError = plannedServicesMessage
         } else if ((saveServiceInput || saveDepartureInput) && serviceCompletionErrors.isNotEmpty()) {
             saveError = serviceCompletionMessage
         } else if ((saveTaskInput || saveDepartureInput) && taskCompletionErrors.isNotEmpty()) {

@@ -125,8 +125,6 @@ public sealed class SaveFlightDepartureCommandHandler(
         if (completedWork.IsFailure) return completedWork.Error;
         var completedTasks = FlightTaskBounds.RequireCompletedForDeparture(flight);
         if (completedTasks.IsFailure) return completedTasks.Error;
-        var plannedServices = FlightServiceBounds.RequirePlannedServicesForDeparture(flight);
-        if (plannedServices.IsFailure) return plannedServices.Error;
         var staff = await resolver.StaffMembersForStationAsync([actor.StaffMemberId], flight.Station.StationId, cancellationToken);
         if (staff.IsFailure)
             return staff.Error;

@@ -377,17 +377,17 @@ class FlightServiceFormStateTest {
             departureServiceCompletionValidation(listOf(started), emptyList(), emptyList(), emptyList(), zone)[recordId]?.keys)
     }
 
-    @Test fun departureRequiresAllPlannedServicesDespitePrefillEligibilityAndIgnoresThePerLandingDesignation() {
+    @Test fun departureAllowsUntouchedAndUnavailablePlannedServicesWithoutRecordingThem() {
         val plannedFlight = flight.copy(allowedServiceIds = listOf(serviceId),
             plannedServices = flight.plannedServices + PlannedService("per-landing", "Aircraft Per Landing", true))
         val editor = initialServiceEditorDraft(plannedFlight, catalog, emptyList(), null, zone)
         assertEquals(listOf(serviceId), editor.services.map { it.serviceId })
         val changes = serviceEditorChanges(editor.services, emptySet(), emptyMap(), emptyList(), emptySet(), emptySet(), zone)
         assertTrue(changes.isEmpty())
-        assertEquals(listOf("Second", "Service"), validateDepartureServices(plannedFlight, emptyList(), changes).missingPlannedServices)
+        assertTrue(validateDepartureServices(plannedFlight.services, emptyList(), changes).isEmpty())
     }
 
-    @Test fun departureChecksPlannedServicesAgainstPendingAndSameSaveChanges() {
+    @Test fun departureOnlyChecksWorkRemainingAfterPendingAndSameSaveChanges() {
         val closed = record.copy(endUtc = record.startUtc,
             performers = record.performers.map { it.copy(endUtc = it.startUtc) })
         val second = closed.input().copy(serviceId = secondServiceId)
@@ -397,20 +397,17 @@ class FlightServiceFormStateTest {
             "change", "save", Json.encodeToString(second), flight.rowVersion, null, "now")
         val queuedDelete = queuedSecond.copy(serviceRecordId = recordId, operation = "delete", inputJson = null)
 
-        assertEquals(listOf("Second"), validateDepartureServices(reviewed, emptyList()).missingPlannedServices)
-        assertEquals(DepartureServiceValidation(emptyList(), emptyMap()), validateDepartureServices(reviewed, listOf(queuedSecond)))
-        assertEquals(DepartureServiceValidation(emptyList(), emptyMap()), validateDepartureServices(reviewed, emptyList(),
-            listOf(FlightServiceChange(secondRecordId, second))))
-        assertEquals(listOf("Service"), validateDepartureServices(reviewed, listOf(queuedSecond, queuedDelete)).missingPlannedServices)
-        assertEquals(listOf("Service"), validateDepartureServices(reviewed, listOf(queuedSecond),
-            listOf(FlightServiceChange(recordId, second))).missingPlannedServices)
-        assertEquals(listOf("Second"), validateDepartureServices(reviewed, listOf(queuedSecond),
-            listOf(FlightServiceChange(secondRecordId, null))).missingPlannedServices)
-        assertEquals(listOf("Second"), validateDepartureServices(reviewed, listOf(queuedSecond.copy(status = "failed"))).missingPlannedServices)
-        val withOpenWork = validateDepartureServices(reviewed.copy(services = listOf(record)),
-            listOf(queuedSecond, queuedDelete.copy(status = "conflict")))
-        assertTrue(withOpenWork.missingPlannedServices.isEmpty())
-        assertEquals(R.string.departure_service_end_required, withOpenWork.completionErrors[recordId]?.get("endUtc"))
+        assertTrue(validateDepartureServices(reviewed.services, emptyList()).isEmpty())
+        assertTrue(validateDepartureServices(reviewed.services, listOf(queuedSecond, queuedDelete)).isEmpty())
+        assertTrue(validateDepartureServices(reviewed.services, emptyList(),
+            listOf(FlightServiceChange(recordId, second))).isEmpty())
+        val queuedOpen = queuedSecond.copy(inputJson = Json.encodeToString(second.copy(endUtc = null)))
+        assertEquals(R.string.departure_service_end_required,
+            validateDepartureServices(reviewed.services, listOf(queuedOpen))[secondRecordId]?.get("endUtc"))
+        assertTrue(validateDepartureServices(reviewed.services, listOf(queuedOpen),
+            listOf(FlightServiceChange(secondRecordId, null))).isEmpty())
+        val withOpenWork = validateDepartureServices(listOf(record), listOf(queuedSecond, queuedDelete.copy(status = "conflict")))
+        assertEquals(setOf("endUtc", "performers.$performerId.endUtc"), withOpenWork[recordId]?.keys)
     }
 
     @Test fun anotherOperatorClosingOnlyTheServiceCannotBypassOpenCreatorStaffPeriods() {
