@@ -822,10 +822,16 @@ private fun FeedHeading(
             Text(title, Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold,
                 autoSize = TextAutoSize.StepBased(18.sp, 26.sp, 1.sp),
                 letterSpacing = (-.8).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurface)
-            if (feed == FlightFeed.Me || feed == FlightFeed.Station)
-                IconButton(onClick = onCreate, enabled = !searching) {
-                    Icon(Icons.Default.Add, stringResource(R.string.home_create_adhoc))
+            if (feed != FlightFeed.History) {
+                val nonFlight = feed == FlightFeed.NonFlights
+                Box(Modifier.padding(end = if (nonFlight) 13.dp else 0.dp), contentAlignment = Alignment.Center) {
+                    FlightHeaderSurface(Modifier.width(42.dp))
+                    IconButton(onClick = onCreate, enabled = !searching && interactionEnabled, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Add, stringResource(if (nonFlight) R.string.hub_nonflight_create
+                            else R.string.home_create_adhoc), modifier = Modifier.size(26.dp), tint = colors.onSurface)
+                    }
                 }
+            }
         }
     }
     if (feed == FlightFeed.NonFlights) {

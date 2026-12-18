@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,10 +46,12 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
@@ -71,10 +74,28 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nags.operations.R
+import com.nags.operations.ui.theme.isDark
 import kotlinx.coroutines.delay
 
 private const val SEARCH_MOTION_MILLIS = 260
 private val SearchSurface = Color(0xFFF2F3F5)
+
+/** The visible face is slightly inset from the 48dp button targets. */
+@Composable
+internal fun FlightHeaderSurface(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.isDark
+    val fill = if (dark) colors.surfaceVariant else colors.surface
+    val rim = Brush.verticalGradient(listOf(
+        Color.White.copy(alpha = if (dark) .22f else .95f),
+        colors.onSurface.copy(alpha = if (dark) .05f else .04f),
+        colors.onSurface.copy(alpha = if (dark) .14f else .10f),
+    ))
+    Box(modifier.height(42.dp)
+        .shadow(2.dp, CircleShape)
+        .background(fill, CircleShape)
+        .border(1.dp, rim, CircleShape))
+}
 
 /** The search control grows from the trailing icon into the same row as the page tabs. */
 @Composable
@@ -147,6 +168,10 @@ internal fun FlightTabSearchHeader(
                 Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = 16.dp)
             } else {
                 Modifier.align(Alignment.CenterEnd).padding(end = 16.dp + trailingSpace)
+            }
+            if (trailing != null && progress < 1f) {
+                FlightHeaderSurface(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)
+                    .width(96.dp).graphicsLayer { alpha = 1f - progress })
             }
             if (trailing != null && !isSearchOpen) {
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)

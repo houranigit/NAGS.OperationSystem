@@ -23,7 +23,8 @@ import com.nags.operations.ui.theme.LoadingIndicatorGray
 /** New AdHoc identity and normal operational input share one durable local Save. */
 @Composable
 internal fun AdHocFlightShell(graph: com.nags.operations.AppGraph, factory: com.nags.operations.ui.AppViewModelFactory,
-    onClose: () -> Unit, onOpenExistingFlight: (String, String) -> Unit, flightId: String? = null) {
+    onClose: () -> Unit, onOpenExistingFlight: (String, String) -> Unit, flightId: String? = null,
+    initialIsFlight: Boolean = true) {
     val id = rememberSaveable(flightId) { flightId ?: java.util.UUID.randomUUID().toString() }
     val viewModel: com.nags.operations.ui.flights.FlightsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
         key = "adhoc:$id", factory = factory)
@@ -47,7 +48,8 @@ internal fun AdHocFlightShell(graph: com.nags.operations.AppGraph, factory: com.
                     catch (failure: Exception) { if (graph.adHocFlights.cachedContext() == null) throw failure }
                 }
                 val at = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
-                flight = graph.adHocFlights.newFlight(id, com.nags.operations.data.AdHocFlightInput("", "", at.toString(), at.plusSeconds(3600).toString()))
+                flight = graph.adHocFlights.newFlight(id, com.nags.operations.data.AdHocFlightInput(
+                    "", "", at.toString(), at.plusSeconds(3600).toString(), isFlight = initialIsFlight))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.userMessage() }

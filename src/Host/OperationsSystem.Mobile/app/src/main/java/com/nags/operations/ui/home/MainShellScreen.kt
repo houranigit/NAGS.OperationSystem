@@ -61,7 +61,7 @@ fun MainShellScreen(
     graph: AppGraph,
     factory: AppViewModelFactory,
     subject: String?,
-    onCreateAdHoc: () -> Unit,
+    onCreateAdHoc: (isFlight: Boolean) -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenSyncCenter: () -> Unit,
     onOpenPassword: () -> Unit,
@@ -174,7 +174,8 @@ fun MainShellScreen(
                     FlightsScreen(
                         viewModel = model(feed), feed = feed, interactionEnabled = active,
                         stationTabs = stationTabs.takeIf { feed == FlightFeed.Station },
-                        onHistoryBack = { selectPage(ProfilePage) }, onCreateAdHoc = onCreateAdHoc,
+                        onHistoryBack = { selectPage(ProfilePage) },
+                        onCreateAdHoc = { onCreateAdHoc(feed != FlightFeed.NonFlights) },
                         onListAtTop = { if (active) navigationScrollState = NavigationScrollState() },
                         bottomContentPadding = bottomSpace,
                         notificationOpenRequest = notificationOpenRequest.takeIf { active && feed == FlightFeed.Me },

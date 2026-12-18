@@ -58,6 +58,7 @@ private object Routes {
     const val SyncCenter = "sync"
     const val Password = "password"
     const val AdHoc = "adhoc-create"
+    const val NonFlight = "non-flight-create"
     const val AdHocRecovery = "adhoc-edit/{flightId}"
 }
 
@@ -162,7 +163,9 @@ fun OperationsApp() {
         }
         composable(Routes.Flights) {
             MainShellScreen(graph = graph, factory = factory, subject = subject,
-                onCreateAdHoc = { navController.navigate(Routes.AdHoc) { launchSingleTop = true } },
+                onCreateAdHoc = { isFlight ->
+                    navController.navigate(if (isFlight) Routes.AdHoc else Routes.NonFlight) { launchSingleTop = true }
+                },
                 onOpenNotifications = { navController.navigate(Routes.Notifications) { launchSingleTop = true } },
                 onOpenSyncCenter = { navController.navigate(Routes.SyncCenter) { launchSingleTop = true } },
                 onOpenPassword = { navController.navigate(Routes.Password) { launchSingleTop = true } },
@@ -233,6 +236,10 @@ fun OperationsApp() {
         }
         composable(Routes.AdHoc) {
             AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, onOpenExistingFlight = ::openFlightReview)
+        }
+        composable(Routes.NonFlight) {
+            AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, onOpenExistingFlight = ::openFlightReview,
+                initialIsFlight = false)
         }
         composable(Routes.AdHocRecovery) { entry ->
             AdHocFlightShell(graph, factory, onClose = { navController.popBackStack() }, onOpenExistingFlight = ::openFlightReview,

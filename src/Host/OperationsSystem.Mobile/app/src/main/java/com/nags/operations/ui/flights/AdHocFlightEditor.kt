@@ -100,8 +100,10 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val initialStd = operationLocalTime(initialFlight.scheduledDepartureUtc, zone)
     var isFlight by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.isFlight) }
     var flightNumber by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.flightNumber.orEmpty()) }
-    var sta by rememberSaveable(initialFlight.id) { mutableStateOf(initialSta) }
-    var std by rememberSaveable(initialFlight.id) { mutableStateOf(initialStd) }
+    // Keep the suggested times for switching to a flight, but start a new work order unscheduled.
+    val unscheduled = newFlight && !initialFlight.isFlight && initialFlight.customerId.isBlank()
+    var sta by rememberSaveable(initialFlight.id) { mutableStateOf(if (unscheduled) "" else initialSta) }
+    var std by rememberSaveable(initialFlight.id) { mutableStateOf(if (unscheduled) "" else initialStd) }
     var staEdited by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
     var stdEdited by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
     var attempted by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
