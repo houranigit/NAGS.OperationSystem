@@ -182,9 +182,7 @@ public sealed class PortalWorkValidationTests
     public void Departure_requires_a_started_planned_service_and_its_performers_to_finish()
     {
         var planned = new PlannedServiceModel(ServiceId, "Planned service", false);
-        var service = PortalWorkDraft.FromPlan(planned, Guid.NewGuid(), null, Zone);
-        service.Start.Local = Zone.ToLocalDateTime(Hour);
-        service.Performers.Single().Start.Local = service.Start.Local;
+        var service = PortalWorkDraft.FromPlan(planned, Guid.NewGuid(), null, Zone, Hour);
         var errors = new PortalFlightValidation();
         const string field = "departure-time";
 

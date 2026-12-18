@@ -200,6 +200,93 @@ public sealed class PortalFlightAccessTests
     }
 
     [Fact]
+    public async Task Scheduled_service_notice_adds_only_missing_eligible_drafts_and_returns_after_removal()
+    {
+        var inspection = new PlannedServiceModel(Guid.NewGuid(), "Inspection", false);
+        var transit = new PlannedServiceModel(Guid.NewGuid(), "Transit", false);
+        var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
+        var ata = new DateTimeOffset(2026, 12, 1, 22, 15, 25, TimeSpan.Zero);
+        var details = Flight(false) with
+        {
+            CanSaveServices = true, CanAddServices = true,
+            StationTimeZoneId = "Asia/Riyadh", ScheduledArrivalUtc = ata.AddMinutes(-30),
+            CurrentStaffMemberId = staff.StaffMemberId,
+            PlannedServices = [inspection, transit, new(Guid.NewGuid(), "Restricted", false),
+                new(Guid.NewGuid(), "Aircraft Per Landing", true)],
+            AllowedServiceIds = [inspection.ServiceId, transit.ServiceId],
+            ArrivalSubmissions = [new(Guid.NewGuid(), staff, ata, Guid.NewGuid(), "A320", "HZ-100", null, staff, null, true, ata)]
+        };
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(details), probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = await renderer.RenderComponentAsync<PortalFlightWorkDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalFlightWorkDialog.FlightId)] = details.Id,
+                    [nameof(PortalFlightWorkDialog.InitialStep)] = 1
+                }));
+            var editor = probe.WorkEditor.ShouldNotBeNull();
+            editor.Records.ShouldBeEmpty();
+            var initial = dialog.ToHtmlString();
+            initial.ShouldContain("Inspection, Transit");
+            initial.ShouldNotContain("Restricted");
+            initial.ShouldNotContain("Aircraft Per Landing");
+
+            var add = probe.Buttons.Single(button => button.Text == "Add scheduled services");
+            await add.Click.InvokeAsync(new());
+            await add.Click.InvokeAsync(new());
+            dialog.ToHtmlString().ShouldNotContain("Add scheduled service");
+            editor.Records.Select(row => row.ServiceId).ShouldBe(new Guid?[] { inspection.ServiceId, transit.ServiceId });
+            foreach (var row in editor.Records)
+            {
+                row.Start.Local.ShouldBe(editor.Zone.ToLocalDateTime(ata));
+                row.HasChanges().ShouldBeTrue();
+                var errors = new PortalFlightValidation();
+                var input = row.ToServiceChange(1, errors).Input.ShouldNotBeNull();
+                errors.Count.ShouldBe(0);
+                input.StartUtc.ShouldBe(ata);
+                input.EndUtc.ShouldBeNull();
+                var performer = input.Performers.ShouldHaveSingleItem();
+                performer.StaffMemberId.ShouldBe(staff.StaffMemberId);
+                performer.StartUtc.ShouldBe(ata);
+                performer.EndUtc.ShouldBeNull();
+            }
+
+            await probe.Buttons.First(button => button.Text == "Delete").Click.InvokeAsync(new());
+            editor.MissingScheduledServices.ShouldHaveSingleItem().ShouldBe(inspection);
+            dialog.ToHtmlString().ShouldContain("Add scheduled service");
+            await editor.ScheduledServicesDismissed.InvokeAsync();
+            dialog.ToHtmlString().ShouldNotContain("Add scheduled service");
+            editor.Records.ShouldHaveSingleItem().ServiceId.ShouldBe(transit.ServiceId);
+            await editor.Changed.InvokeAsync();
+            dialog.ToHtmlString().ShouldNotContain("Add scheduled service");
+            dialog.ToHtmlString().ShouldContain("os-pill--warning");
+            editor.Records.Single().ServiceId = Guid.NewGuid();
+            await editor.Changed.InvokeAsync();
+            dialog.ToHtmlString().ShouldNotContain("os-pill--warning");
+            dialog.ToHtmlString().ShouldContain("Add scheduled services");
+            await probe.Buttons.Last(button => button.Text == "Delete").Click.InvokeAsync(new());
+            dialog.ToHtmlString().ShouldContain("Add scheduled services");
+            var saved = new PortalFlightService(Guid.NewGuid(), inspection.ServiceId, inspection.Name, ata, null,
+                null, null, [], [], true, true, true, true, null, null, Guid.NewGuid(), false);
+            var recorded = PortalWorkDraft.From(saved, editor.Zone);
+            editor.Records.Add(recorded);
+            await editor.Changed.InvokeAsync();
+            editor.MissingScheduledServices.ShouldHaveSingleItem().ShouldBe(transit);
+            await probe.Buttons.Last(button => button.Text == "Add scheduled service").Click.InvokeAsync(new());
+            editor.Records.Count.ShouldBe(2);
+            editor.Records.First().ShouldBeSameAs(recorded);
+            editor.Records.Last().ServiceId.ShouldBe(transit.ServiceId);
+            recorded.Deleted = true;
+            await editor.Changed.InvokeAsync();
+            editor.MissingScheduledServices.ShouldHaveSingleItem().ShouldBe(inspection);
+        });
+    }
+
+    [Fact]
     public async Task Departure_can_be_saved_with_unstarted_and_omitted_planned_services()
     {
         var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
@@ -220,7 +307,7 @@ public sealed class PortalFlightAccessTests
         type.GetMethod("SetArrival", flags)!.Invoke(dialog, [details.ArrivalSubmissions.Single()]);
         type.GetField("departureTime", flags)!.SetValue(dialog, new PortalOperationTime(zone) { Local = zone.ToLocalDateTime(atd) });
         var services = (List<PortalWorkDraft>)type.GetField("services", flags)!.GetValue(dialog)!;
-        services.Add(PortalWorkDraft.FromPlan(details.PlannedServices[0], staff.StaffMemberId, null, zone));
+        services.Add(PortalWorkDraft.FromPlan(details.PlannedServices[0], staff.StaffMemberId, null, zone, actualArrival: null));
 
         var request = (PortalWorkBatchRequest)type.GetMethod("ReadNormalWork", flags)!.Invoke(dialog, null)!;
 
@@ -510,6 +597,7 @@ public sealed class PortalFlightAccessTests
     private sealed class GridProbe : IComponentActivator
     {
         public RadzenDataGrid<FlightListItem>? Grid { get; private set; }
+        public PortalWorkRecordsEditor? WorkEditor { get; private set; }
         public ErrorState? Error { get; private set; }
         public List<RadzenButton> Buttons { get; } = [];
         // RowAction registers with its menu and renders no markup until the popup opens.
@@ -522,6 +610,8 @@ public sealed class PortalFlightAccessTests
                 Actions.Add(action);
             if (component is RadzenDataGrid<FlightListItem> grid)
                 Grid = grid;
+            if (component is PortalWorkRecordsEditor editor)
+                WorkEditor = editor;
             if (component is ErrorState error)
                 Error = error;
             if (component is RadzenButton button)
@@ -631,6 +721,9 @@ public sealed class PortalFlightAccessTests
                     [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate])),
                 "/masterdata/aircraft-types/options" or "/masterdata/tools/options" or
                     "/masterdata/materials/options" or "/masterdata/general-supports/options" => "[]",
+                "/masterdata/services/performed-options" => JsonSerializer.Serialize(details.PlannedServices
+                    .Select(item => new ServiceOption(item.ServiceId, item.Name, item.IsAircraftPerLanding))),
+                var path when path == $"/masterdata/staff-members/options?stationId={details.StationId}" => "[]",
                 var path when path == $"/operations/flights/{details.Id}/operations" => JsonSerializer.Serialize(details),
                 _ => throw new InvalidOperationException("Unexpected API request.")
             };

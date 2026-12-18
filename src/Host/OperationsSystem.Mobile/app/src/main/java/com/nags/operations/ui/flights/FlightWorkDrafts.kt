@@ -39,6 +39,7 @@ internal data class FlightServiceDraft(
     val remarks: String = "",
     val employees: List<FlightEmployeeDraft> = emptyList(),
     val attachments: List<FlightAttachmentDraft> = emptyList(),
+    // Identifies rows automatically inserted by older app versions.
     val plannedServiceId: String? = null,
 )
 

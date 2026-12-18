@@ -16,6 +16,7 @@ internal data class FlightServiceEditorDraft(
     val stationTimeZoneId: String,
     val services: List<FlightServiceDraft> = emptyList(),
     val tasks: List<FlightTaskDraft> = emptyList(),
+    // Retained for decoding drafts written by the old automatic prefill.
     val suppressedPlannedServiceIds: List<String> = emptyList(),
 )
 
@@ -31,6 +32,36 @@ internal fun defaultServiceEmployee(flight: FlightDetail, catalogs: FlightOperat
         FlightEmployeeDraft(employeeId = it.staffMemberId, employeeName = it.fullName, employeeCode = it.employeeId)
     }
 }
+
+/** The editor already combines records, pending changes and local drafts, including removals. */
+internal fun FlightDetail.missingScheduledServices(items: List<FlightServiceDraft>, catalogs: FlightOperationsCatalogs): List<PlannedService> {
+    if (plannedServices.isEmpty() || isPerLanding || isApprovalLocked || hasCancellationSubmission ||
+        !canSaveServices || canAddServices == false || allowedServiceIds.isNullOrEmpty()) return emptyList()
+    val present = items.mapTo(mutableSetOf()) { it.serviceId.lowercase() }
+    return plannedServices.filter { planned ->
+        !planned.isAircraftPerLanding && allowedServiceIds.any { it.equals(planned.serviceId, true) } &&
+            catalogs.services.any { !it.isAircraftPerLanding && it.id.equals(planned.serviceId, true) } &&
+            present.add(planned.serviceId.lowercase())
+    }
+}
+
+internal fun FlightDetail.scheduledServiceDrafts(items: List<FlightServiceDraft>, catalogs: FlightOperationsCatalogs,
+    zone: ZoneId, timeBounds: FlightWorkTimeBounds): List<FlightServiceDraft> {
+    val period = seedWorkStart(FlightWorkPeriod(), zone, timeBounds)
+    return missingScheduledServices(items, catalogs).mapNotNull { planned ->
+        val employee = defaultServiceEmployee(this, catalogs) ?: return@mapNotNull null
+        FlightServiceDraft(serviceId = planned.serviceId, serviceName = planned.name, period = period,
+            employees = listOf(employee.copy(period = period)))
+    }
+}
+
+// Earlier versions persisted untouched placeholders alongside unrelated edits. New additions
+// have no legacy marker, so even an explicitly added, unstarted row survives reopening.
+private fun FlightServiceDraft.isUntouchedPrefill(currentStaffId: String?): Boolean =
+    plannedServiceId.equals(serviceId, true) && period == FlightWorkPeriod() &&
+        reference.isEmpty() && remarks.isEmpty() && attachments.isEmpty() && employees.size <= 1 &&
+        employees.all { it.employeeId.equals(currentStaffId, true) && it.period == FlightWorkPeriod() &&
+            it.remarks.isEmpty() && it.periodBeforeReset == null }
 
 internal fun initialServiceEditorDraft(flight: FlightDetail, catalogs: FlightOperationsCatalogs,
     pending: List<FlightServicePendingEntity>, storedJson: String?, zone: ZoneId): FlightServiceEditorDraft {
@@ -48,23 +79,11 @@ internal fun initialServiceEditorDraft(flight: FlightDetail, catalogs: FlightOpe
             }
         }
     }
-    stored?.services?.forEach { local -> if (local.id !in items && pending.none { it.serviceRecordId == local.id }) {
-        items[local.id] = local.rezone(oldZone, zone)
-    } }
-    val suppressed = stored?.suppressedPlannedServiceIds.orEmpty()
-    if (!flight.isPerLanding && flight.canAddServices != false && flight.allowedServiceIds != null) {
-        val allowed = flight.allowedServiceIds.map { it.lowercase() }.toSet()
-        val existing = items.values.map { it.serviceId.lowercase() }.toSet() +
-            pending.mapNotNull { it.reviewedServiceJson?.let { json -> runCatching { Json.decodeFromString<FlightServiceRecord>(json).serviceId.lowercase() }.getOrNull() } }
-        flight.plannedServices.filter { !it.isAircraftPerLanding && it.serviceId.lowercase() in allowed &&
-            it.serviceId.lowercase() !in existing && suppressed.none { hidden -> hidden.equals(it.serviceId, true) } }.forEach { planned ->
-            val employee = defaultServiceEmployee(flight, catalogs)
-            val draft = FlightServiceDraft(serviceId = planned.serviceId, serviceName = planned.name,
-                employees = listOfNotNull(employee), plannedServiceId = planned.serviceId)
-            items[draft.id] = draft
-        }
+    stored?.services?.forEach { local ->
+        if (local.id !in items && pending.none { it.serviceRecordId == local.id } && !local.isUntouchedPrefill(flight.currentStaffMemberId))
+            items[local.id] = local.rezone(oldZone, zone).copy(plannedServiceId = null)
     }
-    return FlightServiceEditorDraft(zone.id, items.values.toList(), stored?.tasks.orEmpty().map { it.rezone(oldZone, zone) }, suppressed)
+    return FlightServiceEditorDraft(zone.id, items.values.toList(), stored?.tasks.orEmpty().map { it.rezone(oldZone, zone) })
 }
 
 private fun FlightWorkPeriod.rezone(before: ZoneId, after: ZoneId): FlightWorkPeriod {
@@ -120,7 +139,7 @@ internal fun FlightAttachmentDraft.serviceAttachmentInput(retained: Boolean) = F
     contentUri = uri.takeIf { !retained && it.isNotBlank() })
 
 /** URI hydration and reference display names cannot manufacture an unsaved business edit. */
-internal fun serviceEditorFingerprint(services: List<FlightServiceDraft>, tasks: List<FlightTaskDraft>, suppressed: List<String>): String {
+internal fun serviceEditorFingerprint(services: List<FlightServiceDraft>, tasks: List<FlightTaskDraft> = emptyList()): String {
     fun period(value: FlightWorkPeriod) = value.copy(originalStartUtc = null, originalEndUtc = null)
     fun media(items: List<FlightAttachmentDraft>) = items.map { it.copy(uri = "", ownedCapture = false, uploadedAtUtc = null) }
     fun employees(items: List<FlightEmployeeDraft>) = items.map {
@@ -131,7 +150,7 @@ internal fun serviceEditorFingerprint(services: List<FlightServiceDraft>, tasks:
         tasks.map { it.copy(period = period(it.period), employees = employees(it.employees), attachments = media(it.attachments),
             tools = it.tools.map { item -> item.copy(period = period(item.period)) },
             materials = it.materials.map { item -> item.copy(period = period(item.period)) },
-            generalSupports = it.generalSupports.map { item -> item.copy(period = period(item.period)) }) }, suppressed.sorted())
+            generalSupports = it.generalSupports.map { item -> item.copy(period = period(item.period)) }) })
     return Json.encodeToString(value)
 }
 

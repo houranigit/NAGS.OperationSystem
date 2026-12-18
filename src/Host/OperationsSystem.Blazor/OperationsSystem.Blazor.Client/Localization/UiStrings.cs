@@ -92,6 +92,11 @@ public static class UiStrings
         public static string ExportFailed => UiText.Get("Flights.ExportFailed", "Export failed");
         public static string ExportFailedDetail => UiText.Get("Flights.ExportFailedDetail", "The export could not be generated. Please try again.");
         public static string UnlockToUpdate => UiText.Get("Flights.UnlockToUpdate", "Unlock to update…");
+        public static string ScheduledService => UiText.Get("Flights.ScheduledService", "Scheduled service");
+        public static string AddScheduledServices(int count) => count == 1
+            ? UiText.Get("Flights.AddScheduledService", "Add scheduled service")
+            : UiText.Get("Flights.AddScheduledServices", "Add scheduled services");
+        public static string DismissScheduledServices => UiText.Get("Flights.DismissScheduledServices", "Dismiss scheduled services notice");
         public static string UploadSignature => UiText.Get("Flights.UploadSignature", "Upload PNG signature");
         public static string ReplaceSignature => UiText.Get("Flights.ReplaceSignature", "Replace PNG signature");
         public static string DiscardSignature => UiText.Get("Flights.DiscardSignature", "Discard new signature");

@@ -83,7 +83,7 @@ class FlightServiceFormStateTest {
         assertEquals("Keep notes", confirmed.items.single().remarks)
     }
 
-    @Test fun publishedReopenKeepsPdfAndExplicitPlannedRemovalsWithoutCreatingASaveChange() {
+    @Test fun publishedReopenKeepsPdfAndOffersPreviouslySuppressedServicesWithoutCreatingASaveChange() {
         val pdf = FlightServiceAttachmentRecord("77777777-7777-7777-7777-777777777777", 2, "service.pdf",
             "application/pdf", 594, uploadedAtUtc = "2026-11-11T11:01:00Z")
         val published = record.copy(attachments = listOf(pdf))
@@ -91,13 +91,14 @@ class FlightServiceFormStateTest {
         val reopened = initialServiceEditorDraft(flight.copy(services = listOf(published)), catalog, emptyList(),
             Json.encodeToString(stored), zone)
         assertEquals(listOf(recordId), reopened.services.map { it.id })
+        assertEquals(listOf(secondServiceId), flight.missingScheduledServices(reopened.services, catalog).map { it.serviceId })
         assertEquals(pdf.id, reopened.services.single().attachments.single().id)
         assertEquals(pdf.uploadedAtUtc, reopened.services.single().attachments.single().uploadedAtUtc)
         val baseline = reopened.services.associate { it.id to serviceInputFingerprint(it.serviceInput(zone)) }
         assertTrue(serviceEditorChanges(reopened.services, setOf(recordId), baseline, emptyList(), emptySet(), emptySet(), zone).isEmpty())
         val hydrated = reopened.services.map { it.copy(attachments = it.attachments.map { file -> file.copy(uri = "content://private-preview") }) }
-        assertEquals(serviceEditorFingerprint(reopened.services, reopened.tasks, reopened.suppressedPlannedServiceIds),
-            serviceEditorFingerprint(hydrated, reopened.tasks, reopened.suppressedPlannedServiceIds))
+        assertEquals(serviceEditorFingerprint(reopened.services, reopened.tasks),
+            serviceEditorFingerprint(hydrated, reopened.tasks))
     }
 
     @Test fun pendingNullAttachmentListRetainsPublishedMediaWhileExplicitEmptyListRemovesIt() {
@@ -129,20 +130,81 @@ class FlightServiceFormStateTest {
         assertFalse(parentTimeRelaxesBounds(null, "2026-11-11T12:00:00Z", arrival = true))
     }
 
-    @Test fun plannedPrefillIsEligibleUnstartedAndGetsIndependentCurrentEmployeeRows() {
-        val state = initialServiceEditorDraft(flight, catalog, emptyList(), null, zone)
-        assertEquals(setOf(serviceId, secondServiceId), state.services.map { it.serviceId }.toSet())
-        assertTrue(state.services.all { it.period.start.isBlank() && it.employees.single().period.start.isBlank() })
-        assertTrue(state.services.all { it.employees.single().employeeId == staffId })
-        assertEquals(2, state.services.map { it.employees.single().id }.distinct().size)
-        assertTrue(serviceEditorChanges(state.services, emptySet(), emptyMap(), emptyList(), emptySet(), emptySet(), zone).isEmpty())
-        assertTrue(initialServiceEditorDraft(flight.copy(isPerLanding = true), catalog, emptyList(), null, zone).services.isEmpty())
+    @Test fun scheduledServicesAndTheirPerformersStartAtTheEffectiveArrivalOnlyWhenAdded() {
+        val station = ZoneId.of("Asia/Riyadh")
+        val ata = "2026-11-11T21:15:00Z"
+        val bounds = flightWorkTimeBounds(ata, "2026-11-11T22:30:00Z")
+        val state = initialServiceEditorDraft(flight, catalog, emptyList(), null, station)
+        assertTrue(state.services.isEmpty())
+        assertEquals(flight.plannedServices, flight.missingScheduledServices(state.services, catalog))
+        val added = flight.scheduledServiceDrafts(state.services, catalog, station, bounds)
+        assertEquals(listOf(serviceId, secondServiceId), added.map { it.serviceId })
+        val period = FlightWorkPeriod(start = "2026-11-12T00:15", originalStartUtc = ata)
+        assertTrue(added.all { it.period == period && it.employees.single().period == period })
+        assertTrue(added.all { it.employees.single().employeeId == staffId })
+        assertEquals(2, added.map { it.employees.single().id }.distinct().size)
+        assertTrue(flight.scheduledServiceDrafts(added, catalog, station, bounds).isEmpty())
+        val changes = serviceEditorChanges(added, emptySet(), emptyMap(), emptyList(), emptySet(), emptySet(), station)
+        assertEquals(2, changes.size)
+        changes.forEach { change ->
+            val input = requireNotNull(change.input)
+            assertEquals(ata, input.startUtc)
+            assertEquals(ata, input.performers.single().startUtc)
+            assertNull(input.endUtc)
+            assertNull(input.performers.single().endUtc)
+        }
+        val cleared = added.map { it.copy(period = FlightWorkPeriod(),
+            employees = it.employees.map { employee -> employee.copy(period = FlightWorkPeriod()) }) }
+        val stored = Json.encodeToString(state.copy(services = cleared))
+        val reopened = initialServiceEditorDraft(flight, catalog, emptyList(), stored, station)
+        assertEquals(cleared, reopened.services)
+        assertTrue(flight.missingScheduledServices(reopened.services, catalog).isEmpty())
+        assertEquals(listOf(serviceId), flight.scheduledServiceDrafts(added.drop(1), catalog, station, bounds).map { it.serviceId })
+    }
+
+    @Test fun scheduledActionAppliesCatalogAccessAndSkipsExistingWork() {
+        val bounds = flightWorkTimeBounds(actualArrival, null)
         val searched = flight.copy(isUnassignedSearchFlight = true, canAddServices = true, services = listOf(record))
-        assertEquals(listOf(secondServiceId), initialServiceEditorDraft(searched, catalog, emptyList(), null, zone)
-            .services.filter { it.id != recordId }.map { it.serviceId })
-        assertTrue(initialServiceEditorDraft(flight.copy(canAddServices = false), catalog, emptyList(), null, zone).services.isEmpty())
-        assertEquals(listOf(serviceId), initialServiceEditorDraft(flight.copy(allowedServiceIds = listOf(serviceId)), catalog,
-            emptyList(), null, zone).services.map { it.serviceId })
+        val recorded = initialServiceEditorDraft(searched, catalog, emptyList(), null, zone).services
+        assertEquals(listOf(secondServiceId), searched.scheduledServiceDrafts(recorded, catalog, zone, bounds).map { it.serviceId })
+        val repeated = flight.copy(plannedServices = flight.plannedServices + flight.plannedServices)
+        assertEquals(flight.plannedServices, repeated.missingScheduledServices(emptyList(), catalog))
+        assertTrue(flight.copy(isPerLanding = true).missingScheduledServices(emptyList(), catalog).isEmpty())
+        assertTrue(flight.copy(canAddServices = false).missingScheduledServices(emptyList(), catalog).isEmpty())
+        assertTrue(flight.copy(canSaveServices = false).missingScheduledServices(emptyList(), catalog).isEmpty())
+        assertTrue(flight.copy(allowedServiceIds = null).missingScheduledServices(emptyList(), catalog).isEmpty())
+        assertTrue(flight.copy(currentStaffMemberId = null).scheduledServiceDrafts(emptyList(), catalog, zone, bounds).isEmpty())
+        assertTrue(flight.missingScheduledServices(emptyList(), FlightOperationsCatalogs()).isEmpty())
+        assertEquals(listOf(serviceId), flight.copy(allowedServiceIds = listOf(serviceId))
+            .missingScheduledServices(emptyList(), catalog).map { it.serviceId })
+    }
+
+    @Test fun oldBlankPlaceholdersBecomeSuggestionsWhileEditsAndMediaSurvive() {
+        val old = FlightServiceDraft(serviceId = serviceId, plannedServiceId = serviceId,
+            employees = listOf(FlightEmployeeDraft(employeeId = staffId)))
+        val file = FlightAttachmentDraft(uri = "content://test", name = "photo.jpg")
+        fun restore(row: FlightServiceDraft): List<FlightServiceDraft> {
+            val json = Json.encodeToString(FlightServiceEditorDraft(zone.id, services = listOf(row)))
+            return initialServiceEditorDraft(flight, catalog, emptyList(), json, zone).services
+        }
+        assertTrue(restore(old).isEmpty())
+        val edits = listOf(old.copy(remarks = "Note"), old.copy(attachments = listOf(file)), old.copy(reference = "REF"),
+            old.copy(employees = old.employees + FlightEmployeeDraft(employeeId = otherStaffId)),
+            old.copy(serviceId = secondServiceId), old.copy(period = FlightWorkPeriod(end = "2026-11-11T11:15")))
+        edits.forEach { assertEquals(it.copy(plannedServiceId = null), restore(it).single()) }
+    }
+
+    @Test fun pendingServiceReplacementsAndDeletesOfferOnlyTheCurrentlyMissingIds() {
+        val saved = flight.copy(services = listOf(record))
+        val changed = record.input().copy(serviceId = secondServiceId)
+        val pending = FlightServicePendingEntity("owner", flight.id, recordId, requireNotNull(flight.flightNumber), "change", "save",
+            Json.encodeToString(changed), flight.rowVersion, Json.encodeToString(record), "now")
+        fun offered(row: FlightServicePendingEntity): List<String> {
+            val current = initialServiceEditorDraft(saved, catalog, listOf(row), null, zone)
+            return saved.missingScheduledServices(current.services, catalog).map { it.serviceId }
+        }
+        assertEquals(listOf(serviceId), offered(pending))
+        assertEquals(listOf(serviceId, secondServiceId), offered(pending.copy(operation = "delete", inputJson = null)))
     }
 
     @Test fun legacyCloseOnlyServiceStillRequiresAnEligibleServiceAndAllEnds() {
@@ -180,7 +242,7 @@ class FlightServiceFormStateTest {
         assertEquals(performerId, edited.employees.single().id)
     }
 
-    @Test fun opaqueLocalDraftPreservesRawInvalidDatesTasksAndExplicitPlannedRemovals() {
+    @Test fun opaqueLocalDraftPreservesRawInvalidDatesAndTasksAndIgnoresLegacySuppression() {
         val local = FlightServiceDraft(recordId, secondServiceId, "Second", FlightWorkPeriod("invalid date", "2026-11-11T12:00"))
         val task = FlightTaskDraft(period = FlightWorkPeriod("also invalid"), remarks = "Task remains local", tools = listOf(
             FlightResourceDraft(period = FlightWorkPeriod("2026-11-11T12:00"))))
@@ -190,7 +252,7 @@ class FlightServiceFormStateTest {
         assertEquals("2026-11-11T15:00", restored.services.single().period.end)
         assertEquals("also invalid", restored.tasks.single().period.start)
         assertEquals("2026-11-11T15:00", restored.tasks.single().tools.single().period.start)
-        assertEquals(listOf(serviceId), restored.suppressedPlannedServiceIds)
+        assertEquals(listOf(serviceId), flight.missingScheduledServices(restored.services, catalog).map { it.serviceId })
         assertEquals(restored, decodeServiceEditorDraft(Json.encodeToString(restored)))
     }
 
@@ -212,8 +274,8 @@ class FlightServiceFormStateTest {
         val item = FlightServiceDraft(recordId, serviceId, "Service", attachments = listOf(FlightAttachmentDraft("media", "", "photo.png", "image/png")))
         val hydrated = item.copy(serviceName = "Updated display name", attachments = item.attachments.map {
             it.copy(uri = "content://private/preview", ownedCapture = false, uploadedAtUtc = "version") })
-        assertEquals(serviceEditorFingerprint(listOf(item), emptyList(), emptyList()), serviceEditorFingerprint(listOf(hydrated), emptyList(), emptyList()))
-        assertNotEquals(serviceEditorFingerprint(listOf(item), emptyList(), emptyList()), serviceEditorFingerprint(listOf(item.copy(remarks = "Changed")), emptyList(), emptyList()))
+        assertEquals(serviceEditorFingerprint(listOf(item)), serviceEditorFingerprint(listOf(hydrated)))
+        assertNotEquals(serviceEditorFingerprint(listOf(item)), serviceEditorFingerprint(listOf(item.copy(remarks = "Changed"))))
         val fold = item.copy(period = FlightWorkPeriod("2026-11-01T01:30", originalStartUtc = "2026-11-01T05:30:00Z"))
         assertEquals("2026-11-01T05:30:00Z", fold.serviceInput(ZoneId.of("America/New_York")).startUtc)
         assertEquals("", fold.copy(period = fold.period.copy(start = "2026-11-01T01:45")).serviceInput(ZoneId.of("America/New_York")).startUtc)
@@ -381,7 +443,8 @@ class FlightServiceFormStateTest {
         val plannedFlight = flight.copy(allowedServiceIds = listOf(serviceId),
             plannedServices = flight.plannedServices + PlannedService("per-landing", "Aircraft Per Landing", true))
         val editor = initialServiceEditorDraft(plannedFlight, catalog, emptyList(), null, zone)
-        assertEquals(listOf(serviceId), editor.services.map { it.serviceId })
+        assertTrue(editor.services.isEmpty())
+        assertEquals(listOf(serviceId), plannedFlight.missingScheduledServices(editor.services, catalog).map { it.serviceId })
         val changes = serviceEditorChanges(editor.services, emptySet(), emptyMap(), emptyList(), emptySet(), emptySet(), zone)
         assertTrue(changes.isEmpty())
         assertTrue(validateDepartureServices(plannedFlight.services, emptyList(), changes).isEmpty())

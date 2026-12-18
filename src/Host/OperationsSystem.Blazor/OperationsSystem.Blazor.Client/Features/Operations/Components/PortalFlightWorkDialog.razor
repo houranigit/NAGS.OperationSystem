@@ -169,6 +169,10 @@
                 case 1:
                     <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@services" Zone="@zone" Lookups="@lookups"
                                              AllowedServiceIds="@(AdministratorEntry ? null : flight.AllowedServiceIds)"
+                                             PlannedServices="@flight.PlannedServices"
+                                             MissingScheduledServices="@(scheduledServicesDismissed ? [] : missingScheduledServices)"
+                                             CurrentStaffMemberId="@flight.CurrentStaffMemberId" ActualArrival="@ActualArrival"
+                                             ScheduledServicesDismissed="@(() => scheduledServicesDismissed = true)"
                                              CanAdd="@(!NormalWorkReadOnly && (flight.CanAddServices ?? flight.CanSaveServices))" ReadOnly="@(NormalWorkReadOnly || saving)"
                                              Validation="@validation" ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;

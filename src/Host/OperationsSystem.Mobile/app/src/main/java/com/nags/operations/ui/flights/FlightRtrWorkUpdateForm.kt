@@ -58,7 +58,7 @@ internal fun FlightRtrWorkUpdateForm(
     val media = LocalFlightMediaSession.current
     val source = if (isService) FlightWorkDrafts(services = draft.work.services.filter { it.id == id })
         else FlightWorkDrafts(tasks = draft.work.tasks.filter { it.id == id })
-    fun FlightWorkDrafts.fingerprint() = serviceEditorFingerprint(services, tasks, emptyList())
+    fun FlightWorkDrafts.fingerprint() = serviceEditorFingerprint(services, tasks)
     val original = rememberSaveable(draft.id, isService, id) { source.fingerprint() }
     var edit by rememberSaveable(draft.id, isService, id, stateSaver = FlightWorkDraftsSaver) { mutableStateOf(source) }
     var removed by rememberSaveable(draft.id, isService, id) { mutableStateOf(false) }

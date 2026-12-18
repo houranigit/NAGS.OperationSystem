@@ -133,11 +133,12 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         return this;
     }
 
-    public static PortalWorkDraft FromPlan(PlannedServiceModel planned, Guid? staffId, PortalCatalogChoice? staff, StationTimeZone zone) =>
-        new(Guid.NewGuid(), false, zone)
+    public static PortalWorkDraft FromPlan(PlannedServiceModel planned, Guid? staffId, PortalCatalogChoice? staff,
+        StationTimeZone zone, DateTimeOffset? actualArrival) =>
+        new(Guid.NewGuid(), false, zone, actualArrival)
         {
             IsPlanned = true, ServiceId = planned.ServiceId, ServiceName = planned.Name,
-            Performers = staffId is null ? [] : [new(Guid.NewGuid(), zone)
+            Performers = staffId is null ? [] : [new(Guid.NewGuid(), zone, actualArrival)
             {
                 StaffMemberId = staffId,
                 DisplayName = staff?.Label ?? "You",

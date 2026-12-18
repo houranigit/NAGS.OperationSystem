@@ -158,7 +158,7 @@ internal fun FlightReviewIntro(title: String, description: String, icon: ImageVe
 
 @Composable
 internal fun FlightReviewStrip(title: String, description: String, tone: ReviewTone = ReviewTone.Warning,
-    icon: ImageVector? = null, onDismiss: (() -> Unit)? = null) {
+    icon: ImageVector? = null, onDismiss: (() -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
     val symbol = icon ?: when (tone) {
         ReviewTone.Success -> Icons.Outlined.CheckCircleOutline
         ReviewTone.Info -> Icons.Outlined.Info
@@ -169,13 +169,15 @@ internal fun FlightReviewStrip(title: String, description: String, tone: ReviewT
     Row(Modifier.fillMaxWidth().background(tone.fill(), RoundedCornerShape(14.dp))
         .padding(start = 12.dp, top = 12.dp, end = if (onDismiss == null) 12.dp else 4.dp, bottom = 12.dp)
         .semantics { liveRegion = LiveRegionMode.Polite },
-        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = if (action == null) Alignment.CenterVertically else Alignment.Top) {
         Icon(symbol, null, Modifier.size(18.dp), tint = tone.tint())
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = if (tone == ReviewTone.Neutral) MaterialTheme.colorScheme.onSurface else tone.tint(),
                 fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
             if (description.isNotBlank()) Text(description, color = if (tone == ReviewTone.Neutral)
                 MaterialTheme.colorScheme.onSurfaceVariant else tone.tint(), fontSize = 12.sp, lineHeight = 17.sp)
+            action?.invoke()
         }
         if (onDismiss != null) IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
             Box(Modifier.size(28.dp).background(tone.tint().copy(alpha = .1f), CircleShape),

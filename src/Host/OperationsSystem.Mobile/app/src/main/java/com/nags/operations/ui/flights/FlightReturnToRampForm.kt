@@ -63,7 +63,7 @@ internal data class FlightRtrDraft(
         work.tasks.map { FlightReturnToRampTaskInput(it.id, it.taskInput(zone)) }).normalized()
 
     fun fingerprint() = Json.encodeToString(copy(work = FlightWorkDrafts())) +
-        serviceEditorFingerprint(work.services, work.tasks, emptyList())
+        serviceEditorFingerprint(work.services, work.tasks)
 }
 
 internal fun FlightReturnToRampRecord.rtrDraft(catalogs: FlightOperationsCatalogs, zone: ZoneId,

@@ -25,6 +25,27 @@
     grid-template-rows: auto minmax(min-content, 1fr);
 }
 
+.portal-work-records--empty:has(.portal-scheduled-services) {
+    grid-template-rows: auto auto minmax(min-content, 1fr);
+}
+
+.portal-scheduled-services {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--os-space-2);
+}
+
+.portal-scheduled-services p {
+    flex: 1 1 12rem;
+    overflow-wrap: anywhere;
+}
+
+.portal-scheduled-services ::deep .rz-button {
+    max-inline-size: 100%;
+    white-space: normal;
+}
+
 .portal-work-empty-state {
     display: grid;
     align-self: center;

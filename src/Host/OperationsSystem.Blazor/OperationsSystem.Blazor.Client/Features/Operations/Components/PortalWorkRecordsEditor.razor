@@ -13,6 +13,17 @@
                           Disabled="@ServiceOptionsUnavailable" Click="@AddAsync" />
         }
     </div>
+    @if (ShowScheduledServices)
+    {
+        <DismissibleDialogMessage Icon="event_note" Title="@(MissingScheduledServices.Count == 1 ? UiStrings.Flights.ScheduledService : UiStrings.FlightSchedulePreview.ScheduledServices)"
+                                  CloseLabel="@UiStrings.Flights.DismissScheduledServices" OnDismiss="@ScheduledServicesDismissed">
+            <div class="portal-scheduled-services">
+                <p>@string.Join(UiStrings.FlightSchedulePreview.ServiceSeparator, MissingScheduledServices.Select(service => service.Name))</p>
+                <RadzenButton Icon="add" Size="ButtonSize.Small" Text="@UiStrings.Flights.AddScheduledServices(MissingScheduledServices.Count)"
+                              Click="@AddScheduledServicesAsync" />
+            </div>
+        </DismissibleDialogMessage>
+    }
     @if (Records.Count == 0)
     {
         <div class="portal-work-empty-state">
@@ -57,9 +68,9 @@
                         <RadzenIcon Icon="@(expanded ? "expand_less" : "expand_more")" aria-hidden="true" />
                         <strong class="portal-work-record-title">@label</strong>
                         <span class="portal-work-status">
-                            @if (record.IsPlanned)
+                            @if (PlannedServices.Any(plan => !plan.IsAircraftPerLanding && plan.ServiceId == record.ServiceId))
                             {
-                                <StatusBadge Label="Scheduled Service" Tone="warning" />
+                                <StatusBadge Label="@UiStrings.Flights.ScheduledService" Tone="warning" />
                             }
                             <StatusBadge Label="@status" Tone="@tone" />
                         </span>
@@ -208,6 +219,11 @@
     [Parameter, EditorRequired] public StationTimeZone Zone { get; set; } = default!;
     [Parameter, EditorRequired] public PortalWorkLookups Lookups { get; set; } = default!;
     [Parameter] public IReadOnlyList<Guid>? AllowedServiceIds { get; set; }
+    [Parameter] public IReadOnlyList<PlannedServiceModel> PlannedServices { get; set; } = [];
+    [Parameter] public IReadOnlyList<PlannedServiceModel> MissingScheduledServices { get; set; } = [];
+    [Parameter] public Guid? CurrentStaffMemberId { get; set; }
+    [Parameter] public DateTimeOffset? ActualArrival { get; set; }
+    [Parameter] public EventCallback ScheduledServicesDismissed { get; set; }
     [Parameter] public bool IsTask { get; set; }
     [Parameter] public bool CanAdd { get; set; }
     [Parameter] public bool ReadOnly { get; set; }
@@ -225,6 +241,7 @@
     private int? expandedForValidationAttempt;
 
     private bool ServiceOptionsUnavailable => !IsTask && Lookups.Services.Count == 0;
+    private bool ShowScheduledServices => !IsTask && CanAdd && !ReadOnly && MissingScheduledServices.Count > 0;
 
     private bool ServiceOutsideManpowerPermissions(PortalWorkDraft record) =>
         !IsTask && !record.IsNew && !record.CanEdit && !record.CanSetEnd &&
@@ -285,6 +302,22 @@
         var record = new PortalWorkDraft(Guid.NewGuid(), IsTask, Zone);
         Records.Add(record);
         focusRecordId = record.Id;
+        await NotifyChangedAsync();
+    }
+
+    private async Task AddScheduledServicesAsync()
+    {
+        if (!ShowScheduledServices)
+            return;
+
+        var staff = Lookups.Staff.FirstOrDefault(item => item.Id == CurrentStaffMemberId);
+        var firstIndex = Records.Count;
+        foreach (var plan in MissingScheduledServices)
+            Records.Add(PortalWorkDraft.FromPlan(plan, CurrentStaffMemberId, staff, Zone, ActualArrival));
+
+        var first = Records[firstIndex];
+        focusRecordId = first.Id;
+        expandedRecords[first.Id] = true;
         await NotifyChangedAsync();
     }
 

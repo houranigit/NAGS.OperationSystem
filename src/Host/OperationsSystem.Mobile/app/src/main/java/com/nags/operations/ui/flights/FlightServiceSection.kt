@@ -5,10 +5,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -22,11 +30,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nags.operations.R
+import com.nags.operations.data.PlannedService
 import com.nags.operations.ui.components.customerDisplayName
 import java.time.ZoneId
 import java.util.UUID
 
-/** Planned placeholders stay drafts until started; only authorized fields can change saved work. */
+@Composable
+internal fun ScheduledServicesNotice(flightId: String, missing: List<PlannedService>, enabled: Boolean, onAdd: () -> Unit) {
+    if (missing.isEmpty()) return
+    val ids = missing.map { it.serviceId.lowercase() }.sorted()
+    var dismissed by rememberSaveable(flightId, ids) { mutableStateOf(false) }
+    if (dismissed) return
+    val single = missing.size == 1
+    val tone = ReviewTone.Info
+    FlightReviewStrip(
+        title = stringResource(if (single) R.string.work_scheduled_service else R.string.flights_planned_services),
+        description = missing.joinToString(" · ") { customerDisplayName(it.name) },
+        tone = tone, icon = Icons.AutoMirrored.Outlined.EventNote, onDismiss = { dismissed = true },
+    ) {
+        TextButton(onClick = onAdd, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            colors = ButtonDefaults.textButtonColors(containerColor = tone.tint().copy(alpha = .1f), contentColor = tone.tint())) {
+            Icon(Icons.Outlined.Add, null, Modifier.padding(end = 5.dp).size(16.dp))
+            Text(stringResource(if (single) R.string.work_add_scheduled_service else R.string.work_add_scheduled_services),
+                fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp)
+        }
+    }
+}
+
+/** Scheduled rows stay drafts until started. Only authorized fields can change saved work. */
 @Composable
 internal fun FlightServiceSection(
     items: List<FlightServiceDraft>,
@@ -44,6 +75,7 @@ internal fun FlightServiceSection(
     timeBounds: FlightWorkTimeBounds = FlightWorkTimeBounds(),
     showHeading: Boolean = true,
     showAdd: Boolean = true,
+    scheduledServices: List<PlannedService> = emptyList(),
     countOffset: Int = 0,
     showRemoveControls: Boolean = true,
     completionOnly: (String) -> Boolean = { false },
@@ -57,7 +89,8 @@ internal fun FlightServiceSection(
         if (showHeading) FlightFormSectionTitle(stringResource(R.string.work_services_count, items.size + countOffset))
         items.forEach { item -> key(item.id) {
             val fields = errors[item.id].orEmpty()
-            val defaultStaffReady = item.plannedServiceId == null || item.period.start.isNotBlank() ||
+            val scheduled = scheduledServices.any { it.serviceId.equals(item.serviceId, true) && !it.isAircraftPerLanding }
+            val defaultStaffReady = !scheduled || item.period.start.isNotBlank() ||
                 item.employees.isNotEmpty() || defaultEmployee != null
             val editable = enabled && defaultStaffReady && canEdit(item.id)
             val endEditable = enabled && defaultStaffReady && canSetEnd(item.id)
@@ -73,7 +106,7 @@ internal fun FlightServiceSection(
                         Text(if (item.serviceName.isBlank()) stringResource(R.string.flight_form_required_field) else description, Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (item.plannedServiceId?.takeIf(String::isNotBlank)?.equals(item.serviceId, ignoreCase = true) == true) {
+                        if (scheduled) {
                             Text(stringResource(R.string.flights_scheduled),
                                 Modifier.background(FlightFormPillColor, RoundedCornerShape(6.dp))
                                     .padding(horizontal = 7.dp, vertical = 3.dp),

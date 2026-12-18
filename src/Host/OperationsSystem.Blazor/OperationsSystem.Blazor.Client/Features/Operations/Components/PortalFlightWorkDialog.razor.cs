@@ -53,6 +53,8 @@ public partial class PortalFlightWorkDialog
     private string? departureRemarks;
     private PortalSignatureDraft signature = new();
     private List<PortalWorkDraft> services = [];
+    private PlannedServiceModel[] missingScheduledServices = [];
+    private bool scheduledServicesDismissed;
     private List<PortalWorkDraft> tasks = [];
     private List<PortalResourceDraft> tools = [];
     private List<PortalResourceDraft> materials = [];
@@ -184,7 +186,8 @@ public partial class PortalFlightWorkDialog
             services = data.Services.Select(item => PortalWorkDraft.From(item, zone)).ToList();
             tasks = data.Tasks.Select(item => PortalWorkDraft.From(item, zone)).ToList();
             LoadFlightResources(data);
-            AddPlannedServiceDrafts(data);
+            scheduledServicesDismissed = false;
+            RefreshScheduledServices();
             SetArrival(data.ArrivalSubmissions.OrderByDescending(item => IsStaffSubmitter(item.SubmittedByEmployee, data.CurrentStaffMemberId))
                 .ThenByDescending(item => item.IsAccepted).FirstOrDefault());
             SetDeparture(data.DepartureSubmissions.OrderByDescending(item => IsStaffSubmitter(item.SubmittedByEmployee, data.CurrentStaffMemberId))
@@ -216,18 +219,22 @@ public partial class PortalFlightWorkDialog
         : PortalWorkLookups.LoadAsync(MasterData, data, occurrenceOnly: false,
             administratorEntry: AdministratorEntry, ct: lifetime.Token);
 
-    private void AddPlannedServiceDrafts(PortalFlightOperations data)
+    private void RefreshScheduledServices()
     {
-        if (NormalWorkReadOnly || !(data.CanAddServices ?? data.CanSaveServices) ||
+        if (flight is not { PlannedServices.Count: > 0 } data || NormalWorkReadOnly || !(data.CanAddServices ?? data.CanSaveServices) ||
             !AdministratorEntry && !data.CurrentStaffMemberId.HasValue)
+        {
+            missingScheduledServices = [];
             return;
+        }
 
-        var staffId = data.CurrentStaffMemberId;
-        var staff = lookups.Staff.FirstOrDefault(item => item.Id == staffId);
-        foreach (var planned in data.PlannedServices.Where(item => !item.IsAircraftPerLanding
-            && lookups.Services.Any(choice => choice.Id == item.ServiceId)
-            && data.Services.All(existing => existing.ServiceId != item.ServiceId)))
-            services.Add(PortalWorkDraft.FromPlan(planned, staffId, staff, zone));
+        var eligible = lookups.Services.Select(choice => choice.Id).ToHashSet();
+        eligible.ExceptWith(services.Where(row => !row.Deleted).Select(row => row.ServiceId).OfType<Guid>());
+        var missing = data.PlannedServices.Where(plan => !plan.IsAircraftPerLanding && eligible.Contains(plan.ServiceId))
+            .DistinctBy(plan => plan.ServiceId).ToArray();
+        if (!missingScheduledServices.SequenceEqual(missing))
+            scheduledServicesDismissed = false;
+        missingScheduledServices = missing;
     }
 
     private void SetArrival(PortalFlightArrival? source)
@@ -394,6 +401,9 @@ public partial class PortalFlightWorkDialog
 
     private void RefreshValidation()
     {
+        if (step == 1)
+            RefreshScheduledServices();
+
         if (step == 1 && validation.HasErrorsInStep(DepartureStep))
         {
             validation.ClearStep(DepartureStep);
@@ -698,6 +708,7 @@ public partial class PortalFlightWorkDialog
         flight = saved;
         var unrecordedPlan = services.Where(row => row.IsPlanned && !row.HasChanges()).ToArray();
         services = saved.Services.Select(item => PortalWorkDraft.From(item, zone)).Concat(unrecordedPlan).ToList();
+        RefreshScheduledServices();
         tasks = saved.Tasks.Select(item => PortalWorkDraft.From(item, zone)).ToList();
         LoadFlightResources(saved);
         SetArrival(saved.ArrivalSubmissions.OrderByDescending(item => item.Id == arrivalSource?.Id)

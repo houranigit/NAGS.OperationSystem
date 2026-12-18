@@ -189,8 +189,8 @@ internal fun FlightWorkSubmissionUpdateForm(
     var reviewedJson by rememberSaveable { mutableStateOf(Json.encodeToString(initialFlight)) }
     val reviewed = remember(reviewedJson) { Json.decodeFromString<FlightDetail>(reviewedJson) }
     var draft by rememberSaveable(stateSaver = FlightWorkDraftsSaver) { mutableStateOf(initialDraft) }
-    var baseline by rememberSaveable { mutableStateOf(if (isService) serviceEditorFingerprint(draft.services, emptyList(), emptyList()) else taskEditorFingerprint(draft.tasks)) }
-    val changed = (if (isService) serviceEditorFingerprint(draft.services, emptyList(), emptyList()) else taskEditorFingerprint(draft.tasks)) != baseline
+    var baseline by rememberSaveable { mutableStateOf(if (isService) serviceEditorFingerprint(draft.services) else taskEditorFingerprint(draft.tasks)) }
+    val changed = (if (isService) serviceEditorFingerprint(draft.services) else taskEditorFingerprint(draft.tasks)) != baseline
     var lastPresentDraft by rememberSaveable(stateSaver = FlightWorkDraftsSaver) { mutableStateOf(if (reviewing) mergedReviewDraft else snapshot.drafts) }
     val serviceRecord = reviewed.services.firstOrNull { it.id == id }
     val taskRecord = reviewed.tasks.firstOrNull { it.id == id }
@@ -262,7 +262,7 @@ internal fun FlightWorkSubmissionUpdateForm(
         lastPresentDraft = promote(lastPresentDraft)
         baseline = if (isService) {
             val before = checkNotNull(decodeServiceEditorDraft(baseline))
-            serviceEditorFingerprint(promote(FlightWorkDrafts(services = before.services)).services, emptyList(), emptyList())
+            serviceEditorFingerprint(promote(FlightWorkDrafts(services = before.services)).services)
         } else {
             val before = Json.decodeFromString<List<FlightTaskDraft>>(baseline)
             taskEditorFingerprint(promote(FlightWorkDrafts(tasks = before)).tasks)
@@ -406,7 +406,7 @@ internal fun FlightWorkSubmissionUpdateForm(
                 mediaSession.clear()
                 draft = onlineDisplayDraft; lastPresentDraft = draft; localApplied = false; localDiscarded = true
                 attempted = false
-                baseline = if (isService) serviceEditorFingerprint(draft.services, emptyList(), emptyList()) else taskEditorFingerprint(draft.tasks)
+                baseline = if (isService) serviceEditorFingerprint(draft.services) else taskEditorFingerprint(draft.tasks)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { saveError = error.userMessage(); validationRequest++ }
             finally { saving = false }

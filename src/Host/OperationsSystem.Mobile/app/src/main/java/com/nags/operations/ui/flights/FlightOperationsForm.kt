@@ -248,10 +248,7 @@ internal fun FlightOperationsForm(
     }
     var arrivalEdits by rememberWorkEdits(flight.id)
     var departureEdits by rememberWorkEdits(flight.id)
-    var suppressedServiceIdsJson by rememberSaveable { mutableStateOf(Json.encodeToString(initialServices.suppressedPlannedServiceIds)) }
-    val suppressedServiceIds = Json.decodeFromString<List<String>>(suppressedServiceIdsJson)
-    var serviceBaseline by rememberSaveable { mutableStateOf(serviceEditorFingerprint(initialServices.services, emptyList(),
-        initialServices.suppressedPlannedServiceIds)) }
+    var serviceBaseline by rememberSaveable { mutableStateOf(serviceEditorFingerprint(initialServices.services)) }
     var serviceBaselineInputs by rememberSaveable { mutableStateOf(Json.encodeToString(initialServices.services.associate {
         it.id to serviceInputFingerprint(it.serviceInput(entryZone)) })) }
     var knownServiceIdsJson by rememberSaveable { mutableStateOf(Json.encodeToString((flight.services.map { it.id } + pendingServices.map { it.serviceRecordId }).distinct())) }
@@ -259,9 +256,7 @@ internal fun FlightOperationsForm(
     var serviceVersion by rememberSaveable { mutableStateOf(flight.rowVersion) }
     var reviewedServiceChangesJson by rememberSaveable { mutableStateOf("[]") }
     val reviewedServiceChanges = Json.decodeFromString<List<String>>(reviewedServiceChangesJson)
-    val serviceBaselineDraft = checkNotNull(decodeServiceEditorDraft(serviceBaseline))
-    val serviceRowsChanged = serviceEditorFingerprint(workDrafts.services, emptyList(), suppressedServiceIds) !=
-        serviceEditorFingerprint(serviceBaselineDraft.services, emptyList(), serviceBaselineDraft.suppressedPlannedServiceIds)
+    val serviceRowsChanged = serviceEditorFingerprint(workDrafts.services) != serviceBaseline
     var taskBaseline by rememberSaveable { mutableStateOf(taskEditorFingerprint(initialTasks)) }
     var taskBaselineInputs by rememberSaveable { mutableStateOf(Json.encodeToString(initialTasks.associate {
         it.id to taskInputFingerprint(it.taskInput(entryZone)) })) }
@@ -342,17 +337,17 @@ internal fun FlightOperationsForm(
             }
         }
     }
-    var revealAfterSave by remember(flight.id) { mutableStateOf<String?>(null) }
+    var revealAfterChange by remember(flight.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(savedMessage) {
         if (savedMessage != null) {
             kotlinx.coroutines.delay(2300)
             savedMessage = null
         }
     }
-    LaunchedEffect(revealAfterSave, workArrivalReady, departureSummary, rtrOccurrences) {
-        val target = revealAfterSave ?: return@LaunchedEffect
+    LaunchedEffect(revealAfterChange, workArrivalReady, departureSummary, rtrOccurrences) {
+        val target = revealAfterChange ?: return@LaunchedEffect
         withFrameNanos { }
-        if (validationState.revealTarget(target)) revealAfterSave = null
+        if (validationState.revealTarget(target)) revealAfterChange = null
     }
     var initialNavigationConsumed by rememberSaveable(flight.id, initialNavigationKey) { mutableStateOf(false) }
     LaunchedEffect(initialNavigationKey, pendingReturnsToRamp, rtrOccurrences, resourcesLoaded) {
@@ -506,16 +501,11 @@ internal fun FlightOperationsForm(
                 } ?: attachment
             }
             val services = next.services.map { value ->
-                val old = workDrafts.services.firstOrNull { it.id == value.id } ?: value.plannedServiceId?.let { plannedId ->
-                    workDrafts.services.firstOrNull { it.plannedServiceId.equals(plannedId, true) && it.period.start.isBlank() }
-                }
-                value.copy(id = old?.id ?: value.id, attachments = media(value.attachments, old?.attachments.orEmpty()),
-                    employees = value.employees.map { employee -> employee.copy(id = old?.employees
-                        ?.firstOrNull { it.employeeId.equals(employee.employeeId, true) }?.id ?: employee.id) })
+                val old = workDrafts.services.firstOrNull { it.id == value.id }
+                value.copy(attachments = media(value.attachments, old?.attachments.orEmpty()))
             }
             workDrafts = workDrafts.copy(services = services)
-            suppressedServiceIdsJson = Json.encodeToString(next.suppressedPlannedServiceIds)
-            serviceBaseline = serviceEditorFingerprint(services, emptyList(), next.suppressedPlannedServiceIds)
+            serviceBaseline = serviceEditorFingerprint(services)
             serviceBaselineInputs = Json.encodeToString(services.associate { it.id to serviceInputFingerprint(it.serviceInput(entryZone)) })
             knownServiceIdsJson = Json.encodeToString((flight.services.map { it.id } + pendingServices.map { it.serviceRecordId }).distinct())
             serviceReviewedJson = Json.encodeToString(flight.services)
@@ -550,8 +540,7 @@ internal fun FlightOperationsForm(
         val projected = initialServiceEditorDraft(flight, catalogs, pendingServices, serviceFormDraft?.formJson, entryZone).services
         workDrafts = workDrafts.copy(services = reconcileRecordedServices(workDrafts.services, projected, previousKnown, nextKnown, protected))
         val before = checkNotNull(decodeServiceEditorDraft(serviceBaseline))
-        serviceBaseline = serviceEditorFingerprint(reconcileRecordedServices(before.services, projected, previousKnown, nextKnown, protected),
-            emptyList(), before.suppressedPlannedServiceIds)
+        serviceBaseline = serviceEditorFingerprint(reconcileRecordedServices(before.services, projected, previousKnown, nextKnown, protected))
         val inputs = Json.decodeFromString<Map<String, String>>(serviceBaselineInputs)
             .filterKeys { it !in previousKnown && it !in nextKnown || it in protected } +
             projected.filter { it.id in nextKnown && it.id !in protected }.associate { it.id to serviceInputFingerprint(it.serviceInput(entryZone)) }
@@ -706,9 +695,6 @@ internal fun FlightOperationsForm(
         val retained = (next.services.flatMap { it.attachments } + next.tasks.flatMap { it.attachments }).map { it.uri }.toSet()
         (workDrafts.services.flatMap { it.attachments } + workDrafts.tasks.flatMap { it.attachments })
             .filter { it.ownedCapture && it.uri !in retained }.forEach { mediaSession.delete(it.uri) }
-        val removed = workDrafts.services.filter { old -> next.services.none { it.id == old.id } }
-        val suppressed = suppressedServiceIds + removed.mapNotNull { it.plannedServiceId ?: it.serviceId.takeIf { id -> flight.plannedServices.any { planned -> planned.serviceId.equals(id, true) } } }
-        suppressedServiceIdsJson = Json.encodeToString(suppressed.distinct())
         workDrafts = next
     }
     fun applyTaskReview(latest: FlightDetail, useRecordedEnds: Boolean = false) {
@@ -798,17 +784,15 @@ internal fun FlightOperationsForm(
         } else if (anyInput && arrivalValid && departureValid && servicesValid && tasksValid && resourceValid) {
             saving = true; saveError = null
             val workSnapshot = workDrafts
-            val workFingerprint = serviceEditorFingerprint(workSnapshot.services, workSnapshot.tasks, suppressedServiceIds)
+            val workFingerprint = serviceEditorFingerprint(workSnapshot.services, workSnapshot.tasks)
             val ink = signature
             val signedAt = if (signature.isNotBlank()) signatureSignedAtUtc else null
             val departureValue = SaveFlightDepartureRequest(departureTime, signatureSignedAtUtc = signedAt,
                 remarks = departureRemarks).normalized()
-            val savedSuppressed = (suppressedServiceIds + workDrafts.services.filter { it.period.start.isNotBlank() }
-                .mapNotNull { it.plannedServiceId }).distinct()
             val localRows = workDrafts.services.filter { it.id !in knownServiceIds && it.period.start.isBlank() }
             val publishedOrQueuedTaskIds = knownTaskIds + taskChanges.filter { it.input != null }.map { it.taskRecordId }
             val localTasks = workDrafts.tasks.filter { it.id !in publishedOrQueuedTaskIds }
-            val draftValue = FlightServiceEditorDraft(entryZone.id, localRows, localTasks, savedSuppressed)
+            val draftValue = FlightServiceEditorDraft(entryZone.id, localRows, localTasks)
             val localAttachments = localRows.flatMap { row -> row.attachments.map { row.id to it } } +
                 localTasks.flatMap { row -> row.attachments.map { row.id to it } }
             val durableDraft = FlightServiceFormDraft(Json.encodeToString(draftValue), localAttachments.map { (recordId, attachment) ->
@@ -872,15 +856,14 @@ internal fun FlightOperationsForm(
                                 taskChanges.filter { it.input == null }.map { it.taskRecordId }.toSet()).toList())
                             reviewedTaskChangesJson = "[]"
                         }
-                        suppressedServiceIdsJson = Json.encodeToString(savedSuppressed)
-                        serviceBaseline = serviceEditorFingerprint(workSnapshot.services, emptyList(), savedSuppressed)
+                        serviceBaseline = serviceEditorFingerprint(workSnapshot.services)
                         serviceBaselineInputs = Json.encodeToString(workSnapshot.services.associate { it.id to serviceInputFingerprint(it.serviceInput(entryZone)) })
                         knownServiceIdsJson = Json.encodeToString((knownServiceIds + serviceChanges.filter { it.input != null }.map { it.serviceRecordId } -
                             serviceChanges.filter { it.input == null }.map { it.serviceRecordId }.toSet()).toList())
                         reviewedServiceChangesJson = "[]"
                     }
                     // A later edit cannot be claimed by an earlier disk-save snapshot.
-                    if (serviceEditorFingerprint(workDrafts.services, workDrafts.tasks, suppressedServiceIds) == workFingerprint) {
+                    if (serviceEditorFingerprint(workDrafts.services, workDrafts.tasks) == workFingerprint) {
                         if (saveArrivalInput) arrivalEdits = emptyList()
                         if (saveDepartureInput) departureEdits = emptyList()
                         if (!flight.isFlight || !saveArrivalInput && !workArrivalReady) {
@@ -914,7 +897,7 @@ internal fun FlightOperationsForm(
                                 saveArrivalInput -> resources.getString(R.string.sequence_arrival_saved)
                                 else -> resources.getString(R.string.sequence_changes_saved)
                             }
-                            revealAfterSave = when {
+                            revealAfterChange = when {
                                 rtrDraft != null -> "returns-to-ramp:" + rtrDraft.id
                                 saveDepartureInput -> "returns-to-ramp"
                                 saveArrivalInput -> "arrival"
@@ -1333,10 +1316,20 @@ internal fun FlightOperationsForm(
             val submittedMedia = rememberFlightComposerMedia(workDrafts.services.flatMap { it.attachments } + workDrafts.tasks.flatMap { it.attachments }) { }
             submittedMedia.error?.let { ArrivalFormMessage(it, error = true) }
             val showAddService = !flight.isApprovalLocked && flight.canAddServices != false
+            val workTimeBounds = flightWorkTimeBounds(actualArrivalForServices, actualDepartureForServices)
             val serviceCount = workDrafts.services.size + deletedServiceCards.size
             if (showAddService || serviceCount > 0) {
                 if (serviceErrors.values.any { "rowVersion" in it }) FlightFormValidation(stringResource(R.string.service_validation_version)) { }
                 FlightFormSectionTitle(stringResource(R.string.work_services_count, serviceCount))
+                val employee = defaultServiceEmployee(flight, catalogs)
+                ScheduledServicesNotice(flight.id, flight.missingScheduledServices(workDrafts.services, catalogs),
+                    enabled = servicesEnabled && employee != null) {
+                    val additions = flight.scheduledServiceDrafts(workDrafts.services, catalogs, zone, workTimeBounds)
+                    if (additions.isNotEmpty()) {
+                        updateWorkDrafts(workDrafts.copy(services = workDrafts.services + additions))
+                        revealAfterChange = "service:${additions.first().id}"
+                    }
+                }
                 if (submittedServices.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     submittedServices.forEach { service -> androidx.compose.runtime.key(service.id) {
                         val recorded = flight.services.firstOrNull { it.id == service.id } ?: pendingServices.firstOrNull { it.serviceRecordId == service.id }?.reviewedRecord()
@@ -1362,8 +1355,8 @@ internal fun FlightOperationsForm(
                         flight.services.firstOrNull { it.id == id }?.serviceSelectionEditable() != false },
                     canDelete = { id -> serviceReviewed.firstOrNull { it.id == id }?.serviceDeletable() != false &&
                         flight.services.firstOrNull { it.id == id }?.serviceDeletable() != false },
-                    errors = serviceErrors, defaultEmployee = defaultServiceEmployee(flight, catalogs),
-                    timeBounds = flightWorkTimeBounds(actualArrivalForServices, actualDepartureForServices),
+                    errors = serviceErrors, defaultEmployee = employee, scheduledServices = flight.plannedServices,
+                    timeBounds = workTimeBounds,
                     showHeading = false, showAdd = showAddService,
                     countOffset = submittedServices.size,
                     onChange = { change -> updateWorkDrafts(workDrafts.copy(services = editLocalWorkDrafts(workDrafts.services, serviceMetadata.keys, { it.id }, change))) })
@@ -1399,7 +1392,7 @@ internal fun FlightOperationsForm(
                     canDelete = { id -> taskReviewed.firstOrNull { it.id == id }?.canDelete != false &&
                         flight.tasks.firstOrNull { it.id == id }?.canDelete != false },
                     errors = taskErrors, defaultEmployee = defaultServiceEmployee(flight, catalogs),
-                    timeBounds = flightWorkTimeBounds(actualArrivalForServices, actualDepartureForServices),
+                    timeBounds = workTimeBounds,
                     showHeading = false, showAdd = showAddTask,
                     countOffset = submittedTasks.size,
                     onChange = { change -> updateWorkDrafts(workDrafts.copy(tasks = editLocalWorkDrafts(workDrafts.tasks, taskMetadata.keys, { it.id }, change))) })
@@ -1696,7 +1689,6 @@ internal fun FlightOperationsForm(
                 switchToFlight = null
                 mediaSession.clear()
                 workDrafts = FlightWorkDrafts(initialServices.services, initialTasks)
-                suppressedServiceIdsJson = Json.encodeToString(initialServices.suppressedPlannedServiceIds)
                 resourceDraftJson = null
                 resourceBaseJson = null
                 resourceReviewedJson = null

@@ -37,8 +37,8 @@ class FlightQueuedAttachmentAcknowledgmentsTest {
         fun promote(value: FlightServiceDraft) = value.copy(attachments = promoteAcknowledgedWorkAttachments(value.attachments, listOf(uploaded), setOf(queued.id)))
         val promotedOriginal = promote(original)
         val promotedEdited = promote(edited)
-        assertNotEquals(serviceEditorFingerprint(listOf(promotedOriginal), emptyList(), emptyList()),
-            serviceEditorFingerprint(listOf(promotedEdited), emptyList(), emptyList()))
+        assertNotEquals(serviceEditorFingerprint(listOf(promotedOriginal)),
+            serviceEditorFingerprint(listOf(promotedEdited)))
         val task = FlightTaskDraft(id = "task", taskType = "Major", attachments = listOf(queued))
         val promotedTask = task.copy(attachments = promoteAcknowledgedWorkAttachments(task.attachments, listOf(uploaded), setOf(queued.id)))
         assertEquals(taskEditorFingerprint(listOf(promotedTask)), taskEditorFingerprint(listOf(promotedTask.copy(

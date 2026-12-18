@@ -853,6 +853,10 @@
   <data name="Flights.ExportFailed" xml:space="preserve"><value>تعذر التصدير</value></data>
   <data name="Flights.ExportFailedDetail" xml:space="preserve"><value>تعذر إنشاء ملف التصدير. يرجى المحاولة مرة أخرى.</value></data>
   <data name="Flights.UnlockToUpdate" xml:space="preserve"><value>فتح القفل للتعديل…</value></data>
+  <data name="Flights.ScheduledService" xml:space="preserve"><value>خدمة مجدولة</value></data>
+  <data name="Flights.AddScheduledService" xml:space="preserve"><value>إضافة الخدمة المجدولة</value></data>
+  <data name="Flights.AddScheduledServices" xml:space="preserve"><value>إضافة الخدمات المجدولة</value></data>
+  <data name="Flights.DismissScheduledServices" xml:space="preserve"><value>إخفاء تنبيه الخدمات المجدولة</value></data>
   <data name="Flights.UploadSignature" xml:space="preserve"><value>رفع توقيع بصيغة PNG</value></data>
   <data name="Flights.ReplaceSignature" xml:space="preserve"><value>استبدال التوقيع بصيغة PNG</value></data>
   <data name="Flights.DiscardSignature" xml:space="preserve"><value>تجاهل التوقيع الجديد</value></data>

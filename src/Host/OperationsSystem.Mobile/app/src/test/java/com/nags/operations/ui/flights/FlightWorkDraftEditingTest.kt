@@ -28,6 +28,6 @@ class FlightWorkDraftEditingTest {
         val current = listOf(FlightServiceDraft(id = "local", reference = "original"), FlightServiceDraft(id = "saved"))
         val edited = editLocalWorkDrafts(current, setOf("saved"), { it.id }) { it.map { row -> row.copy(reference = "edited") } }
         val reverted = editLocalWorkDrafts(edited, setOf("saved"), { it.id }) { it.map { row -> row.copy(reference = "original") } }
-        assertEquals(serviceEditorFingerprint(current, emptyList(), emptyList()), serviceEditorFingerprint(reverted, emptyList(), emptyList()))
+        assertEquals(serviceEditorFingerprint(current), serviceEditorFingerprint(reverted))
     }
 }
