@@ -862,6 +862,12 @@
   <data name="Flights.ShiftBefore" xml:space="preserve"><value>قبل التعديل</value></data>
   <data name="Flights.ShiftNow" xml:space="preserve"><value>الآن</value></data>
   <data name="Flights.ShiftActive" xml:space="preserve"><value>نشط</value></data>
+  <data name="Flights.CheckAdjustedWork" xml:space="preserve"><value>راجع أوقات العمل المعدّلة</value></data>
+  <data name="Flights.WorkTimeLocked" xml:space="preserve"><value>لم تُعدّل أوقات العمل. افتح السجلات المتأثرة للتعديل أو اطلب من موظف مخوّل تحديثها، ثم أكّد الوقت الفعلي مرة أخرى.</value></data>
+  <data name="Flights.ZeroMinutes" xml:space="preserve"><value>أصبحت مدة بعض الفترات صفر دقيقة. راجعها قبل الحفظ.</value></data>
+  <data name="Flights.AdjustedShifts" xml:space="preserve"><value>فترات الموظفين المعدّلة · {0}</value></data>
+  <data name="Flights.ServiceNumber" xml:space="preserve"><value>الخدمة {0}</value></data>
+  <data name="Flights.TaskNumber" xml:space="preserve"><value>المهمة {0}</value></data>
   <data name="Flights.UploadSignature" xml:space="preserve"><value>رفع توقيع بصيغة PNG</value></data>
   <data name="Flights.ReplaceSignature" xml:space="preserve"><value>استبدال التوقيع بصيغة PNG</value></data>
   <data name="Flights.DiscardSignature" xml:space="preserve"><value>تجاهل التوقيع الجديد</value></data>

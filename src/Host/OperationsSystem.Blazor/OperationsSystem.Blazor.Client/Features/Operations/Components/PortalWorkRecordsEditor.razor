@@ -43,7 +43,7 @@
     {
         var record = Records[i];
         var index = i + 1;
-        var submittedByColleague = record.CreatedByUserId is { } creatorId && creatorId != Auth.User?.Id;
+        var submittedByColleague = record.SubmittedByColleague(Auth.User?.Id);
         var locked = submittedByColleague && !record.CorrectionsUnlocked;
         var edit = !ReadOnly && record.CanEdit && !locked;
         var end = !ReadOnly && record.CanSetEnd;

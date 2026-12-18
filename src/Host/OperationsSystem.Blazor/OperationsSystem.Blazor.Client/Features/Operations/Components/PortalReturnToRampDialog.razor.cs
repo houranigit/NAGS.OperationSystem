@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
+using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Localization;
 using OperationsSystem.Blazor.Client.State;
 using Radzen;
@@ -24,6 +25,7 @@ public partial class PortalReturnToRampDialog
     [Inject] private OperationsApiClient Operations { get; set; } = default!;
     [Inject] private MasterDataApiClient MasterData { get; set; } = default!;
     [Inject] private DialogService DialogService { get; set; } = default!;
+    [Inject] private AuthSession Auth { get; set; } = default!;
 
     [Parameter, EditorRequired] public Guid FlightId { get; set; }
     [Parameter] public Guid? OccurrenceId { get; set; }
@@ -42,6 +44,8 @@ public partial class PortalReturnToRampDialog
     private PortalWorkLookups lookups = default!;
     private PortalOperationTime arrivalTime = default!;
     private PortalOperationTime departureTime = default!;
+    private readonly PortalActualWorkAdjustment arrivalAdjustment = new(arrival: true);
+    private readonly PortalActualWorkAdjustment departureAdjustment = new(arrival: false);
     private PortalReturnToRampTimeline timeline = default!;
     private string? arrivalRemarks;
     private Guid? receivedByStaffMemberId;
@@ -197,6 +201,17 @@ public partial class PortalReturnToRampDialog
     {
         if (IsGuidedEntry)
             ChangeStep(step + 1);
+    }
+
+    private void ActualTimeChanged(bool arrival)
+    {
+        if (!CanEdit || saving || (arrival ? ArrivalFieldsLocked : DepartureFieldsLocked))
+            return;
+
+        var adjustment = arrival ? arrivalAdjustment : departureAdjustment;
+        adjustment.Update(arrival ? arrivalTime : departureTime, services, tasks, Auth.User?.Id,
+            canSaveServices: true, canSaveTasks: true);
+        RefreshValidation();
     }
 
     private void RefreshValidation()

@@ -239,6 +239,7 @@ public partial class PortalFlightWorkDialog
 
     private void SetArrival(PortalFlightArrival? source)
     {
+        arrivalAdjustment = new(arrival: true);
         unlockedArrivalId = null;
         arrivalSource = source;
         receivedByStaffMemberId = source?.ReceivedByEmployee.StaffMemberId;
@@ -251,6 +252,7 @@ public partial class PortalFlightWorkDialog
 
     private void SetDeparture(PortalFlightDeparture? source)
     {
+        departureAdjustment = new(arrival: false);
         unlockedDepartureId = null;
         departureSource = source;
         handledByStaffMemberId = source?.HandledByEmployee.StaffMemberId;
@@ -274,8 +276,10 @@ public partial class PortalFlightWorkDialog
         if (id is not { } target || target == arrivalSource?.Id || ArrivalChanged() && !await ConfirmDiscardAsync())
             return;
 
+        arrivalAdjustment.Undo();
         SetArrival(flight!.ArrivalSubmissions.Single(item => item.Id == target));
         validation.ClearStep(0);
+        RefreshWorkValidation();
     }
 
     private async Task SelectDepartureAsync(Guid? id)
@@ -283,22 +287,22 @@ public partial class PortalFlightWorkDialog
         if (id is not { } target || target == departureSource?.Id || signature.IsReading || DepartureChanged() && !await ConfirmDiscardAsync())
             return;
 
+        departureAdjustment.Undo();
         SetDeparture(flight!.DepartureSubmissions.Single(item => item.Id == target));
         validation.ClearStep(DepartureStep);
+        RefreshWorkValidation();
     }
 
-    private bool ArrivalChanged() => arrivalTime.Local != Local(arrivalSource?.Ata) ||
+    private bool ArrivalChanged() => arrivalTime.HasChanged ||
         aircraftTypeId != (arrivalSource?.AircraftTypeId ?? flight?.AircraftTypeId) ||
         PortalWorkDraft.Trim(tailNumber) != arrivalSource?.AircraftTailNumber ||
         PortalWorkDraft.Trim(arrivalReference) != arrivalSource?.CustomerWorkReferenceNumber ||
         PortalWorkDraft.Trim(arrivalRemarks) != arrivalSource?.Remarks ||
         receivedByStaffMemberId != arrivalSource?.ReceivedByEmployee.StaffMemberId;
 
-    private bool DepartureChanged() => departureTime.Local != Local(departureSource?.Atd) ||
+    private bool DepartureChanged() => departureTime.HasChanged ||
         PortalWorkDraft.Trim(departureRemarks) != departureSource?.Remarks || signature.Bytes is not null ||
         handledByStaffMemberId != departureSource?.HandledByEmployee.StaffMemberId;
-
-    private DateTime? Local(DateTimeOffset? value) => value is { } time ? zone.ToLocalDateTime(time) : null;
 
     private DateTimeOffset? ArrivalFor(Guid? staffId)
     {

@@ -102,6 +102,12 @@ public static class UiStrings
         public static string ShiftBefore => UiText.Get("Flights.ShiftBefore", "Before");
         public static string ShiftNow => UiText.Get("Flights.ShiftNow", "Now");
         public static string ShiftActive => UiText.Get("Flights.ShiftActive", "Active");
+        public static string CheckAdjustedWork => UiText.Get("Flights.CheckAdjustedWork", "Check adjusted work times");
+        public static string WorkTimeLocked => UiText.Get("Flights.WorkTimeLocked", "Work times were not adjusted. Unlock the affected records or ask an authorized employee to update them. Then confirm the actual time again.");
+        public static string ZeroMinutes => UiText.Get("Flights.ZeroMinutes", "Some periods are now zero minutes. Check them before saving.");
+        public static string AdjustedShifts(int number) => string.Format(UiText.Get("Flights.AdjustedShifts", "Employee shifts adjusted · {0}"), number);
+        public static string ServiceNumber(int number) => string.Format(UiText.Get("Flights.ServiceNumber", "Service {0}"), number);
+        public static string TaskNumber(int number) => string.Format(UiText.Get("Flights.TaskNumber", "Task {0}"), number);
         public static string UploadSignature => UiText.Get("Flights.UploadSignature", "Upload PNG signature");
         public static string ReplaceSignature => UiText.Get("Flights.ReplaceSignature", "Replace PNG signature");
         public static string DiscardSignature => UiText.Get("Flights.DiscardSignature", "Discard new signature");

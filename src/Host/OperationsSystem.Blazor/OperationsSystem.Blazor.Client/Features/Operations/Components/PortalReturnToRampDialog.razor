@@ -35,7 +35,7 @@
                         </div>
                         <div class="portal-editor-grid">
                             <PortalOperationDateField Label="Actual time of arrival" Icon="flight_land" Time="@arrivalTime" ConfirmOnOk="true" Required="true" Disabled="@(!editArrival)"
-                                                      Validation="@validation" ValidationField="@ArrivalTimeField" Changed="@RefreshValidation" />
+                                                      Validation="@validation" ValidationField="@ArrivalTimeField" Changed="@(() => ActualTimeChanged(arrival: true))" />
                             @if (AdministratorEntry)
                             {
                                 <PortalWorkStaffField Label="Receiving employee" Icon="person" Options="@lookups.Staff"
@@ -50,6 +50,7 @@
                                                 aria-describedby="@validation.DescriptionId(ArrivalRemarksField)" />
                             </PortalOperationFormField>
                         </div>
+                        <PortalActualWorkNotice Adjustment="@arrivalAdjustment" Lookups="@lookups" />
                         @if (occurrence is { } existing)
                         {
                             <p class="portal-actuals-note">
@@ -89,7 +90,7 @@
                             <div class="portal-editor-grid portal-departure-fields">
                                 <PortalOperationDateField Label="Actual time of departure" Icon="flight_takeoff" Time="@departureTime" ConfirmOnOk="true" Required="@RequiresDeparture"
                                                           Disabled="@(!editDeparture)" Validation="@validation" ValidationField="@DepartureTimeField"
-                                                          Changed="@RefreshValidation" />
+                                                          Changed="@(() => ActualTimeChanged(arrival: false))" />
                                 @if (AdministratorEntry)
                                 {
                                     <PortalWorkStaffField Label="Handling employee" Icon="person" Options="@lookups.Staff"
@@ -107,6 +108,7 @@
                             <PortalWorkSignature @key="signature" FlightId="@flight.Id" Draft="@signature" UploadField="rtr-signature-upload"
                                                  Disabled="@(!editDeparture)" CanRemove="true" Changed="@RefreshValidation" />
                         </div>
+                        <PortalActualWorkNotice Adjustment="@departureAdjustment" Lookups="@lookups" />
                         @if (occurrence?.DepartedAtUtc is not null)
                         {
                             <p class="portal-actuals-note">

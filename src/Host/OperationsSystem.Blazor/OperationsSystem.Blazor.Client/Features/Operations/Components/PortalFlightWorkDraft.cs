@@ -110,6 +110,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
     public string? UpdatedByDisplayName { get; private init; }
     public DateTimeOffset? UpdatedAtUtc { get; private init; }
     internal bool CorrectionsUnlocked { get; set; }
+    internal bool SubmittedByColleague(Guid? userId) => CreatedByUserId is { } creatorId && creatorId != userId;
     public bool Deleted { get; set; }
     public bool IsReadingFile { get; set; }
     public Guid? ServiceId { get; set; }
@@ -133,7 +134,8 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         Performers, Tools, Materials, GeneralSupports, Attachments = Attachments.Select(file => file.Id)
     });
 
-    public bool HasChanges() => Deleted || (IsNew ? !IsPlanned || Start.Local.HasValue || Attachments.Count > 0 : baseline != CurrentState());
+    public bool HasChanges() => Deleted || (IsNew ? !IsPlanned || Start.Local.HasValue || Attachments.Count > 0
+        : Start.HasChanged || End.HasChanged || baseline != CurrentState());
 
     private PortalWorkDraft Capture()
     {

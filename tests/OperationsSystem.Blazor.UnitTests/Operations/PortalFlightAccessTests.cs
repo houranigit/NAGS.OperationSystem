@@ -200,6 +200,143 @@ public sealed class PortalFlightAccessTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Correcting_an_actual_saves_adjusted_work_and_performers_from_the_original_periods(bool arrival)
+    {
+        var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
+        var user = new AuthenticatedUser(Guid.NewGuid(), "staff@example.test", "Employee", Guid.NewGuid(), "Operations",
+            UserTypes.StationStaff, staff.StaffMemberId, "Direct", false, false,
+            [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate]);
+        var ata = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var atd = ata.AddHours(1);
+        var start = ata.AddMinutes(5);
+        var end = atd.AddMinutes(-5);
+        PortalFlightPerformer Shift() => new(Guid.NewGuid(), staff.StaffMemberId, staff.FullName, staff.EmployeeId,
+            start.AddMinutes(5), end.AddMinutes(-5));
+        var serviceId = Guid.NewGuid();
+        var details = Flight(false) with
+        {
+            CurrentStaffMemberId = staff.StaffMemberId, ScheduledArrivalUtc = ata, ScheduledDepartureUtc = atd,
+            ArrivalSubmissions = [new(Guid.NewGuid(), staff, ata, Guid.NewGuid(), "A320", "HZ-100", null, staff, null, true, ata)],
+            DepartureSubmissions = [new(Guid.NewGuid(), staff, atd, staff, null, true, atd, null, false)],
+            CanSaveServices = true, AllowedServiceIds = [serviceId], CanSaveTasks = true,
+            Services = [new(Guid.NewGuid(), serviceId, "Transit", start, end, null, null, [Shift()], [],
+                true, true, true, true, null, null, user.Id, false)],
+            Tasks = [new(Guid.NewGuid(), 0, null, null, null, start, end, null, null, [Shift()], [], [], [], [],
+                true, true, true, true, null, null, user.Id, false)]
+        };
+        var runtime = new FlightRuntime(details, user);
+        var probe = new GridProbe();
+        await using var services = GridServices(runtime, probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = await renderer.RenderComponentAsync<PortalFlightWorkDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalFlightWorkDialog.FlightId)] = details.Id,
+                    [nameof(PortalFlightWorkDialog.InitialStep)] = arrival ? 0 : 4
+                }));
+            var field = probe.DateFields.Single(item => item.Label == (arrival ? "Actual time of arrival" : "Actual time of departure"));
+            // Replay the plain HTML "Unlock to update" button before editing the rendered picker.
+            var component = probe.WorkDialog.ShouldNotBeNull();
+            var unlock = typeof(PortalFlightWorkDialog).GetField(arrival ? "unlockedArrivalId" : "unlockedDepartureId",
+                BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await EventCallback.Factory.Create(component, () => unlock.SetValue(component,
+                arrival ? details.ArrivalSubmissions.Single().Id : details.DepartureSubmissions.Single().Id)).InvokeAsync();
+            field.Disabled.ShouldBeFalse();
+
+            async Task ConfirmAsync(DateTimeOffset actual)
+            {
+                field.Time.Confirm(field.Time.ToLocal(actual), null);
+                await field.Changed.InvokeAsync();
+            }
+
+            // First move the entire period outside the window, then correct just one boundary.
+            await ConfirmAsync(arrival ? end.AddMinutes(1) : start.AddMinutes(-1));
+            const string warning = "Check adjusted work times";
+            dialog.ToHtmlString().ShouldContain(warning);
+            dialog.ToHtmlString().ShouldContain("Some periods are now zero minutes");
+            var revised = arrival ? ata.AddMinutes(20) : atd.AddMinutes(-20);
+            await ConfirmAsync(revised);
+            await probe.Messages.Last(message => message.Title == warning).OnDismiss.InvokeAsync();
+            dialog.ToHtmlString().ShouldNotContain(warning);
+            await probe.Buttons.Single(button => button.Text == "Save").Click.InvokeAsync(new());
+
+            var request = runtime.WorkRequest.ShouldNotBeNull();
+            (arrival ? request.Arrival?.Ata : request.Departure?.Atd).ShouldBe(revised);
+            var service = request.ServiceChanges.ShouldHaveSingleItem().Input.ShouldNotBeNull();
+            var task = request.TaskChanges.ShouldHaveSingleItem().Input.ShouldNotBeNull();
+            service.StartUtc.ShouldBe(arrival ? revised : start);
+            service.EndUtc.ShouldBe(arrival ? end : revised);
+            task.StartUtc.ShouldBe(service.StartUtc);
+            task.EndUtc.ShouldBe(service.EndUtc);
+            foreach (var shift in new[] { service.Performers.ShouldHaveSingleItem(), task.Performers.ShouldHaveSingleItem() })
+            {
+                shift.StartUtc.ShouldBe(arrival ? revised : start.AddMinutes(5));
+                shift.EndUtc.ShouldBe(arrival ? end.AddMinutes(-5) : revised);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Clearing_draft_RTR_departure_restores_task_and_employee_ends_without_undoing_arrival()
+    {
+        var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
+        var atd = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var details = Flight(false) with
+        {
+            CurrentStaffMemberId = staff.StaffMemberId, CanSaveReturnsToRamp = true,
+            DepartureSubmissions = [new(Guid.NewGuid(), staff, atd, staff, null, true, atd, null, false)]
+        };
+        var start = atd.AddHours(1);
+        var end = start.AddHours(1);
+        var shift = new PortalFlightPerformerRequest(Guid.NewGuid(), staff.StaffMemberId, start, end.AddMinutes(-5));
+        var task = new PortalTaskChange(Guid.NewGuid(), new(0, null, start, end, null, null, [shift], [], [], [], []));
+        var draft = new PortalReturnToRampDraft(Guid.NewGuid(), 1, new(new(start, null), null, [], [task]), null);
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(details), probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<PortalReturnToRampDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalReturnToRampDialog.FlightId)] = details.Id,
+                    [nameof(PortalReturnToRampDialog.DraftFlight)] = details,
+                    [nameof(PortalReturnToRampDialog.Draft)] = draft
+                }));
+            var layout = probe.WorkLayout.ShouldNotBeNull();
+            var arrival = probe.DateFields.Single(item => item.Label == "Actual time of arrival");
+            arrival.Time.SetUtc(start.AddMinutes(10));
+            await arrival.Changed.InvokeAsync();
+            await layout.StepChanged.InvokeAsync(2);
+            var work = probe.WorkEditor.ShouldNotBeNull().Records.ShouldHaveSingleItem();
+            var person = work.Performers.ShouldHaveSingleItem();
+            work.Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
+            person.Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
+
+            await layout.StepChanged.InvokeAsync(3);
+            var departure = probe.DateFields.Single(item => item.Label == "Actual time of departure");
+            departure.Required.ShouldBeFalse();
+            departure.Time.SetUtc(end.AddMinutes(-10));
+            await departure.Changed.InvokeAsync();
+            work.End.UtcOrNull.ShouldBe(end.AddMinutes(-10));
+            person.End.UtcOrNull.ShouldBe(end.AddMinutes(-10));
+
+            departure.Time.Confirm(null, null);
+            await departure.Changed.InvokeAsync();
+            work.End.UtcOrNull.ShouldBe(end);
+            person.End.UtcOrNull.ShouldBe(shift.EndUtc);
+            work.Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
+            person.Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
+        });
+    }
+
+    [Theory]
     [InlineData(1, true)]
     [InlineData(2, true)]
     [InlineData(1, false)]
@@ -799,6 +936,8 @@ public sealed class PortalFlightAccessTests
     private sealed class GridProbe : IComponentActivator
     {
         public RadzenDataGrid<FlightListItem>? Grid { get; private set; }
+        public PortalFlightWorkDialog? WorkDialog { get; private set; }
+        public PortalWorkDialogLayout? WorkLayout { get; private set; }
         public PortalWorkRecordsEditor? WorkEditor { get; private set; }
         public ErrorState? Error { get; private set; }
         public List<RadzenButton> Buttons { get; } = [];
@@ -815,6 +954,10 @@ public sealed class PortalFlightAccessTests
                 Actions.Add(action);
             if (component is RadzenDataGrid<FlightListItem> grid)
                 Grid = grid;
+            if (component is PortalFlightWorkDialog dialog)
+                WorkDialog = dialog;
+            if (component is PortalWorkDialogLayout layout)
+                WorkLayout = layout;
             if (component is PortalWorkRecordsEditor editor)
                 WorkEditor = editor;
             if (component is ErrorState error)
@@ -864,6 +1007,7 @@ public sealed class PortalFlightAccessTests
     private sealed class FlightRuntime(PortalFlightOperations details, AuthenticatedUser? user = null) : IJSRuntime, IJSStreamReference
     {
         public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
+        public PortalWorkBatchRequest? WorkRequest { get; private set; }
         public IReadOnlyList<StaffMemberOption> Staff { get; init; } = [];
         private readonly Dictionary<string, string> storage = [];
         public bool DuplicateStationsRequested { get; private set; }
@@ -898,6 +1042,11 @@ public sealed class PortalFlightAccessTests
             }
 
             identifier.ShouldBe("operationsSystem.api.request");
+            if (args is ["PUT", string batch, JsonElement payload, ..] && batch == $"/operations/flights/{details.Id}/operations/batch")
+            {
+                WorkRequest = payload.Deserialize<PortalWorkBatchRequest>(JsonSerializerOptions.Web);
+                return ValueTask.FromResult((TValue)(object)JsonSerializer.Serialize(details));
+            }
             if (args is ["GET", "/operations/flights/duplicates/stations", ..])
             {
                 DuplicateStationsRequested = true;

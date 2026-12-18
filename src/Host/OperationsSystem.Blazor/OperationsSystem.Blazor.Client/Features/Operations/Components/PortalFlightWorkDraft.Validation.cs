@@ -130,7 +130,7 @@ public sealed partial class PortalWorkDraft
         }
     }
 
-    private static WorkPeriod? ReadPeriod(PortalOperationTime start, PortalOperationTime end)
+    internal static WorkPeriod? ReadPeriod(PortalOperationTime start, PortalOperationTime end)
     {
         if (!start.TryReadUtc(out var from, out _) || from is not { } utcStart || utcStart == default ||
             !end.TryReadUtc(out var to, out _) || to < utcStart)
@@ -140,7 +140,7 @@ public sealed partial class PortalWorkDraft
     }
 
     // The domain allows adjacent periods and distinct zero-duration periods, but never identical periods.
-    private readonly record struct WorkPeriod(DateTimeOffset Start, DateTimeOffset? End)
+    internal readonly record struct WorkPeriod(DateTimeOffset Start, DateTimeOffset? End)
     {
         public bool ConflictsWith(WorkPeriod other) => this == other ||
             End != Start && other.End != other.Start &&
