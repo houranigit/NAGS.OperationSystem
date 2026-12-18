@@ -1,12 +1,14 @@
 package com.nags.operations.ui.flights
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -145,6 +147,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
     workRecord: FlightReturnToRampRecord? = recorded,
     loadCustomerLogo: (String) -> Flow<ByteArray?>,
     initialWorkTarget: String? = null,
+    reviewing: Boolean = false,
 ) {
     val zone = stationTimeZone(flight.stationTimeZoneId)
     val year = LocalDateTime.now(zone).year
@@ -163,7 +166,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
         signature = "", signedAtUtc = null, removeSignature = true))
     Column(verticalArrangement = Arrangement.spacedBy(19.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            FlightSequenceTitle(arrivalTitle, when {
+            if (!reviewing) FlightSequenceTitle(arrivalTitle, when {
                 isNew -> FlightSequenceStatus.Draft
                 isClosed -> FlightSequenceStatus.Closed
                 else -> FlightSequenceStatus.Open
@@ -186,7 +189,11 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
             }
         }
         errors["actuals"]?.values?.distinct()?.forEach { message -> FlightFormValidation(stringResource(message)) { } }
-        FlightRtrWorkEditor(draft, workRecord, baseline, flight, catalogs, zone, bounds, enabled, errors,
+        if (reviewing) {
+            FlightRtrReviewWork(draft.work, flight, catalogs, zone, bounds, enabled, errors) {
+                onChange(draft.copy(work = it))
+            }
+        } else FlightRtrWorkEditor(draft, workRecord, baseline, flight, catalogs, zone, bounds, enabled, errors,
             onChange, loadCustomerLogo, initialWorkTarget)
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             FlightSequenceTitle(departureTitle)
@@ -216,7 +223,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
             if (departing && !isClosed && onSave != null) {
                 FlightSequenceSave(stringResource(R.string.sequence_close_return, draft.sequence), enabled && saveEnabled, onSave)
             }
-            if (!isClosed) {
+            if (!isClosed && !reviewing) {
                 FlightSequenceLocks(listOf(stringResource(R.string.work_form_return_title, draft.sequence + 1) to
                     stringResource(R.string.sequence_close_previous, draft.sequence)))
             }
@@ -306,6 +313,7 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
     }
     LaunchedEffect(record.id, loadAttempt) {
         ready = false
+        error = null
         try {
             val input = if (localDiscarded) null else loadInput()
             if (pending != null && !localDiscarded) checkNotNull(input) { "The saved RTR changed. Reopen it before reviewing." }
@@ -343,13 +351,76 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
         (!currentFlight.isApprovalLocked || record.sequence > currentFlight.approvedReturnToRampSequence)
     val enabled = ready && eligible && !saving
     val close = { media.clear(); onClose() }
-    val title = if (reviewing) stringResource(R.string.flight_review_action) else stringResource(R.string.rtr_form_number, record.sequence)
+    val title = stringResource(if (reviewing) R.string.rtr_review_title else R.string.rtr_form_number, record.sequence)
+    fun discardSavedReturn() {
+        if (saving || localDiscarded || !ready) return
+        saving = true
+        error = null
+        scope.launch {
+            try {
+                onDiscardReviewed(record.id, checkNotNull(pending).changeId)
+                val reset = onlineRecord?.rtrDraft(catalogs, zone) ?: FlightRtrDraft(id = record.id, sequence = record.sequence)
+                update(reset)
+                baseline = reset.fingerprint()
+                useLocalSignature = false
+                localSignature = null
+                localDiscarded = true
+                attempted = false
+                androidx.compose.runtime.withFrameNanos { }
+                validation.revealTarget("rtr-discarded")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                error = failure.userMessage()
+                androidx.compose.runtime.withFrameNanos { }
+                validation.revealTarget("rtr-save-error")
+            } finally { saving = false }
+        }
+    }
+    val retry = reviewing && !ready && error != null
+    val done = reviewing && localDiscarded && !changed
+    val readOnly = reviewing && ready && (!eligible || pending.attemptInputJson != null)
+    val finishRecording = stringResource(R.string.service_finish_recording)
+    val reviewBar = if (!reviewing) null else FlightReviewBar(
+        title = title,
+        action = when {
+            retry -> stringResource(R.string.review_try_again)
+            done -> stringResource(R.string.review_done)
+            readOnly -> stringResource(R.string.review_back_flight)
+            else -> stringResource(R.string.sequence_save_return, record.sequence)
+        },
+        icon = when {
+            retry -> Icons.Outlined.Sync
+            readOnly && !done -> Icons.AutoMirrored.Filled.ArrowBack
+            else -> Icons.Filled.Check
+        },
+        tone = if (done || readOnly) ReviewTone.Neutral else ReviewTone.Success,
+        hint = if (cachedReview && ready && !done && !readOnly) stringResource(R.string.review_offline_save_hint) else null,
+        onDiscard = if (ready && !localDiscarded && pending.attemptInputJson == null) ::discardSavedReturn else null,
+        discardMessage = stringResource(R.string.rtr_review_discard, record.sequence),
+        hideAction = !ready && error == null,
+    )
     FlightRecordingFormScaffold(reviewed, title, stringResource(R.string.operations_save),
         loadLogo, onRequestClose = { if (!saving) { if (changed) discard = true else close() } },
-        saveEnabled = enabled && (changed || reviewing && !localDiscarded),
+        saveEnabled = !saving && (retry || done || readOnly || enabled && (changed || reviewing && !localDiscarded)),
         saveLoading = saving, compact = true, navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
-        headerTitle = title, validationState = validation, identityContent = {},
-        onSave = {
+        headerTitle = title, validationState = validation, identityContent = {}, review = reviewBar,
+        onSave = save@{
+            if (retry) {
+                loadAttempt++
+                return@save
+            }
+            if (done || readOnly) {
+                if (changed) discard = true else close()
+                return@save
+            }
+            if (reviewing && media.hasActiveRecording) {
+                error = finishRecording
+                scope.launch {
+                    androidx.compose.runtime.withFrameNanos { }
+                    validation.revealTarget("rtr-save-error")
+                }
+                return@save
+            }
             attempted = true
             val fields = draft.errors(reviewed, catalogs, zone, onlineRecord, occurrences, pendingDeparture)
             if (fields.isEmpty() && !media.hasActiveRecording) {
@@ -379,23 +450,34 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
                 }
             } else scope.launch { androidx.compose.runtime.withFrameNanos { }; validation.revealFirstError() }
         }) {
-        error?.let { InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("rtr-save-error"), kind = InlineNoticeKind.Error) }
-        if (!ready) {
+        if (ready || !reviewing) error?.let {
+            InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("rtr-save-error"), kind = InlineNoticeKind.Error)
+        }
+        if (!ready && reviewing) FlightRtrReviewLoading(record.sequence, error)
+        else if (!ready) {
             if (error == null) CircularProgressIndicator()
             else TextButton(onClick = { loadAttempt++ }) { Text(stringResource(R.string.flights_retry)) }
         }
-        if (reviewing && ready) {
-            pending.error?.takeUnless { localDiscarded }?.let { InlineNotice(it, kind = InlineNoticeKind.Warning) }
-            FlightReviewOnlineHeading(cachedReview)
-            if (onlineRecord != null) {
-                CompositionLocalProvider(LocalFlightMediaSession provides media) {
-                    FlightRtrOnlineReview(reviewed, onlineRecord, catalogs, onlineSignature, loadAttachment)
+        if (ready) CompositionLocalProvider(LocalFlightMediaSession provides media) content@{
+            if (reviewing) {
+                if (localDiscarded) Column(Modifier.flightFormNavigationTarget("rtr-discarded")) {
+                    FlightReviewDiscarded(onlineRecord != null)
+                } else {
+                    val display = if (readOnly) record.rtrDraft(catalogs, zone) else draft
+                    FlightRtrReviewSummary(reviewed, onlineRecord, display, catalogs, zone, cachedReview,
+                        readOnly, checkNotNull(pending), onlineSignature, localSignature.takeIf { useLocalSignature }) {
+                        FlightRtrReadOnlyReview(reviewed, it, catalogs, onlineSignature, loadAttachment)
+                    }
                 }
-            } else Text(stringResource(R.string.flight_review_empty_online), Modifier.padding(horizontal = 14.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!localDiscarded) FlightReviewLocalHeading()
-        }
-        if (ready) CompositionLocalProvider(LocalFlightMediaSession provides media) {
+                if (readOnly && localDiscarded && onlineRecord == null) return@content
+                FlightReviewLocalHeading(pending.savedAtUtc, zone, changed, readOnly = readOnly, discarded = localDiscarded)
+                if (readOnly) {
+                    val detail = if (localDiscarded) checkNotNull(onlineRecord) else
+                        record.copy(localStatus = pending.status, localSavedAtUtc = pending.savedAtUtc)
+                    FlightRtrReadOnlyReview(reviewed, detail, catalogs, localSignature ?: onlineSignature, loadAttachment, onlineRecord)
+                    return@content
+                }
+            }
             // The editor snapshot omits localStatus. Follow the live queue even while editing.
             val saved = if (reviewing) pending else pendingReturns.firstOrNull { it.occurrenceId == record.id }
             val latest = currentFlight.returnToRamps.firstOrNull { it.id == record.id }
@@ -414,24 +496,11 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
                 signatureLoading = signatureLoading, onRetrySignature = { signatureRetry++ },
                 onChange = ::update, occurrences = occurrences, pendingDeparture = pendingDeparture,
                 recorded = record, workRecord = workRecord, loadCustomerLogo = loadLogo,
-                initialWorkTarget = initialWorkTarget)
-            if (!localDiscarded) {
+                initialWorkTarget = initialWorkTarget, reviewing = reviewing)
+            if (!reviewing) {
                 FlightRtrSubmissionNote(latest ?: record, zone, saved ?: pending.takeIf { latest == null })
             }
         }
-        if (reviewing && !localDiscarded && ready) FlightReviewActions(!saving, onDiscard = {
-            saving = true; error = null
-            scope.launch {
-                try {
-                    onDiscardReviewed(record.id, checkNotNull(pending).changeId)
-                    val reset = onlineRecord?.rtrDraft(catalogs, zone) ?: FlightRtrDraft(id = record.id, sequence = record.sequence)
-                    update(reset); baseline = reset.fingerprint()
-                    useLocalSignature = false; localSignature = null; localDiscarded = true
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { error = failure.userMessage() }
-                finally { saving = false }
-            }
-        })
     }
     if (discard) FlightFormDiscardDialog(stringResource(R.string.operations_discard_title),
         onDismiss = { discard = false }, onDiscard = close)
@@ -439,19 +508,24 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
 
 /** Reuse the submitted cards so the complete recorded RTR, including work, can be compared read-only. */
 @Composable
-private fun FlightRtrOnlineReview(flight: FlightDetail, record: FlightReturnToRampRecord,
+private fun FlightRtrReadOnlyReview(flight: FlightDetail, record: FlightReturnToRampRecord,
     catalogs: FlightOperationsCatalogs, signature: ByteArray?,
-    loadAttachment: suspend (String, String, String, String) -> String?) {
-    FlightSequenceTitle(stringResource(R.string.work_form_return_title, record.sequence),
+    loadAttachment: suspend (String, String, String, String) -> String?,
+    baseline: FlightReturnToRampRecord? = null) {
+    if (record.localStatus == null) FlightSequenceTitle(stringResource(R.string.work_form_return_title, record.sequence),
         if (record.isOpen) FlightSequenceStatus.Open else FlightSequenceStatus.Closed, returnTitle = true)
     FlightSavedDetailsCard {
         FlightRtrSummary(record, flight)
         if (record.hasSignature) {
             FlightFormDivider()
-            FlightSignatureField("", true, signature, enabled = false, onOpen = {})
+            val preview = rememberSignatureBitmap(signature)
+            ActualValueRow(stringResource(R.string.actual_signature), stringResource(R.string.actual_signed)) {
+                if (preview != null) Image(preview, stringResource(R.string.operations_signature_title),
+                    Modifier.size(width = 88.dp, height = 34.dp))
+            }
         }
     }
-    FlightRtrWorkSummary(record, flight, catalogs, loadAttachment)
+    FlightRtrWorkSummary(record, flight, catalogs, loadAttachment, baseline)
     FlightRtrSubmissionNote(record, stationTimeZone(flight.stationTimeZoneId))
 }
 

@@ -1,6 +1,17 @@
 package com.nags.operations.ui.flights
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,8 +33,7 @@ import com.nags.operations.data.SaveFlightTaskResourceRequest
 import com.nags.operations.data.saveInput
 import com.nags.operations.data.taskCalculationType
 import com.nags.operations.data.validateResourceCollection
-import com.nags.operations.ui.components.InlineNotice
-import com.nags.operations.ui.components.InlineNoticeKind
+import com.nags.operations.ui.sync.savedWork
 import com.nags.operations.ui.util.operationLocalTime
 import java.time.LocalDate
 import java.time.ZoneId
@@ -143,6 +153,9 @@ internal fun FlightResourceSections(
     flight: FlightDetail,
     baseline: FlightResourceCollections,
     loadCustomerLogo: (String) -> Flow<ByteArray?>,
+    online: Boolean,
+    reloadAllowed: Boolean,
+    loading: Boolean,
     onReload: () -> Unit,
     onChange: (FlightResourceDrafts) -> Unit,
 ) {
@@ -154,13 +167,37 @@ internal fun FlightResourceSections(
         else -> "review"
     }
     val changed = FlightWorkResourceKind.entries.associateWith { current?.change?.changedResourceIds(it).orEmpty() }
-    Column(Modifier.flightFormNavigationTarget("resources", highlight = true), verticalArrangement = Arrangement.spacedBy(21.dp)) {
-        if (current != null && status == "review") {
-            InlineNotice(
-                current.error ?: stringResource(R.string.flight_card_needs_review),
-                kind = InlineNoticeKind.Warning,
-                onRetry = onReload.takeIf { current.canDiscard },
-            )
+    Column(Modifier.flightFormNavigationTarget("resources", highlight = status != "review"),
+        verticalArrangement = Arrangement.spacedBy(21.dp)) {
+        if (reloaded) {
+            FlightReviewStrip(stringResource(R.string.review_resources_loaded), stringResource(R.string.review_resources_ready), ReviewTone.Success)
+        } else if (current != null && status == "review") {
+            var confirm by rememberSaveable(current.changeId) { mutableStateOf(false) }
+            val removal = current.savedWork().removing
+            val canReload = current.canDiscard && online && reloadAllowed && !loading
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (!current.canDiscard) FlightReviewIntro(stringResource(R.string.review_unconfirmed),
+                    stringResource(R.string.review_unconfirmed_hint), Icons.Outlined.Lock, ReviewTone.Danger)
+                else {
+                    FlightReviewIntro(stringResource(if (removal) R.string.review_removal else R.string.review_resources),
+                        stringResource(when {
+                            !online -> R.string.review_resources_offline
+                            !reloadAllowed -> R.string.review_resources_locked
+                            else -> R.string.review_resources_online
+                        }), Icons.Outlined.Build)
+                    Button(onClick = { confirm = true }, enabled = canReload, modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(
+                            containerColor = ReviewTone.Danger.fill(), contentColor = MaterialTheme.colorScheme.primary)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Icon(Icons.Outlined.Sync, null, Modifier.size(18.dp).flightFormRotating(loading))
+                            Text(stringResource(R.string.review_resources_reload), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (confirm && canReload) ReviewConfirmation(stringResource(R.string.review_resources_reload_title),
+                        stringResource(R.string.review_resources_confirm), stringResource(R.string.review_resources_reload),
+                        onConfirm = { confirm = false; onReload() }, onDismiss = { confirm = false })
+                }
+            }
         } else if (status == "pending" && changed.none { (kind, ids) -> drafts.rows(kind).any { it.id in ids } }) {
             // A saved removal or empty work order has no visible resource to carry the status.
             FlightFormFieldGroup { SubmittedWorkPending("pending", null) }

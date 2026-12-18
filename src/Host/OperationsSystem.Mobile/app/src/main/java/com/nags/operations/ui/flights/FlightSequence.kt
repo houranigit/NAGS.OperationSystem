@@ -81,7 +81,7 @@ internal fun FlightSequenceTitle(title: String, status: FlightSequenceStatus? = 
 }
 
 @Composable
-private fun SequenceStatusLabel(status: FlightSequenceStatus) {
+internal fun SequenceStatusLabel(status: FlightSequenceStatus) {
     val dark = MaterialTheme.colorScheme.isDark
     val tint = when (status) {
         FlightSequenceStatus.Draft -> if (dark) Color(0xFFFFC777) else Color(0xFF9A5707)

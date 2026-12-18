@@ -136,6 +136,9 @@ internal fun FlightOperationsForm(
     onSaveReviewed: suspend (FlightDetail, FlightOperationReviewTarget, suspend () -> Unit) -> Unit = { _, _, _ -> error("Review saving is unavailable.") },
     onDiscardReviewed: suspend (FlightOperationReviewTarget) -> Unit = { error("Review discard is unavailable.") },
     initialNavigationKey: String? = null,
+    online: Boolean = true,
+    reviewBatch: com.nags.operations.ui.sync.SavedBatch? = null,
+    planningReview: PlanningReview? = null,
     pendingResources: PendingFlightResources? = null,
     resourcesLoaded: Boolean = true,
     onSaveResources: suspend (FlightDetail, FlightResourceCollections, FlightResourceCollections) -> Unit =
@@ -323,6 +326,18 @@ internal fun FlightOperationsForm(
     }
     val validationState = rememberFlightFormValidationState()
     var savedMessage by remember(flight.id) { mutableStateOf<String?>(null) }
+    var reviewedSave by remember(flight.id) { mutableStateOf<Pair<Map<String, String>, String>?>(null) }
+    var resourceReloading by remember { mutableStateOf(false) }
+    LaunchedEffect(reviewedSave) {
+        if (reviewedSave != null) {
+            withFrameNanos { }
+            validationState.revealTarget("review-saved")
+            if (reviewedSave?.first.isNullOrEmpty()) {
+                kotlinx.coroutines.delay(6000)
+                reviewedSave = null
+            }
+        }
+    }
     var revealAfterSave by remember(flight.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(savedMessage) {
         if (savedMessage != null) {
@@ -346,11 +361,12 @@ internal fun FlightOperationsForm(
                     // Queue links must wait for durable metadata; localStatus is lost in JSON snapshots.
                     // An already acknowledged/discarded link simply reveals the recorded section.
                     val row = pendingReturnsToRamp.firstOrNull { row -> row.occurrenceId == it.id } ?: return@LaunchedEffect
-                    openRtrUpdate(it, row)
+                    if (row.status == "pending" || row.attemptInputJson == null) openRtrUpdate(it, row)
                     initialNavigationConsumed = true
                     return@LaunchedEffect
                 }
             }
+            if (initialNavigationKey != "resources" && initialNavigationKey != "adhoc") return@LaunchedEffect
             repeat(6) {
                 withFrameNanos { }
                 if (validationState.revealTarget(initialNavigationKey)) {
@@ -380,6 +396,9 @@ internal fun FlightOperationsForm(
     val departureEnabled = flight.departureEditable() && !departureNeedsReview && !saving && workArrivalReady
     val departureTime = arrivalInputTime(atd, originalAtd, entryZone)
     val requiresReview = pending != null && pending.status != "pending" && reviewedChangeId != pending.changeId
+    val recoveringArrival = flight.isFlight && pending == null && arrival == null && flight.arrivalEditable() &&
+        (servicesNeedReview || tasksNeedReview || departureNeedsReview)
+    val arrivalRecoveryPage = recoveringArrival && initialNavigationKey == "arrival" && identityContent == null
     val savedArrival = flight.formArrivalSummary(pending, aircraftTypes).takeUnless { arrivalChanged }
     val matchesPendingArrival = pendingInput != null && pending?.flightId == flight.id &&
         (pendingInput.targetSubmissionId.equals(savedArrival?.id, true) ||
@@ -699,7 +718,7 @@ internal fun FlightOperationsForm(
         }
     }
     val closeForm = { mediaSession.clear(); onClose() }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val saveChanges: (Boolean, String?) -> Unit = save@{ acknowledgeConflict, arrivalConfirmation ->
         if (saving) return@save
         savedMessage = null
@@ -878,11 +897,11 @@ internal fun FlightOperationsForm(
                             }
                             validationAttempted = false
                             savedMessage = when {
-                                rtrDraft != null -> context.getString(if (rtrDraft.departure.start.isBlank())
+                                rtrDraft != null -> resources.getString(if (rtrDraft.departure.start.isBlank())
                                     R.string.sequence_return_saved else R.string.sequence_return_closed, rtrDraft.sequence)
-                                saveDepartureInput -> context.getString(R.string.sequence_departure_saved)
-                                saveArrivalInput -> context.getString(R.string.sequence_arrival_saved)
-                                else -> context.getString(R.string.sequence_changes_saved)
+                                saveDepartureInput -> resources.getString(R.string.sequence_departure_saved)
+                                saveArrivalInput -> resources.getString(R.string.sequence_arrival_saved)
+                                else -> resources.getString(R.string.sequence_changes_saved)
                             }
                             revealAfterSave = when {
                                 rtrDraft != null -> "returns-to-ramp:" + rtrDraft.id
@@ -921,8 +940,9 @@ internal fun FlightOperationsForm(
     var switchToFlight by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAfterDiscard by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     // A queued duplicate can be retried, but its unchanged input is already saved on this device.
-    val hasChanges = resourcesChanged || resourcesReloaded || (identityHasChanges && pendingDuplicate == null) ||
+    val hasChanges = planningReview?.edited ?: (resourcesChanged || resourcesReloaded || (identityHasChanges && pendingDuplicate == null) ||
         arrivalChanged || departureChanged || servicesChanged || tasksChanged || rtrDraft != null
+    )
     fun openExistingFlight(id: String, key: String) {
         if (saving) return
         if (hasChanges) {
@@ -970,6 +990,23 @@ internal fun FlightOperationsForm(
     val submittedServices = (workDrafts.services.filter { it.id in serviceMetadata } + deletedServiceCards).distinctBy { it.id }
     val submittedTasks = (workDrafts.tasks.filter { it.id in taskMetadata } + deletedTaskCards).distinctBy { it.id }
     val reviewTargets = flightReviewTargets(pending, pendingDeparture, pendingServices, pendingTasks, pendingReturnsToRamp)
+    val arrivalTimes = if (recoveringArrival || requiresReview) remember(flight.scheduledArrivalUtc, workDrafts, actualDepartureForServices, entryZone) {
+        arrivalReviewTimes(flight.scheduledArrivalUtc, workDrafts, actualDepartureForServices, entryZone)
+    } else null
+    suspend fun saveReviewedSection(latest: FlightDetail, target: FlightOperationReviewTarget, write: suspend () -> Unit) {
+        onSaveReviewed(latest, target, write)
+        val members = reviewBatch?.revisions.orEmpty()
+        val remaining = if (members[target.navigationKey()] != target.changeId) emptyMap()
+            else reviewTargets.filter { it.navigationKey() != target.navigationKey() && members[it.navigationKey()] == it.changeId }
+                .associate { it.navigationKey() to it.changeId }
+        reviewedSave = remaining to resources.getString(when (target.kind) {
+            "arrival" -> R.string.review_saved_arrival
+            "departure" -> R.string.review_saved_departure
+            "service" -> R.string.review_saved_service
+            "task" -> R.string.review_saved_task
+            else -> R.string.review_saved
+        })
+    }
     fun openReview(target: FlightOperationReviewTarget) {
         if (saving) return
         if (mediaSession.hasActiveRecording) { saveError = finishRecordingMessage; validationRequest++; return }
@@ -980,6 +1017,7 @@ internal fun FlightOperationsForm(
                     val row = pendingReturnsToRamp.first { it.occurrenceId == target.recordId && it.changeId == target.changeId }
                     val occurrence = rtrOccurrences.firstOrNull { it.id == row.occurrenceId } ?: row.preview(Json)
                     validationState.revealTarget(target.navigationKey())
+                    if (row.attemptInputJson != null) return@launch
                     openRtrUpdate(occurrence, row)
                     return@launch
                 }
@@ -1011,12 +1049,27 @@ internal fun FlightOperationsForm(
                         val local = value?.toTaskEditorDraft(row.taskRecordId, recorded ?: row.reviewedRecord(), catalogs, reviewZone)
                             ?: FlightTaskDraft(id = row.taskRecordId)
                         workUpdateSnapshot = Json.encodeToString(FlightWorkUpdateSnapshot(latest,
-                            FlightWorkDrafts(tasks = listOf(local)), false, reviewMode = true, fromCache = latest.fromCache))
+                            FlightWorkDrafts(tasks = listOf(local)), false,
+                            taskNumber = (submittedTasks.indexOfFirst { it.id == row.taskRecordId } + 1).coerceAtLeast(1),
+                            reviewMode = true, fromCache = latest.fromCache))
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { saveError = error.userMessage(); validationRequest++ }
             finally { saving = false }
+        }
+    }
+    // A link to a failed row opens its exact editor. Ordinary queued rows still just scroll into view.
+    val linkedReview = reviewTargets.firstOrNull { it.navigationKey() == initialNavigationKey }
+    val linkedPending = flightPendingTargets(pending, pendingDeparture, pendingServices, pendingTasks)
+        .firstOrNull { it.navigationKey() == initialNavigationKey }
+    LaunchedEffect(initialNavigationKey, linkedReview, linkedPending) {
+        if (initialNavigationConsumed || initialNavigationKey == null || initialNavigationKey.startsWith("returns-to-ramp:")) return@LaunchedEffect
+        if (linkedReview != null || linkedPending != null) {
+            initialNavigationConsumed = true
+            withFrameNanos { }
+            if (linkedReview != null) openReview(linkedReview)
+            validationState.revealTarget(initialNavigationKey)
         }
     }
     fun openWorkUpdate(service: FlightServiceDraft? = null, task: FlightTaskDraft? = null) {
@@ -1079,7 +1132,11 @@ internal fun FlightOperationsForm(
         (flight.canSaveTasks || flight.canSaveReturnsToRamp)
     val afterDeparture = stringResource(R.string.sequence_after_departure) to stringResource(R.string.rtr_form_title)
     FlightRecordingFormScaffold(flight, formTitle, saveLabel, loadCustomerLogo, requestClose,
-        saveEnabled = saveEnabled, saveLoading = saving, onSave = saveForm, progressStatus = progressStatus,
+        saveEnabled = if (planningReview?.readOnly == true) !saving else saveEnabled && planningReview?.canSave != false,
+        saveLoading = saving, onSave = if (planningReview?.readOnly == true) requestClose else saveForm,
+        progressStatus = progressStatus, review = planningReview?.bar ?: if (arrivalRecoveryPage)
+            FlightReviewBar(stringResource(R.string.review_record_arrival), stringResource(R.string.review_save_arrival),
+                hint = if (!online) stringResource(R.string.review_offline_save_hint) else null) else null,
         savedMessage = savedMessage,
         compact = true, planning = identityContent != null, validationState = validationState,
         identityContent = { positioned ->
@@ -1087,6 +1144,10 @@ internal fun FlightOperationsForm(
                 Modifier.flightFormNavigationTarget("adhoc", highlight = true) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (identityContent != null) {
+                    if (planningReview != null && !planningReview.readOnly && duplicateNotice != null &&
+                        duplicate?.arrivalWarningConfirmation == null && saveError == null) {
+                        ReviewDuplicateNotice(duplicateNotice, ::openExistingFlight, Modifier.flightFormNavigationTarget("save-error"))
+                    }
                     identityContent { switch ->
                         when {
                             saving -> Unit
@@ -1103,7 +1164,9 @@ internal fun FlightOperationsForm(
                             localCancellation = progressStatus in listOf(FlightProgressStatus.CancellationPendingSync,
                                 FlightProgressStatus.CancellationNeedsReview, FlightProgressStatus.CancellationRevertPending)),
                         pendingSyncLabel = pendingLabel, hasSyncError = needsReview,
-                        onReviewClick = reviewTargets.firstOrNull()?.let { target -> { openReview(target) } },
+                        onReviewClick = if (recoveringArrival) ({ formScope.launch { validationState.revealTarget("arrival") } })
+                            else reviewTargets.firstOrNull()?.let { target -> { openReview(target) } }
+                            ?: if (resourcesNeedReview) ({ formScope.launch { validationState.revealTarget("resources") } }) else null,
                         onPendingClick = pendingTarget?.let { target ->
                             { formScope.launch { validationState.revealTarget(target) }; }
                         },
@@ -1118,14 +1181,33 @@ internal fun FlightOperationsForm(
                 FlightApprovalNote(flight, entryZone)
             }
         }) {
-        if (duplicateNotice != null && duplicate?.arrivalWarningConfirmation == null && saveError == null) {
+        reviewedSave?.let { (remaining, label) ->
+            val next = reviewTargets.firstOrNull { remaining[it.navigationKey()] == it.changeId }
+            Column(Modifier.flightFormNavigationTarget("review-saved"), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                FlightReviewStrip(label, when {
+                    next != null -> stringResource(R.string.review_remaining)
+                    pendingLabel != null && !needsReview -> pendingLabel
+                    else -> ""
+                }, ReviewTone.Success)
+                if (next != null) FlightReviewRow(when (next.kind) {
+                    "arrival" -> stringResource(R.string.review_arrival_row)
+                    "departure" -> stringResource(R.string.review_departure_row)
+                    "service" -> stringResource(R.string.review_next_service)
+                    else -> stringResource(R.string.review_next_task,
+                        (submittedTasks.indexOfFirst { it.id == next.recordId } + 1).coerceAtLeast(1))
+                }, onReview = { openReview(next) })
+            }
+        }
+        if (planningReview == null && duplicateNotice != null && duplicate?.arrivalWarningConfirmation == null && saveError == null) {
             androidx.compose.runtime.key(validationRequest) {
                 DuplicateFlightNotice(duplicateNotice, ::openExistingFlight, Modifier.flightFormNavigationTarget("save-error"))
             }
         } else saveError?.let {
             InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("save-error"), kind = InlineNoticeKind.Error)
         }
+        if (planningReview != null) return@FlightRecordingFormScaffold
         Column(Modifier.flightFormNavigationTarget("arrival", highlight = true), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (recoveringArrival && arrivalTimes != null) ArrivalReviewContext(arrivalTimes, entryZone, missing = true)
             FlightSequenceTitle(stringResource(R.string.operations_arrival), when {
                 !flight.isFlight || requiresReview -> null
                 savedArrival != null && matchesPendingArrival && pending.status == "pending" -> FlightSequenceStatus.Syncing
@@ -1137,7 +1219,7 @@ internal fun FlightOperationsForm(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val employee = flight.assignedEmployees.firstOrNull { it.staffMemberId.equals(flight.currentStaffMemberId, true) }
                         ?: AssignedEmployee(flight.currentStaffMemberId.orEmpty(), "", "")
-                    val saved = arrival?.withPendingCorrection(pending, aircraftTypes) ?: FlightArrivalSubmission(
+                    val saved = savedArrival?.takeIf { matchesPendingArrival } ?: FlightArrivalSubmission(
                         id = pending.changeId, submittedByEmployee = employee, ata = pendingInput.ata,
                         aircraftTypeId = pendingInput.aircraftTypeId,
                         aircraftTypeModel = aircraftChoices.firstOrNull { it.id == pendingInput.aircraftTypeId }?.title.orEmpty(),
@@ -1151,7 +1233,8 @@ internal fun FlightOperationsForm(
                             original.createdAtUtc, entryZone, updatedByDisplayName = original.updatedByDisplayName?.let { flightAttributionName(it, original.updatedByUserId) },
                             updatedAtUtc = original.updatedAtUtc)
                     }
-                    FlightFailedSubmissionNote({ reviewTargets.firstOrNull { it.kind == "arrival" }?.let(::openReview) })
+                    if (arrival == null) FlightSubmissionNote("", pending.savedAtUtc, entryZone, savedLocally = true)
+                    FlightReviewRow(stringResource(R.string.review_arrival_row), { reviewTargets.firstOrNull { it.kind == "arrival" }?.let(::openReview) })
                 }
             } else if (savedArrival != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1183,7 +1266,8 @@ internal fun FlightOperationsForm(
                     icon = Icons.Filled.FlightLand,
                     time = ata,
                     description = stringResource(R.string.arrival_choose_ata), enabled = arrivalEnabled,
-                    removable = arrival == null && pending == null,
+                    removable = arrival == null && pending == null && !recoveringArrival,
+                    showFields = recoveringArrival || arrivalChanged,
                     errorMessage = when {
                         ArrivalInputError.AtaRequired in errors -> stringResource(R.string.arrival_ata_required)
                         ArrivalInputError.AtaOutsideSchedule in errors -> stringResource(R.string.arrival_ata_outside_schedule)
@@ -1218,10 +1302,11 @@ internal fun FlightOperationsForm(
                     Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (ArrivalInputError.VersionRequired in errors) FlightFormValidation(stringResource(R.string.arrival_reload_required)) { }
-                if (arrivalDraft && flight.arrivalEditable()) FlightSequenceSave(saveLabel, saveEnabled, saveForm)
+                if (arrivalDraft && flight.arrivalEditable() && !arrivalRecoveryPage) FlightSequenceSave(saveLabel, saveEnabled, saveForm)
             }
         }
         if (!workArrivalReady) {
+            if (arrivalRecoveryPage) return@FlightRecordingFormScaffold
             if (!flight.isApprovalLocked && !flight.hasCancellationSubmission && !requiresReview) {
                 val afterArrival = stringResource(R.string.sequence_after_arrival) to stringResource(R.string.sequence_work_departure)
                 FlightSequenceLocks(if (showReturnHint) listOf(afterArrival, afterDeparture) else listOf(afterArrival))
@@ -1242,6 +1327,8 @@ internal fun FlightOperationsForm(
                         val error = serviceErrors[service.id]?.values?.firstOrNull()?.let { stringResource(it) }
                         FlightFormValidation(error) {
                             FlightSubmittedServiceCard(service, serviceMetadata.getValue(service.id), entryZone,
+                                readOnlyReview = flight.isApprovalLocked || flight.hasCancellationSubmission || !flight.canSaveServices ||
+                                    (recorded != null && !recorded.canEdit && !recorded.canSetEnd && !recorded.serviceDeletable()),
                                 onUpdate = pendingServices.firstOrNull { it.serviceRecordId == service.id && (it.status != "pending" || it.operation == "delete") }?.let { row ->
                                     { openReview(FlightOperationReviewTarget("service", row.serviceRecordId, row.changeId)) }
                                 } ?: if (!saving && !flight.isApprovalLocked && flight.canSaveServices && !flight.hasCancellationSubmission &&
@@ -1276,6 +1363,8 @@ internal fun FlightOperationsForm(
                         val error = taskErrors[task.id]?.values?.firstOrNull()?.let { stringResource(it) }
                         FlightFormValidation(error) {
                             FlightSubmittedTaskCard(task, index + 1, taskMetadata.getValue(task.id), entryZone,
+                                readOnlyReview = flight.isApprovalLocked || flight.hasCancellationSubmission || !flight.canSaveTasks ||
+                                    (recorded != null && !recorded.canEdit && !recorded.canSetEnd && !recorded.canDelete),
                                 onUpdate = pendingTasks.firstOrNull { it.taskRecordId == task.id && (it.status != "pending" || it.operation == "delete") }?.let { row ->
                                     { openReview(FlightOperationReviewTarget("task", row.taskRecordId, row.changeId)) }
                                 } ?: if (!saving && !flight.isApprovalLocked && flight.canSaveTasks && !flight.hasCancellationSubmission &&
@@ -1305,7 +1394,10 @@ internal fun FlightOperationsForm(
                 if (validationAttempted && (resourcesChanged || resourcesReloaded))
                     resourceDrafts.validationErrors(flight, catalogs, entryZone) else emptyMap(),
                 pendingResources, resourcesReloaded, flight, resourceBase, loadCustomerLogo,
+                online = online, reloadAllowed = workArrivalReady && flight.canEditWorkOrderResources && !saving,
+                loading = resourceReloading,
                 onReload = {
+                    resourceReloading = true
                     formScope.launch {
                         try {
                             val latest = onReviewArrival()
@@ -1319,8 +1411,11 @@ internal fun FlightOperationsForm(
                             resourceDraftJson = Json.encodeToString(current)
                             resourcesReloaded = true
                             saveError = null
+                            withFrameNanos { }
+                            validationState.revealTarget("resources")
                         } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { saveError = failure.userMessage() }
+                        catch (failure: Exception) { saveError = failure.userMessage(); validationRequest++ }
+                        finally { resourceReloading = false }
                     }
                 }, onChange = ::updateResourceDrafts)
         }
@@ -1346,7 +1441,8 @@ internal fun FlightOperationsForm(
                             original.createdAtUtc, entryZone, updatedByDisplayName = original.updatedByDisplayName?.let { flightAttributionName(it, original.updatedByUserId) },
                             updatedAtUtc = original.updatedAtUtc)
                     }
-                    FlightFailedSubmissionNote({ reviewTargets.firstOrNull { it.kind == "departure" }?.let(::openReview) })
+                    if (departure == null) FlightSubmissionNote("", pendingDeparture.savedAtUtc, entryZone, savedLocally = true)
+                    FlightReviewRow(stringResource(R.string.review_departure_row), { reviewTargets.firstOrNull { it.kind == "departure" }?.let(::openReview) })
                 }
             } else if (savedDeparture != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1380,6 +1476,7 @@ internal fun FlightOperationsForm(
                     icon = Icons.Filled.FlightTakeoff,
                     description = stringResource(R.string.operations_choose_atd), enabled = departureEnabled,
                     removable = departure == null && pendingDeparture == null,
+                    showFields = departureChanged,
                     errorMessage = if (validationAttempted && departureChanged) when {
                         departureTime.isBlank() -> stringResource(R.string.departure_atd_required)
                         departureBeforeArrival -> departureChronologyMessage
@@ -1442,13 +1539,17 @@ internal fun FlightOperationsForm(
                                     loadReturnToRampAttachment(occurrence.id, kind, id, file, version)
                                 }, baseline = published, onUpdate = when {
                                     canUpdate -> { target -> openRtrUpdate(occurrence, row, target) }
-                                    !saving && rtrNeedsReview && review != null -> { _ -> openReview(review) }
+                                    !saving && rtrNeedsReview && review != null && row.attemptInputJson == null -> { _ -> openReview(review) }
                                     else -> null
                                 })
                         }
                         FlightRtrSubmissionNote(occurrence, entryZone, row,
                             onUpdate = if (canUpdate) ({ openRtrUpdate(occurrence, row) }) else null)
-                        if (rtrNeedsReview) FlightFailedSubmissionNote({ review?.let(::openReview) })
+                        if (rtrNeedsReview && row.attemptInputJson != null) {
+                            FlightReviewStrip(stringResource(R.string.review_unconfirmed), stringResource(R.string.review_rtr_locked), ReviewTone.Danger)
+                        } else if (rtrNeedsReview && review != null) {
+                            FlightReviewRow(stringResource(R.string.review_rtr_row, occurrence.sequence), { openReview(review) })
+                        }
                     }
                 }
             }
@@ -1489,7 +1590,10 @@ internal fun FlightOperationsForm(
                 loadSignature = { recorded -> loadReturnToRampSignature(recorded, occurrence.id) },
                 loadAttachment = { kind, record, attachment, version -> loadReturnToRampAttachment(occurrence.id, kind, record, attachment, version) },
                 onSave = onSaveReturnToRamp, onReload = onReviewArrival,
-                onSaveReviewed = onSaveReviewedReturnToRamp, onDiscardReviewed = onDiscardReviewedReturnToRamp,
+                onSaveReviewed = { latest, id, change, input, preview ->
+                    onSaveReviewedReturnToRamp(latest, id, change, input, preview)
+                    reviewedSave = emptyMap<String, String>() to resources.getString(R.string.review_saved_return, occurrence.sequence)
+                }, onDiscardReviewed = onDiscardReviewedReturnToRamp,
                 onClose = { rtrUpdateJson = null; rtrUpdateFlightJson = null; rtrUpdatePendingJson = null; rtrUpdateWorkTarget = null },
                 initialWorkTarget = rtrUpdateWorkTarget,
                 currentFlight = flight, pendingReturns = pendingReturnsToRamp.filter { it.status == "pending" },
@@ -1515,8 +1619,8 @@ internal fun FlightOperationsForm(
         }, onDismiss = { picker = null }, station = flight.stationIata,
             onClear = when {
                 previous.isBlank() -> null
-                isArrival && arrival == null && pending == null -> ::removeArrival
-                !isArrival && departure == null && pendingDeparture == null -> ::removeDeparture
+                isArrival && arrival == null && pending == null -> ({ ata = ""; originalAta = null })
+                !isArrival && departure == null && pendingDeparture == null -> ({ atd = ""; originalAtd = null })
                 else -> null
             },
             title = stringResource(if (isArrival) R.string.operations_actual_arrival else R.string.operations_actual_departure))
@@ -1580,7 +1684,8 @@ internal fun FlightOperationsForm(
                 aircraftTypes, loadCustomerLogo, pending, pendingDeparture, loadSignature, onReviewArrival,
                 onSaveArrival, onSaveDeparture, onClose = { updateSection = null; updateSnapshot = null },
                 reviewMode = updateReviewMode, cachedReview = updateReviewCached,
-                currentApprovalLocked = flight.isApprovalLocked, onSaveReviewed = onSaveReviewed, onDiscardReviewed = onDiscardReviewed,
+                reviewBatch = reviewBatch, arrivalTimes = arrivalTimes,
+                currentApprovalLocked = flight.isApprovalLocked, onSaveReviewed = ::saveReviewedSection, onDiscardReviewed = onDiscardReviewed,
                 pendingReturns = pendingReturnsToRamp.filter { it.status == "pending" },
                 pendingServices = pendingServices, latestFlight = flight)
         }
@@ -1596,8 +1701,8 @@ internal fun FlightOperationsForm(
                 loadCustomerLogo, if (snapshot.isService) onReviewServices else onReviewTasks,
                 onSaveServices, onSaveTasks, { save -> onSaveBatch(null, save) }, loadServiceAttachment, loadPendingServiceAttachment,
                 loadTaskAttachment, loadPendingTaskAttachment, onClose = { workUpdateSnapshot = null },
-                onSaveReviewed = onSaveReviewed, onDiscardReviewed = onDiscardReviewed,
-                pendingServiceGraph = pendingServices)
+                onSaveReviewed = ::saveReviewedSection, onDiscardReviewed = onDiscardReviewed,
+                pendingServiceGraph = pendingServices, pendingTaskGraph = pendingTasks, reviewBatch = reviewBatch)
         }
     }
 }
@@ -1615,13 +1720,14 @@ private fun FlightActualFormCard(
     enabled: Boolean,
     removable: Boolean,
     errorMessage: String?,
+    showFields: Boolean = false,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     FlightFormFieldGroup {
         Column(Modifier.animateContentSize(animationSpec = tween(ActualExpansionMillis))) {
-            if (time.isBlank()) FlightFormValidation(errorMessage) {
+            if (time.isBlank() && !showFields) FlightFormValidation(errorMessage) {
                 FlightWorkAddRow(label, enabled = enabled, onClick = onOpen)
             } else {
                 if (removable) FlightWorkRemovableEntry(id, stringResource(R.string.work_remove_item, label),

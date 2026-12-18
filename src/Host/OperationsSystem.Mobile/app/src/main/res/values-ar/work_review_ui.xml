@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_review_service">مراجعة الخدمة</string>
+    <string name="work_review_task">مراجعة المهمة</string>
+    <string name="work_review_save_service">حفظ الخدمة</string>
+    <string name="work_review_save_task">حفظ المهمة</string>
+    <string name="work_review_service_count">تبقّت مراجعة %1$d من أصل %2$d من الخدمات</string>
+    <string name="work_review_task_count">تبقّت مراجعة %1$d من أصل %2$d من المهام</string>
+    <string name="work_review_services_together">حُفظت هذه الخدمات معًا.</string>
+    <string name="work_review_tasks_together">حُفظت هذه المهام معًا.</string>
+    <string name="work_review_other_ready">السجل الآخر جاهز للمزامنة.</string>
+    <string name="work_review_read_only">مراجعة · للقراءة فقط</string>
+    <string name="work_review_deletion_pending">الحذف يحتاج إلى مراجعة</string>
+    <string name="work_review_missing">السجل لم يعد متاحًا</string>
+    <string name="work_review_chapter">الفصل</string>
+    <string name="work_review_staff">الموظفون</string>
+    <string name="work_review_files">الملفات</string>
+    <string name="work_review_note">ملاحظة</string>
+    <string name="work_review_end_only">أوقات الانتهاء فقط</string>
+    <string name="work_review_end_only_hint">يمكنك إنهاء الفترات المفتوحة. بقية التفاصيل للقراءة فقط.</string>
+    <string name="work_review_changed_end">تغيّر وقت الانتهاء على الخادم</string>
+    <string name="work_review_changed_end_hint">احتفظ بوقت الانتهاء المسجّل لحفظ بقية التغييرات.</string>
+    <string name="work_review_use_end">استخدام وقت الانتهاء المسجّل</string>
+    <string name="work_review_kept_end">تم الاحتفاظ بوقت الانتهاء المسجّل</string>
+    <string name="work_review_kept_end_hint">تغييراتك الأخرى جاهزة للمراجعة.</string>
+    <string name="work_review_discard">هل تريد تجاهل التغييرات المحفوظة على هذا الجهاز لـ %1$s وأي تعديلات غير محفوظة؟ ستبقى الإدخالات الأخرى والسجلات على الخادم دون تغيير.</string>
+    <string name="work_review_delete_blocked">لم يعد الحذف مسموحًا</string>
+    <string name="work_review_delete_blocked_hint">تراجع عن الحذف لتعديل السجل، أو تجاهل التغيير المحفوظ.</string>
+    <string name="work_review_delete_title">حذف %1$s؟</string>
+    <string name="work_review_delete_service_hint">سيؤدي الحفظ إلى إزالة هذه الخدمة من أمر العمل.</string>
+    <string name="work_review_delete_task_hint">سيؤدي الحفظ إلى إزالة هذه المهمة من أمر العمل.</string>
+    <string name="work_review_remove_service">إزالة الخدمة</string>
+    <string name="work_review_remove_task">إزالة المهمة</string>
+    <string name="work_review_delete_service">حذف الخدمة</string>
+    <string name="work_review_delete_task">حذف المهمة</string>
+    <string name="work_review_confirm_delete">سيتم حذف %1$s عند مزامنة التغيير المحفوظ.</string>
+    <string name="work_review_undo">التراجع عن الحذف</string>
+    <string name="work_review_restored">تم التراجع عن الحذف</string>
+    <string name="work_review_restored_hint">راجِع السجل قبل الحفظ.</string>
+</resources>

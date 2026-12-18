@@ -27,6 +27,7 @@ class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Facto
             offlineSearchStatuses = graph.discoveryFlights.offlineSearchStatus,
             returnToRampRepository = graph.flightReturnsToRamp,
             pendingFlightResources = graph.pendingFlightResources,
+            operationBatches = graph.operationBatches,
             retryFlightResources = { graph.retryFlightResources(it) },
             discardFlightResources = { graph.discardFlightResources(it) },
         )
@@ -64,6 +65,7 @@ class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Facto
         loadReturnToRampSignature = graph::loadReturnToRampSignature,
         loadPendingReturnToRampAttachment = graph::loadPendingReturnToRampAttachment,
         pendingFlightResources = graph.pendingFlightResources,
+        operationBatches = graph.operationBatches,
         stageFlightResources = graph::stageFlightResources,
         operationTypes = graph.sharedCatalogsApi::operationTypes,
         sourcePage = if (reader != null) { _, _, _ ->

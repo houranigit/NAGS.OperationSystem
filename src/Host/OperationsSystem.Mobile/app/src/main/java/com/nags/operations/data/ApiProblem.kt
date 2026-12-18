@@ -13,6 +13,30 @@ import java.net.UnknownHostException
 
 private val problemJson = Json { ignoreUnknownKeys = true }
 
+// Older servers returned the schedule-window message as plain text.
+internal fun String?.isArrivalWindowRejection() =
+    this == "ATA must be within 6 hours before or after STA." || this == "ATA must be within 23 hours before or after STA."
+
+/** Only a single, identified field rejection can leave the other sections waiting for this correction. */
+internal fun ApiException.isArrivalFieldRejection(): Boolean {
+    if (statusCode != 400) return false
+    val raw = body.trim()
+    if (raw.isArrivalWindowRejection()) return true
+    return runCatching {
+        val problem = problemJson.parseToJsonElement(raw).jsonObject
+        if ("errors" in problem) return false
+        when (problem["code"]?.jsonPrimitive?.contentOrNull) {
+            "Operations.ArrivalDetails.AtaOutsideScheduleWindow",
+            "Operations.ArrivalDetails.AtaRequired",
+            "Operations.ArrivalDetails.AircraftTypeRequired",
+            "Operations.ArrivalDetails.AircraftTailNumberRequired",
+            "Operations.ArrivalDetails.RemarksRequiredForUnknownCustomer" -> true
+            null -> problem["detail"]?.jsonPrimitive?.contentOrNull.isArrivalWindowRejection()
+            else -> false
+        }
+    }.getOrDefault(false)
+}
+
 /**
  * Convert any throwable raised by the data layer into a single short sentence
  * we can show to the user. Hides JSON shapes, status codes, and stack traces.

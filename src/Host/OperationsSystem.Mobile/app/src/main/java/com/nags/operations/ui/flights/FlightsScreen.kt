@@ -397,19 +397,23 @@ internal fun FlightsScreen(
         }
         // These subscriptions outlive the editor so a completed disk save updates the sheet immediately.
         val pendingResources by viewModel.pendingFlightResources.collectAsStateWithLifecycle(initialValue = null)
-        val pendingArrivals by (viewModel.arrivals?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-            .collectAsStateWithLifecycle(initialValue = emptyList())
-        val pendingDepartures by (viewModel.departures?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-            .collectAsStateWithLifecycle(initialValue = emptyList())
+        val arrivalRows by (viewModel.arrivals?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .collectAsStateWithLifecycle(initialValue = null)
+        val departureRows by (viewModel.departures?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .collectAsStateWithLifecycle(initialValue = null)
         val pendingCancellations by (viewModel.cancellations?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-            .collectAsStateWithLifecycle(initialValue = emptyList())
-        val pendingServices by (viewModel.services?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-            .collectAsStateWithLifecycle(initialValue = emptyList())
-        val pendingTasks by (viewModel.tasks?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-            .collectAsStateWithLifecycle(initialValue = emptyList())
+            .collectAsStateWithLifecycle(initialValue = null)
+        val serviceRows by (viewModel.services?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .collectAsStateWithLifecycle(initialValue = null)
+        val taskRows by (viewModel.tasks?.changes ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .collectAsStateWithLifecycle(initialValue = null)
+        val pendingArrivals = arrivalRows.orEmpty()
+        val pendingDepartures = departureRows.orEmpty()
+        val pendingServices = serviceRows.orEmpty()
+        val pendingTasks = taskRows.orEmpty()
         val serviceFormDrafts by (viewModel.services?.drafts ?: kotlinx.coroutines.flow.flowOf(emptyList()))
             .collectAsStateWithLifecycle(initialValue = emptyList())
-        val pendingCancellation = pendingCancellations.firstOrNull { it.flightId == state.selectedFlightId }
+        val pendingCancellation = pendingCancellations?.firstOrNull { it.flightId == state.selectedFlightId }
         val aircraftTypes by viewModel.arrivalAircraftTypes.collectAsStateWithLifecycle(initialValue = emptyList())
         val sheetCatalogs by viewModel.operationsCatalogs.collectAsStateWithLifecycle(initialValue = FlightOperationsCatalogs())
         val actualsStaff by viewModel.actualsStaff.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -470,8 +474,11 @@ internal fun FlightsScreen(
             recordingFormSessionId = UUID.randomUUID().toString()
             recordingForm = kind
         }
-        LaunchedEffect(state.detail, pendingNavigationFlightId, pendingNavigationKey) {
-            if (state.detail?.id == pendingNavigationFlightId && pendingNavigationKey != null) {
+        // The editor remembers its initial inputs. An unloaded queue is not a missing arrival.
+        val reviewLoaded = if (pendingNavigationKey == "cancellation") pendingCancellations != null
+            else arrivalRows != null && departureRows != null && serviceRows != null && taskRows != null
+        LaunchedEffect(state.detail, pendingNavigationFlightId, pendingNavigationKey, reviewLoaded) {
+            if (reviewLoaded && state.detail?.id == pendingNavigationFlightId && pendingNavigationKey != null) {
                 val target = pendingNavigationKey
                 openRecordingForm(if (target == "cancellation") "cancellation" else "operations", target)
                 pendingNavigationFlightId = null
@@ -508,7 +515,10 @@ internal fun FlightsScreen(
                 (state.detail.ownCancellation() != null || pendingCancellation?.operation == "save") &&
                 (pendingCancellation?.operation != "revert" || pendingCancellation.status != "pending"),
             showReviewCancellation = pendingCancellation?.operation == "save" && pendingCancellation.status != "pending",
-            onRevertCancellation = { confirmRevert = true }, onClose = ::closeFlight,
+            onRevertCancellation = {
+                if (pendingCancellation?.operation == "revert" && pendingCancellation.status != "pending")
+                    openRecordingForm("cancellation") else confirmRevert = true
+            }, onClose = ::closeFlight,
             onRetry = { viewModel.openFlight(state.selectedFlightId) },
             onInvite = viewModel::openInvitations,
             onDeleteFlight = viewModel::deleteFlight,
@@ -537,14 +547,16 @@ internal fun FlightsScreen(
                 }
                 if (activeForm == "operations") {
                     val catalogs by viewModel.operationsCatalogs.collectAsStateWithLifecycle(initialValue = FlightOperationsCatalogs())
+                    val batch by remember(viewModel, flight.id) { viewModel.reviewBatch(flight.id) }.collectAsStateWithLifecycle(initialValue = null)
                     if ((state.detail ?: flight).isAdHocFlight && viewModel.adHocRepository != null) {
                         AdHocFlightEditor(viewModel, state.detail ?: flight, closeForm,
                             onOpenExistingFlight = { id, key -> closeFlight(); onOpenExistingFlight(id, key) },
-                            initialNavigationKey = recordingInitialNavigationKey, progressStatus = progressStatus,
+                            initialNavigationKey = recordingInitialNavigationKey, progressStatus = progressStatus, reviewBatch = batch,
                             pendingReturnsToRamp = pendingReturns.filter { it.flightId == flight.id })
                     } else FlightOperationsForm(state.detail ?: flight, aircraftTypes, viewModel::customerLogo, onClose = closeForm, catalogs = catalogs.forStation(flight.stationId),
                         listItem = state.items.firstOrNull { it.id == flight.id },
                         initialNavigationKey = recordingInitialNavigationKey,
+                        online = state.isOnline, reviewBatch = batch,
                         pending = pendingArrivals.firstOrNull { it.flightId == flight.id },
                         pendingDeparture = pendingDepartures.firstOrNull { it.flightId == flight.id },
                         pendingServices = pendingServices.filter { it.flightId == flight.id },
@@ -587,6 +599,7 @@ internal fun FlightsScreen(
                 } else {
                     FlightCancellationForm(state.detail ?: flight, viewModel::customerLogo, onClose = closeForm, progressStatus = progressStatus,
                         pending = pendingCancellation, onSave = viewModel::saveCancellation,
+                        online = state.isOnline, onRevert = viewModel::revertCancellation,
                         onReview = { viewModel.reviewArrival(flight.id) },
                         reportStatus = sheetReportStatus,
                         listItem = state.items.firstOrNull { it.id == flight.id })

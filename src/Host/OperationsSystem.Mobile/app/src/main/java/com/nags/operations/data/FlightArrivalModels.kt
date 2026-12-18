@@ -63,13 +63,15 @@ internal fun FlightDetail.withAcknowledgedArrival(saved: FlightArrivalSaved): Fl
 
 enum class ArrivalInputError { AtaRequired, AtaOutsideSchedule, AircraftRequired, TailRequired, VersionRequired }
 
+internal val arrivalScheduleTolerance: Duration = Duration.ofHours(23)
+
 fun SaveFlightArrivalRequest.validationErrors(rowVersion: String, scheduledArrivalUtc: String? = null): Set<ArrivalInputError> = buildSet {
     val time = runCatching { OffsetDateTime.parse(ata) }.getOrNull()
     if (time == null || time.year !in 1..9999 || time.toInstant() == OffsetDateTime.parse("0001-01-01T00:00:00Z").toInstant()) {
         add(ArrivalInputError.AtaRequired)
     } else if (scheduledArrivalUtc != null) {
         val sta = runCatching { parseFlightInstant(scheduledArrivalUtc) }.getOrNull()
-        if (sta != null && Duration.between(sta, time.toInstant()).abs() > Duration.ofHours(23))
+        if (sta != null && Duration.between(sta, time.toInstant()).abs() > arrivalScheduleTolerance)
             add(ArrivalInputError.AtaOutsideSchedule)
     }
     if (!validArrivalId(aircraftTypeId)) add(ArrivalInputError.AircraftRequired)

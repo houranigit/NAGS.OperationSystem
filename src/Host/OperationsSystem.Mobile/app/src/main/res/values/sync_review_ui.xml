@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hub_view">View</string>
+    <string name="hub_retry_upload">Retry upload</string>
+    <string name="hub_discard_action">Discard %1$s</string>
+    <string name="hub_discard_single">Only this saved change will be removed from this device. Online records stay unchanged.</string>
+    <string name="hub_discard_group">This removes all changes saved together on this device. Online records stay unchanged.</string>
+    <string name="hub_also_discards">This also discards</string>
+    <string name="hub_discarded_group">Combined local changes discarded</string>
+    <string name="hub_discarded_one">Local change discarded</string>
+    <string name="hub_retry_requested">%1$s · Upload retry requested</string>
+    <string name="hub_upload_wait">Waiting to upload.</string>
+    <string name="hub_upload_offline">Sync resumes when you reconnect.</string>
+    <string name="hub_connect_retry">Connect to retry.</string>
+    <string name="hub_wait_order">Waiting for the work order</string>
+    <string name="hub_wait_order_hint">Resources can sync once this order has been created.</string>
+    <string name="hub_wait_review">Waiting for review</string>
+    <string name="hub_wait_review_hint">Review the remaining changes in this save before syncing.</string>
+    <string name="hub_outside">Outside the flight window</string>
+    <string name="hub_outside_hint">Details are read-only. Retry the upload or discard the saved input.</string>
+    <string name="hub_duplicate">Same arrival already exists</string>
+    <string name="hub_duplicate_hint">Another flight has the same customer, station and arrival time. Check the customer and STA.</string>
+    <string name="hub_possible">Possible duplicate</string>
+    <string name="hub_possible_hint">Another arrival for this customer is scheduled within 30 minutes.</string>
+    <string name="hub_schedule_changed">Schedule changed online</string>
+    <string name="hub_order_changed">Work order changed online</string>
+    <string name="hub_new_failed">Flight couldn’t sync</string>
+    <string name="hub_order_failed">Order couldn’t sync</string>
+    <string name="hub_check_schedule">Check the customer and schedule. Edit the details that need correcting.</string>
+    <string name="hub_report_changed">Flight report changed</string>
+    <string name="hub_cancel_hint">Reload this flight before reviewing your cancellation.</string>
+    <string name="hub_still_canceled">Cancellation still on file</string>
+    <string name="hub_revert_hint">Reload the flight and check your report before trying again.</string>
+    <string name="hub_deletion">Deletion hasn’t synced</string>
+    <string name="hub_delete_hint">Check the online record before removing it.</string>
+    <string name="hub_saved_tasks">Tasks saved together</string>
+    <string name="hub_tasks_hint">Each task needs a separate review before this save can sync.</string>
+    <string name="hub_saved_together">Changes saved together</string>
+    <string name="hub_combined_hint">Review each affected section before these changes can sync.</string>
+    <string name="hub_changed_online">%1$s changed online</string>
+    <string name="hub_review_section">%1$s needs review</string>
+</resources>

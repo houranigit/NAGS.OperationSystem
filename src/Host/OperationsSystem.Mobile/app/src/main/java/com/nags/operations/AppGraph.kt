@@ -669,6 +669,12 @@ class AppGraph private constructor(context: Context) {
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val operationBatches by lazy {
+        logoOwners.flatMapLatest { owner ->
+            if (owner == null) flowOf(emptyList()) else catalogDatabase.flightOperationsBatchDao().observe(owner)
+        }
+    }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val pendingFlightResources by lazy {
         logoOwners.flatMapLatest { owner -> if (owner == null) flowOf(emptyList()) else flightOperationsBatches.pendingResources(owner) }
     }

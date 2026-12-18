@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cancel_review_reload">إعادة تحميل الرحلة</string>
+    <string name="cancel_review_connect">اتصل بالإنترنت لإعادة تحميل هذه الرحلة.</string>
+    <string name="cancel_review_date">تاريخ الإلغاء</string>
+    <string name="cancel_review_report">بلاغ الإلغاء الخاص بك</string>
+    <string name="cancel_review_saved_report">بلاغك المحفوظ</string>
+    <string name="cancel_review_loaded">تمت إعادة تحميل الرحلة</string>
+    <string name="cancel_review_loaded_hint">راجع تفاصيل الإلغاء قبل الحفظ.</string>
+    <string name="cancel_review_arrived">تم الإبلاغ عن وصول الرحلة</string>
+    <string name="cancel_review_arrived_hint">أبلغ موظف آخر عن وصول هذه الرحلة. ستحتاج إلى التأكيد قبل الحفظ.</string>
+    <string name="cancel_review_departed">تم الإبلاغ عن مغادرة الرحلة</string>
+    <string name="cancel_review_departed_hint">أبلغ موظف آخر عن مغادرة هذه الرحلة. ستحتاج إلى التأكيد قبل الحفظ.</string>
+    <string name="cancel_review_on_file">الإلغاء مسجّل</string>
+    <string name="cancel_review_on_file_hint">سيؤدي التراجع إلى إزالة بلاغك. سيتاح تسجيل الوصول والمغادرة بعد المزامنة.</string>
+    <string name="cancel_review_read_only">لا يمكنك تعديل إلغاء هذه الرحلة.</string>
+    <string name="cancel_review_no_local">بلاغ الإلغاء الخاص بك غير متاح على هذا الجهاز.</string>
+    <string name="cancel_review_no_report">لا يوجد بلاغ إلغاء مسجّل</string>
+    <string name="cancel_review_no_report_hint">لم يعد بلاغك مسجّلًا. يمكنك إزالة طلب التراجع المحفوظ من هذا الجهاز.</string>
+    <string name="cancel_review_clear">إزالة طلب التراجع المحفوظ</string>
+    <string name="cancel_review_clear_confirm">هل تريد إزالة طلب التراجع المحفوظ من هذا الجهاز؟ لن تتغير بيانات الرحلة على الخادم.</string>
+</resources>

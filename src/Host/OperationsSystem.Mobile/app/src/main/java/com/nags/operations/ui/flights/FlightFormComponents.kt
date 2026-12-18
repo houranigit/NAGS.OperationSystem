@@ -45,6 +45,8 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Close
@@ -184,6 +186,7 @@ internal fun FlightRecordingFormScaffold(
     headerTitle: String? = null,
     planning: Boolean = false,
     savedMessage: String? = null,
+    review: FlightReviewBar? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -198,7 +201,9 @@ internal fun FlightRecordingFormScaffold(
         localDay?.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
     }
     val stationTime = stringResource(R.string.form_station_time)
-    val subtitle = listOfNotNull(if (headerTitle != null) flight.flightNumber ?: flight.stationIata else flight.stationIata,
+    val subtitle = if (review != null) listOfNotNull(flight.flightNumber, flight.stationIata,
+        date?.substringBeforeLast(" ") ?: stationTime).filter(String::isNotBlank).joinToString(" · ")
+    else listOfNotNull(if (headerTitle != null) flight.flightNumber ?: flight.stationIata else flight.stationIata,
         if (planning) stationTime else date ?: stationTime).filter(String::isNotBlank).joinToString(" · ")
     Dialog(onDismissRequest = onRequestClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -219,6 +224,9 @@ internal fun FlightRecordingFormScaffold(
         val scroll = rememberScrollState()
         val density = LocalDensity.current
         var headerHeight by remember { mutableIntStateOf(with(density) { 66.dp.roundToPx() }) }
+        var footerHeight by remember { mutableIntStateOf(0) }
+        val showFooter = review != null && !review.hideAction
+        var discardSaved by rememberSaveable { mutableStateOf(false) }
         var viewportTop by remember { mutableFloatStateOf(0f) }
         var titleTop by remember(flight.id) { mutableFloatStateOf(Float.MAX_VALUE) }
         var titleHeight by remember { mutableIntStateOf(1) }
@@ -288,17 +296,21 @@ internal fun FlightRecordingFormScaffold(
                 Box(Modifier.fillMaxSize().imePadding().semantics { paneTitle = title }) {
                     Column(Modifier.fillMaxSize().onGloballyPositioned { viewportTop = it.positionInWindow().y }
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .padding(bottom = if (showFooter) with(density) { footerHeight.toDp() } else 0.dp)
                         .verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
                         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()
-                            .padding(start = inset, end = inset, top = with(density) { headerHeight.toDp() } + 7.dp, bottom = 52.dp),
+                            .padding(start = inset, end = inset, top = with(density) { headerHeight.toDp() } + 7.dp,
+                                bottom = if (showFooter) 22.dp else 52.dp),
                             verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             val onTitlePositioned: (Float, Int) -> Unit = { top, height ->
                                 titleTop = top - viewportTop + scroll.value
                                 titleHeight = height
                             }
-                            if (identityContent != null) identityContent(onTitlePositioned)
-                            else FlightRecordingIdentity(flight, loadCustomerLogo, progressStatus ?: flight.progressStatus(),
-                                onTitlePositioned = onTitlePositioned, details = identityDetails)
+                            if (review == null || planning) {
+                                if (identityContent != null) identityContent(onTitlePositioned)
+                                else FlightRecordingIdentity(flight, loadCustomerLogo, progressStatus ?: flight.progressStatus(),
+                                    onTitlePositioned = onTitlePositioned, details = identityDetails)
+                            }
                             content()
                         }
                     }
@@ -313,11 +325,12 @@ internal fun FlightRecordingFormScaffold(
                         Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                             .widthIn(max = 640.dp).fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = inset - 2.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            FlightFormHeaderButton(navigationIcon, navigationDescription ?: stringResource(R.string.flights_cancel),
+                            FlightFormHeaderButton(if (review != null) Icons.AutoMirrored.Filled.ArrowBack else navigationIcon,
+                                if (review != null) stringResource(R.string.account_back) else navigationDescription ?: stringResource(R.string.flights_cancel),
                                 onClick = { focus.clearFocus(); keyboard?.hide(); onRequestClose() })
                             val number = flight.flightNumber?.trim()?.takeIf { showNumber && it.length in 1..12 }
                             Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Crossfade(headerTitle ?: number ?: title, animationSpec = tween(180), label = "Form title") { text ->
+                                Crossfade(review?.title ?: headerTitle ?: number ?: title, animationSpec = tween(180), label = "Form title") { text ->
                                     Text(text, Modifier.fillMaxWidth().semantics { heading() }, fontSize = if (narrow) 16.sp else 17.sp,
                                         lineHeight = 22.sp, letterSpacing = (-0.35).sp, fontWeight = FontWeight.SemiBold,
                                         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -325,11 +338,36 @@ internal fun FlightRecordingFormScaffold(
                                 Text(subtitle, fontSize = if (narrow) 11.sp else 12.sp, lineHeight = 17.sp,
                                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            FlightFormHeaderButton(if (saveLoading) Icons.Outlined.Sync else Icons.Filled.Check,
+                            if (review?.onDiscard != null) {
+                                IconButton(enabled = !saveLoading, modifier = Modifier.size(48.dp), onClick = {
+                                    focus.clearFocus(); keyboard?.hide(); discardSaved = true
+                                }) {
+                                    Box(Modifier.size(44.dp).background(FlightFormGroupColor, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.review_discard),
+                                            Modifier.size(20.dp), tint = if (saveLoading) colors.onSurfaceVariant else ReviewTone.Danger.tint())
+                                    }
+                                }
+                            } else if (review != null) Box(Modifier.size(48.dp))
+                            else FlightFormHeaderButton(if (saveLoading) Icons.Outlined.Sync else Icons.Filled.Check,
                                 if (saveLoading) stringResource(R.string.arrival_saving) else saveDescription,
                                 enabled = saveEnabled && !saveLoading, active = saveEnabled || saveLoading, loading = saveLoading,
                                 onClick = { focus.clearFocus(); keyboard?.hide(); onSave() })
                         }
+                    }
+                    if (review != null && showFooter) {
+                        Box(Modifier.align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                            .onSizeChanged { footerHeight = it.height }) {
+                            ReviewFooter(review, saveEnabled, saveLoading) { focus.clearFocus(); keyboard?.hide(); onSave() }
+                        }
+                    }
+                    if (discardSaved && review?.onDiscard != null) {
+                        ReviewConfirmation(stringResource(R.string.review_discard_title),
+                            review.discardMessage ?: stringResource(R.string.review_discard_hint),
+                            stringResource(R.string.flight_review_discard),
+                            onConfirm = { discardSaved = false; if (!saveLoading) review.onDiscard.invoke() },
+                            onDismiss = { discardSaved = false }, destructive = true,
+                            subject = listOfNotNull(flight.flightNumber, review.title).joinToString(" · "))
                     }
                     if (savedMessage != null) {
                         Surface(Modifier.align(Alignment.BottomCenter)
@@ -730,7 +768,7 @@ internal fun FlightFormDateTimeSheet(value: LocalDateTime, referenceYear: Int, o
 }
 
 @Composable
-private fun FormSheetAction(label: String, destructive: Boolean = false, onClick: () -> Unit) {
+internal fun FormSheetAction(label: String, destructive: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val tint = if (destructive) colors.error else colors.onSurface
     TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)

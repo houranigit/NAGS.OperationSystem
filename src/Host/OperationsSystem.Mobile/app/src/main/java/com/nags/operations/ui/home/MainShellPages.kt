@@ -58,6 +58,7 @@ internal fun AdHocFlightShell(graph: com.nags.operations.AppGraph, factory: com.
         else -> current.detail?.takeIf { it.id == id } ?: flight
     }
     if (loaded != null) com.nags.operations.ui.flights.AdHocFlightEditor(viewModel, loaded, onClose, onOpenExistingFlight,
+        fromSyncHub = flightId != null,
         onFlightSaved = { savedOperations = true })
     else Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
         androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") }

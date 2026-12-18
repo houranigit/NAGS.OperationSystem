@@ -1068,6 +1068,174 @@ class FlightOperationsBatchesRepositoryTest {
         assertTrue(f.store.serviceRows.isEmpty()); assertTrue(f.store.taskRows.isEmpty())
     }
 
+    @Test fun rejectedAtaKeepsAllSavedWorkAcrossRestartAndOnlyTheTimeNeedsCorrection() = runBlocking {
+        val f = Fixture()
+        f.live = f.live.copy(canSaveFlightResources = true)
+        f.files["signature"] = f.png
+        f.files["service-file"] = "%PDF-service".toByteArray()
+        f.files["task-file"] = "%PDF-task".toByteArray()
+        val input = SaveFlightArrivalRequest("2026-11-10T01:00:00Z", f.catalogId, "QA-BATCH", "WORK-123", "Check the left wing")
+        val material = SaveFlightTaskResourceRequest(f.serviceId, f.catalogId, quantity = "2")
+        val save = f.repository()
+        save.save {
+            f.arrivalRepository(save).save(f.live, input)
+            f.store.departures.put(f.departure("signature"))
+            f.store.services.put(f.service(files = mapOf(f.attachmentId to "service-file")))
+            f.store.tasks.put(f.task(files = mapOf(f.taskAttachmentId to "task-file")))
+            save.stageResources(f.live, FlightResourceCollections(materials = listOf(material)), f.live.resourceCollections())
+        }
+        val original = f.store.snapshot()
+        val message = "ATA must be within 6 hours before or after STA."
+        f.online = true
+        f.sendFailure = ApiException(400, message)
+        assertFalse(save.syncPending())
+        val rejected = f.sent.single().second
+        assertEquals(input, rejected.arrival)
+        assertNotNull(rejected.departure?.signatureContent)
+        assertNotNull(rejected.serviceChanges.single().input?.attachments?.single()?.content)
+        assertNotNull(rejected.taskChanges.single().input?.attachments?.single()?.content)
+        assertEquals(listOf(material), rejected.materials)
+
+        f.sendFailure = null
+        val restarted = f.repository()
+        restarted.adoptLegacyPending()
+        assertFalse(restarted.syncPending())
+        assertTrue(restarted.blocksFreshDrain(f.flightId))
+        assertEquals(1, f.sent.size)
+        val arrival = f.store.arrivalRows.single()
+        assertEquals(original.arrivals.single().copy(status = "failed", error = message), arrival)
+        assertEquals(original.departures, f.store.departureRows)
+        assertEquals(original.services, f.store.serviceRows)
+        assertEquals(original.tasks, f.store.taskRows)
+        assertTrue(restarted.retry("service", f.flightId, f.serviceId))
+        val resources = restarted.pendingResources(f.owner.value!!).first().single()
+        assertEquals("pending", resources.status)
+        assertNull(resources.error)
+        assertEquals(listOf(material), resources.change.desired.materials)
+        val retained = f.decode(f.store.batchRows.single().inputJson)
+        assertEquals(f.decode(original.batches.single().inputJson).copy(arrival = arrival), retained)
+
+        val corrected = f.json.decodeFromString<SaveFlightArrivalRequest>(arrival.inputJson).copy(ata = f.time)
+        val target = FlightOperationReviewTarget("arrival", changeId = arrival.changeId, useLocalSource = true)
+        restarted.saveReviewed(f.live, target) { f.arrivalRepository(restarted).save(f.live, corrected) }
+        assertEquals(setOf("signature", "service-file", "task-file"), f.files.keys)
+        assertEquals("pending", f.store.batchRows.single().status)
+        assertFalse(f.repository().syncPending())
+        assertEquals(2, f.sent.size)
+        assertEquals(rejected.copy(arrival = input.copy(ata = f.time)), f.sent.last().second)
+        assertEquals(1, f.accepted.size)
+        assertTrue(f.store.batchRows.isEmpty())
+        assertTrue(f.files.isEmpty())
+    }
+
+    @Test fun correctingOnlyAtaAgainstANewerFlightLeavesOlderSectionsForReview() = runBlocking {
+        val f = Fixture()
+        val save = f.repository()
+        save.save {
+            f.store.arrivals.put(f.arrival())
+            f.store.services.put(f.service())
+            f.store.departures.put(f.departure())
+        }
+        f.online = true
+        f.sendFailure = ApiException(400, """{"code":"Operations.ArrivalDetails.AtaOutsideScheduleWindow","detail":"Check ATA."}""")
+        save.syncPending()
+        val service = f.store.serviceRows.single()
+        assertEquals("pending", service.status)
+        f.live = f.live.copy(rowVersion = f.v2)
+        f.sendFailure = null
+        val target = FlightOperationReviewTarget("arrival", changeId = f.store.arrivalRows.single().changeId, useLocalSource = true)
+        save.saveReviewed(f.live, target) {
+            f.arrivalRepository(save).save(f.live, SaveFlightArrivalRequest("2026-11-10T11:30:00Z", f.catalogId, "QA-BATCH"))
+        }
+        f.repository().syncPending()
+        assertEquals(1, f.sent.size)
+        assertEquals("conflict", f.store.batchRows.single().status)
+        assertEquals(f.v2, f.store.arrivalRows.single().rowVersion)
+        assertEquals("pending", f.store.arrivalRows.single().status)
+        assertEquals("conflict", f.store.departureRows.single().status)
+        assertEquals("conflict", f.store.serviceRows.single().status)
+        assertEquals(f.v1, f.store.serviceRows.single().rowVersion)
+        assertEquals(service.inputJson, f.store.serviceRows.single().inputJson)
+    }
+
+    @Test fun rejectedOlderAtaAttemptCannotSilentlyApproveANewerLocalRevision() = runBlocking {
+        val f = Fixture()
+        val save = f.repository()
+        save.save { f.store.arrivals.put(f.arrival()); f.store.services.put(f.service()) }
+        f.online = true
+        f.sendFailure = IOException("Unknown outcome")
+        assertTrue(save.syncPending())
+        val newer = SaveFlightArrivalRequest(f.time, f.catalogId, "QA-NEW", remarks = "Updated offline")
+        f.arrivalRepository(save).save(f.live, newer)
+        f.sendFailure = ApiException(400, "ATA must be within 23 hours before or after STA.")
+        assertFalse(f.repository().syncPending())
+        assertEquals(2, f.sent.size)
+        assertEquals(f.sent.first(), f.sent.last())
+        assertEquals(newer, f.json.decodeFromString<SaveFlightArrivalRequest>(f.store.arrivalRows.single().inputJson))
+        assertEquals("failed", f.store.arrivalRows.single().status)
+        assertEquals("failed", f.store.serviceRows.single().status)
+    }
+
+    @Test fun unrelatedRejectionKeepsAllSectionsInReviewAndMissingActualReplacementRollsBack() = runBlocking {
+        val f = Fixture()
+        val save = f.repository()
+        f.files["signature"] = f.png
+        save.save { f.store.arrivals.put(f.arrival()); f.store.departures.put(f.departure("signature")) }
+        f.online = true
+        f.sendFailure = ApiException(400, "A service must start after ATA.")
+        save.syncPending()
+        val before = f.store.snapshot()
+        assertEquals("failed", before.arrivals.single().status)
+        assertEquals("failed", before.departures.single().status)
+        for (target in listOf(FlightOperationReviewTarget("arrival", changeId = before.arrivals.single().changeId),
+            FlightOperationReviewTarget("departure", changeId = before.departures.single().changeId))) {
+            try {
+                save.saveReviewed(f.live, target) { }
+                fail("A review must replace the saved actual or preserve its previous input")
+            } catch (_: IllegalStateException) { }
+            assertEquals(before, f.store.snapshot())
+            assertEquals(setOf("signature"), f.files.keys)
+        }
+    }
+
+    @Test fun cannotDiscardTheOnlyArrivalWhileSavedWorkDependsOnIt() = runBlocking {
+        val f = Fixture()
+        val save = f.repository()
+        save.save { f.store.arrivals.put(f.arrival()); f.store.services.put(f.service()); f.store.departures.put(f.departure()) }
+        f.online = true
+        f.sendFailure = ApiException(400, "ATA must be within 6 hours before or after STA.")
+        save.syncPending()
+        val before = f.store.snapshot()
+        val target = FlightOperationReviewTarget("arrival", changeId = before.arrivals.single().changeId)
+        try {
+            f.repository().discardReviewed(f.flightId, target)
+            fail("Discarding only the required arrival would strand the saved work")
+        } catch (_: IllegalStateException) { }
+        assertEquals(before, f.store.snapshot())
+    }
+
+    @Test fun reenteringAMissingArrivalKeepsTheFailedServiceAndDepartureUntilReviewed() = runBlocking {
+        val f = Fixture()
+        val save = f.repository()
+        f.store.services.put(f.service().copy(status = "failed"))
+        f.store.departures.put(f.departure().copy(status = "failed"))
+        save.adoptLegacyPending()
+        val service = f.store.serviceRows.single()
+        val departure = f.store.departureRows.single()
+        val corrected = SaveFlightArrivalRequest(Instant.parse(f.time).minusSeconds(11 * 3600L).toString(), f.catalogId, "QA-NEW")
+
+        save.save { f.arrivalRepository(save).save(f.live, corrected) }
+
+        val retained = f.decode(f.store.batchRows.single().inputJson)
+        assertEquals(corrected, f.json.decodeFromString<SaveFlightArrivalRequest>(checkNotNull(retained.arrival).inputJson))
+        assertEquals("pending", retained.arrival.status)
+        assertEquals(service, retained.services.single())
+        assertEquals(departure, retained.departure)
+        f.online = true
+        save.syncPending()
+        assertTrue(f.sent.isEmpty())
+    }
+
     @Test fun reviewDiscardRemovesOnlyTheExactMemberAndItsUnsharedFilesKeepingSiblingIntentHeld() = runBlocking {
         val f = Fixture()
         f.files["service-file"] = "%PDF-service".toByteArray()

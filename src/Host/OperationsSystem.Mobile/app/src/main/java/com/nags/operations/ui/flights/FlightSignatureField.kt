@@ -128,6 +128,13 @@ internal fun FlightSignatureField(value: String, hasSavedSignature: Boolean = fa
     }
 }
 
+@Composable
+internal fun ReviewSignatureInk(value: String, modifier: Modifier) {
+    val ink = remember(value) { readSignature(value) }
+    val color = MaterialTheme.colorScheme.onSurface
+    Canvas(modifier) { drawSignature(ink.strokes, ink.aspectRatio, color, 1.dp.toPx()) }
+}
+
 private val SignatureSessionSaver = Saver<SignatureEditSession, String>(
     save = { Json.encodeToString(it) }, restore = { Json.decodeFromString<SignatureEditSession>(it) })
 

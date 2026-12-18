@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rtr_review_title">Review return #%1$d</string>
+    <string name="rtr_review_loading">Loading return #%1$d…</string>
+    <string name="rtr_review_failed">Couldn’t load return #%1$d</string>
+    <string name="rtr_review_retry">Your saved work is still on this device. Try loading the return again.</string>
+    <string name="rtr_review_locked">Return #%1$d is read only</string>
+    <string name="rtr_review_changed">Return #%1$d changed online</string>
+    <string name="rtr_review_not_synced">Return #%1$d couldn’t sync</string>
+    <string name="rtr_review_arrival_note">Return note</string>
+    <string name="rtr_review_departure_note">Dep. note</string>
+    <string name="rtr_review_new_signature">New signature</string>
+    <string name="rtr_review_discard">This removes the local changes to return #%1$d, including its work and media. Online records stay unchanged.</string>
+</resources>

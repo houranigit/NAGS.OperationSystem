@@ -13,6 +13,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +67,7 @@ import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
 import com.nags.operations.data.db.entities.FlightServicePendingEntity
 import com.nags.operations.data.departureEditable
 import com.nags.operations.data.departureOverlapsFirstReturn
+import com.nags.operations.data.isArrivalWindowRejection
 import com.nags.operations.data.mergeArrivalReview
 import com.nags.operations.data.mergeDepartureReview
 import com.nags.operations.data.requiresArrivalRemarks
@@ -189,6 +194,13 @@ private fun FlightDepartureSubmission.AttributionNote(zone: ZoneId, currentStaff
         updatedAtUtc = updatedAtUtc, savedLocally = id.isBlank())
 }
 
+// A review source contains only locally supplied values. Without a matching record to merge
+// into, show the complete saved input. The repository still tracks sparse origins separately.
+internal inline fun <reified T> actualEditorInput(saved: String, source: String?, mergeWithOnline: Boolean): T? {
+    val raw = if (mergeWithOnline) source ?: saved else saved
+    return runCatching { Json.decodeFromString<T>(raw) }.getOrNull()
+}
+
 /** A correction saves only this explicit target; the parent work draft remains mounted underneath. */
 @Composable
 internal fun FlightSubmissionUpdateForm(
@@ -206,6 +218,8 @@ internal fun FlightSubmissionUpdateForm(
     onClose: () -> Unit,
     reviewMode: Boolean = false,
     cachedReview: Boolean = false,
+    reviewBatch: com.nags.operations.ui.sync.SavedBatch? = null,
+    arrivalTimes: ArrivalReviewTimes? = null,
     currentApprovalLocked: Boolean = flight.isApprovalLocked,
     onSaveReviewed: suspend (FlightDetail, FlightOperationReviewTarget, suspend () -> Unit) -> Unit = { _, _, _ -> error("Review saving is unavailable.") },
     onDiscardReviewed: suspend (FlightOperationReviewTarget) -> Unit = { error("Review discard is unavailable.") },
@@ -215,11 +229,13 @@ internal fun FlightSubmissionUpdateForm(
 ) {
     val arrival = if (submissionId.isBlank()) flight.visibleArrival() else flight.arrivalSubmissions.firstOrNull { it.id.equals(submissionId, true) }
     val departure = if (submissionId.isBlank()) flight.visibleDeparture() else flight.departureSubmissions.firstOrNull { it.id.equals(submissionId, true) }
-    val arrivalInput = remember(pendingArrival?.inputJson, pendingArrival?.reviewSourceInputJson) { pendingArrival?.let {
-        runCatching { Json.decodeFromString<SaveFlightArrivalRequest>(if (reviewMode || it.status != "pending") it.reviewSourceInputJson ?: it.inputJson else it.inputJson) }.getOrNull()
+    val arrivalInput = remember(pendingArrival, arrival, reviewMode, submissionId) { pendingArrival?.let {
+        actualEditorInput<SaveFlightArrivalRequest>(it.inputJson, it.reviewSourceInputJson,
+            mergeWithOnline = arrival != null && (reviewMode || it.status != "pending"))
     }?.takeIf { reviewMode || it.targetSubmissionId.orEmpty().equals(submissionId, true) } }
-    val departureInput = remember(pendingDeparture?.inputJson, pendingDeparture?.reviewSourceInputJson) { pendingDeparture?.let {
-        runCatching { Json.decodeFromString<SaveFlightDepartureRequest>(if (reviewMode || it.status != "pending") it.reviewSourceInputJson ?: it.inputJson else it.inputJson) }.getOrNull()
+    val departureInput = remember(pendingDeparture, departure, reviewMode, submissionId) { pendingDeparture?.let {
+        actualEditorInput<SaveFlightDepartureRequest>(it.inputJson, it.reviewSourceInputJson,
+            mergeWithOnline = departure != null && (reviewMode || it.status != "pending"))
     }?.takeIf { reviewMode || it.targetSubmissionId.orEmpty().equals(submissionId, true) } }
     val arrivalPending = pendingArrival?.takeIf { arrivalInput != null }
     val departurePending = pendingDeparture?.takeIf { departureInput != null }
@@ -301,7 +317,16 @@ internal fun FlightSubmissionUpdateForm(
     val eligible = if (isArrival) {
         if (submissionId.isBlank()) reviewed.arrivalEditable() else reviewed.canUpdateArrivalSubmission(submissionId)
     } else if (submissionId.isBlank()) reviewed.departureEditable() else reviewed.canUpdateDepartureSubmission(submissionId)
-    val enabled = eligible && !saving && !currentApprovalLocked
+    val section = if (isArrival) "arrival" else "departure"
+    val batch = reviewBatch?.takeIf {
+        reviewing && reviewCardChangeId != null && reviewCardChangeId == pendingChangeId &&
+            it.revisions[section] == reviewCardChangeId
+    }
+    val unconfirmed = batch?.unconfirmed == true
+    val checkArrivalTime = isArrival && reviewing && !localDiscarded && arrivalPending?.error.isArrivalWindowRejection()
+    val arrivalRequiredByWork = isArrival && pendingStatus == "failed" && arrivalPending?.reviewedArrivalJson in listOf(null, "null") &&
+        (batch?.revisions.orEmpty().size > 1 || pendingDeparture != null || pendingServices.isNotEmpty())
+    val enabled = eligible && !saving && !currentApprovalLocked && !unconfirmed
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var confirmCanceled by rememberSaveable { mutableStateOf(false) }
@@ -314,7 +339,8 @@ internal fun FlightSubmissionUpdateForm(
             if (!validationState.revealFirstError()) validationState.revealTarget("submission-save-error")
         }
     }
-    val errors = if (attempted && isArrival) arrivalValue().validationErrors(reviewed.rowVersion, reviewed.scheduledArrivalUtc) else emptySet()
+    val errors = if (isArrival && (attempted || checkArrivalTime))
+        arrivalValue().validationErrors(reviewed.rowVersion, reviewed.scheduledArrivalUtc) else emptySet()
     val aircraftAvailable = aircraftTypes.any { it.id.equals(aircraftId, true) }
     val requiredRemarksMissing = isArrival && reviewed.requiresArrivalRemarks() && remarks.isBlank()
     var savedPreview by remember { mutableStateOf<ByteArray?>(null) }
@@ -395,10 +421,47 @@ internal fun FlightSubmissionUpdateForm(
             finally { saving = false }
         }
     }
-    val title = if (reviewing) stringResource(R.string.flight_review_action) else stringResource(if (isArrival) R.string.flight_submission_update_arrival else R.string.flight_submission_update_departure)
+    fun discard(changeId: String) {
+        saving = true; saveError = null
+        scope.launch {
+            try {
+                onDiscardReviewed(FlightOperationReviewTarget(if (isArrival) "arrival" else "departure", changeId = changeId))
+                localDiscarded = true; localApplied = false; applyLocalSignature = false; signature = ""; signedAt = null
+                val onlineArrival = reviewed.arrivalSubmissions.firstOrNull { it.id == submissionId } ?: reviewed.visibleArrival()
+                val onlineDeparture = reviewed.departureSubmissions.firstOrNull { it.id == submissionId } ?: reviewed.visibleDeparture()
+                originalTime = if (isArrival) onlineArrival?.ata.orEmpty() else onlineDeparture?.atd.orEmpty()
+                time = originalTime.takeIf(String::isNotBlank)?.let { operationLocalTime(it, zone) }.orEmpty()
+                aircraftId = onlineArrival?.aircraftTypeId.orEmpty(); tail = onlineArrival?.aircraftTailNumber.orEmpty()
+                reference = onlineArrival?.customerWorkReferenceNumber.orEmpty()
+                remarks = if (isArrival) onlineArrival?.remarks.orEmpty() else onlineDeparture?.remarks.orEmpty()
+                baseline = if (isArrival) Json.encodeToString(arrivalValue()) else Json.encodeToString(departureValue())
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { saveError = error.userMessage(); validationRequest++ }
+            finally { saving = false }
+        }
+
+    }
+    val cached = cachedReview || flight.fromCache
+    val locked = !eligible || currentApprovalLocked || unconfirmed
+    val done = reviewing && (localDiscarded && !changed || locked)
+    val title = when {
+        reviewing -> stringResource(if (isArrival) R.string.review_arrival else R.string.review_departure)
+        else -> stringResource(if (isArrival) R.string.flight_submission_update_arrival else R.string.flight_submission_update_departure)
+    }
+    val bar = if (!reviewing) null else FlightReviewBar(title,
+        action = stringResource(when {
+            done -> if (locked && !localDiscarded) R.string.review_back_flight else R.string.review_done
+            isArrival -> R.string.review_save_arrival
+            else -> R.string.review_save_departure
+        }),
+        hint = if (!done && cached) stringResource(R.string.review_offline_save_hint) else null,
+        tone = if (done) ReviewTone.Neutral else ReviewTone.Success,
+        onDiscard = if (!localDiscarded && !unconfirmed && !arrivalRequiredByWork && reviewCardChangeId != null)
+            ({ discard(reviewCardChangeId) }) else null)
     FlightRecordingFormScaffold(flight, title, stringResource(R.string.flight_submission_save), loadCustomerLogo,
-        onRequestClose = close, saveEnabled = enabled && (changed || localApplied || reviewing && !localDiscarded || reviewedChangeId != null), saveLoading = saving,
-        onSave = { save(false) }, compact = true, validationState = validationState, identityContent = {},
+        onRequestClose = close, saveEnabled = done || enabled && (changed || localApplied || reviewing && !localDiscarded || reviewedChangeId != null),
+        saveLoading = saving, onSave = { if (done) close() else save(false) }, compact = true, validationState = validationState,
+        identityContent = {}, review = bar,
         navigationIcon = Icons.AutoMirrored.Filled.ArrowBack, navigationDescription = stringResource(R.string.account_back), headerTitle = title) {
         saveError?.let { InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("submission-save-error"), kind = InlineNoticeKind.Error) }
         if (needsReview && !reviewing) {
@@ -419,24 +482,92 @@ internal fun FlightSubmissionUpdateForm(
                 }
             }) { Text(stringResource(if (isArrival) R.string.arrival_reload_review else R.string.departure_reload_review)) }
         }
+        val selected = aircraftTypes.firstOrNull { it.id.equals(aircraftId, true) }?.model
+            ?: arrival?.takeIf { it.aircraftTypeId.equals(aircraftId, true) }?.aircraftTypeModel.orEmpty()
         if (reviewing) {
-            FlightReviewOnlineHeading(cachedReview || flight.fromCache)
-            if (isArrival && arrival != null) {
-                FlightSavedDetailsCard { FlightArrivalSummary(arrival, zone) }
-                arrival.AttributionNote(zone, flight.currentStaffMemberId)
-            } else if (!isArrival && departure != null) {
-                FlightSavedDetailsCard { FlightDepartureSummary(departure, zone, onlineSignaturePreview) }
-                departure.AttributionNote(zone, flight.currentStaffMemberId)
-            } else Text(stringResource(R.string.flight_review_empty_online), Modifier.padding(horizontal = 14.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!localDiscarded) FlightReviewLocalHeading()
-        }
-        FlightFormSectionTitle(stringResource(if (isArrival) R.string.operations_arrival else R.string.operations_departure))
+            val online = if (isArrival) arrival != null else departure != null
+            val savedAt = if (isArrival) arrivalPending?.savedAtUtc else departurePending?.savedAtUtc
+            if (localDiscarded) FlightReviewDiscarded(online)
+            else {
+                if (cached) FlightReviewOffline(online)
+                if (batch != null && !unconfirmed && !checkArrivalTime && batch.revisions.size > 1) {
+                    FlightReviewStrip(stringResource(R.string.hub_saved_together),
+                        stringResource(R.string.hub_combined_hint), ReviewTone.Neutral)
+                }
+                val canceled = reviewed.cancellationSubmissions.any {
+                    !it.submittedByEmployee.staffMemberId.equals(reviewed.currentStaffMemberId, true)
+                }
+                when {
+                    unconfirmed -> FlightReviewIntro(stringResource(R.string.review_unconfirmed),
+                        stringResource(R.string.review_unconfirmed_hint), Icons.Outlined.Lock, ReviewTone.Danger)
+                    locked -> FlightReviewIntro(stringResource(if (currentApprovalLocked) R.string.review_approval else R.string.review_no_edit),
+                        stringResource(if (currentApprovalLocked) R.string.review_approval_hint else R.string.review_no_edit_hint),
+                        Icons.Outlined.Lock, ReviewTone.Danger)
+                    canceled -> FlightReviewIntro(stringResource(R.string.review_actual_canceled),
+                        stringResource(R.string.review_actual_check), Icons.Outlined.WarningAmber)
+                    checkArrivalTime -> FlightReviewIntro(stringResource(R.string.review_check_time),
+                        stringResource(R.string.review_keep_details), Icons.Outlined.WarningAmber)
+                    departureMissingArrival -> FlightReviewIntro(stringResource(R.string.review_missing_arrival),
+                        stringResource(R.string.review_arrival_first_hint), Icons.Outlined.WarningAmber)
+                    pendingStatus == "failed" && (isArrival || !departurePending?.error.isArrivalWindowRejection()) ->
+                        FlightReviewIntro(stringResource(if (isArrival) R.string.review_arrival_row else R.string.review_departure_row),
+                        (if (isArrival) arrivalPending?.error else departurePending?.error)?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.review_check_details), Icons.Outlined.WarningAmber)
+                    !online -> FlightReviewIntro(stringResource(R.string.review_no_online),
+                        stringResource(R.string.review_check_details), Icons.Outlined.PhoneAndroid, ReviewTone.Info)
+                    else -> {
+                        val updateName = if (isArrival) arrival?.updatedByDisplayName else departure?.updatedByDisplayName
+                        val name = if (!updateName.isNullOrBlank()) flightAttributionName(updateName,
+                            if (isArrival) arrival?.updatedByUserId else departure?.updatedByUserId)
+                        else if (isArrival) arrival?.let { flightAttributionName(it.createdByDisplayName ?: it.submittedByEmployee.fullName,
+                            it.createdByUserId, it.submittedByEmployee.staffMemberId, flight.currentStaffMemberId) }
+                        else departure?.let { flightAttributionName(it.createdByDisplayName ?: it.submittedByEmployee.fullName,
+                            it.createdByUserId, it.submittedByEmployee.staffMemberId, flight.currentStaffMemberId) }
+                        val updated = !updateName.isNullOrBlank()
+                        val at = if (updated) { if (isArrival) arrival?.updatedAtUtc else departure?.updatedAtUtc }
+                            else if (isArrival) arrival?.createdAtUtc else departure?.createdAtUtc
+                        FlightReviewIntro(stringResource(if (isArrival) R.string.review_arrival_changed else R.string.review_departure_changed),
+                            reviewAttribution(name, at, zone, updated), Icons.Outlined.SwapHoriz)
+                    }
+                }
+                if (isArrival && arrivalTimes != null) ArrivalReviewContext(arrivalTimes, zone, missing = false)
+                if (online) {
+                    val oldTime = if (isArrival) arrival?.ata else departure?.atd
+                    val fields = buildList {
+                        add(reviewActualTime(stringResource(if (isArrival) R.string.operations_arrival else R.string.operations_departure),
+                            oldTime, inputTime, zone))
+                        if (isArrival) {
+                            add(ReviewDifference(stringResource(R.string.arrival_aircraft), arrival?.aircraftTypeModel, selected))
+                            add(ReviewDifference(stringResource(R.string.review_tail), arrival?.aircraftTailNumber, tail))
+                            add(ReviewDifference(stringResource(R.string.arrival_reference), arrival?.customerWorkReferenceNumber, reference))
+                        } else if (applyLocalSignature || signature.isNotBlank()) {
+                            add(ReviewDifference(stringResource(R.string.review_signature),
+                                stringResource(R.string.actual_signed).takeIf { departure?.hasSignature == true },
+                                stringResource(R.string.actual_signed), onlineSignaturePreview, savedPreview.takeIf { applyLocalSignature }, signature))
+                        }
+                        add(ReviewDifference(stringResource(R.string.review_remarks),
+                            if (isArrival) arrival?.remarks else departure?.remarks, remarks))
+                    }
+                    FlightReviewComparison(fields, cached) {
+                        if (isArrival && arrival != null) {
+                            FlightSavedDetailsCard { FlightArrivalSummary(arrival, zone) }
+                            arrival.AttributionNote(zone, flight.currentStaffMemberId)
+                        } else if (!isArrival && departure != null) {
+                            FlightSavedDetailsCard { FlightDepartureSummary(departure, zone, onlineSignaturePreview) }
+                            departure.AttributionNote(zone, flight.currentStaffMemberId)
+                        }
+                    }
+                }
+            }
+            FlightReviewLocalHeading(savedAt, zone, changed, locked, localDiscarded)
+        } else FlightFormSectionTitle(stringResource(if (isArrival) R.string.operations_arrival else R.string.operations_departure))
         FlightFormFieldGroup {
             Column {
                 FlightFormDateTimeField(time, stringResource(if (isArrival) R.string.operations_actual_arrival else R.string.operations_actual_departure),
                     stringResource(if (isArrival) R.string.arrival_choose_ata else R.string.operations_choose_atd), enabled = enabled,
-                    errorMessage = if (attempted) when {
+                    hint = if (checkArrivalTime && !locked && time == operationLocalTime(initialTime, zone))
+                        stringResource(R.string.review_check_time) else null,
+                    errorMessage = if (attempted || checkArrivalTime) when {
                         inputTime.isBlank() || ArrivalInputError.AtaRequired in errors -> stringResource(if (isArrival) R.string.arrival_ata_required else R.string.departure_atd_required)
                         ArrivalInputError.AtaOutsideSchedule in errors -> stringResource(R.string.arrival_ata_outside_schedule)
                         departureMissingArrival -> stringResource(R.string.flight_arrival_before_work)
@@ -447,8 +578,6 @@ internal fun FlightSubmissionUpdateForm(
                     onClick = { picker = "time" })
                 FlightFormDivider()
                 if (isArrival) {
-                    val selected = aircraftTypes.firstOrNull { it.id.equals(aircraftId, true) }?.model
-                        ?: arrival?.takeIf { it.aircraftTypeId.equals(aircraftId, true) }?.aircraftTypeModel.orEmpty()
                     FlightFormChoiceRow(stringResource(R.string.arrival_aircraft), selected.ifBlank { stringResource(R.string.flight_form_required_field) },
                         stringResource(R.string.arrival_aircraft_type), isPlaceholder = selected.isBlank(), enabled = enabled,
                         errorMessage = if (attempted && !aircraftAvailable) stringResource(R.string.arrival_aircraft_unavailable) else null,
@@ -469,10 +598,7 @@ internal fun FlightSubmissionUpdateForm(
                 }
             }
         }
-        if (reviewing) {
-            val savedAt = if (isArrival) arrivalPending?.savedAtUtc else departurePending?.savedAtUtc
-            if (!localDiscarded && savedAt != null) FlightSubmissionNote("", savedAt, zone, savedLocally = true)
-        } else {
+        if (!reviewing) {
             // Follow an acknowledgment for the caption without rebasing the editable snapshot.
             val source = latestFlight.takeIf { it.id == flight.id } ?: flight
             fun matches(id: String, staffId: String) = if (submissionId.isBlank())
@@ -490,27 +616,6 @@ internal fun FlightSubmissionUpdateForm(
         if (isArrival && reviewed.requiresArrivalRemarks()) Text(stringResource(R.string.flight_unknown_customer_arrival_remarks),
             Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (reviewing && !localDiscarded && reviewCardChangeId != null) {
-            FlightReviewActions(!saving, onDiscard = {
-                saving = true; saveError = null
-                scope.launch {
-                    try {
-                        onDiscardReviewed(FlightOperationReviewTarget(if (isArrival) "arrival" else "departure", changeId = reviewCardChangeId))
-                        localDiscarded = true; localApplied = false; applyLocalSignature = false; signature = ""; signedAt = null
-                        val onlineArrival = reviewed.arrivalSubmissions.firstOrNull { it.id == submissionId } ?: reviewed.visibleArrival()
-                        val onlineDeparture = reviewed.departureSubmissions.firstOrNull { it.id == submissionId } ?: reviewed.visibleDeparture()
-                        originalTime = if (isArrival) onlineArrival?.ata.orEmpty() else onlineDeparture?.atd.orEmpty()
-                        time = originalTime.takeIf(String::isNotBlank)?.let { operationLocalTime(it, zone) }.orEmpty()
-                        aircraftId = onlineArrival?.aircraftTypeId.orEmpty(); tail = onlineArrival?.aircraftTailNumber.orEmpty()
-                        reference = onlineArrival?.customerWorkReferenceNumber.orEmpty()
-                        remarks = if (isArrival) onlineArrival?.remarks.orEmpty() else onlineDeparture?.remarks.orEmpty()
-                        baseline = if (isArrival) Json.encodeToString(arrivalValue()) else Json.encodeToString(departureValue())
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) { saveError = error.userMessage(); validationRequest++ }
-                    finally { saving = false }
-                }
-            })
-        }
         if (ArrivalInputError.VersionRequired in errors) FlightFormValidation(stringResource(R.string.arrival_reload_required)) {}
     }
     if (picker == "time") {
@@ -528,6 +633,13 @@ internal fun FlightSubmissionUpdateForm(
     if (picker == "signature") FlightSignatureSheet(signature, reviewedDeparture?.hasSignature == true || applyLocalSignature, savedPreview, previewLoading, onRetry = { previewRetry++ },
         onValueChange = { signature = it; applyLocalSignature = false; signedAt = if (it.isBlank()) null else Instant.now().toString() }, onDismiss = { picker = null })
     if (confirmDiscard) FlightFormDiscardDialog(stringResource(R.string.operations_discard_title), onDismiss = { confirmDiscard = false }, onDiscard = onClose)
-    if (confirmCanceled) FlightSubmissionConfirmation(stringResource(R.string.submission_canceled_warning_title), stringResource(R.string.submission_canceled_warning),
-        stringResource(R.string.submission_save_anyway), onConfirm = { confirmCanceled = false; save(true) }, onDismiss = { confirmCanceled = false })
+    if (confirmCanceled) {
+        val warningTitle = stringResource(R.string.submission_canceled_warning_title)
+        val message = stringResource(R.string.submission_canceled_warning)
+        val action = stringResource(R.string.submission_save_anyway)
+        val confirm = { confirmCanceled = false; save(true) }
+        val dismiss = { confirmCanceled = false }
+        if (reviewing) ReviewConfirmation(warningTitle, message, action, confirm, dismiss)
+        else FlightSubmissionConfirmation(warningTitle, message, action, onConfirm = confirm, onDismiss = dismiss)
+    }
 }

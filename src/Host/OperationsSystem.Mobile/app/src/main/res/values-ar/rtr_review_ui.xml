@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rtr_review_title">مراجعة العودة رقم %1$d</string>
+    <string name="rtr_review_loading">جارٍ تحميل العودة رقم %1$d…</string>
+    <string name="rtr_review_failed">تعذّر تحميل العودة رقم %1$d</string>
+    <string name="rtr_review_retry">ما زال عملك محفوظًا على هذا الجهاز. حاول تحميل العودة مجددًا.</string>
+    <string name="rtr_review_locked">العودة رقم %1$d للقراءة فقط</string>
+    <string name="rtr_review_changed">تغيّرت العودة رقم %1$d على الخادم</string>
+    <string name="rtr_review_not_synced">تعذّرت مزامنة العودة رقم %1$d</string>
+    <string name="rtr_review_arrival_note">ملاحظة العودة</string>
+    <string name="rtr_review_departure_note">ملاحظة المغادرة</string>
+    <string name="rtr_review_new_signature">توقيع جديد</string>
+    <string name="rtr_review_discard">سيؤدي ذلك إلى حذف التغييرات المحلية للعودة رقم %1$d، بما فيها الأعمال والوسائط. ستبقى سجلات الخادم دون تغيير.</string>
+</resources>

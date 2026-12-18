@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import com.nags.operations.ui.sync.savedBatch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -173,6 +175,7 @@ class FlightsViewModel internal constructor(
     private val readCachedPage: suspend (FlightCategory, Int, Int, String?) -> FlightPage? = { _, _, _, _ -> null },
     private val readCachedFlight: suspend (String) -> FlightDetail? = { null },
     val pendingFlightResources: Flow<List<com.nags.operations.data.PendingFlightResources>> = flowOf(emptyList()),
+    private val operationBatches: Flow<List<com.nags.operations.data.db.entities.FlightOperationsBatchEntity>> = flowOf(emptyList()),
     val operationTypes: suspend () -> List<OperationTypeOption> = { emptyList() },
     val stageFlightResources: suspend (FlightDetail, com.nags.operations.data.FlightResourceCollections, com.nags.operations.data.FlightResourceCollections) -> Unit =
         { _, _, _ -> error("Work order resources cannot be saved.") },
@@ -199,11 +202,13 @@ class FlightsViewModel internal constructor(
         loadPendingReturnToRampAttachment: suspend (String, String, String) -> String? = { _, _, _ -> null },
         sourceCachedPage: (suspend (Int, Int, String?) -> FlightPage?)? = null,
         pendingFlightResources: Flow<List<com.nags.operations.data.PendingFlightResources>> = flowOf(emptyList()),
+        operationBatches: Flow<List<com.nags.operations.data.db.entities.FlightOperationsBatchEntity>> = flowOf(emptyList()),
         operationTypes: suspend () -> List<OperationTypeOption> = { emptyList() },
         stageFlightResources: suspend (FlightDetail, com.nags.operations.data.FlightResourceCollections, com.nags.operations.data.FlightResourceCollections) -> Unit =
             { _, _, _ -> error("Work order resources cannot be saved.") },
     ) : this(
         pendingFlightResources = pendingFlightResources,
+        operationBatches = operationBatches,
         stageFlightResources = stageFlightResources,
         operationTypes = operationTypes,
         returnsToRamp = returnToRampRepository,
@@ -264,6 +269,9 @@ class FlightsViewModel internal constructor(
     suspend fun pendingReturnToRampAttachment(flightId: String, occurrenceId: String, attachmentId: String): String? =
         loadPendingReturnToRampAttachment(flightId, occurrenceId, attachmentId)
     suspend fun projectedReturnsToRamp(flight: FlightDetail): FlightDetail = returnsToRamp?.project(flight) ?: flight
+
+    internal fun reviewBatch(id: String) = operationBatches.map { rows -> rows.firstOrNull { it.flightId == id }?.savedBatch() }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     suspend fun reviewArrival(id: String): FlightDetail {
         check(online.value) { "Connect to reload the flight before reviewing saved input." }

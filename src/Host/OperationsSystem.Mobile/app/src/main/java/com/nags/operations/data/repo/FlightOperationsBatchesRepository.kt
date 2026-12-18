@@ -70,9 +70,14 @@ class FlightOperationsBatchesRepository(
     private fun decode(value: String) = json.decodeFromString<FlightOperationsBatchInput>(value)
 
     fun pendingResources(owner: String): Flow<List<PendingFlightResources>> = dao.observe(owner).map { rows ->
-        rows.mapNotNull { row -> decode(row.inputJson).resources?.let { change ->
-            PendingFlightResources(row.flightId, row.ownerSubject, row.changeId, change, row.status, row.error, row.attemptInputJson == null || row.attemptRejected)
-        } }
+        rows.mapNotNull { row ->
+            val input = decode(row.inputJson)
+            val change = input.resources ?: return@mapNotNull null
+            // A field error belongs to the arrival. There is no batch error to apply to resources.
+            val waiting = row.status == "failed" && row.error == null && input.arrival?.status == "failed"
+            PendingFlightResources(row.flightId, row.ownerSubject, row.changeId, change,
+                if (waiting) "pending" else row.status, row.error, row.attemptInputJson == null || row.attemptRejected)
+        }
     }
 
     suspend fun stageResources(flight: FlightDetail, desired: FlightResourceCollections, reviewed: FlightResourceCollections) {
@@ -163,6 +168,15 @@ class FlightOperationsBatchesRepository(
                         desired.arrival?.needsArrivalComparison == true || desired.departure?.needsDepartureComparison == true ||
                         desired.services.any { it.needsServiceComparison } || desired.tasks.any { it.needsTaskComparison }
                     if (versions.size == 1) desired = atVersion(desired, version)
+                    else if (allReviewed(desired)) {
+                        // A field correction against a newer flight cannot rebase its untouched siblings.
+                        val message = "The flight changed. Review the saved sections against the latest flight."
+                        desired = desired.copy(
+                            arrival = desired.arrival?.let { if (it.rowVersion == version) it else it.copy(status = "conflict", error = message) },
+                            departure = desired.departure?.let { if (it.rowVersion == version) it else it.copy(status = "conflict", error = message) },
+                            services = desired.services.map { if (it.rowVersion == version) it else it.copy(status = "conflict", error = message) },
+                            tasks = desired.tasks.map { if (it.rowVersion == version) it else it.copy(status = "conflict", error = message) })
+                    }
                     // Import/validate every selected file, including the aggregate limits, before the transaction publishes.
                     request(desired)
                     val held = versions.size != 1 || !allReviewed(desired)
@@ -219,7 +233,9 @@ class FlightOperationsBatchesRepository(
         when (target.kind) {
             "arrival" -> {
                 val before = checkNotNull(original.arrival)
-                val after = store.arrivals.rows(owner).firstOrNull { it.flightId == flight.id } ?: return
+                val after = checkNotNull(store.arrivals.rows(owner).firstOrNull { it.flightId == flight.id }) {
+                    "The arrival could not be saved. Your previous input is still available."
+                }
                 val saved = json.decodeFromString<SaveFlightArrivalRequest>(after.inputJson)
                 val source = if (target.useLocalSource) json.decodeFromString<SaveFlightArrivalRequest>(before.reviewSourceInputJson ?: before.inputJson)
                     else SaveFlightArrivalRequest("", "", "")
@@ -232,7 +248,9 @@ class FlightOperationsBatchesRepository(
             }
             "departure" -> {
                 val before = checkNotNull(original.departure)
-                val after = store.departures.rows(owner).firstOrNull { it.flightId == flight.id } ?: return
+                val after = checkNotNull(store.departures.rows(owner).firstOrNull { it.flightId == flight.id }) {
+                    "The departure could not be saved. Your previous input is still available."
+                }
                 val saved = json.decodeFromString<SaveFlightDepartureRequest>(after.inputJson)
                 val source = if (target.useLocalSource) json.decodeFromString<SaveFlightDepartureRequest>(before.reviewSourceInputJson ?: before.inputJson)
                     else SaveFlightDepartureRequest("")
@@ -322,10 +340,16 @@ class FlightOperationsBatchesRepository(
             val current = snapshots(owner)[flightId] ?: error("This local input is no longer available. Reopen the flight.")
             requireReviewTarget(current, target)
             requireResolved(owner, flightId, current)
+            val group = dao.rows(owner).firstOrNull { it.flightId == flightId }
+            val retained = group?.let { withoutMember(projectionStatuses(decode(it.inputJson), current), target) }
+            if (target.kind == "arrival" && current.arrival?.status == "failed" && current.arrival.reviewedArrivalJson in listOf(null, "null")) {
+                check(current.copy(arrival = null).isEmpty() && retained?.isEmpty() != false) {
+                    "Other saved work needs this arrival. Correct the arrival and save it."
+                }
+            }
             val removed = member(current, target)
             removeProjections(owner, removed)
-            dao.rows(owner).firstOrNull { it.flightId == flightId }?.let { group ->
-                val retained = withoutMember(projectionStatuses(decode(group.inputJson), current), target)
+            if (group != null && retained != null) {
                 if (retained.isEmpty()) dao.delete(owner, flightId)
                 else {
                     val versions = retained.versions().distinct()
@@ -688,8 +712,20 @@ class FlightOperationsBatchesRepository(
                 val message = if (transient) "Saved on this device. Waiting to sync; reconnect or sign in again." else error.userMessage()
                 store.transaction {
                     dao.rows(owner).firstOrNull { it.flightId == snapshot.flightId && it.changeId == snapshot.changeId }?.let {
-                        val retained = status(decode(it.inputJson), status, message)
-                        dao.put(it.copy(inputJson = json.encodeToString(retained), status = status, error = message, attemptRejected = it.attemptRejected || rejected))
+                        val input = decode(it.inputJson)
+                        val arrival = input.arrival
+                        // Scope a definitive rejection only to the exact submitted revision. A replay may
+                        // have a transient status message, but no fields, files or versions may differ.
+                        val arrivalOnly = rejected && error.isArrivalFieldRejection() &&
+                            arrival != null && allReviewed(input) && it.attemptRowVersion == it.rowVersion &&
+                            it.attemptInputJson?.let { raw ->
+                                raw == it.inputJson || status(decode(raw), "pending", null) == status(input, "pending", null)
+                            } == true
+                        val retained = if (arrivalOnly) status(input, "pending", null).copy(
+                            arrival = checkNotNull(arrival).copy(status = "failed", error = message))
+                        else status(input, status, message)
+                        dao.put(it.copy(inputJson = json.encodeToString(retained), status = status,
+                            error = if (arrivalOnly) null else message, attemptRejected = it.attemptRejected || rejected))
                         putProjections(retained)
                     }
                 }
@@ -778,6 +814,8 @@ class FlightOperationsBatchesRepository(
         val owner = currentOwner() ?: return false
         val row = dao.rows(owner).firstOrNull { it.flightId == id && (decode(it.inputJson).contains(kind, recordId) || it.attemptInputJson?.let { raw -> decode(raw).contains(kind, recordId) } == true) } ?: return false
         if ((row.attemptInputJson == null || row.attemptRejected) && !allReviewed(decode(row.inputJson))) {
+            // Retrying a held sibling cannot resolve the field error or remove its rejected snapshot.
+            if (row.attemptRejected && row.status == "failed" && row.error == null) return true
             dao.put(row.copy(status = "conflict", error = "Review or discard every remaining local section before synchronizing this Save.",
                 attemptInputJson = null, attemptRowVersion = null, attemptRejected = false))
             return true

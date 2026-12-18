@@ -8,6 +8,7 @@ import com.nags.operations.data.CatalogSyncStatus
 import com.nags.operations.data.FlightSyncStatus
 import com.nags.operations.data.PendingFlightResources
 import com.nags.operations.data.SharedCatalog
+import com.nags.operations.data.db.entities.FlightOperationsBatchEntity
 import com.nags.operations.data.network.NetworkMonitor
 import com.nags.operations.data.realtime.RealtimeChannelState
 import com.nags.operations.data.repo.SharedCatalogsRepository
@@ -56,6 +57,7 @@ class SyncCenterViewModel internal constructor(
     private val discardFlightResources: suspend (String) -> Unit = {},
     private val flightCache: FlightsRepository? = null,
     private val catalogCache: SharedCatalogsRepository? = null,
+    operationBatches: Flow<List<FlightOperationsBatchEntity>> = flowOf(emptyList()),
 ) : ViewModel() {
     constructor(
         catalogs: SharedCatalogsRepository,
@@ -76,6 +78,7 @@ class SyncCenterViewModel internal constructor(
         pendingFlightResources: Flow<List<PendingFlightResources>> = flowOf(emptyList()),
         retryFlightResources: suspend (String) -> Unit = {},
         discardFlightResources: suspend (String) -> Unit = {},
+        operationBatches: Flow<List<FlightOperationsBatchEntity>> = flowOf(emptyList()),
     ) : this(
         statuses = catalogs.observeStatus(),
         isSyncing = syncing,
@@ -94,6 +97,7 @@ class SyncCenterViewModel internal constructor(
         pendingFlightResources = pendingFlightResources,
         retryFlightResources = retryFlightResources, discardFlightResources = discardFlightResources,
         flightCache = flights, catalogCache = catalogs,
+        operationBatches = operationBatches,
     )
 
     private val scope = coroutineScope ?: viewModelScope
@@ -194,7 +198,10 @@ class SyncCenterViewModel internal constructor(
         (departures?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
         (returnsToRamp?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
         (cancellations?.changes ?: flowOf(emptyList())).map { rows -> rows.map { it.savedWork() } },
-    )) { groups -> groups.flatMap { it } }.flowOn(Dispatchers.Default)
+    )) { groups -> groups.flatMap { it } }
+        .combine(operationBatches.map { rows -> rows.associate { it.flightId to it.savedBatch() } }) { rows, batches ->
+            rows.map { row -> row.withBatch(batches[row.flightId]) }
+        }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), null)
 
     internal val serviceNames = (catalogCache?.servicesFlow() ?: flowOf(emptyList()))

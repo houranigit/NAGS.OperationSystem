@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_review_service">Review service</string>
+    <string name="work_review_task">Review task</string>
+    <string name="work_review_save_service">Save service</string>
+    <string name="work_review_save_task">Save task</string>
+    <string name="work_review_service_count">%1$d of %2$d services left to review</string>
+    <string name="work_review_task_count">%1$d of %2$d tasks left to review</string>
+    <string name="work_review_services_together">These services were saved together.</string>
+    <string name="work_review_tasks_together">These tasks were saved together.</string>
+    <string name="work_review_other_ready">The other entry is ready to sync.</string>
+    <string name="work_review_read_only">Review · Read only</string>
+    <string name="work_review_deletion_pending">Deletion needs review</string>
+    <string name="work_review_missing">Entry no longer available</string>
+    <string name="work_review_chapter">Chapter</string>
+    <string name="work_review_staff">Staff</string>
+    <string name="work_review_files">Files</string>
+    <string name="work_review_note">Note</string>
+    <string name="work_review_end_only">End times only</string>
+    <string name="work_review_end_only_hint">You can finish open periods. Other details are read-only.</string>
+    <string name="work_review_changed_end">End time changed online</string>
+    <string name="work_review_changed_end_hint">Keep the recorded end time to save your other changes.</string>
+    <string name="work_review_use_end">Use recorded end</string>
+    <string name="work_review_kept_end">Recorded end retained</string>
+    <string name="work_review_kept_end_hint">Your other changes are ready for review.</string>
+    <string name="work_review_discard">Discard the changes saved on this device for %1$s and any unsaved edits? Other entries and online records stay unchanged.</string>
+    <string name="work_review_delete_blocked">Deletion no longer allowed</string>
+    <string name="work_review_delete_blocked_hint">Undo the deletion to edit this entry, or discard the saved change.</string>
+    <string name="work_review_delete_title">Delete %1$s?</string>
+    <string name="work_review_delete_service_hint">Saving will remove this service from the work order.</string>
+    <string name="work_review_delete_task_hint">Saving will remove this task from the work order.</string>
+    <string name="work_review_remove_service">Remove service</string>
+    <string name="work_review_remove_task">Remove task</string>
+    <string name="work_review_delete_service">Delete service</string>
+    <string name="work_review_delete_task">Delete task</string>
+    <string name="work_review_confirm_delete">Saving applies your deletion to %1$s when it syncs.</string>
+    <string name="work_review_undo">Undo deletion</string>
+    <string name="work_review_restored">Deletion undone</string>
+    <string name="work_review_restored_hint">Review the entry before saving.</string>
+</resources>

@@ -1,9 +1,17 @@
 package com.nags.operations.ui.flights
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +35,7 @@ import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.data.*
 import com.nags.operations.data.db.entities.FlightServicePendingEntity
 import com.nags.operations.data.db.entities.FlightTaskPendingEntity
+import com.nags.operations.ui.sync.SavedBatch
 import com.nags.operations.ui.util.stationTimeZone
 import java.time.LocalDate
 import java.time.ZoneId
@@ -112,6 +121,8 @@ internal fun FlightWorkSubmissionUpdateForm(
     onSaveReviewed: suspend (FlightDetail, FlightOperationReviewTarget, suspend () -> Unit) -> Unit = { _, _, _ -> error("Review saving is unavailable.") },
     onDiscardReviewed: suspend (FlightOperationReviewTarget) -> Unit = { error("Review discard is unavailable.") },
     pendingServiceGraph: List<FlightServicePendingEntity> = emptyList(),
+    pendingTaskGraph: List<FlightTaskPendingEntity> = emptyList(),
+    reviewBatch: SavedBatch? = null,
 ) {
     val id = snapshot.recordId
     val isService = snapshot.isService
@@ -145,7 +156,25 @@ internal fun FlightWorkSubmissionUpdateForm(
         if (isService) Json.encodeToString(mergedReviewDraft.services.single().serviceInput(zone, initialStoredIds))
         else Json.encodeToString(mergedReviewDraft.tasks.single().taskInput(zone, initialStoredIds))
     }
-    val initialDraft = if (reviewing) { if (localDelete) FlightWorkDrafts() else mergedReviewDraft } else snapshot.drafts
+    // A deleted online record has nothing to merge with. Its read-only view needs the complete
+    // retained request, including its original names, rather than just the sparse changed fields.
+    val initialDraft = remember {
+        when {
+            !reviewing -> snapshot.drafts
+            localDelete -> FlightWorkDrafts()
+            isService && snapshot.flight.services.none { it.id == id } && pendingService?.reviewedRecord() != null -> {
+                val saved = initialServiceEditorDraft(snapshot.flight, catalogs, listOf(pendingService), null, zone)
+                    .services.firstOrNull { it.id == id }
+                saved?.let { FlightWorkDrafts(services = listOf(it)) } ?: mergedReviewDraft
+            }
+            !isService && snapshot.flight.tasks.none { it.id == id } && pendingTask?.reviewedRecord() != null -> {
+                val saved = initialTaskEditorDraft(snapshot.flight, catalogs, listOf(pendingTask), null, zone)
+                    .firstOrNull { it.id == id }
+                saved?.let { FlightWorkDrafts(tasks = listOf(it)) } ?: mergedReviewDraft
+            }
+            else -> mergedReviewDraft
+        }
+    }
 
     val initialFlight = remember {
         if (!reviewing && isService && pendingService != null) snapshot.flight.copy(rowVersion = pendingService.rowVersion,
@@ -171,6 +200,11 @@ internal fun FlightWorkSubmissionUpdateForm(
     var reviewedChangeId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingId = if (isService) pendingService?.changeId else pendingTask?.changeId
     val reviewCardChangeId = rememberSaveable { mutableStateOf(pendingId) }.value
+    val batch = reviewBatch?.takeIf {
+        reviewing && !localDiscarded && reviewCardChangeId != null && reviewCardChangeId == pendingId &&
+            it.revisions[if (isService) "service:$id" else "task:$id"] == reviewCardChangeId
+    }
+    val unconfirmed = batch?.unconfirmed == true
     val pendingStatus = if (isService) pendingService?.status else pendingTask?.status
     val needsReview = pendingStatus != null && pendingStatus != "pending" && reviewedChangeId != pendingId
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
@@ -192,9 +226,11 @@ internal fun FlightWorkSubmissionUpdateForm(
     val hasPublishedTarget = if (isService) serviceRecord != null else taskRecord != null
     val canAdd = if (isService) reviewed.canAddServices ?: reviewed.canSaveServices else reviewed.canAddTasks ?: reviewed.canSaveTasks
     val hasWriteCapability = if (hasPublishedTarget) canEdit || canSetEnd || canDelete else canAdd
-    val enabled = !saving && !missing && !reviewed.isApprovalLocked && !latestFlight.isApprovalLocked &&
+    val approvalLocked = reviewed.isApprovalLocked || latestFlight.isApprovalLocked
+    val editable = !unconfirmed && !missing && !approvalLocked &&
         !reviewed.hasCancellationSubmission && hasWriteCapability &&
         (if (isService) reviewed.canSaveServices else reviewed.canSaveTasks)
+    val enabled = editable && !saving
     val openPerformerIds = if (isService) serviceRecord?.performers.orEmpty().filter { it.endUtc == null }.map { it.id }.toSet()
         else taskRecord?.performers.orEmpty().filter { it.endUtc == null }.map { it.id }.toSet()
     val openResourceIds = mapOf(
@@ -337,19 +373,94 @@ internal fun FlightWorkSubmissionUpdateForm(
         }
     }
     val title = stringResource(when {
-        reviewing -> R.string.flight_review_action
+        reviewing -> if (isService) R.string.work_review_service else R.string.work_review_task
         completionOnly && isService -> R.string.flight_complete_service
         completionOnly -> R.string.flight_complete_task
         isService -> R.string.work_update_service_title
         else -> R.string.work_update_task_title
     })
+    val removed = if (isService) serviceValue == null else taskValue == null
+    val cached = snapshot.fromCache || snapshot.flight.fromCache
+    val savedAt = if (isService) pendingService?.savedAtUtc else pendingTask?.savedAtUtc
+    val displayed = if (removed) lastPresentDraft else draft
+    val workName = displayed.reviewName(snapshot.taskNumber)
+    var keptEnd by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val action = when {
+        !reviewing -> WorkReviewAction.Save
+        localDiscarded && !changed -> WorkReviewAction.Done
+        !editable -> WorkReviewAction.Back
+        removed && !canDelete -> WorkReviewAction.UndoDeletion
+        removed -> WorkReviewAction.Delete
+        !canSetEnd && hasPublishedTarget && (if (isService) serviceInput?.endUtc != serviceRecord?.input()?.endUtc
+            else taskInput?.endUtc != taskRecord?.input()?.endUtc) -> WorkReviewAction.UseRecordedEnd
+        else -> WorkReviewAction.Save
+    }
+    fun discardSaved() {
+        if (saving || reviewCardChangeId == null) return
+        saving = true; saveError = null
+        scope.launch {
+            try {
+                onDiscardReviewed(FlightOperationReviewTarget(if (isService) "service" else "task", id, reviewCardChangeId))
+                mediaSession.clear()
+                draft = onlineDisplayDraft; lastPresentDraft = draft; localApplied = false; localDiscarded = true
+                attempted = false
+                baseline = if (isService) serviceEditorFingerprint(draft.services, emptyList(), emptyList()) else taskEditorFingerprint(draft.tasks)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { saveError = error.userMessage(); validationRequest++ }
+            finally { saving = false }
+        }
+    }
+    fun undoDeletion() {
+        draft = lastPresentDraft
+        saveError = null
+    }
+    val reviewBar = if (!reviewing) null else FlightReviewBar(
+        title = title,
+        action = stringResource(when (action) {
+            WorkReviewAction.Done -> R.string.review_done
+            WorkReviewAction.Back -> R.string.review_back_flight
+            WorkReviewAction.UndoDeletion -> R.string.work_review_undo
+            WorkReviewAction.Delete -> if (isService) R.string.work_review_delete_service else R.string.work_review_delete_task
+            WorkReviewAction.UseRecordedEnd -> R.string.work_review_use_end
+            WorkReviewAction.Save -> if (isService) R.string.work_review_save_service else R.string.work_review_save_task
+        }),
+        icon = when (action) {
+            WorkReviewAction.Back -> Icons.AutoMirrored.Filled.ArrowBack
+            WorkReviewAction.UndoDeletion -> Icons.AutoMirrored.Outlined.Undo
+            WorkReviewAction.Delete -> Icons.Outlined.DeleteOutline
+            WorkReviewAction.UseRecordedEnd -> Icons.Outlined.Schedule
+            else -> Icons.Filled.Check
+        },
+        tone = when (action) {
+            WorkReviewAction.Done, WorkReviewAction.Back -> ReviewTone.Neutral
+            WorkReviewAction.Delete -> ReviewTone.Danger
+            else -> ReviewTone.Success
+        },
+        hint = if (cached && action == WorkReviewAction.Save) stringResource(R.string.review_offline_save_hint) else null,
+        onDiscard = if (!unconfirmed && !localDiscarded && reviewCardChangeId != null) ::discardSaved else null,
+        discardMessage = stringResource(R.string.work_review_discard, workName),
+    )
     FlightRecordingFormScaffold(reviewed, title, stringResource(R.string.work_update_save), loadCustomerLogo, close,
-        saveEnabled = enabled && (changed || localApplied || reviewing && !localDiscarded || reviewedChangeId != null), saveLoading = saving, onSave = { save() },
+        saveEnabled = !saving && (action == WorkReviewAction.Back || action == WorkReviewAction.Done ||
+            editable && (changed || localApplied || reviewing && !localDiscarded || reviewedChangeId != null)),
+        saveLoading = saving, review = reviewBar, onSave = {
+            when (action) {
+                WorkReviewAction.Done, WorkReviewAction.Back -> close()
+                WorkReviewAction.UndoDeletion -> undoDeletion()
+                WorkReviewAction.Delete -> confirmDelete = true
+                WorkReviewAction.UseRecordedEnd -> {
+                    changeDraft(draft.withRecordedEnd(onlineDraft))
+                    keptEnd = true; saveError = null
+                }
+                WorkReviewAction.Save -> save()
+            }
+        },
         compact = true, validationState = validation, identityContent = {}, navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
         navigationDescription = stringResource(R.string.account_back), headerTitle = title) {
         saveError?.let { InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("work-update-error"), kind = InlineNoticeKind.Error) }
-        if (missing) InlineNotice(stringResource(R.string.work_update_unavailable), kind = InlineNoticeKind.Warning)
-        else if (!hasWriteCapability) InlineNotice(stringResource(R.string.flight_work_no_longer_editable), kind = InlineNoticeKind.Warning)
+        if (!reviewing && missing) InlineNotice(stringResource(R.string.work_update_unavailable), kind = InlineNoticeKind.Warning)
+        else if (!reviewing && !hasWriteCapability) InlineNotice(stringResource(R.string.flight_work_no_longer_editable), kind = InlineNoticeKind.Warning)
         if (needsReview && !reviewing) {
             InlineNotice(stringResource(if (isService) R.string.service_sync_review else R.string.task_sync_review), kind = InlineNoticeKind.Warning)
             (if (isService) pendingService?.error else pendingTask?.error)?.let {
@@ -366,22 +477,67 @@ internal fun FlightWorkSubmissionUpdateForm(
             }) { Text(stringResource(if (isService) R.string.service_review else R.string.task_review)) }
         }
         if (reviewing) {
-            FlightReviewOnlineHeading(snapshot.fromCache || snapshot.flight.fromCache)
-            CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
-                val onlineMedia = rememberFlightComposerMedia(onlineAttachments) { }
-                onlineMedia.error?.let { InlineNotice(it, kind = InlineNoticeKind.Error) }
-                if (isService && serviceRecord != null) FlightSubmittedServiceCard(onlineDisplayDraft.services.single(),
-                    flightServiceRecordMetadata(reviewed, emptyList()).getValue(id), zone,
-                    staff = catalogs.stationStaff, currentStaffId = reviewed.currentStaffMemberId,
-                    attachmentContent = { FlightReadOnlyAttachmentRow(it, onlineMedia) })
-                else if (!isService && taskRecord != null) FlightSubmittedTaskCard(onlineDisplayDraft.tasks.single(), snapshot.taskNumber,
-                    flightTaskRecordMetadata(reviewed, emptyList()).getValue(id), zone,
-                    staff = catalogs.stationStaff, currentStaffId = reviewed.currentStaffMemberId,
-                    attachmentContent = { FlightReadOnlyAttachmentRow(it, onlineMedia) })
-                else Text(stringResource(R.string.flight_review_empty_online), Modifier.padding(horizontal = 14.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (localDiscarded) {
+                FlightReviewDiscarded(hasPublishedTarget)
+                if (!editable) return@FlightRecordingFormScaffold
+            } else {
+                if (cached) FlightReviewOffline(hasPublishedTarget)
+                val rejectedReason = (if (isService) pendingService?.error else pendingTask?.error)
+                    ?.takeIf { pendingStatus == "failed" && it.isNotBlank() && !it.isArrivalWindowRejection() }
+                val mixedSave = batch?.revisions?.keys?.any { !it.startsWith(if (isService) "service:" else "task:") } == true
+                if (batch != null && !unconfirmed && batch.revisions.size > 1) {
+                    val peers = if (isService) pendingServiceGraph.filter {
+                        it.flightId == reviewed.id && batch.revisions["service:${it.serviceRecordId}"] == it.changeId
+                    }.map { it.status } else pendingTaskGraph.filter {
+                        it.flightId == reviewed.id && batch.revisions["task:${it.taskRecordId}"] == it.changeId
+                    }.map { it.status }
+                    if (peers.size == batch.revisions.size) {
+                        val count = if (isService) R.string.work_review_service_count else R.string.work_review_task_count
+                        val remaining = peers.count { it != "pending" }
+                        val hint = when {
+                            peers.size == 2 && remaining == 1 -> R.string.work_review_other_ready
+                            isService -> R.string.work_review_services_together
+                            else -> R.string.work_review_tasks_together
+                        }
+                        FlightReviewStrip(stringResource(count, remaining, peers.size), stringResource(hint), ReviewTone.Neutral)
+                    } else FlightReviewStrip(stringResource(R.string.hub_saved_together),
+                        rejectedReason?.takeIf { mixedSave } ?: stringResource(R.string.hub_combined_hint), ReviewTone.Neutral)
+                }
+                val metadata = remember(reviewed, id, isService) {
+                    if (isService) flightServiceRecordMetadata(reviewed, emptyList())[id]
+                    else flightTaskRecordMetadata(reviewed, emptyList())[id]
+                }
+                when {
+                    unconfirmed -> FlightReviewIntro(stringResource(R.string.review_unconfirmed),
+                        stringResource(R.string.review_unconfirmed_hint), Icons.Outlined.Lock, ReviewTone.Danger)
+                    approvalLocked && !missing -> FlightReviewIntro(stringResource(R.string.review_approval),
+                        stringResource(R.string.review_approval_hint), Icons.Outlined.Lock, ReviewTone.Danger)
+                    else -> FlightWorkReviewIntro(workName, isService, (serviceValue?.period ?: taskValue?.period)?.end.isNullOrBlank(),
+                        action, metadata, zone, missing, completionOnly, localDelete && !removed, keptEnd,
+                        rejectedReason?.takeUnless { mixedSave })
+                }
+                CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
+                    if (removed && metadata != null) WorkReviewReadOnlyCard(onlineDisplayDraft, metadata, snapshot, catalogs, zone)
+                    else if (metadata != null) FlightReviewComparison(
+                        workReviewDifferences(onlineDisplayDraft, draft, reviewed.currentStaffMemberId), cached
+                    ) { WorkReviewReadOnlyCard(onlineDisplayDraft, metadata, snapshot, catalogs, zone) }
+                }
             }
-            if (!localDiscarded) FlightReviewLocalHeading()
+            if (removed) {
+                if (action == WorkReviewAction.Delete) TextButton(enabled = !saving, onClick = ::undoDeletion,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(16.dp))
+                    Text(stringResource(R.string.work_review_undo), Modifier.padding(start = 7.dp))
+                }
+                return@FlightRecordingFormScaffold
+            }
+            FlightReviewLocalHeading(savedAt, zone, changed, readOnly = !editable, discarded = localDiscarded)
+            if (!editable) {
+                CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
+                    WorkReviewReadOnlyCard(draft, null, snapshot, catalogs, zone)
+                }
+                return@FlightRecordingFormScaffold
+            }
         }
         errors["rowVersion"]?.let { FlightFormValidation(stringResource(it)) {} }
         CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
@@ -390,27 +546,33 @@ internal fun FlightWorkSubmissionUpdateForm(
                 canEdit = { canEdit }, canSetEnd = { canSetEnd }, canDelete = { canDelete },
                 canChangeService = { serviceRecord?.serviceSelectionEditable() != false }, errors = mapOf(id to errors),
                 defaultEmployee = defaultServiceEmployee(reviewed, catalogs), timeBounds = flightWorkTimeBounds(actualArrival, actualDeparture),
-                showHeading = false, showAdd = false, showRemoveControls = canDelete,
+                showHeading = false, showAdd = false, showRemoveControls = canDelete && !reviewing,
                 completionOnly = { completionOnly },
                 canCompletePerformerEnd = { _, performerId -> completionOnly && performerId in openPerformerIds })
             else FlightTaskSection(draft.tasks, catalogs, referenceYear, zone,
                 onChange = { update -> changeDraft(draft.copy(tasks = update(draft.tasks))) }, enabled = enabled,
                 canEdit = { canEdit }, canSetEnd = { canSetEnd }, canDelete = { canDelete }, canChangeType = { taskRecord?.canChangeType != false },
                 errors = mapOf(id to errors), defaultEmployee = defaultServiceEmployee(reviewed, catalogs), timeBounds = flightWorkTimeBounds(actualArrival, actualDeparture),
-                showHeading = false, showAdd = false, countOffset = snapshot.taskNumber - 1, showRemoveControls = canDelete,
+                showHeading = false, showAdd = false, countOffset = snapshot.taskNumber - 1, showRemoveControls = canDelete && !reviewing,
                 completionOnly = { completionOnly },
                 canCompletePerformerEnd = { _, performerId -> completionOnly && performerId in openPerformerIds },
                 canCompleteResourceEnd = { _, kind, usageId -> completionOnly && usageId in openResourceIds[kind].orEmpty() })
         }
-        if (serviceValue == null && isService || taskValue == null && !isService) {
+        if (removed) {
             Text(stringResource(if (isService) R.string.work_delete_service_on_save else R.string.work_delete_task_on_save),
                 Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(enabled = !saving, onClick = { draft = lastPresentDraft }) { Text(stringResource(R.string.operations_signature_undo)) }
         }
 
         if (reviewing) {
-            val savedAt = if (isService) pendingService?.savedAtUtc else pendingTask?.savedAtUtc
-            if (!localDiscarded && savedAt != null) FlightSubmissionNote("", savedAt, zone, savedLocally = true)
+            if (canDelete && hasPublishedTarget && !completionOnly) TextButton(
+                enabled = !saving, onClick = { changeDraft(FlightWorkDrafts()); saveError = null },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(16.dp), tint = ReviewTone.Danger.tint())
+                Text(stringResource(if (isService) R.string.work_review_remove_service else R.string.work_review_remove_task),
+                    Modifier.padding(start = 7.dp), color = ReviewTone.Danger.tint())
+            }
         } else {
             val metadata = remember(latestFlight, pendingService, pendingTask, reviewed) {
                 val acknowledged = if (isService) latestService != null else latestTask != null
@@ -420,24 +582,12 @@ internal fun FlightWorkSubmissionUpdateForm(
             }
             if (metadata != null) SubmittedWorkNote(metadata, zone, isTask = !isService, onUpdate = null)
         }
-        if (reviewing && !localDiscarded && reviewCardChangeId != null) {
-            if ((serviceValue == null && isService || taskValue == null && !isService) && !canDelete) Text(deleteNotAllowed, Modifier.padding(horizontal = 14.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            FlightReviewActions(!saving, onDiscard = {
-                saving = true; saveError = null
-                scope.launch {
-                    try {
-                        onDiscardReviewed(FlightOperationReviewTarget(if (isService) "service" else "task", id, reviewCardChangeId))
-                        draft = onlineDraft; lastPresentDraft = onlineDraft; localApplied = false; localDiscarded = true
-                        baseline = if (isService) serviceEditorFingerprint(draft.services, emptyList(), emptyList()) else taskEditorFingerprint(draft.tasks)
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) { saveError = error.userMessage(); validationRequest++ }
-                    finally { saving = false }
-                }
-            })
-        }
-
     }
+    if (confirmDelete && action == WorkReviewAction.Delete) ReviewConfirmation(
+        stringResource(R.string.work_review_delete_title, workName),
+        stringResource(R.string.work_review_confirm_delete, workName),
+        stringResource(if (isService) R.string.work_review_delete_service else R.string.work_review_delete_task),
+        onConfirm = { confirmDelete = false; save() }, onDismiss = { confirmDelete = false }, destructive = true)
     if (confirmDiscard) FlightFormDiscardDialog(stringResource(R.string.operations_discard_title),
         onDismiss = { confirmDiscard = false }, onDiscard = { mediaSession.clear(); onClose() })
     if (endReviewJson != null) FlightSubmissionConfirmation(stringResource(R.string.work_review_end_title), stringResource(R.string.work_review_end_message),

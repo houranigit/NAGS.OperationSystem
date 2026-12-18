@@ -72,10 +72,13 @@ internal fun FlightSubmittedServiceCard(
     attachmentContent: @Composable ((FlightAttachmentDraft) -> Unit)? = null,
     staff: List<StaffCatalogItem> = emptyList(),
     currentStaffId: String? = null,
+    readOnlyReview: Boolean = false,
+    initiallyExpanded: Boolean = false,
 ) {
     SubmittedWorkCard("service:${service.id}", customerDisplayName(service.serviceName).ifBlank { "—" },
         stringResource(R.string.sheet_work_service), service.period, service.reference, metadata, zone,
-        isTask = false, onUpdate = onUpdate, modifier = modifier) {
+        isTask = false, onUpdate = onUpdate, modifier = modifier,
+        readOnlyReview = readOnlyReview, initiallyExpanded = initiallyExpanded) {
         SubmittedWorkDetails(service.employees, staff, currentStaffId, service.period,
             service.remarks, service.attachments, onAttachment, attachmentContent)
     }
@@ -93,6 +96,8 @@ internal fun FlightSubmittedTaskCard(
     attachmentContent: @Composable ((FlightAttachmentDraft) -> Unit)? = null,
     staff: List<StaffCatalogItem> = emptyList(),
     currentStaffId: String? = null,
+    readOnlyReview: Boolean = false,
+    initiallyExpanded: Boolean = false,
 ) {
     val type = stringResource(when (task.taskType) {
         "Major" -> R.string.sheet_work_major_task
@@ -103,7 +108,8 @@ internal fun FlightSubmittedTaskCard(
     val name = listOf(task.ataChapterCode, customerDisplayName(task.ataChapterTitle))
         .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { taskLabel }
     SubmittedWorkCard("task:${task.id}", name, type, task.period, task.reference, metadata, zone,
-        isTask = true, onUpdate = onUpdate, modifier = modifier) {
+        isTask = true, onUpdate = onUpdate, modifier = modifier,
+        readOnlyReview = readOnlyReview, initiallyExpanded = initiallyExpanded) {
         SubmittedWorkDetails(task.employees, staff, currentStaffId, task.period,
             task.remarks, task.attachments, onAttachment, attachmentContent)
         // Resources in saved tasks sync with their parent and are edited through Update task.
@@ -132,9 +138,17 @@ private fun SubmittedWorkCard(
     isTask: Boolean,
     onUpdate: (() -> Unit)?,
     modifier: Modifier,
+    readOnlyReview: Boolean,
+    initiallyExpanded: Boolean,
     details: @Composable () -> Unit,
 ) {
-    val review = metadata.pendingOperation == "delete" || metadata.pendingStatus?.let { it != "pending" } == true
+    val failed = metadata.pendingStatus?.let { it != "pending" } == true
+    val deleting = metadata.pendingOperation == "delete"
+    val reviewLabel = if (failed && onUpdate != null) stringResource(when {
+        deleting -> R.string.work_review_deletion_pending
+        readOnlyReview -> R.string.work_review_read_only
+        else -> R.string.flight_card_needs_review
+    }) else null
     val update = stringResource(when {
         metadata.canCloseOnly && isTask -> R.string.flight_complete_task
         metadata.canCloseOnly -> R.string.flight_complete_service
@@ -142,8 +156,12 @@ private fun SubmittedWorkCard(
         else -> R.string.work_form_update_service
     })
     SubmittedEntryCard(navigationKey, name, periodCaption(type, period), period.end.isBlank(),
-        metadata.syncStatus, update.takeUnless { review }, onUpdate, modifier, footer = { expanded ->
-            if (expanded || review) SubmittedWorkNote(metadata, zone, isTask, onUpdate.takeIf { review })
+        metadata.syncStatus, update.takeUnless { failed || deleting }, onUpdate, modifier,
+        initiallyExpanded = initiallyExpanded, reviewLabel = reviewLabel, footer = { expanded ->
+            if (failed && onUpdate != null) {
+                // The card already owns the Review action. Keep the original attribution or the local save time.
+                SubmittedWorkNote(metadata.copy(pendingStatus = null, pendingOperation = null), zone, isTask, null)
+            } else if (expanded || deleting || failed) SubmittedWorkNote(metadata, zone, isTask, onUpdate.takeIf { deleting })
         }) {
         if (reference.isNotBlank()) {
             FlightFormDivider()
@@ -158,7 +176,7 @@ private val FlightWorkRecordMetadata.syncStatus: String?
     get() = if (queued) pendingStatus ?: "pending" else null
 
 @Composable
-private fun periodCaption(type: String, period: FlightWorkPeriod): String {
+internal fun periodCaption(type: String, period: FlightWorkPeriod): String {
     val locale = LocalLocale.current.platformLocale
     return "$type · ${submittedClock(period.start, locale)} → ${submittedClock(period.end, locale)}"
 }
@@ -200,10 +218,11 @@ internal fun FlightSubmittedResourceCard(kind: FlightWorkResourceKind, item: Fli
 private fun SubmittedEntryCard(
     navigationKey: String, name: String, subtitle: String, active: Boolean?, syncStatus: String?,
     updateLabel: String?, onUpdate: (() -> Unit)?, modifier: Modifier = Modifier,
+    initiallyExpanded: Boolean = false, reviewLabel: String? = null,
     footer: @Composable (Boolean) -> Unit = {},
     details: @Composable () -> Unit,
 ) {
-    var expanded by rememberSaveable(navigationKey) { mutableStateOf(false) }
+    var expanded by rememberSaveable(navigationKey) { mutableStateOf(initiallyExpanded) }
     val caption = MaterialTheme.colorScheme.onSurfaceVariant
     val detailsLabel = stringResource(R.string.work_submitted_view_details)
     val disclosureState = stringResource(if (expanded) R.string.flights_section_expanded else R.string.flights_section_collapsed)
@@ -221,7 +240,9 @@ private fun SubmittedEntryCard(
                 if (active != null) PeriodBadge(active)
                 Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = caption)
             }
-            if (syncStatus != null) {
+            if (reviewLabel != null && onUpdate != null) {
+                FlightReviewRow(reviewLabel, onUpdate)
+            } else if (syncStatus != null) {
                 FlightFormDivider()
                 SubmittedWorkPending(syncStatus, onUpdate)
             }

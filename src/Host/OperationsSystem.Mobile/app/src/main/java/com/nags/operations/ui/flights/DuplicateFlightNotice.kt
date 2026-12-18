@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -76,6 +77,29 @@ internal fun DuplicateFlightNotice(duplicate: DuplicateFlight, onOpen: (String, 
 }
 
 @Composable
+internal fun ReviewDuplicateNotice(duplicate: DuplicateFlight, onOpen: (String, String) -> Unit, modifier: Modifier = Modifier) {
+    val near = duplicate.arrivalWarningConfirmation != null
+    val id = duplicate.existingFlightId?.takeIf { it.isNotBlank() }
+    val page = ExistingFlightPage.entries.firstOrNull { it.name == duplicate.existingFlightCategory }
+    var preview by rememberSaveable(id) { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        FlightReviewIntro(stringResource(if (near) R.string.hub_possible else R.string.hub_duplicate),
+            if (near) duplicate.message else stringResource(R.string.hub_duplicate_hint), Icons.Outlined.WarningAmber,
+            if (near) ReviewTone.Warning else ReviewTone.Danger)
+        if (id != null && page != null) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(FlightFormGroupColor)
+                .clickable(role = Role.Button) { if (near) preview = true else onOpen(id, page.navigationKey) }
+                .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.Flight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(linkLabel(duplicate), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+    if (preview && id != null) NearbyFlightPreview(id) { preview = false }
+}
+
+@Composable
 internal fun NearbyArrivalDialog(duplicate: DuplicateFlight, onProceed: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.adhoc_nearby_arrival)
     FlightFormModalSheet(title, onDismiss, showHandle = false) { close ->
@@ -123,7 +147,7 @@ private fun NearbyArrivalMessage(duplicate: DuplicateFlight, modifier: Modifier 
 
 /** A separate selection keeps the underlying draft, queued work and warning intact. */
 @Composable
-private fun NearbyFlightPreview(id: String, onClose: () -> Unit) {
+internal fun NearbyFlightPreview(id: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val factory = remember(context) { AppViewModelFactory(AppGraph.get(context)) }
     val model: FlightsViewModel = viewModel(key = "arrival-preview:${LocalFlightUserId.current}", factory = factory)

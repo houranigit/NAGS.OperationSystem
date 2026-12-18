@@ -21,11 +21,7 @@
     <string name="hub_return">Return to ramp</string>
     <string name="hub_numbered_return">Return to ramp #%1$d</string>
     <string name="hub_cancel">Cancellation</string>
-    <string name="hub_resource_wait">Waiting for the work order to be created before uploading resources.</string>
-    <string name="hub_wait">Saved on this device. Waiting to upload.</string>
     <string name="hub_check">Compare the saved change with the latest online record.</string>
-    <string name="hub_locked">An earlier upload is still unconfirmed. Keep the local change until its outcome is known.</string>
-    <string name="hub_discard_combined">Discard this saved change? For a combined save, this removes every section saved together. Online records stay unchanged.</string>
     <string name="hub_discard_new">Discard this new order, including its saved work and media on this device? Online records stay unchanged.</string>
     <string name="hub_discard_title">Discard saved change?</string>
 </resources>

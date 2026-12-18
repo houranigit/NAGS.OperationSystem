@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cancel_review_reload">Reload flight</string>
+    <string name="cancel_review_connect">Connect to reload this flight.</string>
+    <string name="cancel_review_date">Cancellation date</string>
+    <string name="cancel_review_report">Your cancellation report</string>
+    <string name="cancel_review_saved_report">Your saved report</string>
+    <string name="cancel_review_loaded">Flight reloaded</string>
+    <string name="cancel_review_loaded_hint">Check your cancellation details before saving.</string>
+    <string name="cancel_review_arrived">Flight reported arrived</string>
+    <string name="cancel_review_arrived_hint">Another employee reported this flight as arrived. You’ll need to confirm before saving.</string>
+    <string name="cancel_review_departed">Flight reported departed</string>
+    <string name="cancel_review_departed_hint">Another employee reported this flight as departed. You’ll need to confirm before saving.</string>
+    <string name="cancel_review_on_file">Cancellation on file</string>
+    <string name="cancel_review_on_file_hint">Reverting removes your report. Arrival and departure entry reopen after sync.</string>
+    <string name="cancel_review_read_only">You can’t change the cancellation for this flight.</string>
+    <string name="cancel_review_no_local">Your cancellation report isn’t available on this device.</string>
+    <string name="cancel_review_no_report">No cancellation report on file</string>
+    <string name="cancel_review_no_report_hint">Your report is already gone. You can clear the saved revert from this device.</string>
+    <string name="cancel_review_clear">Clear saved revert</string>
+    <string name="cancel_review_clear_confirm">Remove the saved revert from this device? This won’t change the flight online.</string>
+</resources>
