@@ -299,7 +299,7 @@
         if (ReadOnly || !CanAdd)
             return;
 
-        var record = new PortalWorkDraft(Guid.NewGuid(), IsTask, Zone);
+        var record = new PortalWorkDraft(Guid.NewGuid(), IsTask, Zone, ActualArrival);
         Records.Add(record);
         focusRecordId = record.Id;
         await NotifyChangedAsync();
@@ -468,10 +468,11 @@
             selected.UnionWith(SavedPerformerIds(record));
         record.Performers.RemoveAll(performer => performer.StaffMemberId is not { } id || !selected.Contains(id));
         var retained = SelectedPerformerIds(record).ToHashSet();
+        var start = record.Start.UtcOrNull;
 
         foreach (var staff in Lookups.Staff.Where(staff => selected.Contains(staff.Id) && !retained.Contains(staff.Id)))
         {
-            var performer = new PortalPerformerDraft(Guid.NewGuid(), Zone)
+            var performer = new PortalPerformerDraft(Guid.NewGuid(), Zone, start)
             {
                 StaffMemberId = staff.Id,
                 DisplayName = staff.Label,

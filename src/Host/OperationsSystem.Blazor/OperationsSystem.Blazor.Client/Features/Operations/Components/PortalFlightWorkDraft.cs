@@ -16,6 +16,7 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
     public DateTime? Local { get; set; } = original is { } value ? zone.ToLocalDateTime(value) : null;
 
     internal string DisplayText => Local?.ToString(DisplayFormat, CultureInfo.InvariantCulture) ?? string.Empty;
+    internal DateTimeOffset? UtcOrNull => TryReadUtc(out var time, out _) ? time : null;
 
     internal bool TryPaste(string? text)
     {

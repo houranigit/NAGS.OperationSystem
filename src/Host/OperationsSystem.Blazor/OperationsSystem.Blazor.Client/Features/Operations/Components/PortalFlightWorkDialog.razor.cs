@@ -116,8 +116,8 @@ public partial class PortalFlightWorkDialog
     private bool CanEditResources => !NormalWorkReadOnly && flight?.CanSaveFlightResources == true;
     private bool CanSubmitEmptyWorkOrder => IsNonFlight && CanEditResources && flight is { HasWorkOrderRecords: false };
 
-    private DateTimeOffset? ActualArrival => arrivalTime.TryReadUtc(out var time, out _) ? time : null;
-    private DateTimeOffset? ActualDeparture => departureTime.TryReadUtc(out var time, out _) ? time : null;
+    private DateTimeOffset? ActualArrival => arrivalTime.UtcOrNull;
+    private DateTimeOffset? ActualDeparture => departureTime.UtcOrNull;
 
     private bool DepartureFieldsAvailable
     {

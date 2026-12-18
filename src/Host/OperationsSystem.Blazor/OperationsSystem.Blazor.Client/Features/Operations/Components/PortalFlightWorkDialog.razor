@@ -178,6 +178,7 @@
                     break;
                 case 2:
                     <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@tasks" Zone="@zone" Lookups="@lookups" IsTask="true"
+                                             ActualArrival="@ActualArrival"
                                              CanAdd="@(!NormalWorkReadOnly && (flight.CanAddTasks ?? flight.CanSaveTasks))" ReadOnly="@(NormalWorkReadOnly || saving)"
                                              Validation="@validation" ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;

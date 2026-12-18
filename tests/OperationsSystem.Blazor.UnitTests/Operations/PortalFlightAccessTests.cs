@@ -199,6 +199,69 @@ public sealed class PortalFlightAccessTests
         validation.HasError("arrival-time").ShouldBe(!allowed);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    public async Task Manual_work_defaults_to_arrival_and_new_performers_use_the_current_work_start(int step, bool hasArrival)
+    {
+        var service = new PlannedServiceModel(Guid.NewGuid(), "Transit", false);
+        var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
+        var colleague = Guid.NewGuid();
+        var ata = new DateTimeOffset(2026, 12, 1, 22, 15, 25, TimeSpan.Zero);
+        var details = Flight(false) with
+        {
+            CanSaveServices = true, CanAddServices = true, CanSaveTasks = true, CanAddTasks = true,
+            StationTimeZoneId = "Asia/Riyadh", ScheduledArrivalUtc = ata.AddMinutes(-30),
+            CurrentStaffMemberId = staff.StaffMemberId, PlannedServices = [service], AllowedServiceIds = [service.ServiceId],
+            IsFlight = hasArrival, NonFlightWorkOrderSubmittedAtUtc = hasArrival ? null : ata,
+            ArrivalSubmissions = hasArrival
+                ? [new(Guid.NewGuid(), staff, ata, Guid.NewGuid(), "A320", "HZ-100", null, staff, null, true, ata)]
+                : []
+        };
+        var runtime = new FlightRuntime(details)
+        {
+            Staff = [new(staff.StaffMemberId, staff.FullName, staff.EmployeeId, details.StationId, "JED", "Engineer"),
+                new(colleague, "Colleague", "E2", details.StationId, "JED", "Engineer")]
+        };
+        var probe = new GridProbe();
+        await using var services = GridServices(runtime, probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<PortalFlightWorkDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalFlightWorkDialog.FlightId)] = details.Id,
+                    [nameof(PortalFlightWorkDialog.InitialStep)] = step
+                }));
+            var editor = probe.WorkEditor.ShouldNotBeNull();
+            var add = probe.Buttons.Single(button => button.Text == (step == 1 ? "Add service" : "Add task"));
+            await add.Click.InvokeAsync(new());
+            var work = editor.Records.ShouldHaveSingleItem();
+            DateTime? expected = hasArrival ? editor.Zone.ToLocalDateTime(ata) : null;
+            work.Start.Local.ShouldBe(expected);
+            work.End.Local.ShouldBeNull();
+
+            var picker = probe.MultiSelects.Single(select => select.Placeholder == "Select staff");
+            await picker.ValueChanged.InvokeAsync([staff.StaffMemberId]);
+            var first = work.Performers.ShouldHaveSingleItem();
+            first.Start.Local.ShouldBe(expected);
+            first.End.Local.ShouldBeNull();
+
+            var editedStart = editor.Zone.ToLocalDateTime(ata.AddMinutes(15));
+            work.Start.Local = editedStart;
+            first.Start.Local = editedStart.AddMinutes(5);
+            await picker.ValueChanged.InvokeAsync([staff.StaffMemberId, colleague]);
+            work.Performers.Single(row => row.StaffMemberId == staff.StaffMemberId).Start.Local.ShouldBe(editedStart.AddMinutes(5));
+            var second = work.Performers.Single(row => row.StaffMemberId == colleague);
+            second.Start.Local.ShouldBe(editedStart);
+            second.End.Local.ShouldBeNull();
+        });
+    }
+
     [Fact]
     public async Task Scheduled_service_notice_adds_only_missing_eligible_drafts_and_returns_after_removal()
     {
@@ -600,6 +663,7 @@ public sealed class PortalFlightAccessTests
         public PortalWorkRecordsEditor? WorkEditor { get; private set; }
         public ErrorState? Error { get; private set; }
         public List<RadzenButton> Buttons { get; } = [];
+        public List<RadzenDropDown<IEnumerable<Guid>>> MultiSelects { get; } = [];
         // RowAction registers with its menu and renders no markup until the popup opens.
         public List<RowAction> Actions { get; } = [];
 
@@ -616,6 +680,8 @@ public sealed class PortalFlightAccessTests
                 Error = error;
             if (component is RadzenButton button)
                 Buttons.Add(button);
+            if (component is RadzenDropDown<IEnumerable<Guid>> select)
+                MultiSelects.Add(select);
             return component;
         }
     }
@@ -653,6 +719,7 @@ public sealed class PortalFlightAccessTests
     private sealed class FlightRuntime(PortalFlightOperations details, AuthenticatedUser? user = null) : IJSRuntime, IJSStreamReference
     {
         public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
+        public IReadOnlyList<StaffMemberOption> Staff { get; init; } = [];
         private readonly Dictionary<string, string> storage = [];
         public bool DuplicateStationsRequested { get; private set; }
         public string? FirstDuplicateReviewPath { get; private set; }
@@ -720,10 +787,10 @@ public sealed class PortalFlightAccessTests
                     Guid.NewGuid(), "Operations", UserTypes.StationStaff, details.CurrentStaffMemberId, "Direct", false, false,
                     [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate])),
                 "/masterdata/aircraft-types/options" or "/masterdata/tools/options" or
-                    "/masterdata/materials/options" or "/masterdata/general-supports/options" => "[]",
+                "/masterdata/materials/options" or "/masterdata/general-supports/options" or "/masterdata/ata-chapters/options" => "[]",
                 "/masterdata/services/performed-options" => JsonSerializer.Serialize(details.PlannedServices
                     .Select(item => new ServiceOption(item.ServiceId, item.Name, item.IsAircraftPerLanding))),
-                var path when path == $"/masterdata/staff-members/options?stationId={details.StationId}" => "[]",
+                var path when path == $"/masterdata/staff-members/options?stationId={details.StationId}" => JsonSerializer.Serialize(Staff),
                 var path when path == $"/operations/flights/{details.Id}/operations" => JsonSerializer.Serialize(details),
                 _ => throw new InvalidOperationException("Unexpected API request.")
             };
