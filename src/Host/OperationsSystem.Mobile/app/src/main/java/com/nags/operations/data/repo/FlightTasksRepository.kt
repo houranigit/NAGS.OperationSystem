@@ -106,6 +106,22 @@ class FlightTasksRepository(
                 val reviewed = if (preserve) existing.reviewedTaskJson?.let { json.decodeFromString<FlightTaskRecord>(it) } else followed.second
                 val oldInput = existing?.inputJson?.let { json.decodeFromString<SaveFlightTaskRequest>(it) }
                 val value = change.input?.let { request -> request.copy(attachments = request.attachments ?: oldInput?.attachments ?: reviewed?.input()?.attachments ?: emptyList()).normalized() }
+                change.expectedInput?.let { expected ->
+                    // A pending row keeps its change ID across edits. Compare the actual work before adjusting its times.
+                    val published = followed.second
+                    val current = when {
+                        existing == null -> published?.input()
+                        preserve && existing.operation == "save" -> oldInput?.copy(
+                            attachments = oldInput.attachments ?: reviewed?.input()?.attachments.orEmpty())?.normalized()
+                        else -> null
+                    }
+                    val editable = if (published == null) reviewed == null else published.canEdit &&
+                        (published.canSetEnd || published.input().endUtc == value?.endUtc)
+                    check(value != null && !flight.isApprovalLocked && editable &&
+                        current == expected.copy(attachments = expected.attachments.orEmpty()).withoutBytes()) {
+                        "The task or your access changed. Reopen the flight and review the times."
+                    }
+                }
                 validate(value, if (preserve) checkNotNull(existing).rowVersion else version, reviewed, flight, catalogs, localActuals)
                 Triple(change, value, reviewed)
             }

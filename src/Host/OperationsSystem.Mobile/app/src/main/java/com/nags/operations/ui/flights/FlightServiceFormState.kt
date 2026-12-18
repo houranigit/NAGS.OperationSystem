@@ -77,10 +77,12 @@ private fun FlightWorkPeriod.rezone(before: ZoneId, after: ZoneId): FlightWorkPe
     val from = value(start, originalStartUtc); val to = value(end, originalEndUtc)
     return copy(start = from.first, end = to.first, originalStartUtc = from.second, originalEndUtc = to.second)
 }
+private fun FlightEmployeeDraft.rezone(before: ZoneId, after: ZoneId) = copy(period = period.rezone(before, after),
+    periodBeforeReset = periodBeforeReset?.rezone(before, after))
 private fun FlightServiceDraft.rezone(before: ZoneId, after: ZoneId) = copy(period = period.rezone(before, after),
-    employees = employees.map { it.copy(period = it.period.rezone(before, after)) })
-private fun FlightTaskDraft.rezone(before: ZoneId, after: ZoneId) = copy(period = period.rezone(before, after),
-    employees = employees.map { it.copy(period = it.period.rezone(before, after)) },
+    employees = employees.map { it.rezone(before, after) })
+internal fun FlightTaskDraft.rezone(before: ZoneId, after: ZoneId) = copy(period = period.rezone(before, after),
+    employees = employees.map { it.rezone(before, after) },
     tools = tools.map { it.copy(period = it.period.rezone(before, after)) },
     materials = materials.map { it.copy(period = it.period.rezone(before, after)) },
     generalSupports = generalSupports.map { it.copy(period = it.period.rezone(before, after)) })
@@ -121,7 +123,9 @@ internal fun FlightAttachmentDraft.serviceAttachmentInput(retained: Boolean) = F
 internal fun serviceEditorFingerprint(services: List<FlightServiceDraft>, tasks: List<FlightTaskDraft>, suppressed: List<String>): String {
     fun period(value: FlightWorkPeriod) = value.copy(originalStartUtc = null, originalEndUtc = null)
     fun media(items: List<FlightAttachmentDraft>) = items.map { it.copy(uri = "", ownedCapture = false, uploadedAtUtc = null) }
-    fun employees(items: List<FlightEmployeeDraft>) = items.map { it.copy(employeeName = "", employeeCode = "", period = period(it.period)) }
+    fun employees(items: List<FlightEmployeeDraft>) = items.map {
+        it.copy(employeeName = "", employeeCode = "", period = period(it.period), periodBeforeReset = null)
+    }
     val value = FlightServiceEditorDraft("", services.map { it.copy(serviceName = "", reference = it.reference.trim(), remarks = it.remarks.trim(),
         period = period(it.period), employees = employees(it.employees), attachments = media(it.attachments)) },
         tasks.map { it.copy(period = period(it.period), employees = employees(it.employees), attachments = media(it.attachments),

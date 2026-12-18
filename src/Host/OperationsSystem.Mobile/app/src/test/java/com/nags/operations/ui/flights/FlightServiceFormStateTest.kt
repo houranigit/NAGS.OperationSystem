@@ -31,6 +31,31 @@ class FlightServiceFormStateTest {
         createdAtUtc = "2026-11-11T11:00:00Z", performers = listOf(FlightServicePerformerRecord(performerId, otherStaffId,
             "Original employee", "E2", "2026-11-11T11:00:00Z")), canEdit = false, canSetEnd = true)
 
+    @Test fun correctingAnActualClipsSavedServiceAndStaffHoursAndHonorsEditPermissions() {
+        val completed = record.copy(endUtc = "2026-11-11T12:00:00Z", canEdit = true,
+            performers = record.performers.map { it.copy(endUtc = "2026-11-11T12:00:00Z") })
+        val saved = flight.copy(services = listOf(completed))
+        fun plan(arrival: Boolean, time: String, source: FlightDetail = saved) =
+            actualWorkCorrection(source, arrival, time, zone, emptyList(), emptyList())
+        assertTrue(plan(true, completed.startUtc).edits.isEmpty())
+        assertTrue(plan(false, requireNotNull(completed.endUtc)).edits.isEmpty())
+        val ata = "2026-11-11T11:01:00Z"
+        val atd = "2026-11-11T11:59:00Z"
+        val later = plan(true, ata).services.single()
+        assertEquals(completed.input(), later.expectedInput)
+        assertEquals(ata, later.input?.startUtc)
+        assertEquals(ata, later.input?.performers?.single()?.startUtc)
+        val earlier = plan(false, atd).services.single()
+        assertEquals(atd, earlier.input?.endUtc)
+        assertEquals(atd, earlier.input?.performers?.single()?.endUtc)
+        assertEquals(R.string.work_time_locked, plan(true, ata, saved.copy(services = listOf(record))).error)
+        assertEquals(R.string.work_time_locked, plan(false, atd, saved.copy(services = listOf(completed.copy(canSetEnd = false)))).error)
+        val moved = plan(true, "2026-11-11T14:15:00Z")
+        assertTrue(moved.edits.single().period.becameZero)
+        assertTrue(moved.edits.single().employees.values.single().becameZero)
+        assertEquals("2026-11-11T14:15:00Z", moved.services.single().input?.endUtc)
+    }
+
     @Test fun explicitServiceReviewMergesUnchangedConcurrentEndAndPreservesIntentionalPermittedChanges() {
         val draft = initialServiceEditorDraft(flight.copy(services = listOf(record)), catalog, emptyList(), null, zone)
             .services.first { it.id == recordId }.copy(remarks = "Core correction")

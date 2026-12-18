@@ -65,11 +65,13 @@ import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
 import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
 import com.nags.operations.data.db.entities.FlightServicePendingEntity
+import com.nags.operations.data.db.entities.FlightTaskPendingEntity
 import com.nags.operations.data.departureEditable
 import com.nags.operations.data.departureOverlapsFirstReturn
 import com.nags.operations.data.isArrivalWindowRejection
 import com.nags.operations.data.mergeArrivalReview
 import com.nags.operations.data.mergeDepartureReview
+import com.nags.operations.data.parentTimeRelaxesBounds
 import com.nags.operations.data.requiresArrivalRemarks
 import com.nags.operations.data.userMessage
 import com.nags.operations.data.validationErrors
@@ -201,7 +203,7 @@ internal inline fun <reified T> actualEditorInput(saved: String, source: String?
     return runCatching { Json.decodeFromString<T>(raw) }.getOrNull()
 }
 
-/** A correction saves only this explicit target; the parent work draft remains mounted underneath. */
+/** Save only this actual and affected work. Other drafts remain mounted underneath. */
 @Composable
 internal fun FlightSubmissionUpdateForm(
     flight: FlightDetail,
@@ -215,6 +217,8 @@ internal fun FlightSubmissionUpdateForm(
     onReview: suspend () -> FlightDetail,
     onSaveArrival: suspend (FlightDetail, SaveFlightArrivalRequest) -> Unit,
     onSaveDeparture: suspend (FlightDetail, SaveFlightDepartureRequest) -> Unit,
+    onSaveWork: suspend (FlightDetail, ActualWorkCorrection) -> Unit,
+    onSaveBatch: suspend (suspend () -> Unit) -> Unit,
     onClose: () -> Unit,
     connected: Boolean,
     reviewMode: Boolean = false,
@@ -226,6 +230,7 @@ internal fun FlightSubmissionUpdateForm(
     onDiscardReviewed: suspend (FlightOperationReviewTarget) -> Unit = { error("Review discard is unavailable.") },
     pendingReturns: List<FlightReturnToRampPendingEntity> = emptyList(),
     pendingServices: List<FlightServicePendingEntity> = emptyList(),
+    pendingTasks: List<FlightTaskPendingEntity> = emptyList(),
     latestFlight: FlightDetail = flight,
 ) {
     val arrival = if (submissionId.isBlank()) flight.visibleArrival() else flight.arrivalSubmissions.firstOrNull { it.id.equals(submissionId, true) }
@@ -276,14 +281,26 @@ internal fun FlightSubmissionUpdateForm(
     })) }
     val reviewed = remember(reviewedJson) { Json.decodeFromString<FlightDetail>(reviewedJson) }
     val inputTime = arrivalInputTime(time, originalTime, zone)
+    val correction = remember(reviewed, isArrival, inputTime, zone, pendingServices, pendingTasks, initialTime) {
+        actualWorkCorrection(reviewed, isArrival, inputTime, zone, pendingServices, pendingTasks,
+            adjust = !parentTimeRelaxesBounds(initialTime, inputTime, isArrival))
+    }
+    val workError = correction.error
     val queuedArrivalTime = remember(pendingArrival?.inputJson, pendingArrival?.status, pendingArrival?.rowVersion) {
         pendingArrival?.takeIf { it.status == "pending" }?.let { row -> runCatching {
             Json.decodeFromString<SaveFlightArrivalRequest>(row.inputJson).takeIf { it.validationErrors(row.rowVersion).isEmpty() }?.ata
         }.getOrNull() }
     }
     val actualArrivalTime = queuedArrivalTime ?: reviewed.visibleArrival()?.ata
-    val departureBeforeArrival = !isArrival && runCatching {
-        OffsetDateTime.parse(inputTime).toInstant() < OffsetDateTime.parse(actualArrivalTime).toInstant()
+    val queuedDepartureTime = remember(pendingDeparture) {
+        pendingDeparture?.takeIf { it.status == "pending" }?.let {
+            runCatching { Json.decodeFromString<SaveFlightDepartureRequest>(it.inputJson).atd }.getOrNull()
+        }
+    }
+    val departureBeforeArrival = runCatching {
+        val from = if (isArrival) inputTime else actualArrivalTime
+        val until = if (isArrival) queuedDepartureTime ?: reviewed.visibleDeparture()?.atd else inputTime
+        OffsetDateTime.parse(until).toInstant() < OffsetDateTime.parse(from).toInstant()
     }.getOrDefault(false)
     val departureMissingArrival = !isArrival && actualArrivalTime.isNullOrBlank()
     fun arrivalValue() = SaveFlightArrivalRequest(inputTime, aircraftId, tail, reference, remarks,
@@ -352,7 +369,7 @@ internal fun FlightSubmissionUpdateForm(
     val changesRecordedDeparture = !isArrival && (reviewedDeparture == null ||
         !runCatching { OffsetDateTime.parse(inputTime).isEqual(OffsetDateTime.parse(reviewedDeparture.atd)) }.getOrDefault(false) ||
         departureValue().remarks != reviewedDeparture.remarks || signature.isNotBlank() || applyLocalSignature)
-    val departureServices = if (changesRecordedDeparture) validateDepartureServices(reviewed, pendingServices) else null
+    val departureServices = if (changesRecordedDeparture) validateDepartureServices(reviewed, pendingServices, correction.services) else null
     val missingPlannedServices = departureServices?.missingPlannedServices.orEmpty()
     val plannedServicesMessage = stringResource(R.string.departure_planned_services_missing, missingPlannedServices.joinToString())
     val serviceCompletionMessage = stringResource(R.string.departure_services_incomplete)
@@ -378,7 +395,7 @@ internal fun FlightSubmissionUpdateForm(
     fun save(acknowledge: Boolean) {
         attempted = true
         if (!enabled) return
-        if (inputTime.isBlank() || departureBeforeArrival || departureBeforeFirstReturn || departureMissingArrival || requiredRemarksMissing ||
+        if (inputTime.isBlank() || departureBeforeArrival || departureBeforeFirstReturn || departureMissingArrival || workError != null || requiredRemarksMissing ||
             isArrival && (errors.isNotEmpty() || !aircraftAvailable || arrivalValue().validationErrors(reviewed.rowVersion, reviewed.scheduledArrivalUtc).isNotEmpty())) {
             validationRequest++
             return
@@ -409,11 +426,13 @@ internal fun FlightSubmissionUpdateForm(
                     departureSave.copy(signatureContent = png, signatureSignedAtUtc = if (png != null) inkSignedAt else null)
                 } else null
                 val write: suspend () -> Unit = {
+                    if (correction.edits.isNotEmpty()) onSaveWork(reviewed, correction)
                     if (isArrival) onSaveArrival(reviewed, arrivalSave)
                     else onSaveDeparture(reviewed, checkNotNull(preparedDeparture))
                 }
                 if (reviewing && !localDiscarded && reviewCardChangeId != null)
                     onSaveReviewed(reviewed, reviewTarget(), write)
+                else if (correction.edits.isNotEmpty()) onSaveBatch(write)
                 else write()
                 baseline = if (isArrival) Json.encodeToString(arrivalValue()) else Json.encodeToString(departureValue())
                 onClose()
@@ -573,9 +592,11 @@ internal fun FlightSubmissionUpdateForm(
                         departureMissingArrival -> stringResource(R.string.flight_arrival_before_work)
                         departureBeforeArrival -> stringResource(R.string.flight_departure_before_arrival)
                         departureBeforeFirstReturn -> stringResource(R.string.rtr_form_flight_departure_before_first)
+                        workError != null -> stringResource(workError)
                         else -> null
                     } else null,
                     onClick = { picker = "time" })
+                if (!departureBeforeArrival) ActualWorkNotice(correction.edits)
                 FlightFormDivider()
                 if (isArrival) {
                     FlightFormChoiceRow(stringResource(R.string.arrival_aircraft), selected.ifBlank { stringResource(R.string.flight_form_required_field) },
@@ -620,8 +641,15 @@ internal fun FlightSubmissionUpdateForm(
     }
     if (picker == "time") {
         val openedAt = rememberSaveable(flight.id, isArrival) { LocalDateTime.now(zone).withSecond(0).withNano(0) }
-        FlightFormDateTimeSheet(time.takeIf(String::isNotBlank)?.let(LocalDateTime::parse) ?: openedAt, openedAt.year,
-            onValueChange = { time = it.toString() }, onDismiss = { picker = null },
+        val seed = remember(reviewed.id, isArrival, time, zone) {
+            reviewed.takeIf { it.isFlight }?.actualPickerSeed(isArrival, time)
+        }
+        val initial = seed?.let { operationLocalTime(it, zone) } ?: time
+        FlightFormDateTimeSheet(initial.takeIf(String::isNotBlank)?.let(LocalDateTime::parse) ?: openedAt, openedAt.year, zone,
+            onValueChange = {
+                if (seed != null) originalTime = seed
+                time = it.toString()
+            }, onDismiss = { picker = null },
             title = stringResource(if (isArrival) R.string.operations_actual_arrival else R.string.operations_actual_departure),
             station = flight.stationIata)
     }

@@ -1,7 +1,12 @@
 <resources>
+    <string name="work_time_adjusted">Check adjusted work times</string>
+    <string name="work_time_shifts">Employee shifts adjusted · %1$d</string>
+    <string name="work_time_zero">Some periods are now zero minutes. Check them before saving.</string>
+    <string name="work_time_locked">You can’t edit these work times. Check the actual time or ask an authorized employee to update the work.</string>
+    <string name="work_time_resource_conflict">Adjust the task’s resource times to fit the new period before saving.</string>
     <string name="work_form_performed_by">Performed by (%1$d)</string>
-    <string name="work_form_end_staff">End staff times first</string>
-    <string name="work_form_end_periods">Close open periods first</string>
+    <string name="work_shift_reset">Check the adjusted shift</string>
+    <string name="work_shift_changed_times">The previous shift was outside the work period.\nBefore  %1$s\nNow  %2$s</string>
     <string name="work_form_set_time">Set time</string>
     <string name="work_form_start_time">%1$s start</string>
     <string name="work_form_end_time">%1$s end</string>

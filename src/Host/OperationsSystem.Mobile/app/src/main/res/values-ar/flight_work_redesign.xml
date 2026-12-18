@@ -1,7 +1,12 @@
 <resources>
+    <string name="work_time_adjusted">راجع أوقات العمل المعدّلة</string>
+    <string name="work_time_shifts">فترات الموظفين المعدّلة %1$d</string>
+    <string name="work_time_zero">أصبحت مدة بعض الفترات صفر دقيقة. راجعها قبل الحفظ.</string>
+    <string name="work_time_locked">لا يمكنك تعديل وقت العمل هذا. راجع الوقت الفعلي أو اطلب تعديل سجل العمل.</string>
+    <string name="work_time_resource_conflict">عدّل أوقات الموارد في المهمة لتناسب الفترة الجديدة قبل الحفظ.</string>
     <string name="work_form_performed_by">نُفّذت بواسطة (%1$d)</string>
-    <string name="work_form_end_staff">أنه فترات الموظفين أولاً</string>
-    <string name="work_form_end_periods">أغلق الفترات المفتوحة أولاً</string>
+    <string name="work_shift_reset">راجع فترة عمل الموظف بعد التعديل</string>
+    <string name="work_shift_changed_times">كانت فترة الموظف السابقة خارج وقت العمل.\nقبل التعديل  %1$s\nالآن  %2$s</string>
     <string name="work_form_set_time">تحديد الوقت</string>
     <string name="work_form_start_time">بداية %1$s</string>
     <string name="work_form_end_time">نهاية %1$s</string>

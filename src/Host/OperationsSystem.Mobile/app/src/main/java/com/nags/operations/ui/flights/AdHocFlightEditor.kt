@@ -243,6 +243,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         onSaveBatch = { confirmation, saveSections ->
             repository.save(saveBase, input.copy(arrivalWarningConfirmation = confirmation), saveSections)
         },
+        onSaveActualBatch = viewModel::saveOperationBatch,
         onFlightSaved = {
             savedInForm = true
             onFlightSaved()
@@ -340,7 +341,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         val value = if (arrival) sta else std
         val openedAt = rememberSaveable(initialFlight.id, picker) { LocalDateTime.now(zone).withSecond(0).withNano(0) }
         val initial = value.takeIf(String::isNotBlank)?.let(LocalDateTime::parse) ?: openedAt
-        FlightFormDateTimeSheet(initial, openedAt.year,
+        FlightFormDateTimeSheet(initial, openedAt.year, zone,
             onValueChange = {
                 if (arrival) { sta = it.toString(); staEdited = true }
                 else { std = it.toString(); stdEdited = true }

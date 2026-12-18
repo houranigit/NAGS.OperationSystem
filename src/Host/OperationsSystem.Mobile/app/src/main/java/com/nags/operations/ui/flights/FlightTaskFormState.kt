@@ -50,12 +50,6 @@ internal fun taskResourceSelection(item: FlightResourceDraft, selected: Resource
         period = if (type == 0) FlightWorkPeriod() else seedBlankWorkStart(parent, zone, bounds))
 }
 
-internal fun taskPeriodWithInitialStaff(task: FlightTaskDraft, period: FlightWorkPeriod,
-    followingStaffIds: Set<String>) = task.copy(period = period, employees = task.employees.map { employee ->
-    if (employee.id in followingStaffIds) employee.copy(period = employee.period.copy(
-        start = period.start, originalStartUtc = period.originalStartUtc)) else employee
-})
-
 internal fun taskResourceCatalogs(catalogs: FlightOperationsCatalogs) = FlightTaskResourceCatalogs(
     catalogs.tools.mapNotNull { item -> item.taskCalculationType()?.let { item.id to it } }.toMap(),
     catalogs.materials.mapNotNull { item -> item.taskCalculationType()?.let { item.id to it } }.toMap(),
@@ -93,7 +87,7 @@ internal fun initialTaskEditorDraft(flight: FlightDetail, catalogs: FlightOperat
         } }
     }
     stored?.tasks?.forEach { local -> if (local.id !in items && pending.none { it.taskRecordId == local.id }) {
-        items[local.id] = local.rezoneTask(oldZone, zone)
+        items[local.id] = local.rezone(oldZone, zone)
     } }
     return items.values.toList()
 }
@@ -125,28 +119,13 @@ internal fun SaveFlightTaskRequest.toTaskEditorDraft(id: String, baseline: Fligh
         })
 }
 
-private fun FlightTaskDraft.rezoneTask(before: ZoneId, after: ZoneId): FlightTaskDraft {
-    if (before == after) return this
-    fun period(value: FlightWorkPeriod): FlightWorkPeriod {
-        fun local(raw: String, original: String?): Pair<String, String?> {
-            if (raw.isBlank()) return raw to original
-            val utc = arrivalInputTime(raw, original, before)
-            return if (utc.isBlank()) raw to original else operationLocalTime(utc, after) to utc
-        }
-        val start = local(value.start, value.originalStartUtc); val end = local(value.end, value.originalEndUtc)
-        return FlightWorkPeriod(start.first, end.first, start.second, end.second)
-    }
-    return copy(period = period(period), employees = employees.map { it.copy(period = period(it.period)) },
-        tools = tools.map { it.copy(period = period(it.period)) }, materials = materials.map { it.copy(period = period(it.period)) },
-        generalSupports = generalSupports.map { it.copy(period = period(it.period)) })
-}
-
 internal fun taskEditorFingerprint(items: List<FlightTaskDraft>): String {
     fun period(value: FlightWorkPeriod) = value.copy(originalStartUtc = null, originalEndUtc = null)
     fun resources(values: List<FlightResourceDraft>) = values.map { it.copy(resourceName = "", remarks = it.remarks.trim(),
         period = period(it.period)) }
     return Json.encodeToString(items.map { it.copy(ataChapterCode = "", ataChapterTitle = "", reference = it.reference.trim(), remarks = it.remarks.trim(),
-        period = period(it.period), employees = it.employees.map { staff -> staff.copy(employeeName = "", employeeCode = "", remarks = staff.remarks.trim(), period = period(staff.period)) },
+        period = period(it.period), employees = it.employees.map { staff -> staff.copy(employeeName = "", employeeCode = "",
+            remarks = staff.remarks.trim(), period = period(staff.period), periodBeforeReset = null) },
         tools = resources(it.tools), materials = resources(it.materials), generalSupports = resources(it.generalSupports),
         attachments = it.attachments.map { media -> media.copy(uri = "", ownedCapture = false, uploadedAtUtc = null) }) })
 }

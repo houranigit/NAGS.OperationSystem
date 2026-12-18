@@ -117,7 +117,8 @@ data class FlightServiceRecord(
     val activeWorkCount: Int? = null, val completedWorkCount: Int? = null)
 
 /** Null input removes this exact stable record, never another service occurrence. */
-data class FlightServiceChange(val serviceRecordId: String, val input: SaveFlightServiceRequest?)
+data class FlightServiceChange(val serviceRecordId: String, val input: SaveFlightServiceRequest?,
+    val expectedInput: SaveFlightServiceRequest? = null)
 
 /** Opaque editor state preserves unstarted work, task drafts, and explicit planned-row removals. */
 data class FlightServiceFormDraft(val json: String, val attachments: List<FlightServiceFormDraftAttachment> = emptyList())

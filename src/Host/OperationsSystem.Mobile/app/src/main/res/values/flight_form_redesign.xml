@@ -4,5 +4,6 @@
     <string name="form_non_flight_order">Non-flight work order</string>
     <string name="form_station_time">Station time</string>
     <string name="form_clear_date_time">Clear Date &amp; Time</string>
+    <string name="form_set_now">Set now</string>
     <string name="form_picker_done">Done</string>
 </resources>

@@ -186,4 +186,5 @@ data class FlightTaskRecord(val id: String, val taskType: Int, val startUtc: Str
     val activeWorkCount: Int? = null, val completedWorkCount: Int? = null)
 @Serializable data class FlightTaskDeleted(val id: String, val rowVersion: String,
     val activeWorkCount: Int? = null, val completedWorkCount: Int? = null)
-data class FlightTaskChange(val taskRecordId: String, val input: SaveFlightTaskRequest?)
+data class FlightTaskChange(val taskRecordId: String, val input: SaveFlightTaskRequest?,
+    val expectedInput: SaveFlightTaskRequest? = null)

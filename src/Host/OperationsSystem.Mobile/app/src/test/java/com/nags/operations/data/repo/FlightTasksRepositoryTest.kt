@@ -72,6 +72,29 @@ class FlightTasksRepositoryTest {
         hasUnacknowledgedDepartureAttempt = { departureAttempt }, hasUnacknowledgedSiblingWork = { siblingAttempt },
         legacyDraftAttachment = { _, _, _ -> legacyFile }, resourceCatalogs = { resourceTypes })
 
+    @Test fun actualTimeCorrectionNeverReplacesAReviewedDeletedOrNewerTask() = runBlocking {
+        val repo = repository()
+        val published = saved(record, input).task
+        val detail = flight.copy(tasks = listOf(published))
+        val start = now.plusSeconds(60).toString()
+        val change = FlightTaskChange(record, input.copy(startUtc = start,
+            performers = input.performers.map { it.copy(startUtc = start) }), expectedInput = published.input())
+        repo.save(detail, record, input)
+        val row = dao.rows(owner.value!!).single()
+        for (blocked in listOf(row.copy(status = "failed"), row.copy(status = "conflict"),
+            row.copy(operation = "delete", inputJson = null), row.copy(inputJson = Json.encodeToString(input.copy(notes = "Newer"))))) {
+            dao.put(blocked)
+            assertTrue(runCatching { repo.saveBatch(detail, listOf(change)) }.isFailure)
+            assertEquals(blocked, dao.rows(owner.value!!).single())
+        }
+        dao.put(row)
+        val locked = detail.copy(tasks = listOf(published.copy(canEdit = false)))
+        assertTrue(runCatching { repo.saveBatch(locked, listOf(change)) }.isFailure)
+        assertEquals(row, dao.rows(owner.value!!).single())
+        repo.saveBatch(detail, listOf(change))
+        assertEquals(start, Json.decodeFromString<SaveFlightTaskRequest>(dao.rows(owner.value!!).single().inputJson!!).startUtc)
+    }
+
     @Test fun assignedFullCorrectionRetainsStableTaskCreatorAndIgnoresDisplayOnlyRefresh() = runBlocking {
         val closed = input.copy(endUtc = now.plusSeconds(60).toString(), performers = input.performers.map { it.copy(endUtc = now.toString()) })
         val baseline = saved(record, closed).task.copy(createdByUserId = "original-author", createdByDisplayName = "Original author",

@@ -76,11 +76,9 @@ internal fun FlightTaskSection(
         if (showHeading) FlightFormSectionTitle(stringResource(R.string.work_tasks_count, items.size + countOffset))
         items.forEachIndexed { index, task ->
             key(task.id) {
-                var initialStartStaffIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
                 val fields = errors[task.id].orEmpty()
                 val editable = enabled && canEdit(task.id)
                 val endEditable = enabled && canSetEnd(task.id)
-                val endBlocked = endEditable && task.period.end.isBlank() && task.hasOpenPeriods(catalogs)
                 val childBounds = timeBounds.within(task.period, zone)
                 FlightWorkEntryGroup(Modifier.flightFormNavigationTarget("task:${task.id}", highlight = true)) {
                     FlightWorkOptionalRemoval(
@@ -128,20 +126,21 @@ internal fun FlightTaskSection(
                     FlightFormDivider()
                     FlightWorkPeriodFields(task.period, referenceYear, zone,
                         context = stringResource(R.string.work_task_number, index + countOffset + 1),
-                        onChange = { period -> updateTask(task.id) { taskPeriodWithInitialStaff(it, period, initialStartStaffIds.toSet()) } },
-                        startEnabled = editable, endEnabled = endEditable && !endBlocked,
+                        onChange = { period -> updateTask(task.id) { previous -> previous.copy(period = period,
+                            employees = previous.employees.adjustedToWorkPeriod(period, zone, editable) {
+                                canCompletePerformerEnd(task.id, it)
+                            }) } },
+                        startEnabled = editable, endEnabled = endEditable,
                         startError = fields["startUtc"]?.let { stringResource(it) },
-                        endError = fields["endUtc"]?.let { stringResource(it) }, seedEndNow = true, timeBounds = timeBounds,
-                        endRequired = completionOnly(task.id) || timeBounds.upperUtc != null,
-                        endUnavailableHint = if (endBlocked) stringResource(R.string.work_form_end_periods) else null,
-                        onStartPickerSessionChanged = { initialBlank -> initialStartStaffIds =
-                            if (initialBlank) task.employees.filter { it.period.start.isBlank() }.map { it.id } else emptyList() })
+                        endError = fields["endUtc"]?.let { stringResource(it) }, owner = FlightPeriodOwner.Work, timeBounds = timeBounds,
+                        endRequired = completionOnly(task.id) || timeBounds.upperUtc != null)
                     FlightFormDivider()
                     FlightWorkEmployeeList(task.employees, catalogs.stationStaff, currentStaffId = defaultEmployee?.employeeId,
                         showRemarks = true, referenceYear = referenceYear, zone = zone,
-                        onChange = { employees -> updateTask(task.id) { it.copy(employees = employees) } }, enabled = editable,
-                        errorMessage = fields["performers"]?.let { stringResource(it) }, fieldErrors = fields, timeBounds = childBounds,
-                        defaultPeriod = task.period.copy(end = "", originalEndUtc = null),
+                        onChange = { employees, period -> updateTask(task.id) { it.copy(employees = employees, period = period) } },
+                        enabled = editable, canEditParentEnd = endEditable && !completionOnly(task.id),
+                        errorMessage = fields["performers"]?.let { stringResource(it) }, fieldErrors = fields,
+                        actualBounds = timeBounds, parentPeriod = task.period,
                         canCompleteEnd = { performerId -> enabled && canCompletePerformerEnd(task.id, performerId) },
                         showEditingControls = !completionOnly(task.id))
                     FlightWorkResourceList(FlightWorkResourceKind.Tool, task.tools, catalogs.tools, referenceYear, zone,
@@ -171,7 +170,7 @@ internal fun FlightTaskSection(
         }
         if (showAdd) FlightFormFieldGroup {
             FlightWorkAddRow(stringResource(R.string.work_add_task, items.size + countOffset + 1), enabled = enabled && defaultEmployee != null) {
-                val period = seedBlankWorkStart(FlightWorkPeriod(), zone, timeBounds)
+                val period = seedWorkStart(FlightWorkPeriod(), zone, timeBounds)
                 val added = FlightTaskDraft(taskType = "Major", period = period,
                     employees = listOfNotNull(defaultEmployee?.copy(id = UUID.randomUUID().toString(), period = period)))
                 onChange { current -> current + added }

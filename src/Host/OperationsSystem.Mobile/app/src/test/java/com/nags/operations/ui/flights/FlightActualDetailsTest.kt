@@ -3,6 +3,9 @@ package com.nags.operations.ui.flights
 import com.nags.operations.data.*
 import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
+import com.nags.operations.ui.util.operationLocalTime
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -33,6 +36,28 @@ class FlightActualDetailsTest {
         attemptInputJson = Json.encodeToString(localDeparture.copy(atd = "2026-11-10T11:15:00Z")))
     private val aircraft = listOf(AircraftTypeCatalogItem("new-type", "Boeing", "B737"))
     private val staff = listOf(StaffCatalogItem(staffId, actor.fullName, actor.employeeId, flight.stationId, "JED", "Staff"))
+
+    @Test fun blankActualsOpenAtTheirOwnScheduleAndRetainTheOffsetAcrossARepeatedStationHour() {
+        val overnight = flight.copy(stationTimeZoneId = "America/Chicago",
+            scheduledArrivalUtc = "2026-11-01T06:30:00Z", scheduledDepartureUtc = "2026-11-01T07:30:00Z")
+        val zone = ZoneId.of(overnight.stationTimeZoneId)
+        for (arrival in listOf(true, false)) {
+            val seed = overnight.actualPickerSeed(arrival, "")
+            val local = operationLocalTime(seed, zone)
+            assertEquals("2026-11-01T01:30", local)
+            assertEquals(if (arrival) overnight.scheduledArrivalUtc else overnight.scheduledDepartureUtc,
+                arrivalInputTime(local, seed, zone))
+            assertNull(overnight.actualPickerSeed(arrival, "2026-11-01T02:10"))
+        }
+    }
+
+    @Test fun absentSchedulesUseTheCurrentMinuteAndNonFlightArrivalKeepsItsExistingDefault() {
+        val now = Instant.parse("2026-11-10T13:24:51Z")
+        val missing = flight.copy(scheduledArrivalUtc = null, scheduledDepartureUtc = "")
+        assertEquals("2026-11-10T13:24:00Z", missing.actualPickerSeed(true, "", now))
+        assertEquals("2026-11-10T13:24:00Z", missing.actualPickerSeed(false, "", now))
+        assertEquals("2026-11-10T13:24:00Z", flight.copy(isFlight = false).actualPickerSeed(true, "", now))
+    }
 
     @Test fun workRequiresARecordedArrivalAndNeverJustACompleteDraft() {
         val before = flight.copy(arrivalSubmissions = emptyList(), departureSubmissions = emptyList())

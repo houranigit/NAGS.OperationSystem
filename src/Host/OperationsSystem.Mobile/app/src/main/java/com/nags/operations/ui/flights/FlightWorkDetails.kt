@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -33,7 +36,9 @@ import com.nags.operations.data.StaffCatalogItem
 import com.nags.operations.data.taskCalculationType
 import com.nags.operations.ui.components.InitialsAvatarStack
 import com.nags.operations.ui.components.customerDisplayName
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 internal fun FlightWorkPerson(
@@ -60,6 +65,19 @@ internal fun FlightWorkPerson(
     }
 }
 
+@Composable
+private fun EmployeePeriodResetNotice(previous: FlightWorkPeriod, current: FlightWorkPeriod, onDismiss: () -> Unit) {
+    val days = listOf(previous.start, previous.end, current.start, current.end)
+        .filter { it.isNotBlank() }.map { it.substringBefore('T') }.distinct()
+    val format = DateTimeFormatter.ofPattern(if (days.size > 1) "d MMM HH:mm" else "HH:mm", LocalLocale.current.platformLocale)
+    val active = stringResource(R.string.work_submitted_active)
+    fun time(raw: String) = runCatching { LocalDateTime.parse(raw).format(format) }.getOrDefault("—")
+    fun range(period: FlightWorkPeriod) = time(period.start) + " – " + if (period.end.isBlank()) active else time(period.end)
+    FlightReviewStrip(stringResource(R.string.work_shift_reset),
+        stringResource(R.string.work_shift_changed_times, range(previous), range(current)),
+        icon = Icons.Outlined.WarningAmber, onDismiss = onDismiss)
+}
+
 /** Repeated employees retain independent working-period occurrences within the parent entry. */
 @Composable
 internal fun FlightWorkEmployeeList(
@@ -69,12 +87,13 @@ internal fun FlightWorkEmployeeList(
     showRemarks: Boolean,
     referenceYear: Int,
     zone: ZoneId,
-    onChange: (List<FlightEmployeeDraft>) -> Unit,
+    onChange: (List<FlightEmployeeDraft>, FlightWorkPeriod) -> Unit,
     enabled: Boolean = true,
     errorMessage: String? = null,
     fieldErrors: Map<String, Int> = emptyMap(),
-    timeBounds: FlightWorkTimeBounds? = null,
-    defaultPeriod: FlightWorkPeriod? = null,
+    actualBounds: FlightWorkTimeBounds,
+    parentPeriod: FlightWorkPeriod,
+    canEditParentEnd: Boolean,
     canCompleteEnd: (String) -> Boolean = { false },
     showEditingControls: Boolean = true,
 ) {
@@ -83,6 +102,7 @@ internal fun FlightWorkEmployeeList(
     var selectionHandled by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val timeBounds = actualBounds.within(parentPeriod, zone)
     val choices = remember(options) {
         options.sortedBy { it.fullName }.map {
             FlightWorkChoice(it.id, customerDisplayName(it.fullName), customerDisplayName(it.manpowerTypeName).ifBlank { it.employeeId },
@@ -107,21 +127,34 @@ internal fun FlightWorkEmployeeList(
             key(item.id) {
                 FlightWorkNestedEntry {
                     FlightWorkOptionalRemoval(showEditingControls, item.id, stringResource(R.string.work_remove_item, item.employeeName),
-                        onRemove = { onChange(items.filterNot { it.id == item.id }) }, compactDelete = true, enabled = enabled) {
+                        onRemove = { onChange(items.filterNot { it.id == item.id }, parentPeriod) }, compactDelete = true, enabled = enabled) {
                         FlightWorkSelection(stringResource(R.string.work_select_employee), enabled,
                             fieldErrors["performers.${item.id}.staffMemberId"]?.let { stringResource(it) }, onClick = { openPicker(item.id) }) {
                             FlightWorkPerson(item, options, currentStaffId, index, Modifier.weight(1f))
                         }
                     }
+                    item.periodBeforeReset?.let { previous ->
+                        EmployeePeriodResetNotice(previous, item.period) {
+                            onChange(items.map { if (it.id == item.id) it.copy(periodBeforeReset = null) else it }, parentPeriod)
+                        }
+                    }
                     FlightFormDivider()
-                    FlightWorkPeriodFields(item.period, referenceYear, zone, context = item.employeeName,
-                        onChange = { period -> onChange(items.map { if (it.id == item.id) it.copy(period = period) else it }) },
+                    FlightWorkPeriodFields(item.period, referenceYear, zone, context = item.employeeName, owner = FlightPeriodOwner.Employee,
+                        onChange = { period ->
+                            if (period != item.period) {
+                                val work = parentPeriod.extendedForEmployeeEdit(item.period, period, zone, actualBounds,
+                                    canEditStart = enabled && showEditingControls, canEditEnd = enabled && canEditParentEnd)
+                                onChange(items.map {
+                                    if (it.id == item.id) it.copy(period = period, periodBeforeReset = null) else it
+                                }, work)
+                            }
+                        },
                         startEnabled = enabled, endEnabled = enabled || canCompleteEnd(item.id),
                         startError = fieldErrors["performers.${item.id}.startUtc"]?.let { stringResource(it) },
                         endError = fieldErrors["performers.${item.id}.endUtc"]?.let { stringResource(it) }, timeBounds = timeBounds,
-                        endRequired = canCompleteEnd(item.id) || timeBounds?.upperUtc != null)
+                        endRequired = canCompleteEnd(item.id) || timeBounds.upperUtc != null)
                     if (showRemarks) FlightWorkNotes(item.remarks,
-                        onRemarksChange = { remarks -> onChange(items.map { if (it.id == item.id) it.copy(remarks = remarks) else it }) },
+                        onRemarksChange = { remarks -> onChange(items.map { if (it.id == item.id) it.copy(remarks = remarks) else it }, parentPeriod) },
                         description = stringResource(R.string.work_employee_remarks), enabled = enabled,
                         errorMessage = fieldErrors["performers.${item.id}.notes"]?.let { stringResource(it) })
                 }
@@ -140,10 +173,9 @@ internal fun FlightWorkEmployeeList(
                 selectionHandled = true
                 onChange(if (editingId == null) items + FlightEmployeeDraft(employeeId = selected.id,
                     employeeName = selected.fullName, employeeCode = selected.employeeId,
-                    period = defaultPeriod?.takeIf { it.start.isNotBlank() } ?: if (timeBounds != null)
-                        seedBlankWorkStart(FlightWorkPeriod(), zone, timeBounds) else FlightWorkPeriod.now(zone))
-                else items.map { if (it.id == editingId) it.copy(employeeId = selected.id,
-                    employeeName = selected.fullName, employeeCode = selected.employeeId) else it })
+                    period = parentPeriod)
+                else items.map { if (it.id == editingId && it.employeeId != selected.id) it.copy(employeeId = selected.id,
+                    employeeName = selected.fullName, employeeCode = selected.employeeId, periodBeforeReset = null) else it }, parentPeriod)
             }
         },
         onDismiss = { pickerOpen = false; editingId = null },

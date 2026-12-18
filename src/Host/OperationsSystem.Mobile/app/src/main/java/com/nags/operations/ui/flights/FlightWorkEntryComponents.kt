@@ -162,6 +162,8 @@ internal fun FlightWorkRemovableEntry(
     }
 }
 
+internal enum class FlightPeriodOwner { Work, Employee, Resource }
+
 @Composable
 internal fun FlightWorkPeriodFields(
     period: FlightWorkPeriod,
@@ -172,12 +174,10 @@ internal fun FlightWorkPeriodFields(
     endEnabled: Boolean = true,
     startError: String? = null,
     endError: String? = null,
-    seedEndNow: Boolean = false,
+    owner: FlightPeriodOwner = FlightPeriodOwner.Resource,
     timeBounds: FlightWorkTimeBounds? = null,
     startRequired: Boolean = true,
     endRequired: Boolean = false,
-    endUnavailableHint: String? = null,
-    onStartPickerSessionChanged: (Boolean) -> Unit = {},
     onChange: (FlightWorkPeriod) -> Unit,
 ) {
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
@@ -188,42 +188,39 @@ internal fun FlightWorkPeriodFields(
     val endTitle = stringResource(R.string.work_form_end_time, context)
     FlightFormDateTimeField(period.start, startLabel, if (startRequired) "$startTitle · $required" else startTitle,
         enabled = startEnabled, errorMessage = startError,
-        onClick = {
-            onStartPickerSessionChanged(period.start.isBlank())
-            picker = "start"
-        })
+        onClick = { picker = "start" })
     FlightFormDivider()
     val endBeforeStart = runCatching {
         period.end.isNotBlank() && LocalDateTime.parse(period.end).isBefore(LocalDateTime.parse(period.start))
     }.getOrDefault(false)
     FlightFormValidation(endError ?: if (endBeforeStart) stringResource(R.string.work_end_before_start) else null) {
         FlightFormDateTimeField(period.end, endLabel, if (endRequired) "$endTitle · $required" else endTitle,
-            enabled = endEnabled, hint = endUnavailableHint.takeIf { period.start.isNotBlank() },
+            enabled = endEnabled,
             onClick = { picker = "end" })
     }
     if (picker != null && (if (picker == "end") endEnabled else startEnabled)) {
         val editingEnd = picker == "end"
-        // Keep the bounded instant, including its UTC offset, local until the user taps Done.
-        val seeded = remember(picker, period, zone, timeBounds, seedEndNow) {
-            when {
-                timeBounds == null -> period
-                editingEnd -> seedBlankWorkEnd(period, zone, timeBounds, preferNow = seedEndNow)
-                else -> seedBlankWorkStart(period, zone, timeBounds)
+        // Keep the bounded instant and its UTC offset local until the user confirms a time.
+        val seeded = remember(picker, period, zone, timeBounds, owner) {
+            if (timeBounds == null) return@remember period
+            val started = when (owner) {
+                FlightPeriodOwner.Work -> seedWorkStart(period, zone, timeBounds)
+                FlightPeriodOwner.Employee -> if (editingEnd) period else seedWorkStart(period, zone, timeBounds)
+                FlightPeriodOwner.Resource -> if (editingEnd) period else seedBlankWorkStart(period, zone, timeBounds)
             }
+            if (editingEnd) seedBlankWorkEnd(started, zone, timeBounds, preferNow = owner == FlightPeriodOwner.Work)
+            else started
         }
-        val value = remember(seeded, editingEnd, zone, seedEndNow) {
+        val value = remember(seeded, editingEnd, zone, owner) {
             val now = LocalDateTime.now(zone).withSecond(0).withNano(0)
             val from = runCatching { LocalDateTime.parse(seeded.start) }.getOrNull() ?: now
             if (!editingEnd) from else runCatching { LocalDateTime.parse(seeded.end) }
-                .getOrElse { if (seedEndNow) maxOf(from, now) else from }
+                .getOrElse { if (owner == FlightPeriodOwner.Work) maxOf(from, now) else from }
         }
-        FlightFormDateTimeSheet(value, referenceYear,
+        FlightFormDateTimeSheet(value, referenceYear, zone,
             onValueChange = { onChange(if (editingEnd) seeded.copy(end = it.toString()) else seeded.copy(start = it.toString())) },
-            onDismiss = {
-                if (!editingEnd) onStartPickerSessionChanged(false)
-                picker = null
-            }, title = if (editingEnd) endTitle else startTitle,
-            onClear = if (editingEnd && period.end.isNotBlank()) ({ onChange(period.copy(end = "")) }) else null)
+            onDismiss = { picker = null }, title = if (editingEnd) endTitle else startTitle,
+            onClear = if (editingEnd && period.end.isNotBlank()) ({ onChange(period.copy(end = "", originalEndUtc = null)) }) else null)
     }
 }
 

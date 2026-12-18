@@ -154,6 +154,8 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
     var picker by rememberSaveable(draft.id) { mutableStateOf<String?>(if (openArrivalImmediately) "arrival" else null) }
     val errors = if (attempted) draft.errors(flight, catalogs, zone, baseline, occurrences, pendingDeparture) else emptyMap()
     var firstArrival by rememberSaveable(draft.id) { mutableStateOf(openArrivalImmediately) }
+    var arrivalEdits by rememberWorkEdits(draft.id)
+    var departureEdits by rememberWorkEdits(draft.id)
     val arrivalTitle = stringResource(R.string.work_form_return_title, draft.sequence)
     val departureTitle = stringResource(R.string.work_form_return_departure)
     val isNew = onRemove != null
@@ -162,8 +164,12 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
     val readyForDeparture = draft.work.readyForReturnDeparture(catalogs)
     val input = draft.input(zone)
     val bounds = flightWorkTimeBounds(input.arrival.arrivedAtUtc, input.departure?.departedAtUtc)
-    fun clearDeparture() = onChange(draft.copy(departure = FlightWorkPeriod(), departureRemarks = "",
-        signature = "", signedAtUtc = null, removeSignature = true))
+    fun clearDeparture() {
+        onChange(draft.copy(departure = FlightWorkPeriod(), departureRemarks = "",
+            signature = "", signedAtUtc = null, removeSignature = true,
+            work = draft.work.undoActualEdits(departureEdits)))
+        departureEdits = emptyList()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(19.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             if (!reviewing) FlightSequenceTitle(arrivalTitle, when {
@@ -188,6 +194,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
                 FlightSequenceSave(stringResource(R.string.sequence_save_return, draft.sequence), enabled && saveEnabled, onSave)
             }
         }
+        ActualWorkNotice(arrivalEdits)
         errors["actuals"]?.values?.distinct()?.forEach { message -> FlightFormValidation(stringResource(message)) { } }
         if (reviewing) {
             FlightRtrReviewWork(draft.work, flight, catalogs, zone, bounds, enabled, errors) {
@@ -197,6 +204,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
             onChange, loadCustomerLogo, initialWorkTarget)
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             FlightSequenceTitle(departureTitle)
+            ActualWorkNotice(departureEdits)
             if (!departing && !readyForDeparture) {
                 val empty = draft.work.services.isEmpty() && draft.work.tasks.isEmpty()
                 FlightSequenceLocks(listOf(stringResource(R.string.sequence_actual_departure) to
@@ -239,11 +247,16 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
             }
         }
         val value = runCatching { LocalDateTime.parse(period.start) }.getOrElse { LocalDateTime.now(zone).withSecond(0).withNano(0) }
-        FlightFormDateTimeSheet(value, year, title = if (arrival) arrivalTitle else departureTitle,
+        FlightFormDateTimeSheet(value, year, zone, title = if (arrival) arrivalTitle else departureTitle,
             onValueChange = {
                 firstArrival = false
                 val updated = period.copy(start = it.toString())
-                onChange(if (arrival) draft.copy(arrival = updated) else draft.copy(departure = updated))
+                val time = arrivalInputTime(updated.start, updated.originalStartUtc, zone)
+                val previous = if (arrival) arrivalEdits else departureEdits
+                val adjusted = draft.work.undoActualEdits(previous).fitActual(arrival, time, zone)
+                if (arrival) arrivalEdits = adjusted.edits else departureEdits = adjusted.edits
+                onChange(if (arrival) draft.copy(arrival = updated, work = adjusted.work)
+                    else draft.copy(departure = updated, work = adjusted.work))
             },
             onClear = if (!arrival && departing && baseline?.departedAtUtc == null) ::clearDeparture else null,
             onDismiss = {

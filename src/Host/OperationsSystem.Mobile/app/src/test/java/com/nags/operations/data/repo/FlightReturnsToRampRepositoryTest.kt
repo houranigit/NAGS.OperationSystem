@@ -264,6 +264,37 @@ class FlightReturnsToRampRepositoryTest {
                     preview.arrivedAtUtc, departure)))))
     }
 
+    @Test fun openReturnRequiresClosedStaffAndDurationPeriodsWhenWorkEnds() = runBlocking {
+        val done = closedReturn().services.single()
+        val person = done.performers.single().copy(endUtc = null)
+        val service = done.copy(performers = listOf(person))
+        val staff = FlightTaskPerformerRecord("99999999-9999-9999-9999-999999999999", person.staffMemberId,
+            person.fullName, person.employeeId, person.startUtc)
+        val tool = FlightTaskResourceRecord("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "Tool", 1, startUtc = done.startUtc)
+        val task = FlightTaskRecord("77777777-7777-7777-7777-777777777777", 0, done.startUtc, done.endUtc,
+            performers = listOf(staff), tools = listOf(tool), createdByUserId = done.createdByUserId, createdAtUtc = done.createdAtUtc)
+        val incomplete = preview.copy(services = listOf(service), tasks = listOf(task))
+        val ongoing = preview.copy(services = listOf(service.copy(endUtc = null)), tasks = listOf(task.copy(endUtc = null)))
+        val errors = setOf("services.${service.id}.endUtc", "services.${service.id}.performers.${person.id}.endUtc",
+            "tasks.${task.id}.endUtc", "tasks.${task.id}.performers.${staff.id}.endUtc", "tasks.${task.id}.tools.${tool.id}.endUtc")
+        val request = incomplete.input()
+        assertTrue(ongoing.input().validationErrors(flight.rowVersion).isEmpty())
+        assertEquals(errors, request.validationErrors(flight.rowVersion))
+        assertEquals(errors, request.validationErrors(flight.rowVersion, baseline = ongoing))
+        assertTrue(request.copy(arrival = input.arrival).validationErrors(flight.rowVersion, baseline = incomplete).isEmpty())
+        assertEquals(errors, request.copy(departure = FlightReturnToRampDepartureInput(done.endUtc!!))
+            .validationErrors(flight.rowVersion, baseline = incomplete))
+
+        val repository = repo()
+        assertTrue(runCatching { repository.save(flight, id, request, incomplete) }.isFailure)
+        assertTrue(dao.rows(owner.value!!).isEmpty())
+        val corrected = preview.copy(services = listOf(done), tasks = listOf(task.copy(
+            performers = listOf(staff.copy(endUtc = done.endUtc)), tools = listOf(tool.copy(endUtc = done.endUtc)))))
+        repository.save(flight, id, corrected.input(), corrected)
+        assertEquals(corrected.input(), repository.pendingInput(flight.id, id))
+    }
+
     @Test fun aNewReturnChecksTheDepartureOfAPendingPreviousReturn() = runBlocking {
         val repository = repo()
         val first = closedReturn()

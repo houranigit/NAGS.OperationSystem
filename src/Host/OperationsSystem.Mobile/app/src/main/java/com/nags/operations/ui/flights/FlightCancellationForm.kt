@@ -315,7 +315,7 @@ internal fun FlightCancellationForm(
             }
         }
     }
-    if (pickerOpen) FlightFormDateTimeSheet(LocalDateTime.parse(canceledAt), referenceYear,
+    if (pickerOpen) FlightFormDateTimeSheet(LocalDateTime.parse(canceledAt), referenceYear, entryZone,
         onValueChange = { canceledAt = it.toString() }, onDismiss = { pickerOpen = false },
         station = flight.stationIata, title = stringResource(R.string.cancellation_time))
     if (typePickerOpen && enabled) FlightFormModalSheet(stringResource(R.string.cancellation_type), { typePickerOpen = false }) { close ->

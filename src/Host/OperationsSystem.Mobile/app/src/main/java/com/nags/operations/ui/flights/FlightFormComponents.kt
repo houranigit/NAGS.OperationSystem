@@ -51,6 +51,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -73,6 +74,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -135,6 +137,7 @@ import com.nags.operations.data.FlightDetail
 import com.nags.operations.ui.components.CustomerLogo
 import com.nags.operations.ui.theme.isDark
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -729,11 +732,12 @@ internal fun FlightFormRemarks(value: String, onValueChange: (String) -> Unit, d
 }
 
 @Composable
-internal fun FlightFormDateTimeSheet(value: LocalDateTime, referenceYear: Int, onValueChange: (LocalDateTime) -> Unit,
+internal fun FlightFormDateTimeSheet(value: LocalDateTime, referenceYear: Int, zone: ZoneId, onValueChange: (LocalDateTime) -> Unit,
     onDismiss: () -> Unit, title: String = stringResource(R.string.flight_form_date_time),
     station: String? = LocalFormStation.current, onClear: (() -> Unit)? = null) {
     // A wheel gesture changes only this session. Dismissal leaves the draft and its original UTC instant intact.
     var selection by rememberSaveable { mutableStateOf(value) }
+    var wheelReset by rememberSaveable { mutableIntStateOf(0) }
     val colors = MaterialTheme.colorScheme
     FlightFormModalSheet(title, onDismiss, showHandle = false) { close ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -757,7 +761,15 @@ internal fun FlightFormDateTimeSheet(value: LocalDateTime, referenceYear: Int, o
             top = 12.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 5.dp),
                 contentAlignment = Alignment.Center) {
-                ArrivalWheelPicker(selection, referenceYear) { selection = it }
+                // Stop any wheel still coasting so it cannot overwrite the new selection.
+                key(wheelReset) { ArrivalWheelPicker(selection, referenceYear) { selection = it } }
+            }
+            TextButton(onClick = {
+                selection = LocalDateTime.now(zone).withSecond(0).withNano(0)
+                wheelReset++
+            }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).background(FlightFormGroupColor, CircleShape)) {
+                Icon(Icons.Outlined.Schedule, null, Modifier.padding(end = 7.dp).size(18.dp))
+                Text(stringResource(R.string.form_set_now), fontWeight = FontWeight.SemiBold)
             }
             if (onClear != null) FormSheetAction(stringResource(R.string.form_clear_date_time), destructive = true) {
                 onClear()

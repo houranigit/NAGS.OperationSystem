@@ -1,8 +1,6 @@
 package com.nags.operations.ui.flights
 
 import androidx.compose.runtime.saveable.Saver
-import java.time.LocalDateTime
-import java.time.ZoneId
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -29,12 +27,7 @@ internal data class FlightWorkPeriod(
     val end: String = "",
     val originalStartUtc: String? = null,
     val originalEndUtc: String? = null,
-) {
-    companion object {
-        fun now(zone: ZoneId) = FlightWorkPeriod(
-            start = LocalDateTime.now(zone).withSecond(0).withNano(0).toString())
-    }
-}
+)
 
 @Serializable
 internal data class FlightServiceDraft(
@@ -74,6 +67,8 @@ internal data class FlightEmployeeDraft(
     val employeeCode: String = "",
     val period: FlightWorkPeriod = FlightWorkPeriod(),
     val remarks: String = "",
+    // Draft-only context for reviewing an automatic reset before the normal Save.
+    val periodBeforeReset: FlightWorkPeriod? = null,
 )
 
 @Serializable

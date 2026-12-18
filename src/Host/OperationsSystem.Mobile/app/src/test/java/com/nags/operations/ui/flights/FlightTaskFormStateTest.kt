@@ -40,6 +40,31 @@ class FlightTaskFormStateTest {
         recordId, requireNotNull(flight.flightNumber), "change", operation, input?.let { Json.encodeToString(it) }, flight.rowVersion,
         Json.encodeToString(record), start)
 
+    @Test fun actualCorrectionsUseTheQueuedTaskHoursAndRespectQueuedDeletions() {
+        val completed = record.copy(endUtc = end, performers = record.performers.map { it.copy(endUtc = end) })
+        fun plan(arrival: Boolean, time: String, pending: List<FlightTaskPendingEntity>) =
+            actualWorkCorrection(flight, arrival, time, zone, emptyList(), pending)
+        val closing = listOf(pending(completed.input()))
+        assertEquals(R.string.departure_tasks_incomplete, plan(false, end, emptyList()).error)
+        assertNull(plan(false, end, closing).error)
+        val ata = "2026-11-11T11:01:00Z"
+        val atd = "2026-11-11T11:59:00Z"
+        val changed = plan(true, ata, closing).tasks.single()
+        assertEquals(completed.input(), changed.expectedInput)
+        assertEquals(ata, changed.input?.startUtc)
+        assertEquals(ata, changed.input?.performers?.single()?.startUtc)
+        assertEquals(atd, plan(false, atd, closing).tasks.single().input?.endUtc)
+        assertTrue(plan(true, ata, listOf(pending(null, "delete"))).tasks.isEmpty())
+        val tool = SaveFlightTaskResourceRequest(resourceRecordId, resourceId, startUtc = start, endUtc = end)
+        val withTool = pending(completed.input().copy(tools = listOf(tool)))
+        assertEquals(R.string.work_time_resource_conflict, plan(false, atd, listOf(withTool)).error)
+        assertEquals(R.string.work_time_resource_conflict, plan(true, ata, listOf(withTool)).error)
+        val disjoint = plan(false, actualArrival, closing)
+        assertTrue(disjoint.edits.single().period.becameZero)
+        assertEquals(actualArrival, disjoint.tasks.single().input?.performers?.single()?.startUtc)
+        assertEquals(actualArrival, disjoint.tasks.single().input?.endUtc)
+    }
+
     @Test fun repeatedEmployeeOverlapErrorsIdentifyBothRowsAndClearAfterASeparateShift() {
         val initial = draft()
         val repeated = initial.employees.single().copy(id = "88888888-8888-8888-8888-888888888888")

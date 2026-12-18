@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -156,15 +157,17 @@ internal fun FlightReviewIntro(title: String, description: String, icon: ImageVe
 }
 
 @Composable
-internal fun FlightReviewStrip(title: String, description: String, tone: ReviewTone = ReviewTone.Warning) {
-    val symbol = when (tone) {
+internal fun FlightReviewStrip(title: String, description: String, tone: ReviewTone = ReviewTone.Warning,
+    icon: ImageVector? = null, onDismiss: (() -> Unit)? = null) {
+    val symbol = icon ?: when (tone) {
         ReviewTone.Success -> Icons.Outlined.CheckCircleOutline
         ReviewTone.Info -> Icons.Outlined.Info
         ReviewTone.Neutral -> Icons.Outlined.Layers
         ReviewTone.Warning -> Icons.Outlined.CloudOff
         ReviewTone.Danger -> Icons.Outlined.WarningAmber
     }
-    Row(Modifier.fillMaxWidth().background(tone.fill(), RoundedCornerShape(14.dp)).padding(12.dp)
+    Row(Modifier.fillMaxWidth().background(tone.fill(), RoundedCornerShape(14.dp))
+        .padding(start = 12.dp, top = 12.dp, end = if (onDismiss == null) 12.dp else 4.dp, bottom = 12.dp)
         .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(symbol, null, Modifier.size(18.dp), tint = tone.tint())
@@ -173,6 +176,12 @@ internal fun FlightReviewStrip(title: String, description: String, tone: ReviewT
                 fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
             if (description.isNotBlank()) Text(description, color = if (tone == ReviewTone.Neutral)
                 MaterialTheme.colorScheme.onSurfaceVariant else tone.tint(), fontSize = 12.sp, lineHeight = 17.sp)
+        }
+        if (onDismiss != null) IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+            Box(Modifier.size(28.dp).background(tone.tint().copy(alpha = .1f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.notice_dismiss), Modifier.size(18.dp), tint = tone.tint())
+            }
         }
     }
 }

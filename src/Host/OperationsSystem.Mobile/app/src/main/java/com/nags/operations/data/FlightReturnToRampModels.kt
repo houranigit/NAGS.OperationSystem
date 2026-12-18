@@ -64,18 +64,22 @@ data class FlightReturnToRampRecord(
         if (departure != null && services.isEmpty() && tasks.isEmpty()) add("work")
         if (services.map { it.recordId.lowercase() }.distinct().size != services.size) add("services")
         if (tasks.map { it.recordId.lowercase() }.distinct().size != tasks.size) add("tasks")
+        // Legacy work with open children may be carried forward only until edited or the RTR departs.
         services.forEach { record ->
             if (!validArrivalId(record.recordId)) add("services.${record.recordId}.id")
             val retained = baseline?.services?.firstOrNull { it.id == record.recordId }
-            val eligibility = if (retained?.input() == record.input.normalized()) null else allowedServiceIds
+            val changed = retained?.input() != record.input.normalized()
+            val eligibility = if (changed) allowedServiceIds else null
             record.input.validationErrors(rowVersion, arrival.arrivedAtUtc, departure?.departedAtUtc, eligibility,
-                requireClosedPerformers = departure != null).forEach { add("services.${record.recordId}.$it") }
+                requireClosedPerformers = changed || departure != null).forEach { add("services.${record.recordId}.$it") }
             if (departure != null && record.input.endUtc == null) add("services.${record.recordId}.endUtc")
         }
         tasks.forEach { record ->
             if (!validArrivalId(record.recordId)) add("tasks.${record.recordId}.id")
+            val retained = baseline?.tasks?.firstOrNull { it.id == record.recordId }
+            val changed = retained?.input() != record.input.normalized()
             record.input.validationErrors(rowVersion, arrival.arrivedAtUtc, departure?.departedAtUtc, resourceCatalogs,
-                baseline?.tasks?.firstOrNull { it.id == record.recordId }, requireClosedChildren = departure != null)
+                retained, requireClosedChildren = changed || departure != null)
                 .forEach { add("tasks.${record.recordId}.$it") }
             if (departure != null && record.input.endUtc == null) add("tasks.${record.recordId}.endUtc")
         }

@@ -12,11 +12,21 @@ import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
 import com.nags.operations.data.visibleArrival
 import com.nags.operations.data.visibleDeparture
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.serialization.json.Json
 
 private val actualDetailsJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+/** Keep the schedule's instant until Done so an ambiguous station hour preserves its offset. */
+internal fun FlightDetail.actualPickerSeed(isArrival: Boolean, entered: String, now: Instant = Instant.now()): String? {
+    if (entered.isNotBlank()) return null
+    val scheduled = if (isArrival) scheduledArrivalUtc.takeIf { isFlight } else scheduledDepartureUtc
+    return scheduled?.let { runCatching { OffsetDateTime.parse(it).toInstant().toString() }.getOrNull() }
+        ?: now.truncatedTo(ChronoUnit.MINUTES).toString()
+}
 
 /** Desired values decorate this exact recorded report; attribution and acceptance remain server-owned. */
 internal fun FlightArrivalSubmission.withPendingCorrection(

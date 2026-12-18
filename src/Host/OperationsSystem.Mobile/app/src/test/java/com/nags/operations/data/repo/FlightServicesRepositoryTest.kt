@@ -75,6 +75,43 @@ class FlightServicesRepositoryTest {
             localBounds ?: FlightServiceActualBounds(it.visibleArrival()?.ata, it.visibleDeparture()?.atd)
         })
 
+    @Test fun actualTimeCorrectionDetectsNewAttachmentsEvenWhenThePendingChangeIdIsUnchanged() = runBlocking {
+        val repo = repository()
+        repo.save(flight, record, input)
+        val previous = dao.rows(owner.value!!).single()
+        val file = FlightServiceAttachmentInput("77777777-7777-7777-7777-777777777777", 2, "file.pdf", "application/pdf",
+            content = Base64.getEncoder().encodeToString("%PDF-a".toByteArray()))
+        repo.save(flight, record, input.copy(attachments = listOf(file)))
+        val current = dao.rows(owner.value!!).single()
+        assertEquals(previous.changeId, current.changeId)
+        val start = now.plusSeconds(60).toString()
+        val adjusted = input.copy(startUtc = start, performers = input.performers.map { it.copy(startUtc = start) })
+        val stale = FlightServiceChange(record, adjusted, expectedInput = input)
+        assertTrue(runCatching { repo.saveBatch(flight, listOf(FlightServiceChange(second, input), stale)) }.isFailure)
+        assertEquals(listOf(current), dao.rows(owner.value!!))
+        val expected = Json.decodeFromString<SaveFlightServiceRequest>(current.inputJson!!)
+        repo.saveBatch(flight, listOf(stale.copy(expectedInput = expected)))
+        val corrected = dao.rows(owner.value!!).single()
+        assertEquals(current.attachmentFilesJson, corrected.attachmentFilesJson)
+        assertEquals(adjusted.normalized().copy(attachments = expected.attachments),
+            Json.decodeFromString<SaveFlightServiceRequest>(corrected.inputJson!!))
+    }
+
+    @Test fun actualTimeCorrectionChecksThePublishedServiceAfterAcknowledgment() = runBlocking {
+        val repo = repository()
+        repo.save(flight, record, input.copy(notes = "Latest"))
+        online = true
+        assertFalse(repo.syncPending())
+        val current = live.services.single().input()
+        val start = now.plusSeconds(60).toString()
+        val change = FlightServiceChange(record, current.copy(startUtc = start,
+            performers = current.performers.map { it.copy(startUtc = start) }), expectedInput = input)
+        assertTrue(runCatching { repo.saveBatch(flight, listOf(change)) }.isFailure)
+        assertTrue(dao.rows(owner.value!!).isEmpty())
+        repo.saveBatch(flight, listOf(change.copy(expectedInput = current)))
+        assertEquals(start, Json.decodeFromString<SaveFlightServiceRequest>(dao.rows(owner.value!!).single().inputJson!!).startUtc)
+    }
+
     @Test fun assignedFullCorrectionUsesTheSameRecordAndPreservesOriginalCreatorWhileDisplayMetadataRefreshes() = runBlocking {
         val closed = input.copy(endUtc = now.plusSeconds(60).toString(), performers = input.performers.map { it.copy(endUtc = now.toString()) })
         val baseline = saved(record, closed).service.copy(createdByUserId = "original-author", createdByDisplayName = "Original author",

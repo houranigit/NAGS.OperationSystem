@@ -524,6 +524,38 @@ class FlightOperationsBatchesRepositoryTest {
         assertTrue(f.store.taskRows.isEmpty())
     }
 
+    @Test fun laterAtaAndShortenedQueuedWorkPublishTogetherOnlyWhenBothInputsStillMatch() = runBlocking {
+        val f = Fixture()
+        val coordinator = f.repository()
+        val arrival = f.arrival()
+        val service = f.service()
+        val task = f.task()
+        coordinator.save { f.store.arrivals.put(arrival); f.store.services.put(service); f.store.tasks.put(task) }
+        val before = f.store.snapshot()
+        val ata = "2026-11-10T12:05:00Z"
+        val correctedArrival = f.json.decodeFromString<SaveFlightArrivalRequest>(arrival.inputJson).copy(ata = ata)
+        val oldService = f.serviceInput(service)
+        val oldTask = f.taskInput(task)
+        val correctedService = oldService.copy(startUtc = ata, performers = oldService.performers.map { it.copy(startUtc = ata) })
+        val correctedTask = oldTask.copy(startUtc = ata, performers = oldTask.performers.map { it.copy(startUtc = ata) })
+        suspend fun correct(expectedService: SaveFlightServiceRequest) = coordinator.save {
+            f.taskRepository(coordinator).saveBatch(f.live, listOf(FlightTaskChange(f.taskId, correctedTask, expectedInput = oldTask)))
+            f.serviceRepository(coordinator).saveBatch(f.live, listOf(FlightServiceChange(f.serviceId, correctedService, expectedInput = expectedService)))
+            f.arrivalRepository(coordinator).save(f.live, correctedArrival)
+        }
+
+        assertTrue(runCatching { correct(oldService.copy(notes = "Outdated notes")) }.isFailure)
+        assertEquals(before, f.store.snapshot())
+        correct(oldService)
+        f.online = true
+        assertFalse(coordinator.syncPending())
+        val request = f.sent.single().second
+        assertEquals(correctedArrival, request.arrival)
+        assertEquals(listOf(FlightServiceBatchChange(f.serviceId, correctedService)), request.serviceChanges)
+        assertEquals(listOf(FlightTaskBatchChange(f.taskId, correctedTask)), request.taskChanges)
+        assertTrue(f.store.batchRows.isEmpty())
+    }
+
     @Test fun nestedPublicSectionSavesPublishOneCompleteGroupAndUseOneOuterTransaction() = runBlocking {
         val f = Fixture()
         val coordinator = f.repository()

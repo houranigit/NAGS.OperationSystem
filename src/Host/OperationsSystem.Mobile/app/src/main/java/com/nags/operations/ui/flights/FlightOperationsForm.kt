@@ -128,6 +128,7 @@ internal fun FlightOperationsForm(
     loadServiceAttachment: suspend (String, String, String, String) -> String? = { _, _, _, _ -> null },
     loadPendingServiceAttachment: suspend (String, String, String) -> String? = { _, _, _ -> null },
     onSaveBatch: suspend (String?, suspend () -> Unit) -> Unit = { _, save -> save() },
+    onSaveActualBatch: suspend (suspend () -> Unit) -> Unit = { save -> onSaveBatch(null, save) },
     pendingTasks: List<FlightTaskPendingEntity> = emptyList(),
     onSaveTasks: suspend (FlightDetail, List<FlightTaskChange>) -> Unit = { _, _ -> },
     onReviewTasks: suspend () -> FlightDetail = { flight },
@@ -245,6 +246,8 @@ internal fun FlightOperationsForm(
     var workDrafts by rememberSaveable(stateSaver = FlightWorkDraftsSaver) {
         mutableStateOf(FlightWorkDrafts(initialServices.services, initialTasks))
     }
+    var arrivalEdits by rememberWorkEdits(flight.id)
+    var departureEdits by rememberWorkEdits(flight.id)
     var suppressedServiceIdsJson by rememberSaveable { mutableStateOf(Json.encodeToString(initialServices.suppressedPlannedServiceIds)) }
     val suppressedServiceIds = Json.decodeFromString<List<String>>(suppressedServiceIdsJson)
     var serviceBaseline by rememberSaveable { mutableStateOf(serviceEditorFingerprint(initialServices.services, emptyList(),
@@ -620,15 +623,26 @@ internal fun FlightOperationsForm(
     val knownTaskIds = Json.decodeFromString<List<String>>(knownTaskIdsJson).toSet()
     val baselineTasks = Json.decodeFromString<Map<String, String>>(taskBaselineInputs)
     val forcedTaskIds = pendingTasks.filter { it.status != "pending" && it.changeId in reviewedTaskChanges }.map { it.taskRecordId }.toSet()
+    val automaticEdits = arrivalEdits + departureEdits
     val taskChanges = taskEditorChanges(workDrafts.tasks, knownTaskIds, baselineTasks, pendingTasks,
-        forcedTaskIds, storedTaskMedia, entryZone)
+        forcedTaskIds, storedTaskMedia, entryZone).map { change ->
+        val id = change.taskRecordId
+        if (id in knownTaskIds && change.input != null && automaticEdits.any { it.serviceName == null && it.id == id })
+            change.copy(expectedInput = baselineTasks[id]?.let { Json.decodeFromString<SaveFlightTaskRequest>(it) })
+        else change
+    }
     val tasksEnabled = !flight.isApprovalLocked && flight.canSaveTasks &&
         !tasksNeedReview && !flight.hasCancellationSubmission && !saving && workArrivalReady
     val knownServiceIds = Json.decodeFromString<List<String>>(knownServiceIdsJson).toSet()
     val baselineServices = Json.decodeFromString<Map<String, String>>(serviceBaselineInputs)
     val forcedServiceIds = pendingServices.filter { it.status != "pending" && it.changeId in reviewedServiceChanges }.map { it.serviceRecordId }.toSet()
     val serviceChanges = serviceEditorChanges(workDrafts.services, knownServiceIds, baselineServices, pendingServices,
-        forcedServiceIds, storedServiceMedia, entryZone)
+        forcedServiceIds, storedServiceMedia, entryZone).map { change ->
+        val id = change.serviceRecordId
+        if (id in knownServiceIds && change.input != null && automaticEdits.any { it.serviceName != null && it.id == id })
+            change.copy(expectedInput = baselineServices[id]?.let { Json.decodeFromString<SaveFlightServiceRequest>(it) })
+        else change
+    }
     val servicesEnabled = !flight.isApprovalLocked && flight.canSaveServices &&
         !servicesNeedReview && !flight.hasCancellationSubmission && !saving && workArrivalReady
     val actualArrivalForServices = if (arrivalEnabled && arrivalChanged) input().ata else pendingInput?.takeIf { pending?.status == "pending" }?.ata ?: arrival?.ata
@@ -873,6 +887,8 @@ internal fun FlightOperationsForm(
                     }
                     // A later edit cannot be claimed by an earlier disk-save snapshot.
                     if (serviceEditorFingerprint(workDrafts.services, workDrafts.tasks, suppressedServiceIds) == workFingerprint) {
+                        if (saveArrivalInput) arrivalEdits = emptyList()
+                        if (saveDepartureInput) departureEdits = emptyList()
                         if (!flight.isFlight || !saveArrivalInput && !workArrivalReady) {
                             // Standalone planning and non-flight orders keep their original close-on-save flow.
                             closeForm()
@@ -971,12 +987,16 @@ internal fun FlightOperationsForm(
     val selectedAircraft = aircraftChoices.firstOrNull { it.id == aircraftId }?.title
         ?: arrival?.takeIf { it.aircraftTypeId == aircraftId }?.aircraftTypeModel.orEmpty()
     fun removeArrival() {
+        workDrafts = workDrafts.undoActualEdits(arrivalEdits)
+        arrivalEdits = emptyList()
         val baseline = Json.decodeFromString<SaveFlightArrivalRequest>(arrivalBaseline)
         ata = ""; originalAta = null
         aircraftId = baseline.aircraftTypeId; tailNumber = baseline.aircraftTailNumber
         reference = baseline.customerWorkReferenceNumber.orEmpty(); arrivalRemarks = baseline.remarks.orEmpty()
     }
     fun removeDeparture() {
+        workDrafts = workDrafts.undoActualEdits(departureEdits)
+        departureEdits = emptyList()
         atd = ""; originalAtd = null; signature = ""; signatureSignedAtUtc = null
         departureRemarks = initialDepartureRemarks
     }
@@ -1262,6 +1282,7 @@ internal fun FlightOperationsForm(
                         Text(stringResource(R.string.flight_review_action), color = MaterialTheme.colorScheme.error)
                     }
                 } else if (pending != null && pending.status != "pending") ArrivalFormMessage(stringResource(R.string.arrival_review_before_save))
+                ActualWorkNotice(arrivalEdits)
                 FlightActualFormCard(
                     id = "actual-arrival", label = stringResource(R.string.operations_actual_arrival),
                     icon = Icons.Filled.FlightLand,
@@ -1472,6 +1493,7 @@ internal fun FlightOperationsForm(
                         Text(stringResource(R.string.flight_review_action), color = MaterialTheme.colorScheme.error)
                     }
                 }
+                ActualWorkNotice(departureEdits)
                 FlightActualFormCard(
                     id = "actual-departure", label = stringResource(R.string.operations_actual_departure), time = atd,
                     icon = Icons.Filled.FlightTakeoff,
@@ -1604,12 +1626,11 @@ internal fun FlightOperationsForm(
     if (picker == "ata" || picker == "atd") {
         val isArrival = picker == "ata"
         val previous = if (isArrival) ata else atd
-        val seed = remember(isArrival, previous, entryZone) {
-            if (previous.isNotBlank()) null else flight.scheduledDepartureUtc?.takeUnless { isArrival }
-                ?: Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString()
+        val seed = remember(flight.id, isArrival, previous, entryZone) {
+            flight.actualPickerSeed(isArrival, previous)
         }
         val initial = LocalDateTime.parse(seed?.let { operationLocalTime(it, entryZone) } ?: previous)
-        FlightFormDateTimeSheet(initial, referenceYear, onValueChange = {
+        FlightFormDateTimeSheet(initial, referenceYear, entryZone, onValueChange = {
             if (isArrival) {
                 if (seed != null) originalAta = seed
                 ata = it.toString()
@@ -1617,11 +1638,31 @@ internal fun FlightOperationsForm(
                 if (seed != null) originalAtd = seed
                 atd = it.toString()
             }
+            if (flight.isFlight && workArrivalReady) {
+                val time = arrivalInputTime(it.toString(), if (isArrival) originalAta else originalAtd, entryZone)
+                val previousEdits = if (isArrival) arrivalEdits else departureEdits
+                val source = workDrafts.undoActualEdits(previousEdits)
+                val adjusted = source.fitActual(isArrival, time, entryZone)
+                val canApply = adjusted.edits.all { edit ->
+                    edit.permitted(flight) && if (edit.serviceName != null) servicesEnabled else tasksEnabled
+                }
+                val applied = if (canApply) adjusted.edits else emptyList()
+                workDrafts = if (canApply) adjusted.work else source
+                if (isArrival) arrivalEdits = applied else departureEdits = applied
+            }
         }, onDismiss = { picker = null }, station = flight.stationIata,
             onClear = when {
                 previous.isBlank() -> null
-                isArrival && arrival == null && pending == null -> ({ ata = ""; originalAta = null })
-                !isArrival && departure == null && pendingDeparture == null -> ({ atd = ""; originalAtd = null })
+                isArrival && arrival == null && pending == null -> ({
+                    workDrafts = workDrafts.undoActualEdits(arrivalEdits)
+                    arrivalEdits = emptyList()
+                    ata = ""; originalAta = null
+                })
+                !isArrival && departure == null && pendingDeparture == null -> ({
+                    workDrafts = workDrafts.undoActualEdits(departureEdits)
+                    departureEdits = emptyList()
+                    atd = ""; originalAtd = null
+                })
                 else -> null
             },
             title = stringResource(if (isArrival) R.string.operations_actual_arrival else R.string.operations_actual_departure))
@@ -1683,12 +1724,17 @@ internal fun FlightOperationsForm(
         androidx.compose.runtime.key(sectionToUpdate, snapshotToUpdate) {
             FlightSubmissionUpdateForm(snapshot, sectionToUpdate.substringAfter(":"), sectionToUpdate.startsWith("arrival:"),
                 aircraftTypes, loadCustomerLogo, pending, pendingDeparture, loadSignature, onReviewArrival,
-                onSaveArrival, onSaveDeparture, onClose = { updateSection = null; updateSnapshot = null },
+                onSaveArrival, onSaveDeparture,
+                onSaveWork = { reviewed, correction ->
+                    if (correction.tasks.isNotEmpty()) onSaveTasks(reviewed, correction.tasks)
+                    if (correction.services.isNotEmpty()) onSaveServices(reviewed, correction.services, null)
+                },
+                onSaveBatch = onSaveActualBatch, onClose = { updateSection = null; updateSnapshot = null },
                 connected = online, reviewMode = updateReviewMode, cachedReview = updateReviewCached,
                 reviewBatch = reviewBatch, arrivalTimes = arrivalTimes,
                 currentApprovalLocked = flight.isApprovalLocked, onSaveReviewed = ::saveReviewedSection, onDiscardReviewed = onDiscardReviewed,
                 pendingReturns = pendingReturnsToRamp.filter { it.status == "pending" },
-                pendingServices = pendingServices, latestFlight = flight)
+                pendingServices = pendingServices, pendingTasks = pendingTasks, latestFlight = flight)
         }
     }
     workUpdateSnapshot?.let { raw ->

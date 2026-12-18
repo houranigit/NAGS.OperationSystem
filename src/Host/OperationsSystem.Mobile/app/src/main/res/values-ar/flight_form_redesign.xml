@@ -4,5 +4,6 @@
     <string name="form_non_flight_order">أمر عمل لغير الرحلات</string>
     <string name="form_station_time">توقيت المحطة</string>
     <string name="form_clear_date_time">مسح التاريخ والوقت</string>
+    <string name="form_set_now">تعيين الوقت الحالي</string>
     <string name="form_picker_done">تم</string>
 </resources>
