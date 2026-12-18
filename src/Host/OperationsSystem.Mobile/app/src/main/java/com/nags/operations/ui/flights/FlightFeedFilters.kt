@@ -29,7 +29,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nags.operations.R
@@ -206,11 +209,25 @@ internal fun FlightFilterSheet(tab: FlightCategory?, applied: FlightFilters, ope
     var applying by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, sheetGesturesEnabled = !applying,
-        containerColor = colors.surface, dragHandle = { BottomSheetDefaults.DragHandle() }) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.flights_cancel)) }
-            Text(stringResource(R.string.feed_filters), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { draft = FlightFilters() }, enabled = draft.active) { Text(stringResource(R.string.feed_reset)) }
+        containerColor = colors.surface, dragHandle = {
+            Box(Modifier.padding(top = 9.dp, bottom = 1.dp).size(36.dp, 4.dp)
+                .background(colors.onSurfaceVariant.copy(alpha = .28f), CircleShape))
+        }) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
+                Box(Modifier.size(30.dp).background(colors.onSurface.copy(alpha = .06f), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Close, stringResource(R.string.flight_form_close_picker),
+                        modifier = Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+                }
+            }
+            Text(stringResource(R.string.feed_filters), Modifier.padding(horizontal = 72.dp).semantics { heading() },
+                fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.36).sp, textAlign = TextAlign.Center)
+            TextButton(onClick = { draft = FlightFilters() }, enabled = draft.active,
+                modifier = Modifier.align(Alignment.CenterEnd), contentPadding = PaddingValues(horizontal = 10.dp),
+                colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.onSurfaceVariant.copy(alpha = .6f))) {
+                Text(stringResource(R.string.feed_reset), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(15.dp)) {
