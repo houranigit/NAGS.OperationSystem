@@ -1,14 +1,19 @@
 package com.nags.operations.ui.flights
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FlightLand
-import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,9 +27,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -37,23 +44,16 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nags.operations.R
-import com.nags.operations.ui.components.InlineNotice
-import com.nags.operations.ui.components.InlineNoticeKind
-import com.nags.operations.data.FlightOperationReviewTarget
-import com.nags.operations.data.mergeArrivalReview
-import com.nags.operations.data.mergeDepartureReview
-import com.nags.operations.data.arrivalEditable
-import com.nags.operations.data.departureEditable
-import com.nags.operations.data.departureOverlapsFirstReturn
-import com.nags.operations.data.visibleArrival
-import com.nags.operations.data.visibleDeparture
 import com.nags.operations.data.AircraftTypeCatalogItem
 import com.nags.operations.data.ArrivalInputError
 import com.nags.operations.data.FlightArrivalSubmission
+import com.nags.operations.data.FlightDepartureSubmission
 import com.nags.operations.data.FlightDetail
+import com.nags.operations.data.FlightOperationReviewTarget
 import com.nags.operations.data.LOCAL_ADHOC_VERSION
 import com.nags.operations.data.SaveFlightArrivalRequest
 import com.nags.operations.data.SaveFlightDepartureRequest
+import com.nags.operations.data.arrivalEditable
 import com.nags.operations.data.arrivalInputTime
 import com.nags.operations.data.canUpdateArrivalSubmission
 import com.nags.operations.data.canUpdateDepartureSubmission
@@ -61,19 +61,26 @@ import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
 import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
 import com.nags.operations.data.db.entities.FlightServicePendingEntity
+import com.nags.operations.data.departureEditable
+import com.nags.operations.data.departureOverlapsFirstReturn
+import com.nags.operations.data.mergeArrivalReview
+import com.nags.operations.data.mergeDepartureReview
+import com.nags.operations.data.requiresArrivalRemarks
 import com.nags.operations.data.userMessage
 import com.nags.operations.data.validationErrors
-import com.nags.operations.data.requiresArrivalRemarks
+import com.nags.operations.data.visibleArrival
+import com.nags.operations.data.visibleDeparture
+import com.nags.operations.ui.components.InlineNotice
+import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.ui.util.operationLocalTime
 import com.nags.operations.ui.util.stationTimeZone
-import java.util.Base64
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -86,7 +93,7 @@ import kotlinx.serialization.json.Json
 @Composable
 internal fun FlightSubmissionNote(name: String, submittedAt: String, zone: ZoneId, onUpdate: (() -> Unit)? = null, updateLabel: String? = null,
     needsReview: Boolean = false, updatedByDisplayName: String? = null, updatedAtUtc: String? = null, savedLocally: Boolean = false,
-    attributionPrefix: Int = R.string.flight_submission_note_prefix) {
+    attributionPrefix: Int = R.string.flight_submission_note_prefix, savedSummary: (@Composable () -> Unit)? = null) {
     val locale = LocalLocale.current.platformLocale
     val timestampTemplate = stringResource(R.string.flight_submission_timestamp)
     val timestamp = remember(submittedAt, zone, locale, timestampTemplate) {
@@ -109,7 +116,20 @@ internal fun FlightSubmissionNote(name: String, submittedAt: String, zone: ZoneI
     val prefix = stringResource(if (savedLocally) R.string.flight_actuals_saved_locally else attributionPrefix)
     val on = stringResource(R.string.flight_submission_note_on)
     val update = updateLabel ?: stringResource(R.string.flight_submission_update)
-    val updateColor = if (needsReview) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+    val updateColor = if (needsReview) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    if (savedSummary != null) FlightSavedDetailsCard {
+        savedSummary()
+        if (onUpdate != null) {
+            FlightFormDivider()
+            Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(role = Role.Button, onClick = onUpdate)
+                .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = updateColor)
+                Text(update.removeSuffix("…"), color = updateColor, fontWeight = FontWeight.Medium,
+                    fontSize = 13.5.sp, lineHeight = 18.sp)
+            }
+        }
+    }
     Text(buildAnnotatedString {
         append(prefix)
         if (!savedLocally) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) }
@@ -122,7 +142,7 @@ internal fun FlightSubmissionNote(name: String, submittedAt: String, zone: ZoneI
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(updateTimestamp) }
         }
         append(".")
-        if (onUpdate != null) {
+        if (onUpdate != null && savedSummary == null) {
             append(" ")
             withLink(LinkAnnotation.Clickable("update-submission", TextLinkStyles(style = SpanStyle(color = updateColor))) {
                 onUpdate()
@@ -134,10 +154,15 @@ internal fun FlightSubmissionNote(name: String, submittedAt: String, zone: ZoneI
 }
 
 @Composable
-internal fun FlightCreationNote(flight: FlightDetail, zone: ZoneId) {
+internal fun FlightCreationNote(flight: FlightDetail, zone: ZoneId, compact: Boolean = false) {
     if (flight.rowVersion == LOCAL_ADHOC_VERSION) return
     val name = flight.createdByDisplayName?.takeIf { it.isNotBlank() } ?: return
-    FlightSubmissionNote(name, flight.createdAtUtc, zone, attributionPrefix = R.string.flight_creation_note_prefix)
+    if (compact) {
+        val date = actualFormTime(flight.createdAtUtc, zone)
+        val creator = stringResource(R.string.flight_creation_note_prefix) + name
+        Text(if (date.isBlank()) creator else "$creator · $date", Modifier.fillMaxWidth().padding(horizontal = 5.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp, lineHeight = 17.sp)
+    } else FlightSubmissionNote(name, flight.createdAtUtc, zone, attributionPrefix = R.string.flight_creation_note_prefix)
 }
 
 @Composable
@@ -146,6 +171,22 @@ internal fun FlightApprovalNote(flight: FlightDetail, zone: ZoneId) {
     val name = flight.approvedByDisplayName ?: return
     val approvedAt = flight.approvedAtUtc ?: return
     FlightSubmissionNote(name, approvedAt, zone, attributionPrefix = R.string.flight_approval_note_prefix)
+}
+
+@Composable
+private fun FlightArrivalSubmission.AttributionNote(zone: ZoneId, currentStaffMemberId: String?) {
+    FlightSubmissionNote(flightAttributionName(createdByDisplayName ?: submittedByEmployee.fullName, createdByUserId,
+        submittedByEmployee.staffMemberId, currentStaffMemberId), createdAtUtc, zone,
+        updatedByDisplayName = updatedByDisplayName?.let { flightAttributionName(it, updatedByUserId) },
+        updatedAtUtc = updatedAtUtc, savedLocally = id.isBlank())
+}
+
+@Composable
+private fun FlightDepartureSubmission.AttributionNote(zone: ZoneId, currentStaffMemberId: String?) {
+    FlightSubmissionNote(flightAttributionName(createdByDisplayName ?: submittedByEmployee.fullName, createdByUserId,
+        submittedByEmployee.staffMemberId, currentStaffMemberId), createdAtUtc, zone,
+        updatedByDisplayName = updatedByDisplayName?.let { flightAttributionName(it, updatedByUserId) },
+        updatedAtUtc = updatedAtUtc, savedLocally = id.isBlank())
 }
 
 /** A correction saves only this explicit target; the parent work draft remains mounted underneath. */
@@ -170,6 +211,7 @@ internal fun FlightSubmissionUpdateForm(
     onDiscardReviewed: suspend (FlightOperationReviewTarget) -> Unit = { error("Review discard is unavailable.") },
     pendingReturns: List<FlightReturnToRampPendingEntity> = emptyList(),
     pendingServices: List<FlightServicePendingEntity> = emptyList(),
+    latestFlight: FlightDetail = flight,
 ) {
     val arrival = if (submissionId.isBlank()) flight.visibleArrival() else flight.arrivalSubmissions.firstOrNull { it.id.equals(submissionId, true) }
     val departure = if (submissionId.isBlank()) flight.visibleDeparture() else flight.departureSubmissions.firstOrNull { it.id.equals(submissionId, true) }
@@ -381,12 +423,10 @@ internal fun FlightSubmissionUpdateForm(
             FlightReviewOnlineHeading(cachedReview || flight.fromCache)
             if (isArrival && arrival != null) {
                 FlightSavedDetailsCard { FlightArrivalSummary(arrival, zone) }
-                FlightSubmissionNote(flightAttributionName(arrival.createdByDisplayName ?: arrival.submittedByEmployee.fullName, arrival.createdByUserId, arrival.submittedByEmployee.staffMemberId, flight.currentStaffMemberId), arrival.createdAtUtc, zone,
-                    updatedByDisplayName = arrival.updatedByDisplayName?.let { flightAttributionName(it, arrival.updatedByUserId) }, updatedAtUtc = arrival.updatedAtUtc)
+                arrival.AttributionNote(zone, flight.currentStaffMemberId)
             } else if (!isArrival && departure != null) {
                 FlightSavedDetailsCard { FlightDepartureSummary(departure, zone, onlineSignaturePreview) }
-                FlightSubmissionNote(flightAttributionName(departure.createdByDisplayName ?: departure.submittedByEmployee.fullName, departure.createdByUserId, departure.submittedByEmployee.staffMemberId, flight.currentStaffMemberId), departure.createdAtUtc, zone,
-                    updatedByDisplayName = departure.updatedByDisplayName?.let { flightAttributionName(it, departure.updatedByUserId) }, updatedAtUtc = departure.updatedAtUtc)
+                departure.AttributionNote(zone, flight.currentStaffMemberId)
             } else Text(stringResource(R.string.flight_review_empty_online), Modifier.padding(horizontal = 14.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!localDiscarded) FlightReviewLocalHeading()
@@ -404,8 +444,7 @@ internal fun FlightSubmissionUpdateForm(
                         departureBeforeFirstReturn -> stringResource(R.string.rtr_form_flight_departure_before_first)
                         else -> null
                     } else null,
-                    leadingPadding = 0.dp, displayPattern = "dd/MM/yy HH:mm", prominentLabel = true,
-                    leadingContent = { FlightActualTimeIcon(if (isArrival) Icons.Filled.FlightLand else Icons.Filled.FlightTakeoff) }, onClick = { picker = "time" })
+                    onClick = { picker = "time" })
                 FlightFormDivider()
                 if (isArrival) {
                     val selected = aircraftTypes.firstOrNull { it.id.equals(aircraftId, true) }?.model
@@ -419,15 +458,33 @@ internal fun FlightSubmissionUpdateForm(
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next), enabled = enabled,
                         errorMessage = if (ArrivalInputError.TailRequired in errors) stringResource(R.string.arrival_tail_required) else null)
                     FlightFormDivider()
-                    FlightFormTextRow(stringResource(R.string.arrival_reference), reference.uppercase(java.util.Locale.ROOT), { reference = it.uppercase(java.util.Locale.ROOT) }, "", enabled = enabled)
+                    FlightFormTextRow(stringResource(R.string.arrival_reference), reference.uppercase(java.util.Locale.ROOT), { reference = it.uppercase(java.util.Locale.ROOT) }, stringResource(R.string.arrival_optional), enabled = enabled)
                 } else FlightSignatureField(signature, hasSavedSignature = reviewedDeparture?.hasSignature == true || applyLocalSignature, savedPreview = savedPreview, loading = previewLoading,
                     enabled = enabled, onOpen = { picker = "signature" })
                 FlightFormDivider()
                 FlightFormValidation(if (attempted && requiredRemarksMissing) stringResource(R.string.flight_unknown_customer_arrival_remarks) else null) {
                     FlightFormRemarks(remarks, { remarks = it }, stringResource(if (isArrival) R.string.operations_arrival_remarks else R.string.operations_departure_remarks), enabled = enabled,
-                        heading = stringResource(if (isArrival) R.string.operations_arrival_remarks_heading else R.string.operations_departure_remarks_heading), inGroup = true,
+                        inGroup = true,
                         required = isArrival && reviewed.requiresArrivalRemarks())
                 }
+            }
+        }
+        if (reviewing) {
+            val savedAt = if (isArrival) arrivalPending?.savedAtUtc else departurePending?.savedAtUtc
+            if (!localDiscarded && savedAt != null) FlightSubmissionNote("", savedAt, zone, savedLocally = true)
+        } else {
+            // Follow an acknowledgment for the caption without rebasing the editable snapshot.
+            val source = latestFlight.takeIf { it.id == flight.id } ?: flight
+            fun matches(id: String, staffId: String) = if (submissionId.isBlank())
+                staffId.equals(flight.currentStaffMemberId, true) else id.equals(submissionId, true)
+            if (isArrival) {
+                val saved = if (arrivalPending != null) source.formArrivalSummary(arrivalPending, aircraftTypes)
+                    else source.arrivalSubmissions.firstOrNull { matches(it.id, it.submittedByEmployee.staffMemberId) } ?: arrival
+                saved?.takeIf { matches(it.id, it.submittedByEmployee.staffMemberId) }?.AttributionNote(zone, flight.currentStaffMemberId)
+            } else {
+                val saved = if (departurePending != null) source.formDepartureSummary(departurePending)
+                    else source.departureSubmissions.firstOrNull { matches(it.id, it.submittedByEmployee.staffMemberId) } ?: departure
+                saved?.takeIf { matches(it.id, it.submittedByEmployee.staffMemberId) }?.AttributionNote(zone, flight.currentStaffMemberId)
             }
         }
         if (isArrival && reviewed.requiresArrivalRemarks()) Text(stringResource(R.string.flight_unknown_customer_arrival_remarks),
@@ -456,9 +513,13 @@ internal fun FlightSubmissionUpdateForm(
         }
         if (ArrivalInputError.VersionRequired in errors) FlightFormValidation(stringResource(R.string.arrival_reload_required)) {}
     }
-    if (picker == "time") FlightFormDateTimeSheet(LocalDateTime.parse(time), LocalDate.now(zone).year,
-        onValueChange = { time = it.toString() }, onDismiss = { picker = null },
-        title = stringResource(if (isArrival) R.string.arrival_ata else R.string.operations_atd), showTitle = false)
+    if (picker == "time") {
+        val openedAt = rememberSaveable(flight.id, isArrival) { LocalDateTime.now(zone).withSecond(0).withNano(0) }
+        FlightFormDateTimeSheet(time.takeIf(String::isNotBlank)?.let(LocalDateTime::parse) ?: openedAt, openedAt.year,
+            onValueChange = { time = it.toString() }, onDismiss = { picker = null },
+            title = stringResource(if (isArrival) R.string.operations_actual_arrival else R.string.operations_actual_departure),
+            station = flight.stationIata)
+    }
     if (picker == "aircraft") FlightWorkPicker(title = stringResource(R.string.arrival_aircraft_type), searchLabel = stringResource(R.string.arrival_search_aircraft),
         emptyLabel = stringResource(R.string.arrival_no_aircraft), options = aircraftTypes.sortedBy { it.model }.map {
             FlightWorkChoice(it.id, it.model, it.manufacturer, groupKey = it.manufacturer, groupTitle = it.manufacturer)

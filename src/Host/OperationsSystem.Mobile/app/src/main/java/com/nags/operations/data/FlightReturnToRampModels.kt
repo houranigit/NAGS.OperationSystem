@@ -82,12 +82,24 @@ data class FlightReturnToRampRecord(
     }
 }
 
-fun FlightDetail.canAddReturnToRamp(occurrences: List<FlightReturnToRampRecord> = returnToRamps): Boolean =
-    canSaveReturnsToRamp && departureSubmissions.isNotEmpty() &&
-        !hasCancellationSubmission && occurrences.none { it.isOpen }
+/** Only a saved first departure can bridge the gap before the server grants RTR access. */
+internal fun FlightDetail.canRecordReturnToRamp(pendingDeparture: SaveFlightDepartureRequest?): Boolean {
+    if (!isFlight || hasCancellationSubmission) return false
+    if (departureSubmissions.isNotEmpty()) return canSaveReturnsToRamp
+    return canSaveTasks && departureEditable() && pendingDeparture != null &&
+        pendingDeparture.targetSubmissionId == null && rtrInstant(pendingDeparture.atd) != null
+}
 
-fun FlightDetail.canEditReturnToRamp(occurrence: FlightReturnToRampRecord): Boolean =
-    canSaveReturnsToRamp && !hasCancellationSubmission && occurrence.canEdit &&
+fun FlightDetail.canAddReturnToRamp(
+    occurrences: List<FlightReturnToRampRecord> = returnToRamps,
+    pendingDeparture: SaveFlightDepartureRequest? = null,
+): Boolean = canRecordReturnToRamp(pendingDeparture) && occurrences.none { it.isOpen || it.departedAtUtc.isNullOrBlank() }
+
+fun FlightDetail.canEditReturnToRamp(
+    occurrence: FlightReturnToRampRecord,
+    pendingDeparture: SaveFlightDepartureRequest? = null,
+): Boolean =
+    canRecordReturnToRamp(pendingDeparture?.takeIf { occurrence.localStatus == "pending" }) && occurrence.canEdit &&
         (!isApprovalLocked || occurrence.sequence > approvedReturnToRampSequence)
 
 internal enum class ReturnToRampTimelineIssue(val message: String) {
@@ -139,7 +151,7 @@ internal fun FlightDetail.departureOverlapsFirstReturn(
     return updated != original?.atd?.let(::rtrInstant) && updated >= firstArrival
 }
 
-private fun FlightDetail.returnToRampDepartureBoundary(replacement: SaveFlightDepartureRequest?): Instant? {
+internal fun FlightDetail.returnToRampDepartureBoundary(replacement: SaveFlightDepartureRequest?): Instant? {
     val replacementTime = replacement?.atd?.let(::rtrInstant)
     val retained = if (replacement == null || replacementTime == null) departureSubmissions else
         departureSubmissions.filterNot { it.matchesReplacement(replacement, currentStaffMemberId) }

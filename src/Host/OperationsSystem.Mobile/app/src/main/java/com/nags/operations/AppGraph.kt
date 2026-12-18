@@ -336,7 +336,7 @@ class AppGraph private constructor(context: Context) {
             },
             schedule = { FlightArrivalSyncWorker.schedule(appContext); appScope.launch { syncFlightOperations() } },
             json = HttpClientFactory.json, fetchFlight = flightsRepository::flight,
-            pendingFlightDeparture = flightDepartures::pendingInput,
+            pendingFlightDeparture = { flight -> flightDepartures.pendingInput(flight.id, flight.currentStaffMemberId) },
             hasBlockingPriorWork = { id -> flightArrivals.hasSavedInput(id) || flightDepartures.hasSavedInput(id) ||
                 flightServices.hasSavedInput(id) || flightTasks.hasSavedInput(id) || flightOperationsBatches.contains("resources", id) ||
                 hasCancellationIntent(id) || adHocFlights.hasPendingIdentity(id) },
@@ -461,17 +461,22 @@ class AppGraph private constructor(context: Context) {
             holdWork = flightOperationsBatches::holdForPlanning, releaseWork = flightOperationsBatches::releaseAfterPlanning,
             holdWorkForReview = flightOperationsBatches::holdPlanningWorkForReview,
             onLocalSaved = { discoveryFlights.recordLocalSave(it) }, onAcknowledgedDetail = flightsRepository::recordPlanningAcknowledged,
-            removeWork = flightOperationsBatches::removeUnsentPlanningWork,
+            removeWork = { id ->
+                check(!flightReturnsToRamp.hasSavedInput(id)) { "Discard saved returns to ramp before discarding this flight." }
+                flightOperationsBatches.removeUnsentPlanningWork(id)
+            },
             hasWork = { id ->
                 val owner = if (tokenStore.getAccessToken().isNullOrBlank()) null else sharedCatalogOwnerKey(HttpClientFactory.baseUrl, tokenStore.getSessionSubject())
                 owner != null && (catalogDatabase.flightArrivalDao().rows(owner).any { it.flightId == id } ||
                     catalogDatabase.flightServiceDao().rows(owner).any { it.flightId == id } ||
                     catalogDatabase.flightTaskDao().rows(owner).any { it.flightId == id } ||
                     catalogDatabase.flightDepartureDao().rows(owner).any { it.flightId == id } ||
+                    catalogDatabase.flightReturnToRampDao().rows(owner).any { it.flightId == id } ||
                     flightOperationsBatches.contains("resources", id))
             }, transaction = { work -> catalogDatabase.withTransaction { work() } },
             schedule = { FlightArrivalSyncWorker.schedule(appContext); appScope.launch { syncFlightOperations() } },
             onPlanningAcknowledged = { id, before, after ->
+                flightReturnsToRamp.onPriorWriteAcknowledged(id, before, after)
                 flightArrivals.onPriorWriteAcknowledged(id, before, after)
                 flightDepartures.onPriorWriteAcknowledged(id, before, after)
                 flightServices.onPriorWriteAcknowledged(id, before, after)

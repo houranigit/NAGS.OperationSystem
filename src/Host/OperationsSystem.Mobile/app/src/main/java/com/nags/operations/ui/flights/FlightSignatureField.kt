@@ -18,7 +18,6 @@ import kotlinx.serialization.json.Json
 import androidx.core.graphics.createBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -42,14 +41,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,7 +91,7 @@ internal fun FlightSignatureField(value: String, hasSavedSignature: Boolean = fa
     val ink = remember(value) { readSignature(value) }
     val preview = rememberSignatureBitmap(savedPreview)
     val hasSignature = ink.strokes.isNotEmpty() || hasSavedSignature
-    val title = stringResource(R.string.operations_signature_title)
+    val title = stringResource(R.string.actual_signature)
     val description = stringResource(if (hasSignature) R.string.operations_signature_edit else R.string.operations_signature_title)
     val state = stringResource(if (hasSignature) R.string.operations_signature_captured else R.string.operations_signature_add)
     val inkColor = MaterialTheme.colorScheme.onSurface
@@ -108,7 +105,7 @@ internal fun FlightSignatureField(value: String, hasSavedSignature: Boolean = fa
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.widthIn(max = labelMaxWidth), style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     if (ink.strokes.isNotEmpty()) {
@@ -120,7 +117,7 @@ internal fun FlightSignatureField(value: String, hasSavedSignature: Boolean = fa
                     } else if (loading) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LoadingIndicatorGray)
                     } else {
-                        FlightFormValueText(if (hasSavedSignature) stringResource(R.string.operations_signature_captured) else "",
+                        FlightFormValueText(if (hasSavedSignature) stringResource(R.string.actual_signed) else stringResource(R.string.operations_signature_add),
                             Modifier.weight(1f), isPlaceholder = !hasSavedSignature)
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.padding(start = 4.dp).size(18.dp),
@@ -165,42 +162,47 @@ internal fun FlightSignatureSheet(value: String, hasSavedSignature: Boolean, sav
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var activeAspect by remember { mutableFloatStateOf(2f) }
     var committing by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.operations_signature_title)
+    val title = stringResource(R.string.actual_signature)
     val drawDescription = stringResource(R.string.operations_signature_draw)
     val capturedDescription = stringResource(R.string.operations_signature_captured)
     val addDescription = stringResource(R.string.operations_signature_add)
     val inkColor = MaterialTheme.colorScheme.onSurface
     val baselineColor = MaterialTheme.colorScheme.outlineVariant
-    FlightFormModalSheet(title, onDismiss) { close ->
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(48.dp))
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = close, modifier = Modifier.size(48.dp)) {
-                    Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f), CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.flights_cancel), Modifier.size(18.dp))
+    FlightFormModalSheet(title, onDismiss, showHandle = false) { close ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = close, modifier = Modifier.widthIn(min = 66.dp), contentPadding = PaddingValues(4.dp)) {
+                Text(stringResource(R.string.flights_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)
+            }
+            Text(title, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = {
+                committing = true
+                onValueChange(session.draft)
+                close()
+            }, modifier = Modifier.widthIn(min = 66.dp), contentPadding = PaddingValues(4.dp),
+                enabled = session.hasChanges && ink.strokes.isNotEmpty() && activeStroke.isEmpty() && !committing) {
+                Text(stringResource(R.string.form_picker_done), fontWeight = FontWeight.SemiBold)
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = baselineColor)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 22.dp)) {
+            if (session.viewingOriginal) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.operations_signature_saved), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { session = session.replace() }, enabled = !committing,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
+                        Text(stringResource(R.string.operations_signature_replace), style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium)
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 36.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (session.viewingOriginal) R.string.operations_signature_saved else R.string.operations_signature_instructions),
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (session.viewingOriginal) TextButton(onClick = { session = session.replace() }, enabled = !committing,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
-                    Text(stringResource(R.string.operations_signature_replace), style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium)
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                val canvasHeight = (maxWidth * 0.55f).coerceIn(160.dp, 200.dp)
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), contentAlignment = Alignment.Center) {
+                val canvasHeight = 180.dp
                 val shape = RoundedCornerShape(16.dp)
                 Box(Modifier.fillMaxWidth().height(canvasHeight).clip(shape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), contentAlignment = Alignment.Center) {
+                    .background(FlightFormGroupColor), contentAlignment = Alignment.Center) {
                     if (session.viewingOriginal && ink.strokes.isEmpty()) {
                         when {
                             preview != null -> Image(preview, null, Modifier.fillMaxSize().padding(8.dp).background(Color.White), contentScale = ContentScale.Fit)
@@ -282,41 +284,26 @@ internal fun FlightSignatureSheet(value: String, hasSavedSignature: Boolean, sav
                 SignatureToolbarButton(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.operations_signature_redo),
                     enabled = session.redoHistory.isNotEmpty() && activeStroke.isEmpty() && !committing,
                     modifier = Modifier.weight(1f), onClick = { session = session.redo() })
-                SignatureToolbarButton(Icons.Outlined.DeleteOutline, stringResource(R.string.operations_signature_clear_action),
-                    enabled = !session.viewingOriginal && ink.strokes.isNotEmpty() && activeStroke.isEmpty() && !committing,
-                    modifier = Modifier.weight(1f), onClick = { session = session.clear() })
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = close, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-                    Text(stringResource(R.string.flights_cancel), style = MaterialTheme.typography.labelLarge,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Button(onClick = {
-                    committing = true
-                    onValueChange(session.draft)
-                    close()
-                }, modifier = Modifier.weight(1.4f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
-                    enabled = session.hasChanges && ink.strokes.isNotEmpty() && activeStroke.isEmpty() && !committing,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-                    Text(stringResource(R.string.operations_signature_save), style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            SignatureToolbarButton(Icons.Outlined.DeleteOutline, stringResource(R.string.operations_signature_clear),
+                enabled = !session.viewingOriginal && ink.strokes.isNotEmpty() && activeStroke.isEmpty() && !committing,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp), destructive = true,
+                onClick = { session = session.clear() })
         }
     }
 }
 
 @Composable
 private fun SignatureToolbarButton(icon: ImageVector, label: String, enabled: Boolean,
-    modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 44.dp)
+        .background(if (destructive) colors.error.copy(alpha = 0.09f) else FlightFormGroupColor, CircleShape),
+        colors = ButtonDefaults.textButtonColors(contentColor = if (destructive) colors.error else colors.onSurface),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
         Icon(icon, null, Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
+        Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

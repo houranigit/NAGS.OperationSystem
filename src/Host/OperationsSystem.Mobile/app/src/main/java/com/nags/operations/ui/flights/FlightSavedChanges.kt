@@ -110,9 +110,9 @@ internal fun FlightDetail.withSavedResources(desired: FlightResourceCollections?
     fun rows(saved: List<SaveFlightTaskResourceRequest>?, current: List<FlightTaskResourceRecord>, options: List<ResourceCatalogItem>) =
         saved?.map { row ->
             val catalog = options.firstOrNull { it.id.equals(row.resourceId, true) }
-            val previous = current.firstOrNull { it.resourceId.equals(row.resourceId, true) }
-            FlightTaskResourceRecord(row.id, row.resourceId, catalog?.name ?: previous?.name ?: "—",
-                catalog?.taskCalculationType() ?: previous?.calculationType ?: if (row.quantity != null) 0 else 1,
+            val previous = current.firstOrNull { it.id == row.id && it.resourceId.equals(row.resourceId, true) }
+            FlightTaskResourceRecord(row.id, row.resourceId, previous?.name ?: catalog?.name ?: "—",
+                previous?.calculationType ?: catalog?.taskCalculationType() ?: if (row.quantity != null) 0 else 1,
                 row.quantity, row.startUtc, row.endUtc, row.notes)
         } ?: current
     return copy(tools = rows(desired.tools, tools, catalogs.tools), materials = rows(desired.materials, materials, catalogs.materials),

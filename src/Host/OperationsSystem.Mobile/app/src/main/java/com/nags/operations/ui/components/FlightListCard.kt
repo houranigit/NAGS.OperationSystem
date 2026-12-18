@@ -48,7 +48,7 @@ import kotlinx.coroutines.flow.flowOf
 @Composable
 fun FlightListCard(
     flight: FlightListItem,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     loadCustomerLogo: (String) -> Flow<ByteArray?> = { flowOf(null) },
     now: Instant = Instant.now(),
@@ -61,6 +61,8 @@ fun FlightListCard(
     detail: FlightDetail? = null,
     arrivalAtUtc: String? = null,
     arrivalAircraft: String? = null,
+    onFlightNumberPositioned: ((Float, Int) -> Unit)? = null,
+    formActions: (@Composable () -> Unit)? = null,
 ) {
     val scale = if (compact) 0.9f else 1f
     val cached = detail?.takeIf { it.id == flight.id }
@@ -72,8 +74,8 @@ fun FlightListCard(
     val duration = if (reportStatus == FlightCardReportStatus.OnGround && flight.isFlight)
         flightGroundDuration(ata, now) else null
     val regular = flight.isFlight && !flight.isAdHocFlight && !flight.isMyAdHocFlight && !flight.isPerLanding
-    val team = if (regular) cached?.assignedEmployees else null
-    val work = remember(flight, cached, reportStatus) { flight.cardWork(cached, reportStatus) }
+    val team = if (regular) cached?.assignedEmployees?.takeIf { formActions == null || it.isNotEmpty() } else null
+    val work = if (formActions != null) null else remember(flight, cached, reportStatus) { flight.cardWork(cached, reportStatus) }
     val inline = !regular && (work == null || work.isEmpty)
     var showTeam by rememberSaveable(flight.id) { mutableStateOf(false) }
     val palette = MaterialTheme.colorScheme
@@ -85,8 +87,10 @@ fun FlightListCard(
         else palette.outlineVariant.copy(alpha = .7f)
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(if (compact) 13.dp else 16.dp),
         color = palette.surface, border = BorderStroke(1.dp, borderColor), shadowElevation = 1.dp) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .padding(if (compact) 10.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
+        Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = if (formActions != null) 14.dp else if (compact) 10.dp else 12.dp,
+                vertical = if (formActions != null) 13.dp else if (compact) 10.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (formActions != null) 9.dp else if (compact) 7.dp else 10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                 CustomerLogo(flight.customerId, loadCustomerLogo, Modifier.size(if (compact) 32.dp else 38.dp), flight.customerName)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -98,7 +102,7 @@ fun FlightListCard(
                                 MaterialTheme.typography.titleMedium.copy(fontSize = if (number.length > 8) 16.sp else 18.sp,
                                     fontWeight = FontWeight.Bold, letterSpacing = (-.35).sp, lineHeight = 22.sp).cardScale(scale),
                                 modifier = Modifier.weight(1f), showApprovalLock = flight.isApprovalLocked,
-                                isFlight = flight.isFlight)
+                                onNumberPositioned = onFlightNumberPositioned, isFlight = flight.isFlight)
                             FlightStatusLabel(reportStatus, Modifier.widthIn(max = badgeMax), compact, duration, flight.latestReturnToRampSequence)
                         }
                     }
@@ -164,6 +168,7 @@ fun FlightListCard(
                 }
             }
             if (!inline) CardFooter(work, pendingSyncLabel, hasSyncError, syncAction)
+            formActions?.invoke()
         }
     }
 }

@@ -5,12 +5,13 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,11 +69,14 @@ import java.time.Month
 import java.time.YearMonth
 import java.time.format.TextStyle
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import androidx.compose.ui.text.TextStyle as ComposeTextStyle
 
-/** Five-row date and 24-hour time wheels for the form's compact ATA sheet. */
+private val wheelWidths = floatArrayOf(0.24f, 0.21f, 0.17f, 0.19f, 0.19f)
+
+/** Localized date and 24-hour time on a single shared selection band. */
 @Composable
 internal fun ArrivalWheelPicker(
     value: LocalDateTime,
@@ -92,48 +97,44 @@ internal fun ArrivalWheelPicker(
     }
     val hours = remember(locale) { (0..23).map(timeNumbers::format) }
     val minutes = remember(locale) { (0..59).map(timeNumbers::format) }
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 22.sp,
-        letterSpacing = 0.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum",
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 19.sp, lineHeight = 26.sp,
+        letterSpacing = (-0.38).sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum",
         textMotion = TextMotion.Animated)
-    // Five readable rows remain compact at normal text sizes and grow with accessibility text.
-    val rowHeight = maxOf(32.dp, with(density) { 22.sp.toDp() } + 4.dp)
-    val columnWidths = listOf(years, months, days, hours, minutes).map { arrivalWheelMinimumWidth(it, textStyle) }
-    val groupGap = 12.dp
-    val colonWidth = arrivalWheelMinimumWidth(listOf(":"), textStyle, minimumWidth = 0.dp, horizontalPadding = 0.dp)
-    val minimumWidth = columnWidths.fold(0.dp) { width, column -> width + column } + groupGap + colonWidth
-    // Keep date and time ordering stable while retaining localized month names and digits.
+    val rowHeight = maxOf(36.dp, with(density) { 26.sp.toDp() } + 4.dp)
+    val minimumWheelWidth = listOf(years, months, days, hours, minutes).mapIndexed { i, values ->
+        arrivalWheelMinimumWidth(values, textStyle) / wheelWidths[i]
+    }.max()
+    // Keep the same date and time ordering in RTL while localizing numbers and month names.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // Keep the groups close even on a wide sheet, without shrinking their 48dp targets.
-            // Only unusually large text needs horizontal scrolling.
-            Box(Modifier.widthIn(max = minimumWidth).horizontalScroll(rememberScrollState())) {
-                Row(Modifier.width(minimumWidth), verticalAlignment = Alignment.CenterVertically) {
-                    ArrivalWheelGroup(rowHeight) {
-                        ArrivalNumberWheel(stringResource(R.string.arrival_year), years,
-                            (value.year - referenceYear + 1).coerceIn(years.indices), rowHeight, textStyle,
-                            onSelect = { onValueChange(arrivalDateInMonth(value, referenceYear - 1 + it, value.monthValue)) },
-                            modifier = Modifier.width(columnWidths[0]))
-                        ArrivalNumberWheel(stringResource(R.string.arrival_month), months, value.monthValue - 1,
-                            rowHeight, textStyle,
-                            onSelect = { onValueChange(arrivalDateInMonth(value, value.year, it + 1)) },
-                            modifier = Modifier.width(columnWidths[1]))
-                        ArrivalNumberWheel(stringResource(R.string.arrival_day), days, value.dayOfMonth - 1,
-                            rowHeight, textStyle, onSelect = { onValueChange(value.withDayOfMonth(it + 1)) },
-                            modifier = Modifier.width(columnWidths[2]))
-                    }
-                    Spacer(Modifier.width(groupGap))
-                    ArrivalWheelGroup(rowHeight) {
-                        ArrivalNumberWheel(stringResource(R.string.arrival_hour), hours, value.hour,
-                            rowHeight, textStyle, onSelect = { onValueChange(value.withHour(it)) },
-                            modifier = Modifier.width(columnWidths[3]), contentAlignment = Alignment.CenterEnd)
-                        Box(Modifier.width(colonWidth).height(rowHeight * 5), contentAlignment = Alignment.Center) {
-                            Text(":", Modifier.clearAndSetSemantics {}, style = textStyle,
-                                color = MaterialTheme.colorScheme.onSurface)
-                        }
-                        ArrivalNumberWheel(stringResource(R.string.arrival_minute), minutes, value.minute,
-                            rowHeight, textStyle, onSelect = { onValueChange(value.withMinute(it)) },
-                            modifier = Modifier.width(columnWidths[4]), contentAlignment = Alignment.CenterStart)
-                    }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Only scroll horizontally if localized text or accessibility sizing requires more space.
+            val wheelWidth = maxOf(maxWidth, minimumWheelWidth)
+            Box(Modifier.horizontalScroll(rememberScrollState()).width(wheelWidth), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(rowHeight)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f), RoundedCornerShape(10.dp)))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ArrivalNumberWheel(stringResource(R.string.arrival_year), years,
+                        (value.year - referenceYear + 1).coerceIn(years.indices), rowHeight, textStyle,
+                        onSelect = { onValueChange(arrivalDateInMonth(value, referenceYear - 1 + it, value.monthValue)) },
+                        modifier = Modifier.weight(wheelWidths[0]))
+                    ArrivalNumberWheel(stringResource(R.string.arrival_month), months, value.monthValue - 1,
+                        rowHeight, textStyle,
+                        onSelect = { onValueChange(arrivalDateInMonth(value, value.year, it + 1)) },
+                        modifier = Modifier.weight(wheelWidths[1]))
+                    ArrivalNumberWheel(stringResource(R.string.arrival_day), days, value.dayOfMonth - 1,
+                        rowHeight, textStyle, onSelect = { onValueChange(value.withDayOfMonth(it + 1)) },
+                        modifier = Modifier.weight(wheelWidths[2]))
+                    ArrivalNumberWheel(stringResource(R.string.arrival_hour), hours, value.hour,
+                        rowHeight, textStyle, onSelect = { onValueChange(value.withHour(it)) },
+                        modifier = Modifier.weight(wheelWidths[3]))
+                    ArrivalNumberWheel(stringResource(R.string.arrival_minute), minutes, value.minute,
+                        rowHeight, textStyle, onSelect = { onValueChange(value.withMinute(it)) },
+                        modifier = Modifier.weight(wheelWidths[4]))
+                }
+                Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(wheelWidths[3] + wheelWidths[4]),
+                    contentAlignment = Alignment.Center) {
+                    Text(":", Modifier.clearAndSetSemantics {}, style = textStyle, fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -141,29 +142,13 @@ internal fun ArrivalWheelPicker(
 }
 
 @Composable
-private fun ArrivalWheelGroup(rowHeight: Dp, content: @Composable () -> Unit) {
-    Box(contentAlignment = Alignment.Center) {
-        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxWidth().height(rowHeight)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f), RoundedCornerShape(8.dp)))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) { content() }
-    }
-}
-
-@Composable
-private fun arrivalWheelMinimumWidth(
-    values: List<String>,
-    textStyle: ComposeTextStyle,
-    minimumWidth: Dp = 48.dp,
-    horizontalPadding: Dp = 8.dp,
-): Dp {
+private fun arrivalWheelMinimumWidth(values: List<String>, textStyle: ComposeTextStyle): Dp {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val textWidth = remember(values, textStyle, measurer) {
         values.maxOf { measurer.measure(it, style = textStyle).size.width }
     }
-    return maxOf(minimumWidth, with(density) { textWidth.toDp() } + horizontalPadding)
+    return maxOf(48.dp, with(density) { textWidth.toDp() } + 8.dp)
 }
 
 @Composable
@@ -175,7 +160,6 @@ private fun ArrivalNumberWheel(
     textStyle: ComposeTextStyle,
     onSelect: (Int) -> Unit,
     modifier: Modifier,
-    contentAlignment: Alignment = Alignment.Center,
 ) {
     val motionDurationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val rowPixels = with(LocalDensity.current) { rowHeight.toPx() }
@@ -237,8 +221,10 @@ private fun ArrivalNumberWheel(
                     if (index != currentSelectedIndex) currentOnSelect(index)
                     true
                 }
-            },
-        contentPadding = PaddingValues(vertical = rowHeight * 2),
+            }
+            // Keep one extra row on each side for the curved, fading edges of the wheel.
+            .clipToBounds().requiredHeight(rowHeight * 7),
+        contentPadding = PaddingValues(vertical = rowHeight * 3),
         flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Center),
         horizontalAlignment = Alignment.CenterHorizontally) {
         itemsIndexed(values) { index, text ->
@@ -251,27 +237,22 @@ private fun ArrivalNumberWheel(
                     val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
                     val distance = if (item == null) (index - centeredIndex).toFloat()
                         else (item.offset + item.size / 2f - center) / rowPixels
-                    val absoluteDistance = abs(distance)
-                    val edgeFade = ((3f - absoluteDistance) / 0.5f).coerceIn(0f, 1f)
-                    alpha = (1f - 0.175f * absoluteDistance).coerceIn(0.65f, 1f) * edgeFade
+                    val radiansPerRow = 0.41f
+                    val angle = distance * radiansPerRow
+                    val depth = cos(angle).coerceIn(0f, 1f)
+                    alpha = depth * depth * depth
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                     if (motionDurationScale?.scaleFactor == 0f) {
                         // Remove animations keeps direct scrolling and readable emphasis, without 3D.
-                        rotationX = 0f
                         translationY = 0f
                         scaleX = 1f
                         scaleY = 1f
                     } else {
-                        val radiansPerRow = (Math.PI / 9).toFloat()
-                        val angle = distance.coerceIn(-2.5f, 2.5f) * radiansPerRow
-                        rotationX = -angle * (180f / Math.PI.toFloat())
                         translationY = sin(angle) * (rowPixels / radiansPerRow) - distance * rowPixels
-                        scaleX = 1f - 0.055f * absoluteDistance.coerceAtMost(2f)
-                        scaleY = 1f
-                        cameraDistance = rowPixels * 8f
+                        scaleX = 0.88f + 0.12f * depth
+                        scaleY = depth
                     }
-                }, contentAlignment = contentAlignment) {
-                // Fixed bold glyphs avoid a weight jump as a row crosses the selection band.
+                }, contentAlignment = Alignment.Center) {
                 Text(text, Modifier.padding(horizontal = 4.dp), style = textStyle,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
                     color = MaterialTheme.colorScheme.onSurface)

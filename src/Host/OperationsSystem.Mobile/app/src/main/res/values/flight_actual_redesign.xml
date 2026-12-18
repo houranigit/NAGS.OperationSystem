@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adhoc_work_order_details">Work order details</string>
+    <string name="adhoc_select_customer">Select customer</string>
+    <string name="adhoc_clear_customer">Clear customer</string>
+    <string name="adhoc_schedule">Schedule</string>
+    <string name="adhoc_scheduled_arrival">Scheduled arrival</string>
+    <string name="adhoc_scheduled_departure">Scheduled departure</string>
+    <string name="adhoc_ground_duration">Scheduled ground time %1$s</string>
+    <string name="actual_signature">Signature</string>
+    <string name="actual_signed">Signed</string>
+</resources>

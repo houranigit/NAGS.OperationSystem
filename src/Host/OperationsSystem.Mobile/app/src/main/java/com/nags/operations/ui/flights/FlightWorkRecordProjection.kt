@@ -1,6 +1,7 @@
 package com.nags.operations.ui.flights
 
 import com.nags.operations.data.FlightDetail
+import com.nags.operations.data.FlightReturnToRampRecord
 import com.nags.operations.data.FlightServiceRecord
 import com.nags.operations.data.FlightTaskRecord
 import com.nags.operations.data.SaveFlightServiceRequest
@@ -94,6 +95,31 @@ internal fun flightTaskRecordMetadata(
     }
 }
 
+/** The entire return syncs together. Only its own published children can supply attribution. */
+internal fun FlightReturnToRampRecord.workMetadata(
+    flight: FlightDetail,
+    published: FlightReturnToRampRecord? = null,
+): Pair<Map<String, FlightWorkRecordMetadata>, Map<String, FlightWorkRecordMetadata>> {
+    val original = if (localStatus == null) this else published?.takeIf { it.id == id && it.localStatus == null }
+    val scoped = flight.copy(services = original?.services.orEmpty(), tasks = original?.tasks.orEmpty())
+    val serviceMetadata = flightServiceRecordMetadata(scoped, emptyList())
+    val taskMetadata = flightTaskRecordMetadata(scoped, emptyList())
+    if (localStatus == null) return serviceMetadata to taskMetadata
+
+    fun queued(record: FlightWorkRecordMetadata?, before: String?, after: String?): FlightWorkRecordMetadata {
+        if (record == null) return FlightWorkRecordMetadata(null, null, null, published = false,
+            queued = true, pendingStatus = localStatus, savedAtUtc = localSavedAtUtc, pendingOperation = "save")
+        val retainsCloser = sameRecordedEnd(before, after)
+        return record.copy(queued = true, pendingStatus = localStatus, savedAtUtc = localSavedAtUtc, pendingOperation = "save",
+            endedByUserId = record.endedByUserId.takeIf { retainsCloser },
+            endedByDisplayName = record.endedByDisplayName.takeIf { retainsCloser })
+    }
+
+    val serviceEnds = scoped.services.associate { it.id to it.endUtc }
+    val taskEnds = scoped.tasks.associate { it.id to it.endUtc }
+    return services.associate { it.id to queued(serviceMetadata[it.id], serviceEnds[it.id], it.endUtc) } to
+        tasks.associate { it.id to queued(taskMetadata[it.id], taskEnds[it.id], it.endUtc) }
+}
 
 /** Display-only tombstones keep queued deletions reachable without restoring them to the desired graph. */
 internal fun pendingDeletedServiceDrafts(

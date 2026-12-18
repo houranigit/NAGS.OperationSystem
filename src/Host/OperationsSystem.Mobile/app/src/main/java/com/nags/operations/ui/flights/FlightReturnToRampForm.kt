@@ -2,56 +2,46 @@ package com.nags.operations.ui.flights
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlightLand
-import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.Alignment
 import com.nags.operations.R
 import com.nags.operations.data.*
 import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
-import java.util.Base64
+import com.nags.operations.ui.components.InlineNotice
+import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.ui.util.operationLocalTime
 import com.nags.operations.ui.util.stationTimeZone
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Base64
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import com.nags.operations.ui.components.InlineNotice
-import com.nags.operations.ui.components.InlineNoticeKind
 
 /** Each occurrence owns its work and local picker state; no normal-flight entry is reused. */
 @Serializable
@@ -126,6 +116,22 @@ internal fun FlightRtrDraft.errors(flight: FlightDetail, catalogs: FlightOperati
     return result.filterValues { it.isNotEmpty() }
 }
 
+/** Default the wheel to a selectable minute strictly after the last recorded departure. */
+internal fun FlightDetail.nextReturnArrival(
+    occurrences: List<FlightReturnToRampRecord>, pendingDeparture: SaveFlightDepartureRequest?, zone: ZoneId,
+    now: Instant = Instant.now(),
+): FlightWorkPeriod {
+    val latest = occurrences.maxByOrNull { it.sequence }?.departedAtUtc
+        ?.let { flightWorkTimeBounds(it, null).lowerUtc } ?: returnToRampDepartureBoundary(pendingDeparture)
+    val earliest = latest?.truncatedTo(ChronoUnit.MINUTES)?.plusSeconds(60)
+    return seedBlankWorkStart(FlightWorkPeriod(), zone, FlightWorkTimeBounds(lowerUtc = earliest), now)
+}
+
+internal fun FlightWorkDrafts.readyForReturnDeparture(catalogs: FlightOperationsCatalogs): Boolean =
+    (services.isNotEmpty() || tasks.isNotEmpty()) &&
+        services.all { it.period.start.isNotBlank() && it.period.end.isNotBlank() && it.employees.none { staff -> staff.period.end.isBlank() } } &&
+        tasks.all { it.period.start.isNotBlank() && it.period.end.isNotBlank() && !it.hasOpenPeriods(catalogs) }
+
 @Composable
 internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalogs: FlightOperationsCatalogs,
     enabled: Boolean, attempted: Boolean, baseline: FlightReturnToRampRecord? = null,
@@ -134,75 +140,109 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
     openArrivalImmediately: Boolean = false,
     occurrences: List<FlightReturnToRampRecord> = flight.returnToRamps,
     pendingDeparture: SaveFlightDepartureRequest? = null,
+    onSave: (() -> Unit)? = null, saveEnabled: Boolean = enabled,
+    recorded: FlightReturnToRampRecord? = null,
+    workRecord: FlightReturnToRampRecord? = recorded,
+    loadCustomerLogo: (String) -> Flow<ByteArray?>,
+    initialWorkTarget: String? = null,
 ) {
     val zone = stationTimeZone(flight.stationTimeZoneId)
     val year = LocalDateTime.now(zone).year
     var picker by rememberSaveable(draft.id) { mutableStateOf<String?>(if (openArrivalImmediately) "arrival" else null) }
     val errors = if (attempted) draft.errors(flight, catalogs, zone, baseline, occurrences, pendingDeparture) else emptyMap()
-    fun open(kind: String) {
-        val value = LocalDateTime.now(zone).withSecond(0).withNano(0).toString()
-        if (kind == "departure" && draft.departure.start.isBlank())
-            onChange(draft.copy(departure = FlightWorkPeriod(start = value)))
-        picker = kind
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FlightFormSectionTitle(stringResource(R.string.rtr_form_number, draft.sequence))
-        FlightFormValidation(if (attempted && draft.arrival.start.isBlank()) stringResource(R.string.rtr_form_invalid_actuals) else null) {
-        FlightFormFieldGroup {
-            if (onRemove != null) FlightWorkDraftLabel(stringResource(R.string.rtr_form_unsaved))
-            if (onRemove != null) FlightWorkRemovableEntry(draft.id,
-                stringResource(R.string.rtr_form_remove), onRemove = onRemove, compactDelete = true, enabled = enabled) {
-                FlightFormDateTimeField(draft.arrival.start, stringResource(R.string.operations_actual_arrival),
-                    stringResource(R.string.arrival_choose_ata), enabled = enabled, leadingPadding = 0.dp,
-                    displayPattern = "dd/MM/yy HH:mm", prominentLabel = true, onClick = { open("arrival") })
-            } else FlightFormDateTimeField(draft.arrival.start, stringResource(R.string.operations_actual_arrival),
-                stringResource(R.string.arrival_choose_ata), enabled = enabled, leadingPadding = 0.dp,
-                displayPattern = "dd/MM/yy HH:mm", prominentLabel = true,
-                leadingContent = { FlightActualTimeIcon(Icons.Filled.FlightLand) }, onClick = { open("arrival") })
-            FlightFormDivider()
-            FlightFormRemarks(draft.arrivalRemarks, { onChange(draft.copy(arrivalRemarks = it)) },
-                stringResource(R.string.operations_arrival_remarks), enabled = enabled,
-                heading = stringResource(R.string.operations_arrival_remarks_heading), inGroup = true)
-        }
+    var firstArrival by rememberSaveable(draft.id) { mutableStateOf(openArrivalImmediately) }
+    val arrivalTitle = stringResource(R.string.work_form_return_title, draft.sequence)
+    val departureTitle = stringResource(R.string.work_form_return_departure)
+    val isNew = onRemove != null
+    val isClosed = recorded?.isOpen == false
+    val departing = draft.departure.start.isNotBlank()
+    val readyForDeparture = draft.work.readyForReturnDeparture(catalogs)
+    val input = draft.input(zone)
+    val bounds = flightWorkTimeBounds(input.arrival.arrivedAtUtc, input.departure?.departedAtUtc)
+    fun clearDeparture() = onChange(draft.copy(departure = FlightWorkPeriod(), departureRemarks = "",
+        signature = "", signedAtUtc = null, removeSignature = true))
+    Column(verticalArrangement = Arrangement.spacedBy(19.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            FlightSequenceTitle(arrivalTitle, when {
+                isNew -> FlightSequenceStatus.Draft
+                isClosed -> FlightSequenceStatus.Closed
+                else -> FlightSequenceStatus.Open
+            }, returnTitle = true)
+            FlightFormValidation(if (attempted && draft.arrival.start.isBlank()) stringResource(R.string.rtr_form_invalid_actuals) else null) {
+                FlightFormFieldGroup {
+                    FlightWorkOptionalRemoval(isNew, draft.id, stringResource(R.string.rtr_form_remove),
+                        onRemove = { onRemove?.invoke() }, compactDelete = true, enabled = enabled) {
+                        FlightFormDateTimeField(draft.arrival.start, stringResource(R.string.sequence_return_arrival),
+                            arrivalTitle, enabled = enabled, leadingPadding = 0.dp, onClick = { picker = "arrival" })
+                    }
+                    FlightFormDivider()
+                    FlightFormRemarks(draft.arrivalRemarks, { onChange(draft.copy(arrivalRemarks = it)) },
+                        stringResource(R.string.work_form_return_notes), enabled = enabled, inGroup = true)
+                    if (workRecord?.localStatus == "pending") FlightRtrPendingSync()
+                }
+            }
+            if (isNew && !departing && onSave != null) {
+                FlightSequenceSave(stringResource(R.string.sequence_save_return, draft.sequence), enabled && saveEnabled, onSave)
+            }
         }
         errors["actuals"]?.values?.distinct()?.forEach { message -> FlightFormValidation(stringResource(message)) { } }
-        val bounds = flightWorkTimeBounds(draft.input(zone).arrival.arrivedAtUtc, draft.input(zone).departure?.departedAtUtc)
-        FlightServiceSection(draft.work.services, catalogs, year, zone,
-            onChange = { change -> onChange(draft.copy(work = draft.work.copy(services = change(draft.work.services)))) },
-            enabled = enabled, errors = errors, defaultEmployee = defaultServiceEmployee(flight, catalogs), timeBounds = bounds)
-        FlightTaskSection(draft.work.tasks, catalogs, year, zone,
-            onChange = { change -> onChange(draft.copy(work = draft.work.copy(tasks = change(draft.work.tasks)))) },
-            enabled = enabled, errors = errors, defaultEmployee = defaultServiceEmployee(flight, catalogs), timeBounds = bounds)
-        FlightFormSectionTitle(stringResource(R.string.operations_departure))
-        FlightFormFieldGroup {
-            if (draft.departure.start.isBlank()) FlightWorkAddRow(stringResource(R.string.operations_actual_departure),
-                enabled = enabled, onClick = { open("departure") })
-            else {
+        FlightRtrWorkEditor(draft, workRecord, baseline, flight, catalogs, zone, bounds, enabled, errors,
+            onChange, loadCustomerLogo, initialWorkTarget)
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            FlightSequenceTitle(departureTitle)
+            if (!departing && !readyForDeparture) {
+                val empty = draft.work.services.isEmpty() && draft.work.tasks.isEmpty()
+                FlightSequenceLocks(listOf(stringResource(R.string.sequence_actual_departure) to
+                    stringResource(if (empty) R.string.sequence_complete_work else R.string.sequence_finish_open_work)))
+            } else if (!departing) FlightFormFieldGroup {
+                FlightWorkAddRow(stringResource(R.string.operations_actual_departure),
+                    enabled = enabled, onClick = { picker = "departure" })
+            } else FlightFormFieldGroup {
                 FlightWorkOptionalRemoval(baseline?.departedAtUtc == null, "${draft.id}:departure",
                     stringResource(R.string.work_remove_item, stringResource(R.string.operations_actual_departure)),
-                    onRemove = { onChange(draft.copy(departure = FlightWorkPeriod(), departureRemarks = "", signature = "", signedAtUtc = null, removeSignature = true)) },
+                    onRemove = ::clearDeparture,
                     enabled = enabled, compactDelete = true) {
-                    FlightFormDateTimeField(draft.departure.start, stringResource(R.string.operations_actual_departure),
-                        stringResource(R.string.operations_choose_atd), enabled = enabled, leadingPadding = 0.dp,
-                        displayPattern = "dd/MM/yy HH:mm", prominentLabel = true, onClick = { open("departure") })
+                    FlightFormDateTimeField(draft.departure.start, stringResource(R.string.operations_departure),
+                        departureTitle, enabled = enabled, leadingPadding = 0.dp, onClick = { picker = "departure" })
                 }
                 FlightFormDivider()
                 FlightSignatureField(draft.signature, !draft.removeSignature && (baseline?.hasSignature == true || savedSignature != null), savedSignature,
-                    loading = signatureLoading, enabled = enabled, onOpen = { open("signature") })
+                    loading = signatureLoading, enabled = enabled, onOpen = { picker = "signature" })
                 FlightFormDivider()
                 FlightFormRemarks(draft.departureRemarks, { onChange(draft.copy(departureRemarks = it)) },
                     stringResource(R.string.operations_departure_remarks), enabled = enabled,
-                    heading = stringResource(R.string.operations_departure_remarks_heading), inGroup = true)
+                    heading = stringResource(R.string.operations_departure_remarks), inGroup = true)
+            }
+            if (departing && !isClosed && onSave != null) {
+                FlightSequenceSave(stringResource(R.string.sequence_close_return, draft.sequence), enabled && saveEnabled, onSave)
+            }
+            if (!isClosed) {
+                FlightSequenceLocks(listOf(stringResource(R.string.work_form_return_title, draft.sequence + 1) to
+                    stringResource(R.string.sequence_close_previous, draft.sequence)))
             }
         }
     }
     if (picker == "arrival" || picker == "departure") {
         val arrival = picker == "arrival"
-        val time = if (arrival) draft.arrival.start else draft.departure.start
-        FlightFormDateTimeSheet(runCatching { LocalDateTime.parse(time) }.getOrElse { LocalDateTime.now(zone).withSecond(0).withNano(0) }, year,
-            onValueChange = { if (arrival) onChange(draft.copy(arrival = draft.arrival.copy(start = it.toString())))
-                else onChange(draft.copy(departure = draft.departure.copy(start = it.toString()))) },
-            onDismiss = { picker = null }, title = stringResource(if (arrival) R.string.arrival_ata else R.string.operations_atd), showTitle = false)
+        val period = remember(arrival, draft.id, zone) {
+            if (arrival) draft.arrival else {
+                val ends = input.services.mapNotNull { it.input.endUtc } + input.tasks.mapNotNull { it.input.endUtc }
+                val last = ends.mapNotNull { flightWorkTimeBounds(it, null).lowerUtc }.maxOrNull() ?: bounds.lowerUtc
+                seedBlankWorkStart(draft.departure, zone, FlightWorkTimeBounds(lowerUtc = last))
+            }
+        }
+        val value = runCatching { LocalDateTime.parse(period.start) }.getOrElse { LocalDateTime.now(zone).withSecond(0).withNano(0) }
+        FlightFormDateTimeSheet(value, year, title = if (arrival) arrivalTitle else departureTitle,
+            onValueChange = {
+                firstArrival = false
+                val updated = period.copy(start = it.toString())
+                onChange(if (arrival) draft.copy(arrival = updated) else draft.copy(departure = updated))
+            },
+            onClear = if (!arrival && departing && baseline?.departedAtUtc == null) ::clearDeparture else null,
+            onDismiss = {
+                picker = null
+                if (firstArrival) onRemove?.invoke()
+            })
     }
     if (picker == "signature") FlightSignatureSheet(draft.signature, !draft.removeSignature && (baseline?.hasSignature == true || savedSignature != null),
         savedSignature, loading = signatureLoading, onRetry = onRetrySignature,
@@ -222,6 +262,7 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
     currentFlight: FlightDetail = flight,
     pendingReturns: List<FlightReturnToRampPendingEntity> = emptyList(),
     pendingDeparture: SaveFlightDepartureRequest? = null,
+    initialWorkTarget: String? = null,
 ) {
     val zone = stationTimeZone(flight.stationTimeZoneId)
     val reviewing = pending?.status?.let { it != "pending" } == true
@@ -296,25 +337,9 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
         catch (_: Exception) { onlineSignature = null }
         finally { signatureLoading = false }
     }
-    val attachmentKeys = draft.work.services.flatMap { row -> row.attachments.map { Triple("services", row.id, it) } } +
-        draft.work.tasks.flatMap { row -> row.attachments.map { Triple("tasks", row.id, it) } }
-    LaunchedEffect(ready, attachmentKeys.map { it.third.id }) {
-        if (!ready) return@LaunchedEffect
-        for ((kind, recordId, attachment) in attachmentKeys) {
-            if (attachment.uri.isNotBlank()) continue
-            try {
-                val uri = loadAttachment(kind, recordId, attachment.id, attachment.uploadedAtUtc.orEmpty()) ?: continue
-                val current = Json.decodeFromString<FlightRtrDraft>(draftJson)
-                fun media(items: List<FlightAttachmentDraft>) = items.map { if (it.id == attachment.id) it.copy(uri = uri) else it }
-                update(current.copy(work = current.work.copy(
-                    services = current.work.services.map { if (it.id == recordId) it.copy(attachments = media(it.attachments)) else it },
-                    tasks = current.work.tasks.map { if (it.id == recordId) it.copy(attachments = media(it.attachments)) else it })))
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { /* Recorded metadata and retained files remain available for retry. */ }
-        }
-    }
     val changed = draft.fingerprint() != baseline
-    val eligible = (onlineRecord?.let(reviewed::canEditReturnToRamp) ?: reviewed.canAddReturnToRamp()) &&
+    val eligible = (onlineRecord?.let { reviewed.canEditReturnToRamp(it) }
+        ?: reviewed.canAddReturnToRamp(pendingDeparture = pendingDeparture)) &&
         (!currentFlight.isApprovalLocked || record.sequence > currentFlight.approvedReturnToRampSequence)
     val enabled = ready && eligible && !saving
     val close = { media.clear(); onClose() }
@@ -360,23 +385,39 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
             else TextButton(onClick = { loadAttempt++ }) { Text(stringResource(R.string.flights_retry)) }
         }
         if (reviewing && ready) {
-            pending?.error?.takeUnless { localDiscarded }?.let { InlineNotice(it, kind = InlineNoticeKind.Warning) }
+            pending.error?.takeUnless { localDiscarded }?.let { InlineNotice(it, kind = InlineNoticeKind.Warning) }
             FlightReviewOnlineHeading(cachedReview)
             if (onlineRecord != null) {
-                FlightRtrOnlineReview(reviewed, onlineRecord, catalogs, onlineSignature)
+                CompositionLocalProvider(LocalFlightMediaSession provides media) {
+                    FlightRtrOnlineReview(reviewed, onlineRecord, catalogs, onlineSignature, loadAttachment)
+                }
             } else Text(stringResource(R.string.flight_review_empty_online), Modifier.padding(horizontal = 14.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!localDiscarded) FlightReviewLocalHeading()
         }
         if (ready) CompositionLocalProvider(LocalFlightMediaSession provides media) {
-            FlightRtrFields(draft, reviewed, catalogs, enabled = enabled, attempted = attempted,
+            // The editor snapshot omits localStatus. Follow the live queue even while editing.
+            val saved = if (reviewing) pending else pendingReturns.firstOrNull { it.occurrenceId == record.id }
+            val latest = currentFlight.returnToRamps.firstOrNull { it.id == record.id }
+            val workRecord = when {
+                localDiscarded -> onlineRecord
+                reviewing -> null // The local merge stays editable inline alongside the read-only online cards.
+                saved != null -> occurrences.firstOrNull { it.id == record.id }
+                else -> latest ?: record
+            }
+            FlightRtrFields(draft.withReturnPreviews(loadAttachment), reviewed, catalogs, enabled = enabled, attempted = attempted,
                 baseline = onlineRecord, savedSignature = when {
                     draft.removeSignature -> null
                     useLocalSignature && !localDiscarded -> localSignature
                     else -> onlineSignature
                 },
                 signatureLoading = signatureLoading, onRetrySignature = { signatureRetry++ },
-                onChange = ::update, occurrences = occurrences, pendingDeparture = pendingDeparture)
+                onChange = ::update, occurrences = occurrences, pendingDeparture = pendingDeparture,
+                recorded = record, workRecord = workRecord, loadCustomerLogo = loadLogo,
+                initialWorkTarget = initialWorkTarget)
+            if (!localDiscarded) {
+                FlightRtrSubmissionNote(latest ?: record, zone, saved ?: pending.takeIf { latest == null })
+            }
         }
         if (reviewing && !localDiscarded && ready) FlightReviewActions(!saving, onDiscard = {
             saving = true; error = null
@@ -399,44 +440,56 @@ internal fun FlightRtrUpdateForm(flight: FlightDetail, record: FlightReturnToRam
 /** Reuse the submitted cards so the complete recorded RTR, including work, can be compared read-only. */
 @Composable
 private fun FlightRtrOnlineReview(flight: FlightDetail, record: FlightReturnToRampRecord,
-    catalogs: FlightOperationsCatalogs, signature: ByteArray?) {
-    val zone = stationTimeZone(flight.stationTimeZoneId)
+    catalogs: FlightOperationsCatalogs, signature: ByteArray?,
+    loadAttachment: suspend (String, String, String, String) -> String?) {
+    FlightSequenceTitle(stringResource(R.string.work_form_return_title, record.sequence),
+        if (record.isOpen) FlightSequenceStatus.Open else FlightSequenceStatus.Closed, returnTitle = true)
     FlightSavedDetailsCard {
         FlightRtrSummary(record, flight)
-        if (record.hasSignature) FlightSignatureField("", true, signature, enabled = false, onOpen = {})
+        if (record.hasSignature) {
+            FlightFormDivider()
+            FlightSignatureField("", true, signature, enabled = false, onOpen = {})
+        }
     }
-    val recordedFlight = flight.copy(services = record.services, tasks = record.tasks)
-    val work = record.rtrDraft(catalogs, zone).work
-    val serviceMetadata = flightServiceRecordMetadata(recordedFlight, emptyList())
-    val taskMetadata = flightTaskRecordMetadata(recordedFlight, emptyList())
-    work.services.forEach { FlightSubmittedServiceCard(it, serviceMetadata.getValue(it.id), zone) }
-    work.tasks.forEachIndexed { index, task -> FlightSubmittedTaskCard(task, index + 1, taskMetadata.getValue(task.id), zone) }
+    FlightRtrWorkSummary(record, flight, catalogs, loadAttachment)
+    FlightRtrSubmissionNote(record, stationTimeZone(flight.stationTimeZoneId))
+}
+
+@Composable
+internal fun FlightRtrSubmissionNote(record: FlightReturnToRampRecord, zone: ZoneId,
+    pending: FlightReturnToRampPendingEntity? = null, onUpdate: (() -> Unit)? = null) {
+    val savedAt = pending?.savedAtUtc ?: record.localSavedAtUtc
+    FlightSubmissionNote(record.createdByDisplayName ?: record.receivedByFullName, savedAt ?: record.createdAtUtc, zone,
+        savedLocally = savedAt != null, updatedByDisplayName = record.updatedByDisplayName.takeIf { savedAt == null },
+        updatedAtUtc = record.updatedAtUtc, updateLabel = stringResource(R.string.rtr_form_update), onUpdate = onUpdate)
+}
+
+@Composable
+internal fun FlightRtrWorkSummary(record: FlightReturnToRampRecord, flight: FlightDetail, catalogs: FlightOperationsCatalogs,
+    loadAttachment: suspend (String, String, String, String) -> String?,
+    baseline: FlightReturnToRampRecord? = null, onUpdate: ((String) -> Unit)? = null) {
+    if (record.services.isEmpty() && record.tasks.isEmpty()) return
+    val zone = stationTimeZone(flight.stationTimeZoneId)
+    val work = record.rtrDraft(catalogs, zone).withReturnPreviews(loadAttachment).work
+    val (services, tasks) = record.workMetadata(flight, baseline)
+    FlightRtrWorkSections(work, services, tasks, flight, catalogs, zone, onUpdate = onUpdate)
 }
 
 @Composable
 internal fun FlightRtrSummary(record: FlightReturnToRampRecord, flight: FlightDetail) {
     val zone = stationTimeZone(flight.stationTimeZoneId)
-    val green = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF81C995) else Color(0xFF248A3D)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlightRtrSummaryHeader(record.arrivedAtUtc, record.departedAtUtc, zone) {
-            Text(stringResource(R.string.rtr_form_number, record.sequence), style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(if (record.isOpen) R.string.rtr_sheet_open else R.string.rtr_sheet_closed),
-                style = MaterialTheme.typography.labelMedium, color = if (record.isOpen) MaterialTheme.colorScheme.primary else green)
-            Text(stringResource(R.string.rtr_form_work_summary, record.services.size, record.tasks.size),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        listOf(R.string.operations_arrival_remarks_heading to record.arrivalRemarks,
-            R.string.operations_departure_remarks_heading to record.departureRemarks).forEach { (label, remarks) ->
-            remarks?.takeIf(String::isNotBlank)?.let {
-                val heading = stringResource(label)
-                val quoted = stringResource(R.string.arrival_quoted_remarks, it)
-                Text(buildAnnotatedString { append(heading); append(": ")
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(quoted) }
-                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
+    ActualValueRow(stringResource(R.string.sequence_return_arrival), actualFormTime(record.arrivedAtUtc, zone))
+    ActualRemarksRow(record.arrivalRemarks)
+    FlightFormDivider()
+    ActualValueRow(stringResource(R.string.operations_departure), record.departedAtUtc?.let { actualFormTime(it, zone) } ?: "—")
+    ActualRemarksRow(record.departureRemarks)
+    if (record.localStatus == "pending") FlightRtrPendingSync()
+}
+
+@Composable
+private fun FlightRtrPendingSync() {
+    FlightFormDivider()
+    SubmittedWorkPending("pending", null)
 }
 
 /** Private local summary uses catalog names and preserves published authors when correcting work. */

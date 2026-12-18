@@ -1,47 +1,71 @@
 package com.nags.operations.ui.flights
 
-import com.nags.operations.ui.theme.LoadingIndicatorGray
-
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FlightLand
+import androidx.compose.material.icons.outlined.FlightTakeoff
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import com.nags.operations.R
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nags.operations.R
 import com.nags.operations.data.*
 import com.nags.operations.data.db.entities.FlightReturnToRampPendingEntity
+import com.nags.operations.ui.components.CustomerLogo
 import com.nags.operations.ui.components.InlineNotice
 import com.nags.operations.ui.components.InlineNoticeKind
-import java.time.LocalDate
-import java.time.LocalDateTime
+import com.nags.operations.ui.components.customerDisplayName
+import com.nags.operations.ui.theme.LoadingIndicatorGray
+import com.nags.operations.ui.theme.isDark
 import com.nags.operations.ui.util.operationLocalTime
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 /** Flight details use the same normal Arrival/work editor and atomic local save as scheduled flights. */
 @Composable
 internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: FlightDetail, onClose: () -> Unit,
     onOpenExistingFlight: (String, String) -> Unit, initialNavigationKey: String? = null, progressStatus: FlightProgressStatus? = null,
-    pendingReturnsToRamp: List<FlightReturnToRampPendingEntity>? = null) {
+    pendingReturnsToRamp: List<FlightReturnToRampPendingEntity>? = null, onFlightSaved: () -> Unit = {}) {
     val repository = checkNotNull(viewModel.adHocRepository)
     val customers by viewModel.adHocCustomers.collectAsStateWithLifecycle(initialValue = emptyList())
     val aircraft by viewModel.arrivalAircraftTypes.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -91,6 +115,11 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         return
     }
     val pending = planning.firstOrNull { it.flightId == initialFlight.id }
+    // Keep the submitted identity locked while Room moves from the local save to the server detail.
+    var savedInForm by rememberSaveable(initialFlight.id) { mutableStateOf(false) }
+    val operationalFlight = isFlight && (pending == null || pending.status == "pending") &&
+        (savedInForm || initialFlight.arrivalSubmissions.isNotEmpty() ||
+            arrivals.any { it.flightId == initialFlight.id && it.status == "pending" })
     val customer = customers.firstOrNull { it.id == customerId }
     fun planningTime(local: String, original: String?): String? =
         local.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, original, zone) }
@@ -113,7 +142,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         tasks.any { it.flightId == initialFlight.id } || departures.any { it.flightId == initialFlight.id }
     val scopeValid = context?.stationId == initialFlight.stationId && initialFlight.isInFlightWindow(java.time.Instant.now()) &&
         (initialFlight.rowVersion != LOCAL_ADHOC_VERSION || context?.canCreate == true)
-    val editable = !initialFlight.isApprovalLocked && initialFlight.canEditFlightDetails && !hasOperationalIntent && scopeValid
+    val editable = !operationalFlight && !initialFlight.isApprovalLocked && initialFlight.canEditFlightDetails && !hasOperationalIntent && scopeValid
     val editorFlight = context?.takeIf { initialFlight.rowVersion == LOCAL_ADHOC_VERSION && it.stationId == initialFlight.stationId }
         ?.let { station -> initialFlight.copy(currentStaffMemberId = station.currentStaffMemberId,
             canSaveArrival = station.canSaveArrival, canSaveDeparture = station.canSaveDeparture,
@@ -169,52 +198,63 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         onSaveBatch = { confirmation, saveSections ->
             repository.save(saveBase, input.copy(arrivalWarningConfirmation = confirmation), saveSections)
         },
+        onFlightSaved = {
+            savedInForm = true
+            onFlightSaved()
+        },
         onSaveReviewed = viewModel::saveReviewed, onDiscardReviewed = { viewModel.discardReviewed(flight.id, it) },
         initialNavigationKey = initialNavigationKey,
         pendingDuplicate = pendingDuplicate?.takeIf { input.normalized() == rejectedInput },
         onOpenExistingFlight = onOpenExistingFlight,
-        identityHasChanges = initialFlight.rowVersion == LOCAL_ADHOC_VERSION || input != baseline || pending != null,
+        identityHasChanges = !operationalFlight && (newFlight || input != baseline || pending != null),
         identityValidation = { attempted = true; if (!scopeValid) stationValidation
             else customerError ?: numberError ?: input.validationMessage(saveBase) ?: if (!requestedInWindow) windowValidation else null },
-        identityContent = if (!initialFlight.canEditFlightDetails && initialFlight.rowVersion != LOCAL_ADHOC_VERSION) null else { {
+        identityContent = if (operationalFlight || !initialFlight.canEditFlightDetails && !newFlight) null else { { onSwitchToFlight ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.adhoc_flight_details), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                FlightFormSectionTitle(stringResource(if (isFlight) R.string.adhoc_flight_details else R.string.adhoc_work_order_details), first = true)
                 FlightFormFieldGroup {
                     if (newFlight && pending == null) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(value = isFlight, enabled = editable, role = Role.Switch, onValueChange = { value ->
-                                isFlight = value
-                                if (!staEdited) sta = if (value) initialSta else ""
-                                if (!stdEdited) std = if (value) initialStd else ""
-                            }).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.flight_is_flight), Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Switch(checked = isFlight, onCheckedChange = null, enabled = editable)
+                        fun switchOrder(value: Boolean) {
+                            isFlight = value
+                            if (!staEdited) sta = if (value) initialSta else ""
+                            if (!stdEdited) std = if (value) initialStd else ""
+                        }
+                        AdHocFlightToggle(isFlight, editable) { value ->
+                            if (value) onSwitchToFlight { switchOrder(true) } else switchOrder(false)
                         }
                         FlightFormDivider()
                     }
-                    FlightFormChoiceRow(stringResource(R.string.adhoc_customer), (customer?.name ?: initialFlight.customerName).ifBlank { stringResource(R.string.flight_form_required_field) }, stringResource(R.string.adhoc_choose_customer),
-                        isPlaceholder = customerId.isBlank(), enabled = editable,
-                        errorMessage = customerError.takeIf { attempted },
-                        onClick = { picker = "customer" })
+                    AdHocCustomerRow(customerId, flight.customerName, flight.customerIataCode, viewModel::customerLogo,
+                        editable, customerError.takeIf { attempted }, onChoose = { picker = "customer" }, onClear = { customerId = "" })
                     FlightFormDivider()
                     FlightFormTextRow(stringResource(R.string.home_search_flight_number), flightNumber, { value ->
                         // Preserve invalid input for validation instead of folding non-ASCII letters into ASCII.
                         flightNumber = if (value.all { it.code < 128 }) value.uppercase(Locale.ROOT) else value
                     },
-                        if (isFlight) stringResource(R.string.flight_form_required_field) else "",
+                        stringResource(if (isFlight) R.string.flight_form_required_field else R.string.arrival_optional),
                         enabled = editable, errorMessage = numberError.takeIf { attempted })
-                    FlightFormDivider()
-                    FlightFormDateTimeField(sta, "STA", stringResource(R.string.adhoc_choose_sta), enabled = editable,
+                }
+                FlightFormSectionTitle(stringResource(R.string.adhoc_schedule),
+                    trailing = {
+                        elapsedLabel(input.scheduledArrivalUtc, input.scheduledDepartureUtc)?.let { duration ->
+                            val description = stringResource(R.string.adhoc_ground_duration, duration)
+                            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Icon(Icons.Outlined.Schedule, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(duration, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    })
+                FlightFormFieldGroup {
+                    FlightFormDateTimeField(sta, stringResource(R.string.flights_card_sta), stringResource(R.string.adhoc_choose_sta),
+                        enabled = editable, leadingIcon = Icons.Outlined.FlightLand,
                         errorMessage = if (attempted && !validSta) stringResource(R.string.adhoc_sta_invalid)
                             else if (attempted && input.validationMessage(saveBase) == null && !requestedInWindow) stringResource(R.string.adhoc_window_hint) else null,
-                        onClear = if (isFlight) null else { { sta = ""; staEdited = true } },
                         onClick = { picker = "sta" })
                     FlightFormDivider()
-                    FlightFormDateTimeField(std, "STD", stringResource(R.string.adhoc_choose_std), enabled = editable,
+                    FlightFormDateTimeField(std, stringResource(R.string.flights_card_std), stringResource(R.string.adhoc_choose_std),
+                        enabled = editable, leadingIcon = Icons.Outlined.FlightTakeoff,
                         errorMessage = if (attempted && !validStd) stringResource(R.string.adhoc_std_invalid) else null,
-                        onClear = if (isFlight) null else { { std = ""; stdEdited = true } },
                         onClick = { picker = "std" })
                 }
             }
@@ -226,15 +266,87 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         })
     if (picker == "customer") FlightWorkPicker(stringResource(R.string.adhoc_customer), stringResource(R.string.adhoc_search_customers), stringResource(R.string.adhoc_customers_empty),
         customers.map { FlightWorkChoice(it.id, it.name, it.iataCode.orEmpty()) }, customerId,
-        onSelect = { customerId = it }, onDismiss = { picker = null })
+        onSelect = { customerId = it }, onDismiss = { picker = null }, loadCustomerLogo = viewModel::customerLogo)
     if (picker == "sta" || picker == "std") {
         val arrival = picker == "sta"
         val value = if (arrival) sta else std
-        val initial = value.takeIf(String::isNotBlank)?.let(LocalDateTime::parse) ?: LocalDateTime.now(zone).withSecond(0).withNano(0)
-        FlightFormDateTimeSheet(initial, LocalDate.now(zone).year,
+        val openedAt = rememberSaveable(initialFlight.id, picker) { LocalDateTime.now(zone).withSecond(0).withNano(0) }
+        val initial = value.takeIf(String::isNotBlank)?.let(LocalDateTime::parse) ?: openedAt
+        FlightFormDateTimeSheet(initial, openedAt.year,
             onValueChange = {
                 if (arrival) { sta = it.toString(); staEdited = true }
                 else { std = it.toString(); stdEdited = true }
-            }, onDismiss = { picker = null })
+            }, onDismiss = { picker = null },
+            title = stringResource(if (arrival) R.string.adhoc_scheduled_arrival else R.string.adhoc_scheduled_departure),
+            station = initialFlight.stationIata,
+            onClear = if (isFlight || value.isBlank()) null else { {
+                if (arrival) { sta = ""; staEdited = true }
+                else { std = ""; stdEdited = true }
+            } })
+    }
+}
+
+@Composable
+private fun AdHocFlightToggle(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val dark = MaterialTheme.colorScheme.isDark
+    val track by animateColorAsState(
+        if (checked) { if (dark) Color(0xFF30D158) else Color(0xFF32BD5A) }
+        else if (dark) Color(0xFF454B55) else Color(0xFFD6DAE0),
+        tween(160), label = "Is Flight track")
+    val thumb by animateDpAsState(if (checked) 18.dp else 0.dp, tween(160), label = "Is Flight thumb")
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+        .padding(horizontal = 14.dp).alpha(if (enabled) 1f else 0.45f),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.flight_is_flight), Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Box(Modifier.size(45.dp, 27.dp).background(track, CircleShape).padding(2.dp)) {
+            Box(Modifier.offset { IntOffset(thumb.roundToPx(), 0) }.size(23.dp).background(Color.White, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun AdHocCustomerRow(id: String, name: String, code: String?, load: (String) -> Flow<ByteArray?>,
+    enabled: Boolean, error: String?, onChoose: () -> Unit, onClear: () -> Unit) {
+    val description = stringResource(R.string.adhoc_choose_customer)
+    if (id.isBlank()) {
+        FlightFormChoiceRow(stringResource(R.string.adhoc_customer), stringResource(R.string.adhoc_select_customer),
+            description, isPlaceholder = true, enabled = enabled, errorMessage = error, onClick = onChoose)
+        return
+    }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    FlightFormValidation(error, registerError = enabled) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlightFormFieldSurface(onClick = { focus.clearFocus(); keyboard?.hide(); onChoose() }, enabled = enabled,
+                modifier = Modifier.weight(1f).heightIn(min = 50.dp).flightFormValidationFocus(enabled)
+                    .semantics { contentDescription = description }) {
+                FlightCustomerLabel(id, name, code, load,
+                    Modifier.padding(start = 14.dp, end = if (enabled) 0.dp else 14.dp))
+            }
+            if (enabled) IconButton(onClick = { focus.clearFocus(); keyboard?.hide(); onClear() }) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.adhoc_clear_customer), Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FlightCustomerLabel(id: String, name: String, code: String?, load: (String) -> Flow<ByteArray?>,
+    modifier: Modifier = Modifier, selected: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        CustomerLogo(id, load, Modifier.size(33.dp), customerName = name)
+        Text(customerDisplayName(name), Modifier.weight(1f), color = colors.onSurface,
+            fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+        if (!code.isNullOrBlank()) {
+            val tag = if (selected) colors.primary.copy(alpha = 0.1f) else FlightFormPillColor
+            Text(code, Modifier.background(tag, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+                color = if (selected) colors.primary else colors.onSurfaceVariant,
+                fontSize = 11.5.sp, lineHeight = 15.sp, letterSpacing = 0.3.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }

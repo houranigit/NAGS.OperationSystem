@@ -53,13 +53,13 @@ internal fun FlightSheetReturnsToRamp(flight: FlightDetail) {
                 runCatching { parseOffsetDateTime(it.startUtc).toInstant() }.getOrDefault(Instant.MAX)
             }.thenBy { it.key }), zone = zone,
                 title = stringResource(R.string.rtr_sheet_title, occurrence.sequence),
-                summaryHeader = { ReturnToRampSummary(occurrence, zone) })
+                summaryHeader = { ReturnToRampSummary(occurrence, zone, sync) })
         }
     }
 }
 
 @Composable
-private fun ReturnToRampSummary(occurrence: FlightReturnToRampRecord, zone: ZoneId) {
+private fun ReturnToRampSummary(occurrence: FlightReturnToRampRecord, zone: ZoneId, sync: FlightSheetWorkSync?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val label = MaterialTheme.typography.labelSmall
     val people = listOfNotNull(occurrence.receivedByFullName.takeIf(String::isNotBlank),
@@ -76,9 +76,6 @@ private fun ReturnToRampSummary(occurrence: FlightReturnToRampRecord, zone: Zone
                 Text(people.joinToString(" | "), style = label, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (occurrence.localStatus != null) {
-            Text(stringResource(if (occurrence.localStatus == "pending") R.string.flight_actuals_saved_locally else R.string.flight_card_needs_review),
-                style = label, color = if (occurrence.localStatus == "pending") muted else MaterialTheme.colorScheme.error)
-        }
+        sync?.let { SheetSyncLabel(it) }
     }
 }

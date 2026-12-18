@@ -28,23 +28,25 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun <T> FlightFormSegmentedSelector(value: T, options: List<Pair<T, String>>, width: Dp, enabled: Boolean, onChange: (T) -> Unit) {
-    val style = MaterialTheme.typography.bodyMedium
-    val faceHeight = maxOf(32.dp, with(LocalDensity.current) { style.lineHeight.toDp() } + 8.dp)
+    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp)
+    val faceHeight = maxOf(34.dp, with(LocalDensity.current) { style.lineHeight.toDp() } + 8.dp)
     BoxWithConstraints(Modifier.width(width).height(maxOf(48.dp, faceHeight))) {
-        val segmentWidth = (maxWidth - 4.dp) / options.size
+        val segmentWidth = (maxWidth - 6.dp) / options.size
         val selected = options.indexOfFirst { it.first == value }
         val slide by animateDpAsState(segmentWidth * selected.coerceAtLeast(0),
             animationSpec = tween(180), label = "flightFormSelection")
         Box(Modifier.fillMaxWidth().height(faceHeight).align(Alignment.Center)
-            .background(FlightFormGround, RoundedCornerShape(8.dp)).padding(2.dp)) {
-            if (selected >= 0) Box(Modifier.offset(x = slide).width(segmentWidth).fillMaxHeight()
-                .shadow(1.dp, RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(6.dp)))
+            .background(FlightFormPillColor, RoundedCornerShape(10.dp)).padding(3.dp)) {
+            if (selected >= 0) Box(Modifier.offset { IntOffset(slide.roundToPx(), 0) }.width(segmentWidth).fillMaxHeight()
+                .shadow(1.dp, RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)))
         }
-        Row(Modifier.fillMaxSize().padding(horizontal = 2.dp).selectableGroup()) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 3.dp).selectableGroup()) {
             options.forEachIndexed { index, (option, title) ->
                 Box(Modifier.weight(1f).fillMaxHeight().flightFormValidationFocus(enabled && index == 0)
                     .selectable(selected = option == value, enabled = enabled,

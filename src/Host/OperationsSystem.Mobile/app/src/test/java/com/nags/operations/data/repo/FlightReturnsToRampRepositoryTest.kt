@@ -26,6 +26,11 @@ class FlightReturnsToRampRepositoryTest {
         currentStaffMemberId = employee.staffMemberId, canSaveReturnsToRamp = true, approvalStatus = "Approved",
         departureSubmissions = listOf(FlightDepartureSubmission("departure", employee, at.toString(), employee,
             isAccepted = true, hasSignature = false, createdAtUtc = at.toString())))
+    private val beforeDeparture = flight.copy(approvalStatus = "NotApproved", canSaveDeparture = true,
+        canSaveTasks = true, canSaveReturnsToRamp = false, departureSubmissions = emptyList(),
+        arrivalSubmissions = listOf(FlightArrivalSubmission("arrival", employee, at.minusSeconds(3600).toString(),
+            "aircraft", "A320", "HZ-ABC", receivedByEmployee = employee, isAccepted = true, createdAtUtc = at.toString())))
+    private var pendingDeparture: SaveFlightDepartureRequest? = null
     private val input = SaveFlightReturnToRampRequest(FlightReturnToRampArrivalInput(at.plusSeconds(60).toString(), " arrival "))
     private val preview = FlightReturnToRampRecord(id, 1, input.arrival.arrivedAtUtc, employee.staffMemberId,
         employee.fullName, createdByUserId = "", createdAtUtc = at.toString(), canEdit = true)
@@ -43,7 +48,8 @@ class FlightReturnsToRampRepositoryTest {
             flight.copy(rowVersion = "AAAAAAAAAAI=", approvalStatus = "PendingRtr",
                 returnToRamps = listOf(preview.copy(createdByUserId = owner.value!!.substringAfter('|'))))
         }, accepted = { _, _ -> }, schedule = {}, json = Json,
-        fetchFlight = { current }, hasBlockingPriorWork = { blocked }, now = { at })
+        fetchFlight = { current }, hasBlockingPriorWork = { blocked || pendingDeparture != null }, now = { at },
+        pendingFlightDeparture = { pendingDeparture })
 
     @Test fun offlineOccurrenceSurvivesRepositoryRestartAndProjectsSavedSummary() = runBlocking {
         repo().save(flight, id, input, preview)
@@ -73,6 +79,134 @@ class FlightReturnsToRampRepositoryTest {
             assertTrue(runCatching { repo().save(invalid, id, input, preview) }.isFailure)
         }
         assertTrue(dao.rows(owner.value!!).isEmpty())
+    }
+
+    @Test fun offlineDepartureAllowsClosingOneReturnBeforeStartingTheNext() = runBlocking {
+        pendingDeparture = SaveFlightDepartureRequest(at.toString())
+        repo().save(beforeDeparture, id, input, preview)
+        val restarted = repo()
+        val second = preview.copy(id = "99999999-9999-9999-9999-999999999999", sequence = 2,
+            arrivedAtUtc = at.plusSeconds(100).toString())
+        assertTrue(runCatching { restarted.save(beforeDeparture, second.id, second.input(), second) }.isFailure)
+        val first = closedReturn()
+        restarted.save(beforeDeparture, id, first.input(), first)
+        restarted.save(beforeDeparture, second.id, second.input(), second)
+
+        val saved = repo().project(beforeDeparture).returnToRamps
+        assertEquals(listOf(id, second.id), saved.map { it.id })
+        assertEquals(listOf(false, true), saved.map { it.isOpen })
+        assertTrue(saved.all { it.localStatus == "pending" })
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun offlineReturnRequiresAnEligibleFlightAndValidUntargetedSavedDeparture() = runBlocking {
+        val departure = SaveFlightDepartureRequest(at.toString())
+        val repository = repo()
+        for (invalid in listOf(null, departure.copy(atd = "invalid"), departure.copy(targetSubmissionId = id))) {
+            pendingDeparture = invalid
+            assertTrue(runCatching { repository.save(beforeDeparture, id, input, preview) }.isFailure)
+        }
+        pendingDeparture = departure
+        for (denied in listOf(beforeDeparture.copy(canSaveDeparture = false), beforeDeparture.copy(canSaveTasks = false),
+            beforeDeparture.copy(currentStaffMemberId = null), beforeDeparture.copy(hasCancellationSubmission = true),
+            beforeDeparture.copy(approvalStatus = "Approved"), beforeDeparture.copy(approvalStatus = "PendingRtr"),
+            beforeDeparture.copy(isFlight = false), beforeDeparture.copy(departureSubmissions = flight.departureSubmissions))) {
+            assertTrue(runCatching { repository.save(denied, id, input, preview) }.isFailure)
+        }
+        assertTrue(dao.rows(owner.value!!).isEmpty())
+    }
+
+    @Test fun firstReturnMustStartStrictlyAfterTheLocallySavedDeparture() = runBlocking {
+        pendingDeparture = SaveFlightDepartureRequest(at.plusSeconds(60).toString())
+        for (seconds in listOf(59L, 60L)) {
+            val early = preview.copy(arrivedAtUtc = at.plusSeconds(seconds).toString())
+            val error = runCatching { repo().save(beforeDeparture, id, early.input(), early) }.exceptionOrNull()
+            assertEquals(ReturnToRampTimelineIssue.ArrivalAfterFlightDeparture.message, error?.message)
+        }
+        assertTrue(dao.rows(owner.value!!).isEmpty())
+        val valid = preview.copy(arrivedAtUtc = at.plusSeconds(61).toString())
+        repo().save(beforeDeparture, id, valid.input(), valid)
+        assertEquals(valid.arrivedAtUtc, repo().pendingInput(flight.id, id)!!.arrival.arrivedAtUtc)
+    }
+
+    @Test fun offlineReturnWaitsForDepartureAndUploadsWithItsAcknowledgedVersionAfterRestart() = runBlocking {
+        pendingDeparture = SaveFlightDepartureRequest(at.toString())
+        current = beforeDeparture
+        repo().save(beforeDeparture, id, input, preview)
+        online = true
+        val restarted = repo()
+        assertTrue(restarted.syncPending())
+        assertTrue(attempts.isEmpty())
+        assertNull(dao.rows(owner.value!!).single().attemptInputJson)
+
+        current = flight.copy(rowVersion = "AAAAAAAAAAI=", approvalStatus = "NotApproved")
+        restarted.onPriorWriteAcknowledged(flight.id, beforeDeparture.rowVersion, current.rowVersion)
+        pendingDeparture = null
+        assertFalse(repo().syncPending())
+        assertEquals(input.normalized() to current.rowVersion, attempts.single())
+        assertTrue(dao.rows(owner.value!!).isEmpty())
+    }
+
+    @Test fun losingThePendingDepartureDoesNotReleaseAnUnconfirmedReturn() = runBlocking {
+        pendingDeparture = SaveFlightDepartureRequest(at.toString())
+        repo().save(beforeDeparture, id, input, preview)
+        pendingDeparture = null
+        current = beforeDeparture
+        online = true
+        repo().syncPending()
+        assertTrue(attempts.isEmpty())
+        assertEquals(input.normalized(), repo().pendingInput(flight.id, id))
+        assertNull(dao.rows(owner.value!!).single().attemptInputJson)
+    }
+
+    @Test fun departureAcknowledgmentCannotOverrideDeniedReturnPermission() = runBlocking {
+        pendingDeparture = SaveFlightDepartureRequest(at.toString())
+        repo().save(beforeDeparture, id, input, preview)
+        current = flight.copy(rowVersion = "AAAAAAAAAAI=", canSaveReturnsToRamp = false)
+        repo().onPriorWriteAcknowledged(flight.id, beforeDeparture.rowVersion, current.rowVersion)
+        pendingDeparture = null
+        online = true
+        repo().syncPending()
+        assertTrue(attempts.isEmpty())
+        assertEquals(input.normalized(), repo().pendingInput(flight.id, id))
+    }
+
+    @Test fun aLaterServerVersionCannotReplaceTheAcknowledgedDepartureVersion() = runBlocking {
+        pendingDeparture = SaveFlightDepartureRequest(at.toString())
+        repo().save(beforeDeparture, id, input, preview)
+        val acknowledged = "AAAAAAAAAAI="
+        repo().onPriorWriteAcknowledged(flight.id, beforeDeparture.rowVersion, acknowledged)
+        pendingDeparture = null
+        current = flight.copy(rowVersion = "AAAAAAAAAAM=")
+        online = true
+        repo().syncPending()
+        assertTrue(attempts.isEmpty())
+        val saved = dao.rows(owner.value!!).single()
+        assertEquals(acknowledged, saved.rowVersion)
+        assertEquals("conflict", saved.status)
+    }
+
+    @Test fun rejectedFirstReturnKeepsTheSecondQueuedAcrossRestart() = runBlocking {
+        pendingDeparture = SaveFlightDepartureRequest(at.toString())
+        val first = closedReturn()
+        val second = preview.copy(id = "99999999-9999-9999-9999-999999999999", sequence = 2,
+            arrivedAtUtc = at.plusSeconds(100).toString())
+        val repository = repo()
+        repository.save(beforeDeparture, id, first.input(), first)
+        repository.save(beforeDeparture, second.id, second.input(), second)
+        current = flight.copy(rowVersion = "AAAAAAAAAAI=")
+        repository.onPriorWriteAcknowledged(flight.id, beforeDeparture.rowVersion, current.rowVersion)
+        pendingDeparture = null
+        online = true
+        failure = ApiException(409, "The first return needs review")
+        repository.syncPending()
+        failure = null
+        repo().syncPending()
+        assertEquals(first.arrivedAtUtc, attempts.single().first.arrival.arrivedAtUtc)
+        val rows = dao.rows(owner.value!!).associateBy { it.occurrenceId }
+        assertEquals("conflict", rows.getValue(id).status)
+        assertEquals("pending", rows.getValue(second.id).status)
+        assertNull(rows.getValue(second.id).attemptInputJson)
     }
 
     @Test fun firstReturnMustStartAfterTheLatestRecordedDeparture() = runBlocking {
@@ -120,17 +254,21 @@ class FlightReturnsToRampRepositoryTest {
         assertFalse(historic.departureOverlapsFirstReturn(SaveFlightDepartureRequest(preview.arrivedAtUtc, remarks = "Corrected remarks")))
     }
 
-    @Test fun aNewReturnChecksTheDepartureOfAPendingPreviousReturn() = runBlocking {
-        val repository = repo()
+    private fun closedReturn(): FlightReturnToRampRecord {
         val departure = at.plusSeconds(90).toString()
-        val first = preview.copy(isOpen = false, departedAtUtc = departure, services = listOf(
+        return preview.copy(isOpen = false, departedAtUtc = departure, services = listOf(
             FlightServiceRecord("66666666-6666-6666-6666-666666666666", "55555555-5555-5555-5555-555555555555", "Transit",
                 preview.arrivedAtUtc, endUtc = departure, createdByUserId = owner.value!!.substringAfter('|'),
                 createdAtUtc = at.toString(), performers = listOf(FlightServicePerformerRecord(
                     "88888888-8888-8888-8888-888888888888", employee.staffMemberId, employee.fullName, employee.employeeId,
                     preview.arrivedAtUtc, departure)))))
+    }
+
+    @Test fun aNewReturnChecksTheDepartureOfAPendingPreviousReturn() = runBlocking {
+        val repository = repo()
+        val first = closedReturn()
         repository.save(flight, id, first.input(), first)
-        val second = preview.copy(id = "99999999-9999-9999-9999-999999999999", sequence = 2, arrivedAtUtc = departure)
+        val second = preview.copy(id = "99999999-9999-9999-9999-999999999999", sequence = 2, arrivedAtUtc = first.departedAtUtc!!)
 
         val rejected = runCatching { repository.save(flight, second.id, second.input(), second) }.exceptionOrNull()
         assertEquals(ReturnToRampTimelineIssue.ArrivalAfterPreviousDeparture.message, rejected?.message)

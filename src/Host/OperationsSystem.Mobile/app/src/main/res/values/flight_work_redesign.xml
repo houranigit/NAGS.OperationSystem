@@ -1,0 +1,23 @@
+<resources>
+    <string name="work_form_performed_by">Performed by (%1$d)</string>
+    <string name="work_form_end_staff">End staff times first</string>
+    <string name="work_form_end_periods">Close open periods first</string>
+    <string name="work_form_set_time">Set time</string>
+    <string name="work_form_start_time">%1$s start</string>
+    <string name="work_form_end_time">%1$s end</string>
+    <string name="work_form_tool_notes">Tool remarks</string>
+    <string name="work_form_material_notes">Material remarks</string>
+    <string name="work_form_support_notes">Support remarks</string>
+    <string name="work_form_return">Return %1$d</string>
+    <string name="work_form_return_notes">Return remarks</string>
+    <string name="work_form_return_title">Return to ramp #%1$d</string>
+    <string name="work_form_return_departure">Return departure</string>
+    <string name="work_form_update_service">Update service</string>
+    <string name="work_form_update_task">Update task</string>
+    <string name="work_form_update_tool">Update tool</string>
+    <string name="work_form_update_material">Update material</string>
+    <string name="work_form_update_support">Update general support</string>
+    <string name="work_resource_tool">Tool</string>
+    <string name="work_resource_material">Material</string>
+    <string name="work_delete_resource_on_save">This resource will be removed when you save the work order.</string>
+</resources>

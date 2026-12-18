@@ -3,11 +3,17 @@ package com.nags.operations.ui.flights
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nags.operations.R
 import com.nags.operations.data.FlightDetail
+import com.nags.operations.data.FlightResourceBatchChange
 import com.nags.operations.data.FlightResourceCollections
 import com.nags.operations.data.FlightTaskResourceRecord
 import com.nags.operations.data.PendingFlightResources
@@ -21,6 +27,7 @@ import com.nags.operations.ui.components.InlineNoticeKind
 import com.nags.operations.ui.util.operationLocalTime
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -85,6 +92,45 @@ internal fun FlightResourceCollections.changedSince(baseline: FlightResourceColl
     FlightResourceCollections(tools.takeIf { it != baseline.tools }, materials.takeIf { it != baseline.materials },
         generalSupports.takeIf { it != baseline.generalSupports })
 
+internal fun FlightResourceCollections.rows(kind: FlightWorkResourceKind) = when (kind) {
+    FlightWorkResourceKind.Tool -> tools
+    FlightWorkResourceKind.Material -> materials
+    FlightWorkResourceKind.GeneralSupport -> generalSupports
+}.orEmpty()
+
+internal fun FlightResourceDrafts.rows(kind: FlightWorkResourceKind) = when (kind) {
+    FlightWorkResourceKind.Tool -> tools
+    FlightWorkResourceKind.Material -> materials
+    FlightWorkResourceKind.GeneralSupport -> generalSupports
+}
+
+internal fun FlightResourceDrafts.withRows(kind: FlightWorkResourceKind, rows: List<FlightResourceDraft>) = when (kind) {
+    FlightWorkResourceKind.Tool -> copy(tools = rows)
+    FlightWorkResourceKind.Material -> copy(materials = rows)
+    FlightWorkResourceKind.GeneralSupport -> copy(generalSupports = rows)
+}
+
+internal fun FlightOperationsCatalogs.options(kind: FlightWorkResourceKind) = when (kind) {
+    FlightWorkResourceKind.Tool -> tools
+    FlightWorkResourceKind.Material -> materials
+    FlightWorkResourceKind.GeneralSupport -> generalSupports
+}
+
+/** Each changed collection also carries its unchanged rows. Only label actual additions and edits. */
+internal fun FlightResourceBatchChange.changedResourceIds(kind: FlightWorkResourceKind): Set<String> =
+    (desired.rows(kind) - reviewed.rows(kind).toSet()).mapTo(mutableSetOf()) { it.id }
+
+/** A legacy quantity row can still have timestamps until the user reviews it. */
+internal val FlightResourceDraft.activePeriod: Boolean?
+    get() = if (calculationType == 1 && period.start.isNotBlank()) period.end.isBlank() else null
+
+@Composable
+internal fun FlightWorkResourceKind.updateLabel() = stringResource(when (this) {
+    FlightWorkResourceKind.Tool -> R.string.work_form_update_tool
+    FlightWorkResourceKind.Material -> R.string.work_form_update_material
+    FlightWorkResourceKind.GeneralSupport -> R.string.work_form_update_support
+})
+
 @Composable
 internal fun FlightResourceSections(
     drafts: FlightResourceDrafts,
@@ -94,30 +140,46 @@ internal fun FlightResourceSections(
     errors: Map<String, Int>,
     pending: PendingFlightResources?,
     reloaded: Boolean,
+    flight: FlightDetail,
+    baseline: FlightResourceCollections,
+    loadCustomerLogo: (String) -> Flow<ByteArray?>,
     onReload: () -> Unit,
     onChange: (FlightResourceDrafts) -> Unit,
 ) {
     val year = LocalDate.now(zone).year
-    Column(Modifier.flightFormNavigationTarget("resources", highlight = true), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (pending != null && !reloaded) {
-            val needsReview = pending.status != "pending" && pending.status != "waiting-creation"
+    val current = pending?.takeUnless { reloaded }
+    val status = when (current?.status) {
+        null -> null
+        "pending", "waiting-creation" -> "pending"
+        else -> "review"
+    }
+    val changed = FlightWorkResourceKind.entries.associateWith { current?.change?.changedResourceIds(it).orEmpty() }
+    Column(Modifier.flightFormNavigationTarget("resources", highlight = true), verticalArrangement = Arrangement.spacedBy(21.dp)) {
+        if (current != null && status == "review") {
             InlineNotice(
-                pending.error ?: stringResource(if (needsReview) R.string.flight_card_needs_review else R.string.flight_card_pending_sync),
-                kind = if (needsReview) InlineNoticeKind.Warning else InlineNoticeKind.Info,
-                onRetry = onReload.takeIf { needsReview && pending.canDiscard },
+                current.error ?: stringResource(R.string.flight_card_needs_review),
+                kind = InlineNoticeKind.Warning,
+                onRetry = onReload.takeIf { current.canDiscard },
             )
+        } else if (status == "pending" && changed.none { (kind, ids) -> drafts.rows(kind).any { it.id in ids } }) {
+            // A saved removal or empty work order has no visible resource to carry the status.
+            FlightFormFieldGroup { SubmittedWorkPending("pending", null) }
         }
-        FlightFormFieldGroup {
-            FlightWorkResourceList(FlightWorkResourceKind.Tool, drafts.tools, catalogs.tools, year, zone,
-                onChange = { onChange(drafts.copy(tools = it)) }, enabled = enabled, fieldErrors = errors, showEditingControls = enabled)
-        }
-        FlightFormFieldGroup {
-            FlightWorkResourceList(FlightWorkResourceKind.Material, drafts.materials, catalogs.materials, year, zone,
-                onChange = { onChange(drafts.copy(materials = it)) }, enabled = enabled, fieldErrors = errors, showEditingControls = enabled)
-        }
-        FlightFormFieldGroup {
-            FlightWorkResourceList(FlightWorkResourceKind.GeneralSupport, drafts.generalSupports, catalogs.generalSupports, year, zone,
-                onChange = { onChange(drafts.copy(generalSupports = it)) }, enabled = enabled, fieldErrors = errors, showEditingControls = enabled)
-        }
+        FlightWorkResourceKind.entries.forEach { kind -> key(kind) {
+            val items = drafts.rows(kind)
+            val changes = changed.getValue(kind)
+            var editingId by rememberSaveable(flight.id, kind) { mutableStateOf<String?>(null) }
+            FlightWorkResourceList(kind, items, catalogs.options(kind), year, zone,
+                onChange = { onChange(drafts.withRows(kind, it)) }, enabled = enabled, fieldErrors = errors,
+                showEditingControls = enabled, nested = false,
+                savedIds = baseline.rows(kind).mapTo(mutableSetOf()) { it.id },
+                syncStatus = { id -> status.takeIf { id in changes } },
+                onUpdate = if (enabled) ({ editingId = it }) else null)
+            items.firstOrNull { it.id == editingId }?.let { item -> key(item.id) {
+                FlightResourceUpdateForm(flight, catalogs, zone, kind, item, drafts, enabled,
+                    pending = status == "pending" && item.id in changes, loadCustomerLogo = loadCustomerLogo,
+                    onApply = { onChange(it); editingId = null }, onClose = { editingId = null })
+            } }
+        } }
     }
 }

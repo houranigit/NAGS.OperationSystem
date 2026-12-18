@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sequence_syncing">Syncing</string>
+    <string name="sequence_recorded">Recorded</string>
+    <string name="sequence_open">Open</string>
+    <string name="sequence_closed">Closed</string>
+    <string name="sequence_save_arrival">Save arrival</string>
+    <string name="sequence_save_flight_arrival">Save flight and arrival</string>
+    <string name="sequence_save_departure">Save departure</string>
+    <string name="sequence_save_return">Save return #%1$d</string>
+    <string name="sequence_close_return">Save and close return #%1$d</string>
+    <string name="sequence_after_arrival">After you save arrival</string>
+    <string name="sequence_work_departure">Services, tasks, resources and departure</string>
+    <string name="sequence_after_departure">After you save departure</string>
+    <string name="sequence_close_previous">Close return #%1$d to start another.</string>
+    <string name="sequence_review_return">Review the previous return first.</string>
+    <string name="sequence_return_arrival">Return arrival</string>
+    <string name="sequence_actual_departure">Actual departure</string>
+    <string name="sequence_complete_work">Complete a service or task first.</string>
+    <string name="sequence_finish_open_work">Finish all open work first.</string>
+    <string name="sequence_arrival_saved">Arrival saved</string>
+    <string name="sequence_departure_saved">Departure saved</string>
+    <string name="sequence_return_saved">Return #%1$d saved</string>
+    <string name="sequence_return_closed">Return #%1$d closed</string>
+    <string name="sequence_changes_saved">Changes saved</string>
+    <string name="sequence_switch_title">Switch to flight?</string>
+    <string name="sequence_switch_message">This will discard unsaved work, resources and departure details. Save arrival before adding them to a flight.</string>
+    <string name="sequence_switch_confirm">Switch to flight</string>
+</resources>

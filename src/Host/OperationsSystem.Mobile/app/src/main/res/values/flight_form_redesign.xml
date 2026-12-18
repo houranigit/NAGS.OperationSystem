@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="form_adhoc_flight">Ad Hoc flight</string>
+    <string name="form_non_flight_order">Non-flight work order</string>
+    <string name="form_station_time">Station time</string>
+    <string name="form_clear_date_time">Clear Date &amp; Time</string>
+    <string name="form_picker_done">Done</string>
+</resources>

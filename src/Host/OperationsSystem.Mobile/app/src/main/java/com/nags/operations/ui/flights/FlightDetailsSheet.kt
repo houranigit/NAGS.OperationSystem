@@ -30,6 +30,7 @@ import com.nags.operations.data.CancellationType
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.LOCAL_ADHOC_VERSION
+import com.nags.operations.data.PendingFlightResources
 import com.nags.operations.data.SaveFlightCancellationRequest
 import com.nags.operations.data.StaffCatalogItem
 import com.nags.operations.data.db.entities.FlightCancellationPendingEntity
@@ -71,6 +72,7 @@ internal fun FlightDetailsSheet(
     syncStatus: String? = null,
     syncError: String? = null,
     onSyncClick: ((String) -> Unit)? = null,
+    pendingResources: PendingFlightResources? = null,
 ) {
     val exportableFlight = state.detail?.takeUnless { previewOnly || it.rowVersion == LOCAL_ADHOC_VERSION }
     val deletableFlight = exportableFlight?.takeIf { it.canDelete && state.isOnline && !it.fromCache && !state.isLoadingDetail }
@@ -102,7 +104,7 @@ internal fun FlightDetailsSheet(
                         FlightActualSummary(flight, actuals, zone)
                         FlightSheetCancellationTypes(flight, pendingCancellation)
                         FlightSheetWork(flight.id, workItems, zone)
-                        FlightSheetResources(flight, zone)
+                        FlightSheetResources(flight, zone, pendingResources)
                         FlightSheetReturnsToRamp(flight)
                         if (regular) FlightTeam(flight, stationStaff, canInvite, inviteEnabled, onInvite)
                         if (!flight.createdByDisplayName.isNullOrBlank()) Spacer(Modifier.height(10.dp))

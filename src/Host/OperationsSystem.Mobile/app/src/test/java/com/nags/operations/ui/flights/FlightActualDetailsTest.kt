@@ -34,6 +34,54 @@ class FlightActualDetailsTest {
     private val aircraft = listOf(AircraftTypeCatalogItem("new-type", "Boeing", "B737"))
     private val staff = listOf(StaffCatalogItem(staffId, actor.fullName, actor.employeeId, flight.stationId, "JED", "Staff"))
 
+    @Test fun workRequiresARecordedArrivalAndNeverJustACompleteDraft() {
+        val before = flight.copy(arrivalSubmissions = emptyList(), departureSubmissions = emptyList())
+        val valid = localArrival.copy(aircraftTypeId = "cccccccc-cccc-cccc-cccc-cccccccccccc")
+        val persisted = pendingArrival.copy(rowVersion = "AAAAAAAAAAE=", inputJson = Json.encodeToString(valid))
+        assertFalse(before.workAvailable(null, valid))
+        assertFalse(before.workAvailable(persisted.copy(flightId = "other"), valid))
+        assertFalse(before.workAvailable(persisted.copy(status = "failed"), valid))
+        assertFalse(before.workAvailable(persisted, null))
+        assertFalse(before.workAvailable(persisted, valid.copy(aircraftTailNumber = "")))
+        assertTrue(before.workAvailable(persisted, valid))
+        assertTrue(flight.workAvailable(null, null))
+        assertTrue(before.copy(isFlight = false).workAvailable(null, null))
+    }
+
+    @Test fun savedFirstDepartureUnlocksReturnsOfflineOnlyForItsFlightAndEmployee() {
+        val local = flight.copy(departureSubmissions = emptyList(), canSaveTasks = true, canSaveDeparture = true)
+        for (row in listOf(null, pendingDeparture.copy(status = "conflict"), pendingDeparture.copy(status = "failed"),
+            pendingDeparture.copy(staffMemberId = other.staffMemberId), pendingDeparture.copy(flightId = "other"))) {
+            assertNull(local.queuedDepartureForReturn(row, localDeparture))
+        }
+        val saved = local.queuedDepartureForReturn(pendingDeparture, localDeparture)
+        assertTrue(local.nextReturnAvailable(emptyList(), false, saved))
+        val open = FlightReturnToRampRecord("first", 1, "2026-11-10T11:35:00Z", staffId, actor.fullName,
+            createdByUserId = "user", createdAtUtc = "2026-11-10T11:35:00Z", canEdit = true, localStatus = "pending")
+        assertTrue(local.canEditReturnToRamp(open, saved))
+        assertFalse(local.canEditReturnToRamp(open.copy(localStatus = null), saved))
+        assertFalse(local.nextReturnAvailable(listOf(open), false, saved))
+        val closed = open.copy(departedAtUtc = "2026-11-10T12:30:00Z", isOpen = false)
+        assertFalse(local.nextReturnAvailable(listOf(closed), true, saved))
+        assertTrue(local.nextReturnAvailable(listOf(closed), false, saved))
+    }
+
+    @Test fun anotherReturnRequiresPermissionDepartureAndEveryPreviousReturnClosed() {
+        val departed = flight.copy(canSaveReturnsToRamp = true)
+        val open = FlightReturnToRampRecord("first", 1, "2026-11-10T11:30:00Z", staffId, actor.fullName,
+            createdByUserId = "user", createdAtUtc = "2026-11-10T11:30:00Z")
+        val closed = open.copy(departedAtUtc = "2026-11-10T12:30:00Z", isOpen = false)
+        assertFalse(departed.copy(departureSubmissions = emptyList()).nextReturnAvailable(emptyList(), false))
+        assertFalse(departed.copy(isFlight = false).nextReturnAvailable(emptyList(), false))
+        assertFalse(departed.copy(canSaveReturnsToRamp = false).nextReturnAvailable(emptyList(), false))
+        assertFalse(departed.copy(hasCancellationSubmission = true).nextReturnAvailable(emptyList(), false))
+        assertTrue(departed.nextReturnAvailable(emptyList(), false))
+        assertFalse(departed.nextReturnAvailable(listOf(open, closed.copy(id = "second", sequence = 2)), false))
+        assertFalse(departed.nextReturnAvailable(listOf(open.copy(isOpen = false)), false))
+        assertFalse(departed.nextReturnAvailable(listOf(closed), true))
+        assertTrue(departed.nextReturnAvailable(listOf(closed), false))
+    }
+
     @Test fun persistedDesiredValuesAppearForEveryRetainedStatusWithoutChangingServerSubmissions() {
         for (status in listOf("pending", "conflict", "failed")) {
             val actuals = flight.actualDetails(pendingArrival.copy(status = status), pendingDeparture.copy(status = status),

@@ -372,9 +372,11 @@ internal fun FlightWorkSubmissionUpdateForm(
                 onlineMedia.error?.let { InlineNotice(it, kind = InlineNoticeKind.Error) }
                 if (isService && serviceRecord != null) FlightSubmittedServiceCard(onlineDisplayDraft.services.single(),
                     flightServiceRecordMetadata(reviewed, emptyList()).getValue(id), zone,
+                    staff = catalogs.stationStaff, currentStaffId = reviewed.currentStaffMemberId,
                     attachmentContent = { FlightReadOnlyAttachmentRow(it, onlineMedia) })
                 else if (!isService && taskRecord != null) FlightSubmittedTaskCard(onlineDisplayDraft.tasks.single(), snapshot.taskNumber,
                     flightTaskRecordMetadata(reviewed, emptyList()).getValue(id), zone,
+                    staff = catalogs.stationStaff, currentStaffId = reviewed.currentStaffMemberId,
                     attachmentContent = { FlightReadOnlyAttachmentRow(it, onlineMedia) })
                 else Text(stringResource(R.string.flight_review_empty_online), Modifier.padding(horizontal = 14.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -406,6 +408,18 @@ internal fun FlightWorkSubmissionUpdateForm(
             TextButton(enabled = !saving, onClick = { draft = lastPresentDraft }) { Text(stringResource(R.string.operations_signature_undo)) }
         }
 
+        if (reviewing) {
+            val savedAt = if (isService) pendingService?.savedAtUtc else pendingTask?.savedAtUtc
+            if (!localDiscarded && savedAt != null) FlightSubmissionNote("", savedAt, zone, savedLocally = true)
+        } else {
+            val metadata = remember(latestFlight, pendingService, pendingTask, reviewed) {
+                val acknowledged = if (isService) latestService != null else latestTask != null
+                val source = if (acknowledged) latestFlight else reviewed
+                if (isService) flightServiceRecordMetadata(source, listOfNotNull(pendingService))[id]
+                else flightTaskRecordMetadata(source, listOfNotNull(pendingTask))[id]
+            }
+            if (metadata != null) SubmittedWorkNote(metadata, zone, isTask = !isService, onUpdate = null)
+        }
         if (reviewing && !localDiscarded && reviewCardChangeId != null) {
             if ((serviceValue == null && isService || taskValue == null && !isService) && !canDelete) Text(deleteNotAllowed, Modifier.padding(horizontal = 14.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

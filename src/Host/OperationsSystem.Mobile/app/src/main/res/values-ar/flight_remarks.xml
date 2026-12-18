@@ -1,0 +1,11 @@
+<resources>
+    <string name="flight_note_required">%1$s · مطلوب</string>
+    <string name="flight_note_count">%1$d / 2,000</string>
+    <string name="flight_media_attach">إرفاق</string>
+    <string name="flight_media_record">تسجيل</string>
+    <string name="flight_media_stop">إيقاف</string>
+    <string name="flight_media_close">إغلاق</string>
+    <string name="flight_media_limits">الحد الأقصى للصور 10 ميغابايت، ولملفات PDF ميغابايتان، وللصوت 25 ميغابايت. حتى 10 ملفات بإجمالي 25 ميغابايت.</string>
+    <string name="flight_media_image">صورة</string>
+    <string name="flight_media_type_and_size">%1$s · %2$s</string>
+</resources>

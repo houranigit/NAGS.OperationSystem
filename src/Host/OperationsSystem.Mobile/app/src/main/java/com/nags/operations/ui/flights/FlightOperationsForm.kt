@@ -1,36 +1,21 @@
 package com.nags.operations.ui.flights
 
-import androidx.compose.foundation.background
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.filled.FlightLand
 import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,23 +33,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nags.operations.R
 import com.nags.operations.data.FlightOperationReviewTarget
@@ -74,10 +50,12 @@ import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.FlightResourceCollections
 import com.nags.operations.data.PendingFlightResources
 import com.nags.operations.data.resourceCollections
-import com.nags.operations.data.canAddReturnToRamp
 import com.nags.operations.data.canEditReturnToRamp
 import com.nags.operations.data.departureOverlapsFirstReturn
-import com.nags.operations.ui.components.FlightCard
+import com.nags.operations.ui.components.FlightListCard
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.ui.unit.sp
+import com.nags.operations.ui.theme.isDark
 import com.nags.operations.data.FlightArrivalSubmission
 import com.nags.operations.ui.util.operationLocalTime
 import com.nags.operations.ui.util.stationTimeZone
@@ -127,7 +105,7 @@ import com.nags.operations.data.SaveFlightServiceRequest
 import com.nags.operations.data.db.entities.FlightServiceFormDraftEntity
 import com.nags.operations.data.db.entities.FlightServicePendingEntity
 
-/** Arrival and departure close only after their input is saved on this device. */
+/** Advance flight sections after a successful local commit. Non-flight orders retain the single Save. */
 @Composable
 internal fun FlightOperationsForm(
     flight: FlightDetail,
@@ -162,7 +140,8 @@ internal fun FlightOperationsForm(
     resourcesLoaded: Boolean = true,
     onSaveResources: suspend (FlightDetail, FlightResourceCollections, FlightResourceCollections) -> Unit =
         { _, _, _ -> error("Work order resources cannot be saved.") },
-    identityContent: (@Composable () -> Unit)? = null,
+    identityContent: (@Composable (onSwitchToFlight: (() -> Unit) -> Unit) -> Unit)? = null,
+    onFlightSaved: () -> Unit = {},
     identityNote: (@Composable () -> Unit)? = null,
     pendingDuplicate: DuplicateFlight? = null,
     onOpenExistingFlight: (String, String) -> Unit = { _, _ -> },
@@ -180,15 +159,28 @@ internal fun FlightOperationsForm(
     val entryZone = remember(entryTimeZoneId) { stationTimeZone(entryTimeZoneId) }
     val zone = entryZone
     var rtrDraftJson by rememberSaveable { mutableStateOf<String?>(null) }
-    val rtrDraft = remember(rtrDraftJson) { rtrDraftJson?.let { Json.decodeFromString<FlightRtrDraft>(it) } }
+    val newRtrDraft = remember(rtrDraftJson) { rtrDraftJson?.let { Json.decodeFromString<FlightRtrDraft>(it) } }
     var rtrUpdateJson by rememberSaveable { mutableStateOf<String?>(null) }
     var rtrUpdateFlightJson by rememberSaveable { mutableStateOf<String?>(null) }
     var rtrUpdatePendingJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var rtrUpdateWorkTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val rtrOccurrences = flight.withPendingReturns(pendingReturnsToRamp).returnToRamps
     val pendingRtrOccurrences = flight.withPendingReturns(pendingReturnsToRamp.filter { it.status == "pending" }).returnToRamps
-    val canAddRtr = flight.canAddReturnToRamp(pendingRtrOccurrences)
+    val returnsNeedReview = pendingReturnsToRamp.any { it.status != "pending" }
+    val pendingDepartureInput = remember(pendingDeparture?.inputJson) {
+        pendingDeparture?.let { runCatching { Json.decodeFromString<SaveFlightDepartureRequest>(it.inputJson) }.getOrNull() }
+    }
+    val queuedDeparture = flight.queuedDepartureForReturn(pendingDeparture, pendingDepartureInput)
+    var returnRevision by rememberSaveable(flight.id) { mutableIntStateOf(0) }
+    val openReturn = androidx.compose.runtime.key(returnRevision) {
+        rememberOpenReturn(flight, rtrOccurrences, pendingReturnsToRamp, queuedDeparture, catalogs, loadReturnToRampAttachment)
+    }
+    val editedReturn = openReturn?.takeIf { newRtrDraft == null && it.changed }
+    val rtrDraft = newRtrDraft ?: editedReturn?.draft
     fun openRtrUpdate(occurrence: com.nags.operations.data.FlightReturnToRampRecord,
-        row: FlightReturnToRampPendingEntity? = pendingReturnsToRamp.firstOrNull { it.occurrenceId == occurrence.id }) {
+        row: FlightReturnToRampPendingEntity? = pendingReturnsToRamp.firstOrNull { it.occurrenceId == occurrence.id },
+        workTarget: String? = null) {
+        rtrUpdateWorkTarget = workTarget
         rtrUpdateJson = Json.encodeToString(occurrence)
         rtrUpdateFlightJson = Json.encodeToString(flight)
         // Occurrence.localStatus is transient; retain the exact durable change separately.
@@ -217,9 +209,9 @@ internal fun FlightOperationsForm(
     val pendingInput = remember(pending?.inputJson) {
         pending?.let { runCatching { Json.decodeFromString<SaveFlightArrivalRequest>(it.inputJson) }.getOrNull() }
     }
-    val pendingDepartureInput = remember(pendingDeparture?.inputJson) {
-        pendingDeparture?.let { runCatching { Json.decodeFromString<SaveFlightDepartureRequest>(it.inputJson) }.getOrNull() }
-    }
+    val workArrivalReady = flight.workAvailable(pending, pendingInput)
+    val canAddRtr = workArrivalReady && flight.nextReturnAvailable(rtrOccurrences, returnsNeedReview, queuedDeparture)
+    val canSaveRtr = if (editedReturn != null) workArrivalReady && editedReturn.eligible else canAddRtr
     val initialAircraftId = rememberSaveable { pendingInput?.aircraftTypeId ?: arrival?.aircraftTypeId ?: flight.aircraftTypeId.orEmpty() }
     val initialAircraftModel = rememberSaveable { arrival?.aircraftTypeModel ?: flight.aircraftTypeModel.orEmpty() }
     val initialAta = rememberSaveable {
@@ -318,7 +310,7 @@ internal fun FlightOperationsForm(
     }
     val resourcesChanged = resourceInputs != resourceBase
     val resourcesNeedReview = pendingResources?.status?.let { it != "pending" && it != "waiting-creation" } == true && !resourcesReloaded
-    val resourcesEnabled = flight.canEditWorkOrderResources && resourcesLoaded && !resourcesNeedReview && !saving
+    val resourcesEnabled = workArrivalReady && flight.canEditWorkOrderResources && resourcesLoaded && !resourcesNeedReview && !saving
     val canSubmitEmpty = !flight.isFlight && pendingResources == null && flight.nonFlightWorkOrderSubmittedAtUtc == null
     val resourceSaveRequested = resourcesEnabled && (resourcesChanged || resourcesReloaded || canSubmitEmpty)
     fun updateResourceDrafts(next: FlightResourceDrafts) {
@@ -330,6 +322,19 @@ internal fun FlightOperationsForm(
         resourceDraftJson = Json.encodeToString(next)
     }
     val validationState = rememberFlightFormValidationState()
+    var savedMessage by remember(flight.id) { mutableStateOf<String?>(null) }
+    var revealAfterSave by remember(flight.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(savedMessage) {
+        if (savedMessage != null) {
+            kotlinx.coroutines.delay(2300)
+            savedMessage = null
+        }
+    }
+    LaunchedEffect(revealAfterSave, workArrivalReady, departureSummary, rtrOccurrences) {
+        val target = revealAfterSave ?: return@LaunchedEffect
+        withFrameNanos { }
+        if (validationState.revealTarget(target)) revealAfterSave = null
+    }
     var initialNavigationConsumed by rememberSaveable(flight.id, initialNavigationKey) { mutableStateOf(false) }
     LaunchedEffect(initialNavigationKey, pendingReturnsToRamp, rtrOccurrences, resourcesLoaded) {
         if (!initialNavigationConsumed && initialNavigationKey != null) {
@@ -366,24 +371,20 @@ internal fun FlightOperationsForm(
     val arrivalChanged = Json.encodeToString(input()) != arrivalBaseline
     val departureChanged = atd != departureBaselineAtd || departureRemarks.trim() != departureBaselineRemarks.trim() || signature.isNotBlank()
     val savedDeparture = departureSummary.takeUnless { departureChanged }
-    val departureUpdateId = if (pendingDepartureInput != null && pendingDeparture?.flightId == flight.id &&
+    val matchesPendingDeparture = pendingDepartureInput != null && pendingDeparture?.flightId == flight.id &&
         (pendingDepartureInput.targetSubmissionId.equals(savedDeparture?.id, true) ||
-            pendingDepartureInput.targetSubmissionId == null && savedDeparture?.submittedByEmployee?.staffMemberId.equals(flight.currentStaffMemberId, true)))
-        pendingDepartureInput.targetSubmissionId.orEmpty() else savedDeparture?.id.orEmpty()
+            pendingDepartureInput.targetSubmissionId == null && savedDeparture?.submittedByEmployee?.staffMemberId.equals(flight.currentStaffMemberId, true))
+    val departureUpdateId = if (matchesPendingDeparture) pendingDepartureInput.targetSubmissionId.orEmpty() else savedDeparture?.id.orEmpty()
     val departureNeedsReview = pendingDeparture != null && pendingDeparture.status != "pending" && reviewedDepartureChangeId != pendingDeparture.changeId
     val arrivalRemarksValid = !flight.requiresArrivalRemarks() || arrivalRemarks.isNotBlank()
-    val workArrivalReady = !flight.isFlight || arrival != null || pending?.status == "pending" && pendingInput?.validationErrors(arrivalVersion)?.isEmpty() == true &&
-        (!flight.requiresArrivalRemarks() || !pendingInput.remarks.isNullOrBlank()) ||
-        flight.arrivalEditable() && !(pending != null && pending.status != "pending" && reviewedChangeId != pending.changeId) &&
-            aircraftAvailable && input().validationErrors(arrivalVersion, flight.scheduledArrivalUtc).isEmpty() && arrivalRemarksValid
     val departureEnabled = flight.departureEditable() && !departureNeedsReview && !saving && workArrivalReady
     val departureTime = arrivalInputTime(atd, originalAtd, entryZone)
     val requiresReview = pending != null && pending.status != "pending" && reviewedChangeId != pending.changeId
     val savedArrival = flight.formArrivalSummary(pending, aircraftTypes).takeUnless { arrivalChanged }
-    val arrivalUpdateId = if (pendingInput != null && pending?.flightId == flight.id &&
+    val matchesPendingArrival = pendingInput != null && pending?.flightId == flight.id &&
         (pendingInput.targetSubmissionId.equals(savedArrival?.id, true) ||
-            pendingInput.targetSubmissionId == null && savedArrival?.submittedByEmployee?.staffMemberId.equals(flight.currentStaffMemberId, true)))
-        pendingInput.targetSubmissionId.orEmpty() else savedArrival?.id.orEmpty()
+            pendingInput.targetSubmissionId == null && savedArrival?.submittedByEmployee?.staffMemberId.equals(flight.currentStaffMemberId, true))
+    val arrivalUpdateId = if (matchesPendingArrival) pendingInput.targetSubmissionId.orEmpty() else savedArrival?.id.orEmpty()
     val arrivalEnabled = flight.arrivalEditable() && !requiresReview && !saving
     val errors = if (validationAttempted && arrivalEnabled && (arrivalChanged || reviewedChangeId != null))
         input().validationErrors(arrivalVersion, flight.scheduledArrivalUtc) else emptySet()
@@ -623,11 +624,11 @@ internal fun FlightOperationsForm(
     val missingPlannedServices = departureServices?.missingPlannedServices.orEmpty()
     val plannedServicesMessage = stringResource(R.string.departure_planned_services_missing, missingPlannedServices.joinToString())
     val proposedDeparture = SaveFlightDepartureRequest(departureTime).takeIf { departureSaveRequested }
-    val queuedDeparture = pendingDepartureInput?.takeIf { pendingDeparture?.status == "pending" }
     val departureBeforeFirstReturn = proposedDeparture?.let {
         flight.departureOverlapsFirstReturn(it, pendingRtrOccurrences)
     } == true
-    val rtrErrors = rtrDraft?.errors(flight, catalogs, entryZone, null, pendingRtrOccurrences,
+    val returnFlight = editedReturn?.reviewed ?: flight
+    val rtrErrors = rtrDraft?.errors(returnFlight, catalogs, entryZone, editedReturn?.baseline, pendingRtrOccurrences,
         proposedDeparture ?: queuedDeparture).orEmpty()
     val departureReturnMessage = stringResource(R.string.rtr_form_flight_departure_before_first)
     val changedServiceSaves = serviceChanges.filter { it.input != null }.map { it.serviceRecordId }.toSet()
@@ -698,15 +699,18 @@ internal fun FlightOperationsForm(
         }
     }
     val closeForm = { mediaSession.clear(); onClose() }
-    val saveChanges: (Boolean, String?) -> Unit = { acknowledgeConflict, arrivalConfirmation ->
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val saveChanges: (Boolean, String?) -> Unit = save@{ acknowledgeConflict, arrivalConfirmation ->
+        if (saving) return@save
+        savedMessage = null
         validationAttempted = true
         duplicateJson = null
         val identityError = if (flight.isApprovalLocked) null else identityValidation?.invoke()
         val arrivalValue = input()
         val saveArrivalInput = arrivalEnabled && (arrivalChanged || reviewedChangeId != null)
         val saveDepartureInput = departureSaveRequested
-        val saveServiceInput = !flight.isApprovalLocked && (servicesChanged || forcedServiceIds.isNotEmpty())
-        val saveTaskInput = !flight.isApprovalLocked && (tasksChanged || forcedTaskIds.isNotEmpty())
+        val saveServiceInput = workArrivalReady && !flight.isApprovalLocked && (servicesChanged || forcedServiceIds.isNotEmpty())
+        val saveTaskInput = workArrivalReady && !flight.isApprovalLocked && (tasksChanged || forcedTaskIds.isNotEmpty())
         val saveFormDraft = saveServiceInput || saveTaskInput
         val arrivalValid = !saveArrivalInput || aircraftAvailable && arrivalValue.validationErrors(arrivalVersion, flight.scheduledArrivalUtc).isEmpty() &&
             arrivalRemarksValid && parentBoundsErrors.isEmpty() && taskParentBoundsErrors.isEmpty()
@@ -730,7 +734,7 @@ internal fun FlightOperationsForm(
         val resourceValid = resourceErrors.isEmpty()
         val anyInput = resourceSaveRequested || !flight.isApprovalLocked && identityHasChanges || saveArrivalInput || saveDepartureInput ||
             saveServiceInput || saveTaskInput || rtrDraft != null
-        if (rtrDraft != null && !canAddRtr) {
+        if (rtrDraft != null && !canSaveRtr) {
             saveError = rtrPrerequisiteMessage
         } else if (rtrErrors.isNotEmpty()) {
             saveError = rtrValidationMessage
@@ -823,7 +827,7 @@ internal fun FlightOperationsForm(
                         if (rtrDraft != null) {
                             val ink = rtrDraft.signature.takeIf(String::isNotBlank)?.let { withContext(Dispatchers.Default) { signaturePngContent(it) } }
                             val request = rtrDraft.input(entryZone).let { it.copy(departure = it.departure?.copy(signatureContent = ink)) }
-                            onSaveReturnToRamp(flight, rtrDraft.id, request, rtrDraft.preview(flight, catalogs))
+                            onSaveReturnToRamp(returnFlight, rtrDraft.id, request, rtrDraft.preview(returnFlight, catalogs, editedReturn?.baseline))
                         }
                     }
                     // A failed later section must leave every editor dirty, including its review state.
@@ -848,7 +852,47 @@ internal fun FlightOperationsForm(
                         reviewedServiceChangesJson = "[]"
                     }
                     // A later edit cannot be claimed by an earlier disk-save snapshot.
-                    if (serviceEditorFingerprint(workDrafts.services, workDrafts.tasks, suppressedServiceIds) == workFingerprint) closeForm()
+                    if (serviceEditorFingerprint(workDrafts.services, workDrafts.tasks, suppressedServiceIds) == workFingerprint) {
+                        if (!flight.isFlight || !saveArrivalInput && !workArrivalReady) {
+                            // Standalone planning and non-flight orders keep their original close-on-save flow.
+                            closeForm()
+                        } else {
+                            if (saveDepartureInput) {
+                                originalAtd = departureValue.atd
+                                departureBaselineAtd = atd
+                                departureBaselineRemarks = departureRemarks
+                                signature = ""
+                                signatureSignedAtUtc = null
+                                queuedDepartureBaseline = Json.encodeToString(departureValue)
+                                reviewedDepartureChangeId = null
+                            }
+                            if (resourceSaveRequested) {
+                                resourceDraftJson = null
+                                resourceBaseJson = null
+                                resourceReviewedJson = null
+                                resourcesReloaded = false
+                            }
+                            if (rtrDraft != null) {
+                                rtrDraftJson = null
+                                returnRevision++
+                            }
+                            validationAttempted = false
+                            savedMessage = when {
+                                rtrDraft != null -> context.getString(if (rtrDraft.departure.start.isBlank())
+                                    R.string.sequence_return_saved else R.string.sequence_return_closed, rtrDraft.sequence)
+                                saveDepartureInput -> context.getString(R.string.sequence_departure_saved)
+                                saveArrivalInput -> context.getString(R.string.sequence_arrival_saved)
+                                else -> context.getString(R.string.sequence_changes_saved)
+                            }
+                            revealAfterSave = when {
+                                rtrDraft != null -> "returns-to-ramp:" + rtrDraft.id
+                                saveDepartureInput -> "returns-to-ramp"
+                                saveArrivalInput -> "arrival"
+                                else -> null
+                            }
+                            onFlightSaved()
+                        }
+                    }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: DuplicateFlightException) {
                     duplicateJson = Json.encodeToString(error.duplicate)
@@ -856,11 +900,13 @@ internal fun FlightOperationsForm(
                 }
                 catch (error: Exception) {
                     saveError = error.userMessage()
+                    if (flight.isFlight) validationRequest++
                 }
                 finally { saving = false }
             }
         }
-        if (!arrivalValid || !departureValid || !servicesValid || !tasksValid || !resourceValid || mediaSession.hasActiveRecording) {
+        if (!arrivalValid || !departureValid || !servicesValid || !tasksValid || !resourceValid || mediaSession.hasActiveRecording ||
+            flight.isFlight && saveError != null) {
             validationRequest++
         }
     }
@@ -872,6 +918,7 @@ internal fun FlightOperationsForm(
         if (!departureEnabled && picker in listOf("atd", "signature")) picker = null
     }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var switchToFlight by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAfterDiscard by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     // A queued duplicate can be retried, but its unchanged input is already saved on this device.
     val hasChanges = resourcesChanged || resourcesReloaded || (identityHasChanges && pendingDuplicate == null) ||
@@ -902,18 +949,18 @@ internal fun FlightOperationsForm(
     }
     val selectedAircraft = aircraftChoices.firstOrNull { it.id == aircraftId }?.title
         ?: arrival?.takeIf { it.aircraftTypeId == aircraftId }?.aircraftTypeModel.orEmpty()
+    fun removeArrival() {
+        val baseline = Json.decodeFromString<SaveFlightArrivalRequest>(arrivalBaseline)
+        ata = ""; originalAta = null
+        aircraftId = baseline.aircraftTypeId; tailNumber = baseline.aircraftTailNumber
+        reference = baseline.customerWorkReferenceNumber.orEmpty(); arrivalRemarks = baseline.remarks.orEmpty()
+    }
+    fun removeDeparture() {
+        atd = ""; originalAtd = null; signature = ""; signatureSignedAtUtc = null
+        departureRemarks = initialDepartureRemarks
+    }
     fun openPicker(kind: String) {
         focus.clearFocus(); keyboard?.hide()
-        if (kind == "ata" && ata.isBlank()) {
-            val now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
-            originalAta = now.toString()
-            ata = now.atZone(entryZone).toLocalDateTime().toString()
-        }
-        if (kind == "atd" && atd.isBlank()) {
-            val seed = flight.scheduledDepartureUtc ?: Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString()
-            atd = operationLocalTime(seed, entryZone)
-            originalAtd = seed
-        }
         picker = kind
     }
     val serviceMetadata = flightServiceRecordMetadata(flight, pendingServices)
@@ -983,7 +1030,7 @@ internal fun FlightOperationsForm(
             FlightWorkDrafts(listOfNotNull(service), listOfNotNull(task)), isService = service != null,
             taskNumber = (submittedTasks.indexOfFirst { it.id == task?.id } + 1).coerceAtLeast(1)))
     }
-    val workTargets = workDrafts.navigationTargets()
+    val workTargets = if (workArrivalReady) workDrafts.navigationTargets() else emptyList()
     val cardFlight = flight.withPendingReturns(pendingReturnsToRamp).formCardSummary(listItem, workTargets).copy(stationTimeZoneId = entryTimeZoneId)
     var activeTargetIndex by remember { mutableIntStateOf(0) }
     var completedTargetIndex by remember { mutableIntStateOf(0) }
@@ -1008,22 +1055,49 @@ internal fun FlightOperationsForm(
             progressStatus == FlightProgressStatus.CancellationPendingSync -> stringResource(R.string.flight_card_pending_sync)
         else -> null
     }
-    FlightRecordingFormScaffold(flight, stringResource(R.string.operations_title), stringResource(R.string.operations_save),
-        loadCustomerLogo, requestClose,
-        saveEnabled = !saving && resourcesLoaded && (resourceSaveRequested || !flight.isApprovalLocked && identityHasChanges || arrivalEnabled && (arrivalChanged || reviewedChangeId != null) ||
-            departureEnabled && (departureChanged || reviewedDepartureChangeId != null) ||
-            servicesEnabled && (servicesChanged || forcedServiceIds.isNotEmpty()) ||
-            tasksEnabled && (tasksChanged || forcedTaskIds.isNotEmpty()) || rtrDraft != null && canAddRtr),
-        saveLoading = saving, onSave = { saveChanges(false, null) }, progressStatus = progressStatus,
-        compact = true, validationState = validationState,
+    val formTitle = stringResource(when {
+        !flight.isFlight -> R.string.form_non_flight_order
+        identityContent != null -> R.string.form_adhoc_flight
+        else -> R.string.operations_title
+    })
+    val saveEnabled = !saving && resourcesLoaded && (resourceSaveRequested || !flight.isApprovalLocked && identityHasChanges ||
+        arrivalEnabled && (arrivalChanged || reviewedChangeId != null) || departureSaveRequested ||
+        servicesEnabled && (servicesChanged || forcedServiceIds.isNotEmpty()) ||
+        tasksEnabled && (tasksChanged || forcedTaskIds.isNotEmpty()) || rtrDraft != null && canSaveRtr)
+    val saveForm = { saveChanges(false, null) }
+    val arrivalDraft = flight.isFlight && !workArrivalReady && !requiresReview && ata.isNotBlank()
+    val departureDraft = flight.isFlight && workArrivalReady && !departureNeedsReview && savedDeparture == null && atd.isNotBlank()
+    val saveLabel = when {
+        arrivalDraft -> stringResource(if (identityContent != null && identityHasChanges)
+            R.string.sequence_save_flight_arrival else R.string.sequence_save_arrival)
+        departureDraft -> stringResource(R.string.sequence_save_departure)
+        rtrDraft != null -> stringResource(if (rtrDraft.departure.start.isBlank())
+            R.string.sequence_save_return else R.string.sequence_close_return, rtrDraft.sequence)
+        else -> stringResource(R.string.operations_save)
+    }
+    val showReturnHint = flight.isFlight && !flight.hasCancellationSubmission &&
+        (flight.canSaveTasks || flight.canSaveReturnsToRamp)
+    val afterDeparture = stringResource(R.string.sequence_after_departure) to stringResource(R.string.rtr_form_title)
+    FlightRecordingFormScaffold(flight, formTitle, saveLabel, loadCustomerLogo, requestClose,
+        saveEnabled = saveEnabled, saveLoading = saving, onSave = saveForm, progressStatus = progressStatus,
+        savedMessage = savedMessage,
+        compact = true, planning = identityContent != null, validationState = validationState,
         identityContent = { positioned ->
             Column(Modifier.fillMaxWidth().then(if (flight.isAdHocFlight)
                 Modifier.flightFormNavigationTarget("adhoc", highlight = true) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (identityContent != null) {
-                    identityContent()
+                    identityContent { switch ->
+                        when {
+                            saving -> Unit
+                            mediaSession.hasActiveRecording -> { saveError = finishRecordingMessage; validationRequest++ }
+                            servicesChanged || tasksChanged || resourcesChanged || departureChanged -> switchToFlight = switch
+                            else -> switch()
+                        }
+                    }
                 } else {
-                    FlightCard(cardFlight, onClick = null, loadCustomerLogo = loadCustomerLogo,
+                    FlightListCard(cardFlight, onClick = null, loadCustomerLogo = loadCustomerLogo, detail = flight,
+                        arrivalAtUtc = actualArrivalForServices.takeIf { workArrivalReady }, arrivalAircraft = savedArrival?.aircraftTypeModel,
                         reportStatus = cardFlight.cardReportStatus(localArrival = pending != null,
                             localDeparture = pendingDeparture != null,
                             localCancellation = progressStatus in listOf(FlightProgressStatus.CancellationPendingSync,
@@ -1033,11 +1107,13 @@ internal fun FlightOperationsForm(
                         onPendingClick = pendingTarget?.let { target ->
                             { formScope.launch { validationState.revealTarget(target) }; }
                         },
-                        onActiveWorkClick = if (workTargets.any { !it.completed }) ({ navigateWork(false) }) else null,
-                        onCompletedWorkClick = if (workTargets.any { it.completed }) ({ navigateWork(true) }) else null,
-                        onFlightNumberPositioned = positioned)
+                        onFlightNumberPositioned = positioned,
+                        formActions = {
+                            if (workTargets.isNotEmpty()) FlightWorkShortcuts(workTargets.count { !it.completed },
+                                workTargets.count { it.completed }, ::navigateWork)
+                        })
                 }
-                FlightCreationNote(flight, entryZone)
+                FlightCreationNote(flight, entryZone, compact = true)
                 identityNote?.invoke()
                 FlightApprovalNote(flight, entryZone)
             }
@@ -1049,10 +1125,16 @@ internal fun FlightOperationsForm(
         } else saveError?.let {
             InlineNotice(it, modifier = Modifier.flightFormNavigationTarget("save-error"), kind = InlineNoticeKind.Error)
         }
-        Column(Modifier.flightFormNavigationTarget("arrival", highlight = true), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.flightFormNavigationTarget("arrival", highlight = true), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlightSequenceTitle(stringResource(R.string.operations_arrival), when {
+                !flight.isFlight || requiresReview -> null
+                savedArrival != null && matchesPendingArrival && pending.status == "pending" -> FlightSequenceStatus.Syncing
+                savedArrival != null -> FlightSequenceStatus.Recorded
+                arrivalDraft -> FlightSequenceStatus.Draft
+                else -> null
+            })
             if (requiresReview && pendingInput != null) {
-                FlightFormSectionTitle(stringResource(R.string.operations_arrival))
-                Column(Modifier.padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val employee = flight.assignedEmployees.firstOrNull { it.staffMemberId.equals(flight.currentStaffMemberId, true) }
                         ?: AssignedEmployee(flight.currentStaffMemberId.orEmpty(), "", "")
                     val saved = arrival?.withPendingCorrection(pending, aircraftTypes) ?: FlightArrivalSubmission(
@@ -1072,12 +1154,11 @@ internal fun FlightOperationsForm(
                     FlightFailedSubmissionNote({ reviewTargets.firstOrNull { it.kind == "arrival" }?.let(::openReview) })
                 }
             } else if (savedArrival != null) {
-                // The scaffold adds 10dp after this group, matching the 28dp work-note gap.
-                Column(Modifier.padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlightSavedDetailsCard { FlightArrivalSummary(savedArrival, entryZone) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlightSubmissionNote(flightAttributionName(savedArrival.createdByDisplayName ?: savedArrival.submittedByEmployee.fullName, savedArrival.createdByUserId, savedArrival.submittedByEmployee.staffMemberId, flight.currentStaffMemberId), savedArrival.createdAtUtc, entryZone,
                         updatedByDisplayName = savedArrival.updatedByDisplayName?.let { flightAttributionName(it, savedArrival.updatedByUserId) }, updatedAtUtc = savedArrival.updatedAtUtc,
                         savedLocally = savedArrival.id.isBlank(),
+                        savedSummary = { FlightArrivalSummary(savedArrival, entryZone) },
                         updateLabel = stringResource(if (pending?.status?.let { it != "pending" } == true) R.string.flight_review_action else R.string.flight_submission_update_arrival_details),
                         needsReview = pending?.status?.let { it != "pending" } == true,
                         onUpdate = if (!saving && ((if (arrivalUpdateId.isBlank()) flight.arrivalEditable() else flight.canUpdateArrivalSubmission(arrivalUpdateId)) || pending?.status?.let { it != "pending" } == true)) ({
@@ -1090,7 +1171,6 @@ internal fun FlightOperationsForm(
                         }) else null)
                 }
             } else {
-                FlightFormSectionTitle(stringResource(R.string.operations_arrival))
                 if (pending != null && pending.status != "pending" && reviewedChangeId != pending.changeId) {
                     ArrivalFormMessage(stringResource(R.string.arrival_sync_review), error = true)
                     pending.error?.takeIf { pending.status != "pending" }?.let { ArrivalFormMessage(it, error = true) }
@@ -1109,12 +1189,7 @@ internal fun FlightOperationsForm(
                         ArrivalInputError.AtaOutsideSchedule in errors -> stringResource(R.string.arrival_ata_outside_schedule)
                         else -> null
                     },
-                    onOpen = { openPicker("ata") }, onRemove = {
-                        val baseline = Json.decodeFromString<SaveFlightArrivalRequest>(arrivalBaseline)
-                        ata = ""; originalAta = null
-                        aircraftId = baseline.aircraftTypeId; tailNumber = baseline.aircraftTailNumber
-                        reference = baseline.customerWorkReferenceNumber.orEmpty(); arrivalRemarks = baseline.remarks.orEmpty()
-                    },
+                    onOpen = { openPicker("ata") }, onRemove = ::removeArrival,
                 ) {
                     FlightFormChoiceRow(stringResource(R.string.arrival_aircraft), selectedAircraft.ifBlank { stringResource(R.string.flight_form_required_field) },
                         stringResource(R.string.arrival_aircraft_type), isPlaceholder = selectedAircraft.isBlank(), enabled = arrivalEnabled,
@@ -1135,7 +1210,7 @@ internal fun FlightOperationsForm(
                         stringResource(R.string.flight_unknown_customer_arrival_remarks) else null) {
                         FlightFormRemarks(arrivalRemarks, { arrivalRemarks = it },
                             stringResource(R.string.operations_arrival_remarks), enabled = arrivalEnabled,
-                            heading = stringResource(R.string.operations_arrival_remarks_heading), inGroup = true,
+                            inGroup = true,
                             required = flight.requiresArrivalRemarks())
                     }
                 }
@@ -1143,9 +1218,16 @@ internal fun FlightOperationsForm(
                     Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (ArrivalInputError.VersionRequired in errors) FlightFormValidation(stringResource(R.string.arrival_reload_required)) { }
+                if (arrivalDraft && flight.arrivalEditable()) FlightSequenceSave(saveLabel, saveEnabled, saveForm)
             }
         }
-        if (!workArrivalReady) InlineNotice(stringResource(R.string.flight_arrival_before_work), kind = InlineNoticeKind.Info)
+        if (!workArrivalReady) {
+            if (!flight.isApprovalLocked && !flight.hasCancellationSubmission && !requiresReview) {
+                val afterArrival = stringResource(R.string.sequence_after_arrival) to stringResource(R.string.sequence_work_departure)
+                FlightSequenceLocks(if (showReturnHint) listOf(afterArrival, afterDeparture) else listOf(afterArrival))
+            }
+            return@FlightRecordingFormScaffold
+        }
         CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
             val submittedMedia = rememberFlightComposerMedia(workDrafts.services.flatMap { it.attachments } + workDrafts.tasks.flatMap { it.attachments }) { }
             submittedMedia.error?.let { ArrivalFormMessage(it, error = true) }
@@ -1154,7 +1236,7 @@ internal fun FlightOperationsForm(
             if (showAddService || serviceCount > 0) {
                 if (serviceErrors.values.any { "rowVersion" in it }) FlightFormValidation(stringResource(R.string.service_validation_version)) { }
                 FlightFormSectionTitle(stringResource(R.string.work_services_count, serviceCount))
-                if (submittedServices.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                if (submittedServices.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     submittedServices.forEach { service -> androidx.compose.runtime.key(service.id) {
                         val recorded = flight.services.firstOrNull { it.id == service.id } ?: pendingServices.firstOrNull { it.serviceRecordId == service.id }?.reviewedRecord()
                         val error = serviceErrors[service.id]?.values?.firstOrNull()?.let { stringResource(it) }
@@ -1164,11 +1246,11 @@ internal fun FlightOperationsForm(
                                     { openReview(FlightOperationReviewTarget("service", row.serviceRecordId, row.changeId)) }
                                 } ?: if (!saving && !flight.isApprovalLocked && flight.canSaveServices && !flight.hasCancellationSubmission &&
                                     (recorded == null || recorded.canEdit || recorded.canSetEnd || recorded.serviceDeletable())) ({ openWorkUpdate(service = service) }) else null,
+                                staff = catalogs.stationStaff, currentStaffId = flight.currentStaffMemberId,
                                 attachmentContent = { FlightReadOnlyAttachmentRow(it, submittedMedia) })
                         }
                     } }
                 }
-                if (submittedServices.isNotEmpty()) Spacer(Modifier.size(8.dp))
                 FlightServiceSection(workDrafts.services.filterNot { it.id in serviceMetadata }, catalogs, referenceYear, zone,
                     enabled = servicesEnabled && flight.canAddServices != false,
                     canEdit = { id -> serviceReviewed.firstOrNull { it.id == id }?.canEdit ?: true },
@@ -1180,7 +1262,7 @@ internal fun FlightOperationsForm(
                     errors = serviceErrors, defaultEmployee = defaultServiceEmployee(flight, catalogs),
                     timeBounds = flightWorkTimeBounds(actualArrivalForServices, actualDepartureForServices),
                     showHeading = false, showAdd = showAddService,
-                    countOffset = submittedServices.size, draftLabels = true,
+                    countOffset = submittedServices.size,
                     onChange = { change -> updateWorkDrafts(workDrafts.copy(services = editLocalWorkDrafts(workDrafts.services, serviceMetadata.keys, { it.id }, change))) })
             }
             val showAddTask = !flight.isApprovalLocked && flight.canAddTasks != false
@@ -1188,7 +1270,7 @@ internal fun FlightOperationsForm(
             if (showAddTask || taskCount > 0) {
                 if (taskErrors.values.any { "rowVersion" in it }) FlightFormValidation(stringResource(R.string.task_validation_version)) { }
                 FlightFormSectionTitle(stringResource(R.string.work_tasks_count, taskCount))
-                if (submittedTasks.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                if (submittedTasks.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     submittedTasks.forEachIndexed { index, task -> androidx.compose.runtime.key(task.id) {
                         val recorded = flight.tasks.firstOrNull { it.id == task.id } ?: pendingTasks.firstOrNull { it.taskRecordId == task.id }?.reviewedRecord()
                         val error = taskErrors[task.id]?.values?.firstOrNull()?.let { stringResource(it) }
@@ -1198,11 +1280,11 @@ internal fun FlightOperationsForm(
                                     { openReview(FlightOperationReviewTarget("task", row.taskRecordId, row.changeId)) }
                                 } ?: if (!saving && !flight.isApprovalLocked && flight.canSaveTasks && !flight.hasCancellationSubmission &&
                                     (recorded == null || recorded.canEdit || recorded.canSetEnd || recorded.canDelete)) ({ openWorkUpdate(task = task) }) else null,
+                                staff = catalogs.stationStaff, currentStaffId = flight.currentStaffMemberId,
                                 attachmentContent = { FlightReadOnlyAttachmentRow(it, submittedMedia) })
                         }
                     } }
                 }
-                if (submittedTasks.isNotEmpty()) Spacer(Modifier.size(8.dp))
                 FlightTaskSection(workDrafts.tasks.filterNot { it.id in taskMetadata }, catalogs, referenceYear, zone,
                     enabled = tasksEnabled && flight.canAddTasks != false,
                     canEdit = { id -> taskReviewed.firstOrNull { it.id == id }?.canEdit ?: true },
@@ -1214,7 +1296,7 @@ internal fun FlightOperationsForm(
                     errors = taskErrors, defaultEmployee = defaultServiceEmployee(flight, catalogs),
                     timeBounds = flightWorkTimeBounds(actualArrivalForServices, actualDepartureForServices),
                     showHeading = false, showAdd = showAddTask,
-                    countOffset = submittedTasks.size, draftLabels = true,
+                    countOffset = submittedTasks.size,
                     onChange = { change -> updateWorkDrafts(workDrafts.copy(tasks = editLocalWorkDrafts(workDrafts.tasks, taskMetadata.keys, { it.id }, change))) })
             }
         }
@@ -1222,7 +1304,7 @@ internal fun FlightOperationsForm(
             FlightResourceSections(resourceDrafts, catalogs, entryZone, resourcesEnabled,
                 if (validationAttempted && (resourcesChanged || resourcesReloaded))
                     resourceDrafts.validationErrors(flight, catalogs, entryZone) else emptyMap(),
-                pendingResources, resourcesReloaded,
+                pendingResources, resourcesReloaded, flight, resourceBase, loadCustomerLogo,
                 onReload = {
                     formScope.launch {
                         try {
@@ -1242,10 +1324,16 @@ internal fun FlightOperationsForm(
                     }
                 }, onChange = ::updateResourceDrafts)
         }
-        Column(Modifier.flightFormNavigationTarget("departure", highlight = true), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.flightFormNavigationTarget("departure", highlight = true), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlightSequenceTitle(stringResource(R.string.operations_departure), when {
+                !flight.isFlight || departureNeedsReview -> null
+                savedDeparture != null && matchesPendingDeparture && queuedDeparture != null -> FlightSequenceStatus.Syncing
+                savedDeparture != null -> FlightSequenceStatus.Recorded
+                departureDraft -> FlightSequenceStatus.Draft
+                else -> null
+            })
             if (departureNeedsReview && pendingDepartureInput != null) {
-                FlightFormSectionTitle(stringResource(R.string.operations_departure))
-                Column(Modifier.padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val employee = flight.assignedEmployees.firstOrNull { it.staffMemberId.equals(pendingDeparture.staffMemberId, true) }
                         ?: AssignedEmployee(pendingDeparture.staffMemberId, "", "")
                     val saved = departure?.withPendingCorrection(pendingDeparture) ?: FlightDepartureSubmission(
@@ -1261,12 +1349,11 @@ internal fun FlightOperationsForm(
                     FlightFailedSubmissionNote({ reviewTargets.firstOrNull { it.kind == "departure" }?.let(::openReview) })
                 }
             } else if (savedDeparture != null) {
-                // The final note also keeps 28dp to the end, including the scaffold's 24dp inset.
-                Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlightSavedDetailsCard { FlightDepartureSummary(savedDeparture, entryZone, savedSignaturePreview) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlightSubmissionNote(flightAttributionName(savedDeparture.createdByDisplayName ?: savedDeparture.submittedByEmployee.fullName, savedDeparture.createdByUserId, savedDeparture.submittedByEmployee.staffMemberId, flight.currentStaffMemberId), savedDeparture.createdAtUtc, entryZone,
                         updatedByDisplayName = savedDeparture.updatedByDisplayName?.let { flightAttributionName(it, savedDeparture.updatedByUserId) }, updatedAtUtc = savedDeparture.updatedAtUtc,
                         savedLocally = savedDeparture.id.isBlank(),
+                        savedSummary = { FlightDepartureSummary(savedDeparture, entryZone, savedSignaturePreview) },
                         updateLabel = stringResource(if (pendingDeparture?.status?.let { it != "pending" } == true) R.string.flight_review_action else R.string.flight_submission_update_departure_details),
                         needsReview = pendingDeparture?.status?.let { it != "pending" } == true,
                         onUpdate = if (!saving && ((if (departureUpdateId.isBlank()) flight.departureEditable() else flight.canUpdateDepartureSubmission(departureUpdateId)) || pendingDeparture?.status?.let { it != "pending" } == true)) ({
@@ -1279,7 +1366,6 @@ internal fun FlightOperationsForm(
                         }) else null)
                 }
             } else {
-                FlightFormSectionTitle(stringResource(R.string.operations_departure))
                 if (pendingDeparture != null && pendingDeparture.status != "pending") {
                     ArrivalFormMessage(stringResource(if (departureNeedsReview) R.string.departure_sync_review else R.string.departure_review_before_save), error = true)
                     pendingDeparture.error?.let { ArrivalFormMessage(it, error = true) }
@@ -1300,54 +1386,95 @@ internal fun FlightOperationsForm(
                         departureBeforeFirstReturn -> departureReturnMessage
                         else -> null
                     } else null,
-                    onOpen = { openPicker("atd") }, onRemove = {
-                        atd = ""; originalAtd = null; signature = ""; signatureSignedAtUtc = null
-                        departureRemarks = initialDepartureRemarks
-                    },
+                    onOpen = { openPicker("atd") }, onRemove = ::removeDeparture,
                 ) {
                     FlightSignatureField(signature, hasSavedSignature = hasSavedSignature, savedPreview = savedSignaturePreview,
                         loading = signaturePreviewLoading, enabled = departureEnabled, onOpen = { openPicker("signature") })
                     FlightFormDivider()
                     FlightFormRemarks(departureRemarks, { departureRemarks = it }, stringResource(R.string.operations_departure_remarks), enabled = departureEnabled,
-                        heading = stringResource(R.string.operations_departure_remarks_heading), inGroup = true)
+                        inGroup = true)
                 }
+                if (departureDraft && flight.departureEditable()) FlightSequenceSave(saveLabel, saveEnabled, saveForm)
             }
         }
-        Column(Modifier.flightFormNavigationTarget("returns-to-ramp", highlight = true), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlightFormSectionTitle(stringResource(R.string.rtr_form_section, rtrOccurrences.size + if (rtrDraft != null) 1 else 0))
+        if (flight.isFlight && departure == null && queuedDeparture == null && rtrOccurrences.isEmpty()) {
+            if (showReturnHint && !departureNeedsReview) {
+                Column(Modifier.flightFormNavigationTarget("returns-to-ramp")) {
+                    FlightSequenceLocks(listOf(afterDeparture))
+                }
+            }
+            return@FlightRecordingFormScaffold
+        }
+        if (canAddRtr || rtrOccurrences.isNotEmpty() || newRtrDraft != null) Column(
+            Modifier.flightFormNavigationTarget("returns-to-ramp", highlight = true), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            val lastSequence = maxOf(flight.lastReturnToRampSequence, rtrOccurrences.maxOfOrNull { it.sequence } ?: 0)
+            FlightFormSectionTitle(stringResource(R.string.rtr_form_section, newRtrDraft?.sequence ?: lastSequence))
             rtrOccurrences.sortedBy { it.sequence }.forEach { occurrence ->
                 androidx.compose.runtime.key(occurrence.id) {
                     val row = pendingReturnsToRamp.firstOrNull { it.occurrenceId == occurrence.id }
                     val rtrNeedsReview = row?.status?.let { it != "pending" } == true
-                    Column(Modifier.padding(bottom = 18.dp).flightFormNavigationTarget("returns-to-ramp:${occurrence.id}", highlight = true), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.flightFormNavigationTarget("returns-to-ramp:${occurrence.id}", highlight = true),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) returnCard@{
+                        if (openReturn != null && occurrence.id == openReturn.draft.id && openReturn.eligible && !rtrNeedsReview) {
+                            CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
+                                FlightRtrFields(openReturn.draft, openReturn.reviewed, catalogs, !saving, validationAttempted,
+                                    baseline = openReturn.baseline, onChange = openReturn.onChange,
+                                    occurrences = pendingRtrOccurrences, pendingDeparture = queuedDeparture,
+                                    onSave = saveForm, saveEnabled = saveEnabled, recorded = occurrence,
+                                    loadCustomerLogo = loadCustomerLogo)
+                            }
+                            FlightRtrSubmissionNote(occurrence, entryZone, row)
+                            return@returnCard
+                        }
+                        FlightSequenceTitle(stringResource(R.string.work_form_return_title, occurrence.sequence),
+                            if (occurrence.isOpen) FlightSequenceStatus.Open else FlightSequenceStatus.Closed, returnTitle = true)
                         FlightSavedDetailsCard { FlightRtrSummary(occurrence, flight) }
-                        FlightSubmissionNote(occurrence.createdByDisplayName ?: occurrence.receivedByFullName, row?.savedAtUtc ?: occurrence.localSavedAtUtc ?: occurrence.createdAtUtc, entryZone,
-                            savedLocally = row != null || occurrence.localStatus != null,
-                            updatedByDisplayName = occurrence.updatedByDisplayName, updatedAtUtc = occurrence.updatedAtUtc,
-                            updateLabel = stringResource(R.string.rtr_form_update),
-                            onUpdate = if (!saving && !rtrNeedsReview && flight.canEditReturnToRamp(occurrence)) ({
-                                openRtrUpdate(occurrence, row)
-                            }) else null)
-                        if (rtrNeedsReview) FlightFailedSubmissionNote({
-                            reviewTargets.firstOrNull { it.kind == "returns-to-ramp" && it.recordId == occurrence.id }?.let(::openReview)
-                        })
+                        val canUpdate = !saving && !rtrNeedsReview && flight.canEditReturnToRamp(occurrence, queuedDeparture)
+                        val published = remember(row?.reviewedOccurrenceJson) {
+                            row?.reviewedOccurrenceJson?.let { runCatching {
+                                Json.decodeFromString<com.nags.operations.data.FlightReturnToRampRecord>(it)
+                            }.getOrNull() }
+                        }
+                        val review = reviewTargets.firstOrNull { it.kind == "returns-to-ramp" && it.recordId == occurrence.id }
+                        CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
+                            FlightRtrWorkSummary(occurrence, flight, catalogs,
+                                loadAttachment = { kind, id, file, version ->
+                                    loadReturnToRampAttachment(occurrence.id, kind, id, file, version)
+                                }, baseline = published, onUpdate = when {
+                                    canUpdate -> { target -> openRtrUpdate(occurrence, row, target) }
+                                    !saving && rtrNeedsReview && review != null -> { _ -> openReview(review) }
+                                    else -> null
+                                })
+                        }
+                        FlightRtrSubmissionNote(occurrence, entryZone, row,
+                            onUpdate = if (canUpdate) ({ openRtrUpdate(occurrence, row) }) else null)
+                        if (rtrNeedsReview) FlightFailedSubmissionNote({ review?.let(::openReview) })
                     }
                 }
             }
-            if (rtrDraft != null && canAddRtr) CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
-                FlightRtrFields(rtrDraft, flight, catalogs, !saving, validationAttempted,
+            if (newRtrDraft != null && canAddRtr) CompositionLocalProvider(LocalFlightMediaSession provides mediaSession) {
+                FlightRtrFields(newRtrDraft, flight, catalogs, !saving, validationAttempted,
+                    loadCustomerLogo = loadCustomerLogo,
                     onChange = { rtrDraftJson = Json.encodeToString(it) }, onRemove = { rtrDraftJson = null }, openArrivalImmediately = true,
-                    occurrences = pendingRtrOccurrences, pendingDeparture = proposedDeparture ?: queuedDeparture)
-            } else {
+                    occurrences = pendingRtrOccurrences, pendingDeparture = queuedDeparture,
+                    onSave = saveForm, saveEnabled = saveEnabled)
+            } else if (canAddRtr && editedReturn == null) {
                 FlightFormFieldGroup {
-                    FlightWorkAddRow(stringResource(R.string.rtr_form_add), enabled = !saving && canAddRtr, onClick = {
-                        rtrDraftJson = Json.encodeToString(FlightRtrDraft(sequence = maxOf(flight.lastReturnToRampSequence,
-                            rtrOccurrences.maxOfOrNull { it.sequence } ?: 0) + 1, arrival = FlightWorkPeriod.now(entryZone)))
+                    val label = if (lastSequence == 0) stringResource(R.string.rtr_form_title)
+                        else stringResource(R.string.work_form_return_title, lastSequence + 1)
+                    FlightWorkAddRow(label, enabled = !saving, onClick = {
+                        rtrDraftJson = Json.encodeToString(FlightRtrDraft(sequence = lastSequence + 1,
+                            arrival = flight.nextReturnArrival(pendingRtrOccurrences, queuedDeparture, entryZone)))
                     })
                 }
-                if (!flight.hasCancellationSubmission && (flight.departureSubmissions.isEmpty() || pendingRtrOccurrences.any { it.isOpen }))
-                    Text(rtrPrerequisiteMessage, Modifier.padding(horizontal = 12.dp),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (showReturnHint && openReturn?.eligible != true) {
+                val previous = rtrOccurrences.firstOrNull { it.isOpen }
+                val reason = when {
+                    returnsNeedReview -> stringResource(R.string.sequence_review_return)
+                    previous != null -> stringResource(R.string.sequence_close_previous, previous.sequence)
+                    else -> null
+                }
+                if (reason != null) FlightSequenceLocks(listOf(stringResource(R.string.work_form_return_title, lastSequence + 1) to reason))
             }
         }
     }
@@ -1363,16 +1490,36 @@ internal fun FlightOperationsForm(
                 loadAttachment = { kind, record, attachment, version -> loadReturnToRampAttachment(occurrence.id, kind, record, attachment, version) },
                 onSave = onSaveReturnToRamp, onReload = onReviewArrival,
                 onSaveReviewed = onSaveReviewedReturnToRamp, onDiscardReviewed = onDiscardReviewedReturnToRamp,
-                onClose = { rtrUpdateJson = null; rtrUpdateFlightJson = null; rtrUpdatePendingJson = null },
+                onClose = { rtrUpdateJson = null; rtrUpdateFlightJson = null; rtrUpdatePendingJson = null; rtrUpdateWorkTarget = null },
+                initialWorkTarget = rtrUpdateWorkTarget,
                 currentFlight = flight, pendingReturns = pendingReturnsToRamp.filter { it.status == "pending" },
                 pendingDeparture = queuedDeparture)
         }
     }
     if (picker == "ata" || picker == "atd") {
         val isArrival = picker == "ata"
-        FlightFormDateTimeSheet(LocalDateTime.parse(if (isArrival) ata else atd), referenceYear,
-            onValueChange = { if (isArrival) ata = it.toString() else atd = it.toString() }, onDismiss = { picker = null },
-            title = stringResource(if (isArrival) R.string.arrival_ata else R.string.operations_atd), showTitle = false)
+        val previous = if (isArrival) ata else atd
+        val seed = remember(isArrival, previous, entryZone) {
+            if (previous.isNotBlank()) null else flight.scheduledDepartureUtc?.takeUnless { isArrival }
+                ?: Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString()
+        }
+        val initial = LocalDateTime.parse(seed?.let { operationLocalTime(it, entryZone) } ?: previous)
+        FlightFormDateTimeSheet(initial, referenceYear, onValueChange = {
+            if (isArrival) {
+                if (seed != null) originalAta = seed
+                ata = it.toString()
+            } else {
+                if (seed != null) originalAtd = seed
+                atd = it.toString()
+            }
+        }, onDismiss = { picker = null }, station = flight.stationIata,
+            onClear = when {
+                previous.isBlank() -> null
+                isArrival && arrival == null && pending == null -> ::removeArrival
+                !isArrival && departure == null && pendingDeparture == null -> ::removeDeparture
+                else -> null
+            },
+            title = stringResource(if (isArrival) R.string.operations_actual_arrival else R.string.operations_actual_departure))
     }
     if (picker == "aircraft") {
         val manufacturers = remember(aircraftTypes) { aircraftTypes.associate { it.id to it.manufacturer } }
@@ -1403,6 +1550,22 @@ internal fun FlightOperationsForm(
         stringResource(R.string.task_review_use_recorded_end), onConfirm = {
             pendingTaskEndReviewJson?.let { applyTaskReview(Json.decodeFromString(it), useRecordedEnds = true) }
         }, onDismiss = { pendingTaskEndReviewJson = null })
+    switchToFlight?.let { switch ->
+        FlightSubmissionConfirmation(stringResource(R.string.sequence_switch_title), stringResource(R.string.sequence_switch_message),
+            stringResource(R.string.sequence_switch_confirm), onConfirm = {
+                switchToFlight = null
+                mediaSession.clear()
+                workDrafts = FlightWorkDrafts(initialServices.services, initialTasks)
+                suppressedServiceIdsJson = Json.encodeToString(initialServices.suppressedPlannedServiceIds)
+                resourceDraftJson = null
+                resourceBaseJson = null
+                resourceReviewedJson = null
+                removeDeparture()
+                validationAttempted = false
+                saveError = null
+                switch()
+            }, onDismiss = { switchToFlight = null })
+    }
     if (confirmDiscard) FlightFormDiscardDialog(stringResource(R.string.operations_discard_title),
         onDismiss = { confirmDiscard = false; openAfterDiscard = null }, onDiscard = {
             closeForm()
@@ -1419,7 +1582,7 @@ internal fun FlightOperationsForm(
                 reviewMode = updateReviewMode, cachedReview = updateReviewCached,
                 currentApprovalLocked = flight.isApprovalLocked, onSaveReviewed = onSaveReviewed, onDiscardReviewed = onDiscardReviewed,
                 pendingReturns = pendingReturnsToRamp.filter { it.status == "pending" },
-                pendingServices = pendingServices)
+                pendingServices = pendingServices, latestFlight = flight)
         }
     }
     workUpdateSnapshot?.let { raw ->
@@ -1439,6 +1602,8 @@ internal fun FlightOperationsForm(
     }
 }
 
+internal const val ActualExpansionMillis = 200
+
 /** Removing a new actual clears its temporary fields; recorded submissions keep their correction rules. */
 @Composable
 private fun FlightActualFormCard(
@@ -1455,16 +1620,16 @@ private fun FlightActualFormCard(
     content: @Composable () -> Unit,
 ) {
     FlightFormFieldGroup {
-        Column(Modifier.animateContentSize(animationSpec = tween(200))) {
+        Column(Modifier.animateContentSize(animationSpec = tween(ActualExpansionMillis))) {
             if (time.isBlank()) FlightFormValidation(errorMessage) {
                 FlightWorkAddRow(label, enabled = enabled, onClick = onOpen)
             } else {
                 if (removable) FlightWorkRemovableEntry(id, stringResource(R.string.work_remove_item, label),
                     onRemove = onRemove, compactDelete = true, enabled = enabled) {
                     FlightFormDateTimeField(time, label, description, enabled = enabled, errorMessage = errorMessage,
-                        leadingPadding = 0.dp, displayPattern = "dd/MM/yy HH:mm", prominentLabel = true, onClick = onOpen)
+                        leadingPadding = 0.dp, onClick = onOpen)
                 } else FlightFormDateTimeField(time, label, description, enabled = enabled, errorMessage = errorMessage,
-                    leadingPadding = 0.dp, displayPattern = "dd/MM/yy HH:mm", prominentLabel = true,
+                    leadingPadding = 0.dp,
                     leadingContent = { FlightActualTimeIcon(icon) }, onClick = onOpen)
                 FlightFormDivider()
                 content()
@@ -1476,9 +1641,31 @@ private fun FlightActualFormCard(
 /** Saved details retain their existing summary and physical column order. */
 @Composable
 internal fun FlightSavedDetailsCard(content: @Composable () -> Unit) {
-    CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(12.dp)) { content() }
+    FlightFormFieldGroup(content)
+}
+
+@Composable
+private fun FlightWorkShortcuts(active: Int, done: Int, navigate: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        for (completed in listOf(false, true)) {
+            val count = if (completed) done else active
+            val tint = when {
+                count == 0 -> colors.onSurfaceVariant
+                completed -> if (colors.isDark) Color(0xFF5ACD99) else Color(0xFF13724F)
+                else -> if (colors.isDark) Color(0xFF80B5FF) else Color(0xFF2864B2)
+            }
+            Surface(onClick = { navigate(completed) }, enabled = count > 0, color = FlightFormGroupColor,
+                shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                Row(Modifier.heightIn(min = 36.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                    Icon(if (completed) Icons.Outlined.CheckCircleOutline else Icons.Outlined.Schedule, null, Modifier.size(15.dp), tint = tint)
+                    val label = stringResource(if (completed) R.string.work_submitted_done else R.string.work_submitted_active)
+                    Text("$label · $count",
+                        color = tint, fontSize = 12.sp, lineHeight = 16.sp,
+                        fontWeight = if (count > 0) FontWeight.Medium else FontWeight.Normal)
+                }
+            }
         }
     }
 }

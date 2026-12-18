@@ -38,7 +38,7 @@ class FlightReturnsToRampRepository(
     private val onAcknowledged: suspend (String, String, String) -> Unit = { _, _, _ -> },
     private val onLocalSaved: suspend (FlightDetail) -> Unit = {},
     private val now: () -> Instant = Instant::now,
-    private val pendingFlightDeparture: suspend (String) -> SaveFlightDepartureRequest? = { null },
+    private val pendingFlightDeparture: suspend (FlightDetail) -> SaveFlightDepartureRequest? = { null },
 ) {
     private val drain = Mutex()
     @Volatile private var accepting = true
@@ -53,10 +53,11 @@ class FlightReturnsToRampRepository(
         preview: FlightReturnToRampRecord, expectedChangeId: String? = null) = operationGate.withLock { operationSave {
         val owner = checkNotNull(currentOwner()) { "Sign in to save a return to ramp." }
         check(accepting && validArrivalId(occurrenceId) && occurrenceId == preview.id) { "Reopen the return to ramp before saving." }
-        check(flight.isInFlightWindow(now()) && flight.canSaveReturnsToRamp && !flight.hasCancellationSubmission) {
+        val pendingDeparture = pendingFlightDeparture(flight)
+        check(flight.isInFlightWindow(now()) && flight.canRecordReturnToRamp(pendingDeparture)) {
             "You are not eligible to update this return to ramp. Reload the flight."
         }
-        val baseline = flight.returnToRamps.firstOrNull { it.id == occurrenceId }
+        val baseline = flight.returnToRamps.firstOrNull { it.id == occurrenceId && it.localStatus == null }
         val rows = dao.rows(owner).filter { it.flightId == flight.id }
         val existing = rows.firstOrNull { it.occurrenceId == occurrenceId }
         val pendingOccurrences = rows.filter { it.status == "pending" }
@@ -64,8 +65,9 @@ class FlightReturnsToRampRepository(
         val priorOccurrences = flight.returnToRamps.filterNot { it.id in pendingOccurrences } + pendingOccurrences.values
         val canSave = when {
             baseline != null -> flight.canEditReturnToRamp(baseline)
-            occurrenceId in pendingOccurrences -> flight.departureSubmissions.isNotEmpty()
-            else -> flight.canAddReturnToRamp(priorOccurrences)
+            occurrenceId in pendingOccurrences -> true
+            else -> rows.none { it.occurrenceId != occurrenceId && it.status != "pending" } &&
+                flight.canAddReturnToRamp(priorOccurrences, pendingDeparture)
         }
         check(canSave) {
             if (baseline == null) "Save the flight departure and close any open return to ramp before adding another."
@@ -73,7 +75,7 @@ class FlightReturnsToRampRepository(
         }
         val normalized = input.normalized()
         val timelineIssue = flight.returnToRampTimelineIssues(occurrenceId, normalized,
-            priorOccurrences, baseline, pendingFlightDeparture(flight.id)).firstOrNull()
+            priorOccurrences, baseline, pendingDeparture).firstOrNull()
         check(timelineIssue == null) { checkNotNull(timelineIssue).message }
         check(normalized.validationErrors(flight.rowVersion, flight.allowedServiceIds?.toSet(), baseline = baseline).isEmpty()) {
             "Complete the required return-to-ramp fields and work periods before saving."
@@ -135,7 +137,8 @@ class FlightReturnsToRampRepository(
                 createdByUserId = preview.createdByUserId.ifBlank { owner.substringAfterLast('|') })),
             version,
             if (pending) existing?.reviewedOccurrenceJson else baseline?.let { json.encodeToString(it) },
-            now().toString(), filesJson = json.encodeToString(staged), needsComparison = version != flight.rowVersion || pending && existing?.needsComparison == true,
+            now().toString(), filesJson = json.encodeToString(staged),
+            needsComparison = flight.departureSubmissions.isEmpty() || version != flight.rowVersion || pending && existing?.needsComparison == true,
             attemptInputJson = existing?.attemptInputJson, attemptRowVersion = existing?.attemptRowVersion,
             attemptFilesJson = existing?.attemptFilesJson))
         onLocalSaved(flight)
@@ -194,16 +197,26 @@ class FlightReturnsToRampRepository(
             .sortedWith(compareBy<FlightReturnToRampPendingEntity> { it.flightId }.thenBy { it.preview(json).sequence })) {
             operationGate.withLock rowLock@{
                 if (!accepting || owner != currentOwner() || observed != generation) return@rowLock
-                val row = dao.rows(owner).firstOrNull { it.flightId == snapshot.flightId && it.occurrenceId == snapshot.occurrenceId } ?: return@rowLock
+                val rows = dao.rows(owner).filter { it.flightId == snapshot.flightId }
+                val row = rows.firstOrNull { it.occurrenceId == snapshot.occurrenceId } ?: return@rowLock
                 if (row.status != "pending") return@rowLock
-                if (row.attemptInputJson == null && hasBlockingPriorWork(row.flightId)) { retry = true; return@rowLock }
+                if (row.attemptInputJson == null) {
+                    if (hasBlockingPriorWork(row.flightId)) { retry = true; return@rowLock }
+                    // An earlier close may have failed, or its previous attempt may still be unresolved.
+                    val sequence = row.preview(json).sequence
+                    if (rows.any { it.occurrenceId != row.occurrenceId && it.preview(json).sequence < sequence }) return@rowLock
+                }
                 var transmitted = false
                 var acknowledged = false
                 try {
                     if (row.attemptInputJson == null && row.needsComparison) {
                         val latest = fetchFlight(row.flightId)
+                        if (latest.fromCache) throw IOException("Waiting for the current flight before syncing the return.")
                         val baseline = row.reviewedOccurrenceJson?.let { json.decodeFromString<FlightReturnToRampRecord>(it) }
-                        check(latest.returnToRamps.firstOrNull { it.id == row.occurrenceId } == baseline) {
+                        // A discarded departure also clears the queue blocker. Require a confirmed departure
+                        // and the version reached through our own acknowledgments before sending a new RTR.
+                        check(latest.rowVersion == row.rowVersion && (baseline != null || latest.canAddReturnToRamp()) &&
+                            latest.returnToRamps.firstOrNull { it.id == row.occurrenceId } == baseline) {
                             "This return to ramp changed. Review your saved input before saving again."
                         }
                     }

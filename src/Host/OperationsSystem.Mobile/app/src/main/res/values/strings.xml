@@ -155,7 +155,7 @@
     <string name="arrival_reference">Work PKG #</string>
     <string name="flight_form_remarks">Remarks</string>
     <string name="flight_form_remarks_hint">Optional notes</string>
-    <string name="flight_form_required_field">Required Field</string>
+    <string name="flight_form_required_field">Required</string>
     <string name="operations_actual_arrival">Actual Arrival</string>
     <string name="operations_actual_departure">Actual Departure</string>
     <string name="operations_arrival_remarks_heading">Arrival Remarks</string>

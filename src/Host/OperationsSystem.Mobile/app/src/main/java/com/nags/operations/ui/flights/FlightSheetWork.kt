@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.nags.operations.R
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightTaskResourceRecord
+import com.nags.operations.data.PendingFlightResources
 import com.nags.operations.data.db.entities.FlightServicePendingEntity
 import com.nags.operations.data.db.entities.FlightTaskPendingEntity
 import com.nags.operations.ui.components.*
@@ -200,15 +201,7 @@ private fun WorkSummaryRow(item: FlightSheetWorkItem, zone: ZoneId) {
                     style = MaterialTheme.typography.bodySmall, color = muted)
                 if (overnight) Text(formatFlightDateRangeForDisplay(item.startUtc, item.endUtc, zone),
                     style = MaterialTheme.typography.bodySmall, color = muted)
-                item.sync?.let { status ->
-                    val review = status == FlightSheetWorkSync.NeedsReview
-                    val tint = flightStatusColors(if (review) FlightCardReportStatus.Canceled else FlightCardReportStatus.DueSoon).foreground
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(if (review) Icons.Outlined.WarningAmber else Icons.Outlined.Sync, null, Modifier.size(13.dp), tint = tint)
-                        Text(stringResource(if (review) R.string.flight_card_needs_review else R.string.flight_card_pending_sync),
-                            style = MaterialTheme.typography.bodySmall, color = tint)
-                    }
-                }
+                item.sync?.let { SheetSyncLabel(it) }
             }
             if (people.isNotEmpty()) {
                 InitialsAvatarStack(people.map { it.name }, maxVisible = 3, flightPalette = true, avatarSize = 25.dp)
@@ -236,22 +229,44 @@ private fun WorkSummaryRow(item: FlightSheetWorkItem, zone: ZoneId) {
 }
 
 @Composable
-private fun PeriodBadge(active: Boolean, label: String? = null) {
+internal fun PeriodBadge(active: Boolean) {
     val tint = if (active) flightStatusColors(FlightCardReportStatus.OnGround).foreground else detailGreen
     Row(Modifier.background(tint.copy(alpha = .10f), RoundedCornerShape(18.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (active) Icons.Outlined.Schedule else Icons.Outlined.Check, null, Modifier.size(12.dp), tint = tint)
-        Text(label ?: stringResource(if (active) R.string.detail_active else R.string.detail_done), color = tint,
+        Text(stringResource(if (active) R.string.detail_active else R.string.detail_done), color = tint,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 15.sp)
     }
 }
 
 @Composable
-internal fun FlightSheetResources(flight: FlightDetail, zone: ZoneId) {
-    val groups = listOf(R.string.detail_tools to flight.tools, R.string.detail_materials to flight.materials,
-        R.string.detail_support to flight.generalSupports)
-    val entries = groups.flatMap { (label, resources) -> resources.map { label to it } }
-    val (active, rest) = entries.partition { it.second.startUtc != null && it.second.endUtc == null }
+internal fun SheetSyncLabel(status: FlightSheetWorkSync) {
+    val review = status == FlightSheetWorkSync.NeedsReview
+    val tint = flightStatusColors(if (review) FlightCardReportStatus.Canceled else FlightCardReportStatus.DueSoon).foreground
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(if (review) Icons.Outlined.WarningAmber else Icons.Outlined.Sync, null, Modifier.size(13.dp), tint = tint)
+        Text(stringResource(if (review) R.string.flight_card_needs_review else R.string.flight_card_pending_sync),
+            style = MaterialTheme.typography.bodySmall, color = tint)
+    }
+}
+
+@Composable
+internal fun FlightSheetResources(flight: FlightDetail, zone: ZoneId, pending: PendingFlightResources?) {
+    val groups = listOf(Triple(R.string.detail_tools, flight.tools, FlightWorkResourceKind.Tool),
+        Triple(R.string.detail_materials, flight.materials, FlightWorkResourceKind.Material),
+        Triple(R.string.detail_support, flight.generalSupports, FlightWorkResourceKind.GeneralSupport))
+    val sync = when (pending?.status) {
+        null -> null
+        "pending", "waiting-creation" -> FlightSheetWorkSync.Pending
+        else -> FlightSheetWorkSync.NeedsReview
+    }
+    val entries = groups.flatMap { (label, resources, kind) ->
+        val changed = pending?.change?.changedResourceIds(kind).orEmpty()
+        resources.map { Triple(label, it, if (it.id in changed) sync else null) }
+    }
+    val (active, rest) = entries.partition {
+        it.second.calculationType == 1 && !it.second.startUtc.isNullOrBlank() && it.second.endUtc.isNullOrBlank()
+    }
     val count = when {
         active.isNotEmpty() -> stringResource(R.string.detail_resources_active, active.size, entries.size)
         entries.isEmpty() -> stringResource(R.string.detail_no_resources)
@@ -270,21 +285,23 @@ internal fun FlightSheetResources(flight: FlightDetail, zone: ZoneId) {
             }
         }
     }) {
-        (active + rest).forEachIndexed { index, (label, entry) ->
+        (active + rest).forEachIndexed { index, (label, entry, status) ->
             if (index > 0) EntryDivider()
-            ResourceLine(entry, label, zone, flight.scheduledArrivalUtc)
+            ResourceLine(entry, label, zone, flight.scheduledArrivalUtc, status)
         }
     }
 }
 
 @Composable
-private fun ResourceLine(resource: FlightTaskResourceRecord, group: Int, zone: ZoneId, scheduled: String?) {
+private fun ResourceLine(resource: FlightTaskResourceRecord, group: Int, zone: ZoneId, scheduled: String?, sync: FlightSheetWorkSync?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val start = resource.startUtc
     val end = resource.endUtc
     val dated = scheduled == null || spansDates(start, scheduled, zone) || spansDates(start, end, zone)
-    val time = if (start == null) "" else " · " + stationStamp(start, zone, dated) +
-        if (end == null) "" else " → " + stationStamp(end, zone, dated)
+    val timed = resource.calculationType == 1 && !start.isNullOrBlank()
+    val time = if (start.isNullOrBlank()) "" else " · " + stationStamp(start, zone, dated) +
+        if (end.isNullOrBlank()) "" else " → " + stationStamp(end, zone, dated) +
+            (if (timed) elapsedLabel(start, end)?.let { " · $it" }.orEmpty() else "")
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Icon(when (group) {
@@ -296,8 +313,9 @@ private fun ResourceLine(resource: FlightTaskResourceRecord, group: Int, zone: Z
             Text(resource.name, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(group) + time, style = MaterialTheme.typography.bodySmall, color = muted)
             resource.notes?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+            sync?.let { SheetSyncLabel(it) }
         }
-        if (start != null) PeriodBadge(end == null, elapsedLabel(start, end))
+        if (timed) PeriodBadge(end.isNullOrBlank())
         else resource.quantity?.let {
             Text(stringResource(R.string.detail_quantity, it),
                 Modifier.background(FlightFormGround, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 5.dp),

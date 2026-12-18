@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="form_adhoc_flight">رحلة غير مجدولة</string>
+    <string name="form_non_flight_order">أمر عمل لغير الرحلات</string>
+    <string name="form_station_time">توقيت المحطة</string>
+    <string name="form_clear_date_time">مسح التاريخ والوقت</string>
+    <string name="form_picker_done">تم</string>
+</resources>

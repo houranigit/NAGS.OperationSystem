@@ -1,9 +1,25 @@
 package com.nags.operations.ui.flights
 
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -11,10 +27,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -23,6 +42,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nags.operations.AppGraph
@@ -56,20 +77,47 @@ internal fun DuplicateFlightNotice(duplicate: DuplicateFlight, onOpen: (String, 
 
 @Composable
 internal fun NearbyArrivalDialog(duplicate: DuplicateFlight, onProceed: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.adhoc_nearby_arrival)) },
-        text = { NearbyArrivalMessage(duplicate) },
-        confirmButton = { TextButton(onClick = onProceed) { Text(stringResource(R.string.adhoc_proceed_anyway)) } },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.flights_cancel)) } })
+    val title = stringResource(R.string.adhoc_nearby_arrival)
+    FlightFormModalSheet(title, onDismiss, showHandle = false) { close ->
+        FlightPickerTitle(title, close)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NearbyArrivalMessage(duplicate)
+            Button(onClick = onProceed, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
+                Text(stringResource(R.string.adhoc_proceed_anyway))
+            }
+            Button(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FlightFormGroupColor,
+                    contentColor = MaterialTheme.colorScheme.onSurface)) {
+                Text(stringResource(R.string.flights_cancel))
+            }
+        }
+    }
 }
 
 @Composable
 private fun NearbyArrivalMessage(duplicate: DuplicateFlight, modifier: Modifier = Modifier) {
     val id = duplicate.existingFlightId
     var preview by rememberSaveable(id) { mutableStateOf(false) }
-    Text(duplicateFlightMessage(duplicate, linkLabel(duplicate), MaterialTheme.colorScheme.primary) { _, _ ->
-        preview = true
-    }, modifier = modifier, style = MaterialTheme.typography.bodyMedium)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(duplicate.message, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium,
+            lineHeight = 20.sp, color = muted)
+        if (!id.isNullOrBlank() && ExistingFlightPage.entries.any { it.name == duplicate.existingFlightCategory }) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 65.dp).clip(RoundedCornerShape(15.dp))
+                .background(FlightFormGroupColor).clickable(role = Role.Button) { preview = true }.padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Flight, null, Modifier.size(21.dp), tint = muted)
+                Column(Modifier.weight(1f)) {
+                    val number = duplicate.existingFlightNumber
+                    if (!number.isNullOrBlank()) Text(number, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(stringResource(R.string.adhoc_open_existing), color = muted, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = muted)
+            }
+        }
+    }
     if (preview && id != null) NearbyFlightPreview(id, onClose = { preview = false })
 }
 

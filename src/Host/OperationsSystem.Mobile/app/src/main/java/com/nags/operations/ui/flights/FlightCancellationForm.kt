@@ -200,12 +200,13 @@ internal fun FlightCancellationForm(
             FlightFormValidation(remarksError, registerError = enabled) {
                 FlightFormRemarks(remarks, { remarks = it }, stringResource(R.string.cancellation_remarks), enabled = enabled,
                     heading = stringResource(if (remarksRequired) R.string.cancellation_remarks_required_label else R.string.flight_form_remarks),
-                    inGroup = true, placeholder = if (remarksRequired) stringResource(R.string.cancellation_remarks_placeholder) else "")
+                    inGroup = true, required = remarksRequired, placeholder = if (remarksRequired) stringResource(R.string.cancellation_remarks_placeholder) else "")
             }
         }
     }
     if (pickerOpen) FlightFormDateTimeSheet(LocalDateTime.parse(canceledAt), referenceYear,
-        onValueChange = { canceledAt = it.toString() }, onDismiss = { pickerOpen = false })
+        onValueChange = { canceledAt = it.toString() }, onDismiss = { pickerOpen = false },
+        station = flight.stationIata, title = stringResource(R.string.cancellation_time))
     if (confirmWorkReport) FlightSubmissionConfirmation(stringResource(R.string.cancellation_work_warning_title),
         stringResource(if (flight.departureSubmissions.isNotEmpty()) R.string.cancellation_departed_warning else R.string.cancellation_arrived_warning),
         stringResource(R.string.submission_save_anyway), onConfirm = { confirmWorkReport = false; save(true) }, onDismiss = { confirmWorkReport = false })

@@ -1,0 +1,11 @@
+<resources>
+    <string name="flight_note_required">%1$s · Required</string>
+    <string name="flight_note_count">%1$d / 2,000</string>
+    <string name="flight_media_attach">Attach</string>
+    <string name="flight_media_record">Record</string>
+    <string name="flight_media_stop">Stop</string>
+    <string name="flight_media_close">Close</string>
+    <string name="flight_media_limits">Photos up to 10 MB, PDFs up to 2 MB and audio up to 25 MB. Up to 10 files and 25 MB total.</string>
+    <string name="flight_media_image">Image</string>
+    <string name="flight_media_type_and_size">%1$s · %2$s</string>
+</resources>

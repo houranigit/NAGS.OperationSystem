@@ -1,8 +1,10 @@
 package com.nags.operations.ui.flights
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -21,18 +24,48 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.time.ZoneId
+import androidx.compose.ui.unit.sp
 import com.nags.operations.R
 import com.nags.operations.data.ResourceCatalogItem
 import com.nags.operations.data.StaffCatalogItem
 import com.nags.operations.data.taskCalculationType
+import com.nags.operations.ui.components.InitialsAvatarStack
+import com.nags.operations.ui.components.customerDisplayName
+import java.time.ZoneId
+
+@Composable
+internal fun FlightWorkPerson(
+    item: FlightEmployeeDraft,
+    staff: List<StaffCatalogItem>,
+    currentStaffId: String?,
+    index: Int,
+    modifier: Modifier = Modifier,
+) {
+    val person = staff.firstOrNull { it.id.equals(item.employeeId, ignoreCase = true) }
+    val fullName = item.employeeName.ifBlank { person?.fullName.orEmpty() }
+    val mine = item.employeeId.isNotBlank() && item.employeeId.equals(currentStaffId, ignoreCase = true)
+    val name = if (mine) stringResource(R.string.flight_actuals_you)
+        else customerDisplayName(fullName).ifBlank { stringResource(R.string.flight_form_required_field) }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        InitialsAvatarStack(listOf(fullName), flightPalette = true, avatarSize = 31.dp, colorOffset = index)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (person != null && person.manpowerTypeName.isNotBlank()) Text(customerDisplayName(person.manpowerTypeName),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
 
 /** Repeated employees retain independent working-period occurrences within the parent entry. */
 @Composable
 internal fun FlightWorkEmployeeList(
     items: List<FlightEmployeeDraft>,
     options: List<StaffCatalogItem>,
+    currentStaffId: String?,
     showRemarks: Boolean,
     referenceYear: Int,
     zone: ZoneId,
@@ -52,7 +85,7 @@ internal fun FlightWorkEmployeeList(
     val keyboard = LocalSoftwareKeyboardController.current
     val choices = remember(options) {
         options.sortedBy { it.fullName }.map {
-            FlightWorkChoice(it.id, it.fullName, it.manpowerTypeName.ifBlank { it.employeeId },
+            FlightWorkChoice(it.id, customerDisplayName(it.fullName), customerDisplayName(it.manpowerTypeName).ifBlank { it.employeeId },
                 searchText = it.employeeId, avatarName = it.fullName)
         }
     }
@@ -65,30 +98,32 @@ internal fun FlightWorkEmployeeList(
     }
 
     FlightFormValidation(errorMessage) {
-        FlightWorkDetailsHeading(stringResource(R.string.work_employees, items.size))
+        Text(stringResource(R.string.work_form_performed_by, items.size),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp).semantics { heading() },
+            style = MaterialTheme.typography.bodyMedium, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
     }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
-        items.forEach { item ->
+    Column(Modifier.fillMaxWidth()) {
+        items.forEachIndexed { index, item ->
             key(item.id) {
                 FlightWorkNestedEntry {
                     FlightWorkOptionalRemoval(showEditingControls, item.id, stringResource(R.string.work_remove_item, item.employeeName),
                         onRemove = { onChange(items.filterNot { it.id == item.id }) }, compactDelete = true, enabled = enabled) {
-                        FlightWorkChoiceRow("", item.employeeName.ifBlank { stringResource(R.string.flight_form_required_field) },
-                            stringResource(R.string.work_select_employee), isPlaceholder = item.employeeId.isBlank(), leadingPadding = 0.dp, enabled = enabled,
-                            errorMessage = fieldErrors["performers.${item.id}.staffMemberId"]?.let { stringResource(it) }, onClick = { openPicker(item.id) })
+                        FlightWorkSelection(stringResource(R.string.work_select_employee), enabled,
+                            fieldErrors["performers.${item.id}.staffMemberId"]?.let { stringResource(it) }, onClick = { openPicker(item.id) }) {
+                            FlightWorkPerson(item, options, currentStaffId, index, Modifier.weight(1f))
+                        }
                     }
                     FlightFormDivider()
-                    FlightWorkPeriodFields(item.period, referenceYear, zone,
+                    FlightWorkPeriodFields(item.period, referenceYear, zone, context = item.employeeName,
                         onChange = { period -> onChange(items.map { if (it.id == item.id) it.copy(period = period) else it }) },
                         startEnabled = enabled, endEnabled = enabled || canCompleteEnd(item.id),
                         startError = fieldErrors["performers.${item.id}.startUtc"]?.let { stringResource(it) },
                         endError = fieldErrors["performers.${item.id}.endUtc"]?.let { stringResource(it) }, timeBounds = timeBounds,
                         endRequired = canCompleteEnd(item.id) || timeBounds?.upperUtc != null)
-                    if (showRemarks) FlightWorkNotes("", {}, item.remarks,
+                    if (showRemarks) FlightWorkNotes(item.remarks,
                         onRemarksChange = { remarks -> onChange(items.map { if (it.id == item.id) it.copy(remarks = remarks) else it }) },
-                        description = stringResource(R.string.work_employee_remarks), showReference = false, enabled = enabled,
+                        description = stringResource(R.string.work_employee_remarks), enabled = enabled,
                         errorMessage = fieldErrors["performers.${item.id}.notes"]?.let { stringResource(it) })
-                    FlightFormDivider()
                 }
             }
         }
@@ -159,6 +194,12 @@ internal fun FlightWorkResourceList(
     timeBounds: FlightWorkTimeBounds = FlightWorkTimeBounds(),
     canCompleteEnd: (String) -> Boolean = { false },
     showEditingControls: Boolean = true,
+    nested: Boolean = true,
+    showHeading: Boolean = !nested,
+    showAdd: Boolean = showEditingControls,
+    savedIds: Set<String> = emptySet(),
+    syncStatus: (String) -> String? = { null },
+    onUpdate: ((String) -> Unit)? = null,
 ) {
     var pickerOpen by rememberSaveable(kind) { mutableStateOf(false) }
     var editingId by rememberSaveable(kind) { mutableStateOf<String?>(null) }
@@ -174,20 +215,27 @@ internal fun FlightWorkResourceList(
         pickerOpen = true
     }
 
-    FlightFormValidation(fieldErrors[kind.fieldKey]?.let { stringResource(it) }) {
-        FlightWorkDetailsHeading(stringResource(kind.sectionLabel, items.size))
-    }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
+    val error = fieldErrors[kind.fieldKey]?.let { stringResource(it) }
+    if (items.isEmpty() && !showEditingControls && error == null) return
+    if (nested) FlightFormDivider()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (nested) 0.dp else 9.dp)) {
+        if (showHeading || error != null) FlightFormValidation(error) {
+            if (showHeading) FlightFormSectionTitle(stringResource(kind.sectionLabel, items.size))
+        }
         items.forEach { item ->
             key(item.id) {
                 val prefix = "${kind.fieldKey}.${item.id}."
                 val catalog = options.firstOrNull { it.id.equals(item.resourceId, true) }
                 val calculationType = item.calculationType ?: catalog?.taskCalculationType()
                 val reviewQuantity = taskResourceQuantityReviewRequired(item, calculationType)
-                FlightWorkNestedEntry {
+                val status = syncStatus(item.id)
+                // Keep legacy quantity review and validation fields directly accessible.
+                if (!nested && item.id in savedIds && !reviewQuantity && fieldErrors.keys.none { it.startsWith(prefix) }) {
+                    FlightSubmittedResourceCard(kind, item, status, onUpdate?.let { update -> { update(item.id) } })
+                } else FlightResourceEntry(nested, status) {
                     FlightWorkOptionalRemoval(showEditingControls, item.id, stringResource(R.string.work_remove_item, item.resourceName),
                         onRemove = { onChange(items.filterNot { it.id == item.id }) }, compactDelete = true, enabled = enabled) {
-                        FlightWorkChoiceRow("", item.resourceName.ifBlank { stringResource(R.string.flight_form_required_field) },
+                        FlightFormChoiceRow("", item.resourceName.ifBlank { stringResource(R.string.flight_form_required_field) },
                             stringResource(kind.selectLabel), isPlaceholder = item.resourceId.isBlank(), leadingPadding = 0.dp, enabled = enabled,
                             errorMessage = (fieldErrors[prefix + "resourceId"] ?: fieldErrors[prefix + "quantity"]?.takeIf { calculationType == 1 })
                                 ?.let { stringResource(it) }, onClick = { openPicker(item.id) })
@@ -199,26 +247,34 @@ internal fun FlightWorkResourceList(
                             placeholder = stringResource(R.string.flight_form_required_field), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             enabled = enabled, errorMessage = if (reviewQuantity) stringResource(R.string.task_validation_quantity_review)
                                 else fieldErrors[prefix + "quantity"]?.let { stringResource(it) })
-                        if (reviewQuantity) FlightWorkPeriodFields(item.period, referenceYear, zone, onChange = {},
+                        if (reviewQuantity) FlightWorkPeriodFields(item.period, referenceYear, zone, context = item.resourceName, onChange = {},
                             startEnabled = false, endEnabled = false, startRequired = false)
                     } else {
-                        FlightWorkPeriodFields(item.period, referenceYear, zone,
+                        FlightWorkPeriodFields(item.period, referenceYear, zone, context = item.resourceName,
                             onChange = { period -> onChange(items.map { if (it.id == item.id) it.copy(period = period) else it }) },
                             startEnabled = enabled, endEnabled = enabled || canCompleteEnd(item.id),
                             startError = fieldErrors[prefix + "startUtc"]?.let { stringResource(it) },
                             endError = fieldErrors[prefix + "endUtc"]?.let { stringResource(it) }, timeBounds = timeBounds,
                             endRequired = canCompleteEnd(item.id) || timeBounds.upperUtc != null)
                     }
-                    FlightWorkNotes("", {}, item.remarks,
+                    FlightWorkNotes(item.remarks,
                         onRemarksChange = { remarks -> onChange(items.map { if (it.id == item.id) it.copy(remarks = remarks) else it }) },
-                        description = stringResource(R.string.work_resource_remarks), showReference = false, enabled = enabled,
+                        description = stringResource(when (kind) {
+                            FlightWorkResourceKind.Tool -> R.string.work_form_tool_notes
+                            FlightWorkResourceKind.Material -> R.string.work_form_material_notes
+                            FlightWorkResourceKind.GeneralSupport -> R.string.work_form_support_notes
+                        }), nested = nested, enabled = enabled,
                         errorMessage = fieldErrors[prefix + "notes"]?.let { stringResource(it) },
                         required = item.resourceId.equals(kind.unknownResourceId, ignoreCase = true))
-                    FlightFormDivider()
                 }
             }
         }
-        if (showEditingControls) FlightWorkAddRow(stringResource(kind.addLabel, items.size + 1), enabled = enabled, onClick = { openPicker(null) })
+        if (showAdd) {
+            val add: @Composable () -> Unit = {
+                FlightWorkAddRow(stringResource(kind.addLabel, items.size + 1), enabled = enabled, onClick = { openPicker(null) })
+            }
+            if (nested) add() else FlightFormFieldGroup(add)
+        }
     }
     if (pickerOpen && enabled) FlightWorkPicker(
         title = stringResource(kind.selectLabel),
@@ -238,7 +294,12 @@ internal fun FlightWorkResourceList(
 }
 
 @Composable
-private fun FlightWorkDetailsHeading(title: String) {
-    Text(title, Modifier.fillMaxWidth().padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 4.dp).semantics { heading() },
-        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun FlightResourceEntry(nested: Boolean, status: String?, content: @Composable () -> Unit) {
+    if (nested) FlightWorkNestedEntry { content() } else FlightFormFieldGroup {
+        content()
+        if (status != null) {
+            FlightFormDivider()
+            SubmittedWorkPending(status, null)
+        }
+    }
 }

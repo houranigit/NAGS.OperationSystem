@@ -32,9 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nags.operations.R
 import java.time.ZoneId
 import java.util.UUID
-import com.nags.operations.R
 
 /** Repeatable task entries remain independent from scheduled services and from one another. */
 @Composable
@@ -56,7 +56,6 @@ internal fun FlightTaskSection(
     showAdd: Boolean = true,
     countOffset: Int = 0,
     showRemoveControls: Boolean = true,
-    draftLabels: Boolean = false,
     completionOnly: (String) -> Boolean = { false },
     canCompletePerformerEnd: (String, String) -> Boolean = { _, _ -> false },
     canCompleteResourceEnd: (String, FlightWorkResourceKind, String) -> Boolean = { _, _, _ -> false },
@@ -73,7 +72,7 @@ internal fun FlightTaskSection(
         pickerTaskId = null
     }
 
-    Column(Modifier.animateContentSize(animationSpec = tween(200)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.animateContentSize(animationSpec = tween(200)), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         if (showHeading) FlightFormSectionTitle(stringResource(R.string.work_tasks_count, items.size + countOffset))
         items.forEachIndexed { index, task ->
             key(task.id) {
@@ -84,7 +83,6 @@ internal fun FlightTaskSection(
                 val endBlocked = endEditable && task.period.end.isBlank() && task.hasOpenPeriods(catalogs)
                 val childBounds = timeBounds.within(task.period, zone)
                 FlightWorkEntryGroup(Modifier.flightFormNavigationTarget("task:${task.id}", highlight = true)) {
-                    if (draftLabels) FlightWorkDraftLabel(stringResource(R.string.work_new_task_draft))
                     FlightWorkOptionalRemoval(
                         show = showRemoveControls, id = task.id,
                         removeDescription = stringResource(R.string.work_remove_item, "$taskLabel ${index + countOffset + 1}"),
@@ -107,9 +105,9 @@ internal fun FlightTaskSection(
                     FlightFormDivider()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            FlightWorkChoiceRow(
+                            FlightFormChoiceRow(
                                 label = stringResource(R.string.work_ata_chapter),
-                                value = if (task.ataChapterId.isBlank()) ""
+                                value = if (task.ataChapterId.isBlank()) stringResource(R.string.arrival_optional)
                                     else "${task.ataChapterCode} · ${task.ataChapterTitle}",
                                 description = stringResource(R.string.work_ata_chapter),
                                 isPlaceholder = task.ataChapterId.isBlank(),
@@ -129,34 +127,33 @@ internal fun FlightTaskSection(
                     }
                     FlightFormDivider()
                     FlightWorkPeriodFields(task.period, referenceYear, zone,
+                        context = stringResource(R.string.work_task_number, index + countOffset + 1),
                         onChange = { period -> updateTask(task.id) { taskPeriodWithInitialStaff(it, period, initialStartStaffIds.toSet()) } },
                         startEnabled = editable, endEnabled = endEditable && !endBlocked,
                         startError = fields["startUtc"]?.let { stringResource(it) },
                         endError = fields["endUtc"]?.let { stringResource(it) }, seedEndNow = true, timeBounds = timeBounds,
                         endRequired = completionOnly(task.id) || timeBounds.upperUtc != null,
-                        endUnavailableHint = if (endBlocked) stringResource(R.string.work_end_close_periods_first) else null,
+                        endUnavailableHint = if (endBlocked) stringResource(R.string.work_form_end_periods) else null,
                         onStartPickerSessionChanged = { initialBlank -> initialStartStaffIds =
                             if (initialBlank) task.employees.filter { it.period.start.isBlank() }.map { it.id } else emptyList() })
                     FlightFormDivider()
-                    FlightWorkEmployeeList(task.employees, catalogs.stationStaff, showRemarks = true, referenceYear = referenceYear, zone = zone,
+                    FlightWorkEmployeeList(task.employees, catalogs.stationStaff, currentStaffId = defaultEmployee?.employeeId,
+                        showRemarks = true, referenceYear = referenceYear, zone = zone,
                         onChange = { employees -> updateTask(task.id) { it.copy(employees = employees) } }, enabled = editable,
                         errorMessage = fields["performers"]?.let { stringResource(it) }, fieldErrors = fields, timeBounds = childBounds,
                         defaultPeriod = task.period.copy(end = "", originalEndUtc = null),
                         canCompleteEnd = { performerId -> enabled && canCompletePerformerEnd(task.id, performerId) },
                         showEditingControls = !completionOnly(task.id))
-                    FlightFormDivider()
                     FlightWorkResourceList(FlightWorkResourceKind.Tool, task.tools, catalogs.tools, referenceYear, zone,
                         onChange = { tools -> updateTask(task.id) { it.copy(tools = tools) } }, enabled = editable,
                         fieldErrors = fields, parentPeriod = task.period, timeBounds = childBounds,
                         canCompleteEnd = { usageId -> enabled && canCompleteResourceEnd(task.id, FlightWorkResourceKind.Tool, usageId) },
                         showEditingControls = !completionOnly(task.id))
-                    FlightFormDivider()
                     FlightWorkResourceList(FlightWorkResourceKind.Material, task.materials, catalogs.materials, referenceYear, zone,
                         onChange = { materials -> updateTask(task.id) { it.copy(materials = materials) } }, enabled = editable,
                         fieldErrors = fields, parentPeriod = task.period, timeBounds = childBounds,
                         canCompleteEnd = { usageId -> enabled && canCompleteResourceEnd(task.id, FlightWorkResourceKind.Material, usageId) },
                         showEditingControls = !completionOnly(task.id))
-                    FlightFormDivider()
                     FlightWorkResourceList(FlightWorkResourceKind.GeneralSupport, task.generalSupports, catalogs.generalSupports, referenceYear, zone,
                         onChange = { supports -> updateTask(task.id) { it.copy(generalSupports = supports) } }, enabled = editable,
                         fieldErrors = fields, parentPeriod = task.period, timeBounds = childBounds,
@@ -168,7 +165,6 @@ internal fun FlightTaskSection(
                         attachments = task.attachments,
                         onAttachmentsChange = { attachments -> updateTask(task.id) { it.copy(attachments = attachments) } },
                         description = stringResource(R.string.work_task_remarks), enabled = editable,
-                        label = stringResource(R.string.work_task_remarks_heading),
                         errorMessage = (fields["notes"] ?: fields["attachments"])?.let { stringResource(it) })
                 }
             }
@@ -213,19 +209,19 @@ private fun FlightTaskTypeRow(label: String, value: String, enabled: Boolean, er
     val density = LocalDensity.current
     val optionWidth = options.maxOf { measurer.measure(it.second, style.copy(fontWeight = FontWeight.SemiBold)).size.width }
     val desiredWidth = maxOf(128.dp, with(density) { optionWidth.toDp() } * 2 + 32.dp)
-    val labelWidth = with(density) { measurer.measure(label, style.copy(fontWeight = FontWeight.Bold)).size.width.toDp() }
+    val labelWidth = with(density) { measurer.measure(label, style.copy(fontWeight = FontWeight.SemiBold)).size.width.toDp() }
     FlightFormValidation(errorMessage, registerError = enabled) {
         BoxWithConstraints(Modifier.fillMaxWidth()
             .alpha(if (enabled) 1f else 0.45f).padding(end = 14.dp)) {
             val selectorWidth = minOf(desiredWidth, maxWidth)
             if (labelWidth + selectorWidth + 8.dp > maxWidth) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(label, style = style, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(label, style = style, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.align(Alignment.End)) { FlightFormSegmentedSelector(value, options, selectorWidth, enabled, onChange) }
                 }
             } else Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(label, Modifier.weight(1f), style = style, fontWeight = FontWeight.Bold,
+                Text(label, Modifier.weight(1f), style = style, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 FlightFormSegmentedSelector(value, options, selectorWidth, enabled, onChange)
             }

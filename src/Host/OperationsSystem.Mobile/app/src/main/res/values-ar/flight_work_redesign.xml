@@ -1,0 +1,23 @@
+<resources>
+    <string name="work_form_performed_by">نُفّذت بواسطة (%1$d)</string>
+    <string name="work_form_end_staff">أنه فترات الموظفين أولاً</string>
+    <string name="work_form_end_periods">أغلق الفترات المفتوحة أولاً</string>
+    <string name="work_form_set_time">تحديد الوقت</string>
+    <string name="work_form_start_time">بداية %1$s</string>
+    <string name="work_form_end_time">نهاية %1$s</string>
+    <string name="work_form_tool_notes">ملاحظات الأداة</string>
+    <string name="work_form_material_notes">ملاحظات المادة</string>
+    <string name="work_form_support_notes">ملاحظات الدعم</string>
+    <string name="work_form_return">العودة %1$d</string>
+    <string name="work_form_return_notes">ملاحظات العودة</string>
+    <string name="work_form_return_title">العودة إلى الموقف #%1$d</string>
+    <string name="work_form_return_departure">المغادرة بعد العودة إلى الموقف</string>
+    <string name="work_form_update_service">تحديث الخدمة</string>
+    <string name="work_form_update_task">تحديث المهمة</string>
+    <string name="work_form_update_tool">تحديث الأداة</string>
+    <string name="work_form_update_material">تحديث المادة</string>
+    <string name="work_form_update_support">تحديث الدعم العام</string>
+    <string name="work_resource_tool">أداة</string>
+    <string name="work_resource_material">مادة</string>
+    <string name="work_delete_resource_on_save">سيُحذف هذا المورد عند حفظ أمر العمل.</string>
+</resources>

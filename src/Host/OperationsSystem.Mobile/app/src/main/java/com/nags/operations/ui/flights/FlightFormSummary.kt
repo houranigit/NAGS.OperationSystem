@@ -2,10 +2,38 @@ package com.nags.operations.ui.flights
 
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightListItem
+import com.nags.operations.data.FlightReturnToRampRecord
+import com.nags.operations.data.SaveFlightArrivalRequest
+import com.nags.operations.data.SaveFlightDepartureRequest
+import com.nags.operations.data.canAddReturnToRamp
+import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
+import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
+import com.nags.operations.data.requiresArrivalRemarks
+import com.nags.operations.data.validationErrors
 import com.nags.operations.data.visibleArrival
 import com.nags.operations.data.withVisibilityReports
 
 internal data class FlightFormWorkTarget(val key: String, val completed: Boolean)
+
+/** Only persisted reports can advance the form. Picker values and list badges are not submissions. */
+internal fun FlightDetail.workAvailable(pending: FlightArrivalPendingEntity?, saved: SaveFlightArrivalRequest?): Boolean =
+    !isFlight || arrivalSubmissions.isNotEmpty() ||
+        (pending?.flightId == id && pending.status == "pending" && saved != null &&
+            saved.validationErrors(pending.rowVersion).isEmpty() && (!requiresArrivalRemarks() || !saved.remarks.isNullOrBlank()))
+
+internal fun FlightDetail.queuedDepartureForReturn(
+    pending: FlightDeparturePendingEntity?,
+    saved: SaveFlightDepartureRequest?,
+): SaveFlightDepartureRequest? = saved?.takeIf {
+    pending?.flightId == id && pending.status == "pending" && pending.staffMemberId.equals(currentStaffMemberId, true)
+}
+
+/** Review previews can show a closed return before the underlying change has been accepted. */
+internal fun FlightDetail.nextReturnAvailable(
+    occurrences: List<FlightReturnToRampRecord>,
+    needsReview: Boolean,
+    pendingDeparture: SaveFlightDepartureRequest? = null,
+): Boolean = !needsReview && canAddReturnToRamp(occurrences, pendingDeparture)
 
 /** Only started entries have an active/done destination; planned placeholders remain drafts. */
 internal fun FlightWorkDrafts.navigationTargets(): List<FlightFormWorkTarget> =

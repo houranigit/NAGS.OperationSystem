@@ -491,9 +491,10 @@ internal fun FlightsScreen(
             now = sheetNow,
         ) ?: FlightCardReportStatus.Scheduled
         val change = savedChanges[state.selectedFlightId]
-        val projected = state.detail?.withSavedResources(
-            pendingResources?.firstOrNull { it.flightId == state.selectedFlightId }?.change?.desired, sheetCatalogs)
+        val savedResources = pendingResources?.firstOrNull { it.flightId == state.selectedFlightId }
+        val projected = state.detail?.withSavedResources(savedResources?.change?.desired, sheetCatalogs)
         FlightDetailsSheet(state = state.copy(detail = projected),
+            pendingResources = savedResources,
             syncTarget = change?.target, syncStatus = change?.status, syncError = change?.error,
             onSyncClick = { openRecordingForm(if (it == "cancellation") "cancellation" else "operations", it) },
             stationStaff = projected?.let { sheetCatalogs.forStation(it.stationId).stationStaff }.orEmpty(),

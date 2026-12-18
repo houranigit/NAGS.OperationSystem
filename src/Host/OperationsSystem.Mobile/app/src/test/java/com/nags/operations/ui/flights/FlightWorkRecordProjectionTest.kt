@@ -31,6 +31,115 @@ class FlightWorkRecordProjectionTest {
     private val pendingTask = FlightTaskPendingEntity("owner", flight.id, task.id, requireNotNull(flight.flightNumber),
         "task-change", "save", Json.encodeToString(task.input().copy(notes = "Desired task notes")),
         flight.rowVersion, Json.encodeToString(task), savedAt)
+    private val recordedReturn = FlightReturnToRampRecord("return", 1, start, "staff", "Recipient",
+        createdByUserId = "return-owner", createdAtUtc = start,
+        services = listOf(service.copy(createdByUserId = "rtr-service-owner", createdByDisplayName = "Return service creator")),
+        tasks = listOf(task.copy(createdByUserId = "rtr-task-owner", createdByDisplayName = "Return task creator")))
+
+    @Test fun syncedReturnUsesItsOwnWorkEvenWhenRegularWorkHasMatchingIds() {
+        val (services, tasks) = recordedReturn.workMetadata(flight)
+        assertEquals("rtr-service-owner", services.getValue(service.id).createdByUserId)
+        assertEquals("rtr-task-owner", tasks.getValue(task.id).createdByUserId)
+        for (item in services.values + tasks.values) {
+            assertTrue(item.published)
+            assertFalse(item.queued)
+            assertNull(item.pendingStatus)
+            assertNull(item.savedAtUtc)
+        }
+    }
+
+    @Test fun localReturnSharesSyncStateWithEverySavedChildWithoutInventingPublishedAttribution() {
+        for (status in listOf("pending", "conflict", "failed")) {
+            val preview = recordedReturn.copy(localStatus = status, localSavedAtUtc = savedAt)
+            for (baseline in listOf(null, recordedReturn.copy(id = "other-return"), preview)) {
+                val (services, tasks) = preview.workMetadata(flight, baseline)
+                assertEquals(setOf(service.id), services.keys)
+                assertEquals(setOf(task.id), tasks.keys)
+                for (item in services.values + tasks.values) {
+                    assertTrue(item.queued)
+                    assertEquals(status, item.pendingStatus)
+                    assertEquals(savedAt, item.savedAtUtc)
+                    assertFalse(item.published)
+                    assertNull(item.createdByUserId)
+                    assertNull(item.createdByDisplayName)
+                    assertNull(item.createdAtUtc)
+                }
+            }
+        }
+    }
+
+    @Test fun queuedReturnCorrectionKeepsConfirmedAttributionOnlyForMatchingWorkAndEndTimes() {
+        val published = recordedReturn.copy(
+            services = listOf(recordedReturn.services.single().copy(endUtc = savedAt, endedByUserId = "closer"),
+                service.copy(id = "removed")),
+            tasks = listOf(recordedReturn.tasks.single().copy(endUtc = savedAt, endedByUserId = "task-closer")))
+        val queued = published.copy(localStatus = "pending", localSavedAtUtc = "2026-11-12T14:00:00Z",
+            services = listOf(service.copy(endUtc = "2026-11-12T15:30:00+03:00")),
+            tasks = listOf(task, task.copy(id = "added")))
+        val (services, tasks) = queued.workMetadata(flight, published)
+        assertEquals(setOf(service.id), services.keys)
+        assertEquals(setOf(task.id, "added"), tasks.keys)
+        assertTrue((services.values + tasks.values).all { it.queued && it.savedAtUtc == queued.localSavedAtUtc })
+        assertEquals("Return service creator", services.getValue(service.id).createdByDisplayName)
+        assertEquals("closer", services.getValue(service.id).endedByUserId)
+        assertEquals("Return task creator", tasks.getValue(task.id).createdByDisplayName)
+        assertNull(tasks.getValue(task.id).endedByUserId)
+        assertFalse(tasks.getValue("added").published)
+    }
+
+    @Test fun resourceStatusRequiresAStartedDurationEvenWhenQuantityHasLegacyTimes() {
+        val open = FlightResourceDraft(calculationType = 1, period = FlightWorkPeriod("2026-11-12T12:00"))
+        assertEquals(true, open.activePeriod)
+        assertEquals(false, open.copy(period = open.period.copy(end = "2026-11-12T12:30")).activePeriod)
+        assertNull(open.copy(period = FlightWorkPeriod(end = "2026-11-12T12:30")).activePeriod)
+        assertNull(open.copy(calculationType = 0, quantity = "2").activePeriod)
+        assertNull(open.copy(calculationType = null).activePeriod)
+    }
+
+    @Test fun queuedDirectResourceRetainsRecordedNameAndDurationOnlyForTheSameUsageAndCatalogId() {
+        val tool = FlightTaskResourceRecord("usage", "lift", "Original lift", 1, startUtc = start)
+        val detail = flight.copy(tools = listOf(tool))
+        val catalogs = FlightOperationsCatalogs(tools = listOf(ResourceCatalogItem("lift", "New lift", "Quantity"),
+            ResourceCatalogItem("jack", "Jack", "Quantity")))
+        fun projected(input: SaveFlightTaskResourceRequest) =
+            detail.withSavedResources(FlightResourceCollections(tools = listOf(input)), catalogs).tools.single()
+
+        assertEquals(tool.copy(endUtc = savedAt), projected(tool.saveInput().copy(endUtc = savedAt)))
+        assertEquals(FlightTaskResourceRecord("next", "lift", "New lift", 0, quantity = "2"),
+            projected(SaveFlightTaskResourceRequest("next", "lift", quantity = "2")))
+        assertEquals(FlightTaskResourceRecord("usage", "jack", "Jack", 0, quantity = "1"),
+            projected(SaveFlightTaskResourceRequest("usage", "jack", quantity = "1")))
+    }
+
+    @Test fun directResourceEditsAndRemovalsLeaveUnchangedGroupsOutOfTheSave() {
+        val zone = ZoneId.of("Etc/UTC")
+        val tool = FlightResourceDraft("usage", "tool", quantity = "1", calculationType = 0)
+        val initial = FlightResourceDrafts(listOf(tool), listOf(tool.copy(resourceId = "material")), emptyList())
+        val material = FlightWorkResourceKind.Material
+        val updated = initial.withRows(material, listOf(initial.rows(material).single().copy(quantity = "3")))
+        val change = updated.inputs(zone).changedSince(initial.inputs(zone))
+        assertEquals("3", change.rows(material).single().quantity)
+        assertNull(change.tools)
+        assertTrue(change.rows(FlightWorkResourceKind.Tool).isEmpty())
+        assertNull(change.generalSupports)
+        val removal = updated.withRows(material, emptyList()).inputs(zone).changedSince(updated.inputs(zone))
+        assertEquals(FlightResourceCollections(materials = emptyList()), removal)
+    }
+
+    @Test fun queuedResourcesIdentifyOnlyAddedOrEditedRowsInEachCollection() {
+        val unchanged = SaveFlightTaskResourceRequest("unchanged", "tool1", quantity = "1")
+        val edited = SaveFlightTaskResourceRequest("edited", "tool2", startUtc = start)
+        val removed = SaveFlightTaskResourceRequest("removed", "material", quantity = "3")
+        val added = SaveFlightTaskResourceRequest("added", "support", quantity = "2")
+        val change = FlightResourceBatchChange(flight.rowVersion,
+            desired = FlightResourceCollections(tools = listOf(edited.copy(endUtc = savedAt), unchanged),
+                materials = emptyList(), generalSupports = listOf(added)),
+            reviewed = FlightResourceCollections(tools = listOf(unchanged, edited), materials = listOf(removed)))
+        assertEquals(setOf(edited.id), change.changedResourceIds(FlightWorkResourceKind.Tool))
+        assertTrue(change.changedResourceIds(FlightWorkResourceKind.Material).isEmpty())
+        assertEquals(setOf(added.id), change.changedResourceIds(FlightWorkResourceKind.GeneralSupport))
+        assertTrue(change.copy(desired = FlightResourceCollections()).changedResourceIds(FlightWorkResourceKind.Tool).isEmpty())
+    }
 
     @Test fun queuedCorrectionsKeepOriginalCreatorTimeAndSavedDeviceTimestampAcrossSnapshotReplacement() {
         for (detail in listOf(flight, flight.copy(services = emptyList(), tasks = emptyList()))) {

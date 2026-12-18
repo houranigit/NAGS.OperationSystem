@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adhoc_work_order_details">تفاصيل أمر العمل</string>
+    <string name="adhoc_select_customer">اختر العميل</string>
+    <string name="adhoc_clear_customer">إلغاء اختيار العميل</string>
+    <string name="adhoc_schedule">الجدول</string>
+    <string name="adhoc_scheduled_arrival">الوصول المجدول</string>
+    <string name="adhoc_scheduled_departure">المغادرة المجدولة</string>
+    <string name="adhoc_ground_duration">مدة التوقف المجدولة %1$s</string>
+    <string name="actual_signature">التوقيع</string>
+    <string name="actual_signed">تم التوقيع</string>
+</resources>

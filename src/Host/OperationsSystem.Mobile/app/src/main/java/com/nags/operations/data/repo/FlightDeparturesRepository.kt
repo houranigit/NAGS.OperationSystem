@@ -308,9 +308,10 @@ class FlightDeparturesRepository(
         dao.rows(owner).any { it.flightId == flightId && (it.status != "pending" || it.attemptInputJson != null || relaxesDeparture(it)) }
     }
 
-    suspend fun pendingInput(flightId: String): SaveFlightDepartureRequest? = localWrites.withLock {
+    suspend fun pendingInput(flightId: String, staffMemberId: String? = null): SaveFlightDepartureRequest? = localWrites.withLock {
         val owner = currentOwner() ?: return@withLock null
-        dao.rows(owner).firstOrNull { it.flightId == flightId && it.status == "pending" }
+        dao.rows(owner).firstOrNull { it.flightId == flightId && it.status == "pending" &&
+            (staffMemberId == null || it.staffMemberId.equals(staffMemberId, true)) }
             ?.let { runCatching { json.decodeFromString<SaveFlightDepartureRequest>(it.inputJson) }.getOrNull() }
     }
 
