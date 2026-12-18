@@ -853,6 +853,11 @@
   <data name="Flights.AddScheduledService" xml:space="preserve"><value>Add scheduled service</value></data>
   <data name="Flights.AddScheduledServices" xml:space="preserve"><value>Add scheduled services</value></data>
   <data name="Flights.DismissScheduledServices" xml:space="preserve"><value>Dismiss scheduled services notice</value></data>
+  <data name="Flights.CheckAdjustedShift" xml:space="preserve"><value>Check the adjusted shift</value></data>
+  <data name="Flights.ShiftOutsideWork" xml:space="preserve"><value>The previous shift was outside the work period.</value></data>
+  <data name="Flights.ShiftBefore" xml:space="preserve"><value>Before</value></data>
+  <data name="Flights.ShiftNow" xml:space="preserve"><value>Now</value></data>
+  <data name="Flights.ShiftActive" xml:space="preserve"><value>Active</value></data>
   <data name="Flights.UploadSignature" xml:space="preserve"><value>Upload PNG signature</value></data>
   <data name="Flights.ReplaceSignature" xml:space="preserve"><value>Replace PNG signature</value></data>
   <data name="Flights.DiscardSignature" xml:space="preserve"><value>Discard new signature</value></data>

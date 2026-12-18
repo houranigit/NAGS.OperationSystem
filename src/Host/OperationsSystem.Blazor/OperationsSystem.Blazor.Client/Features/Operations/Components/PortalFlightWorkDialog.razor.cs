@@ -314,16 +314,27 @@ public partial class PortalFlightWorkDialog
         return report?.Id == departureSource?.Id ? ActualDeparture : report?.Atd;
     }
 
-    private void ValidateNormalBounds(IReadOnlyList<PortalWorkDraft> work, PortalFlightValidation errors)
+    private IEnumerable<(DateTimeOffset? Arrival, DateTimeOffset? Departure, bool IncludeUnchanged)> NormalWorkBounds()
     {
         var staffId = flight!.CurrentStaffMemberId;
-        PortalWorkDraft.ValidateActualBounds(work, errors, ArrivalFor(staffId), DepartureFor(staffId));
+        yield return (ArrivalFor(staffId), DepartureFor(staffId), false);
         if (arrivalTime.HasChanged)
-            PortalWorkDraft.ValidateActualBounds(work, errors, ActualArrival,
-                DepartureFor(arrivalSource?.SubmittedByEmployee?.StaffMemberId ?? staffId), includeUnchanged: true);
+            yield return (ActualArrival, DepartureFor(arrivalSource?.SubmittedByEmployee?.StaffMemberId ?? staffId), true);
         if (departureTime.HasChanged)
-            PortalWorkDraft.ValidateActualBounds(work, errors,
-                ArrivalFor(departureSource?.SubmittedByEmployee?.StaffMemberId ?? staffId), ActualDeparture, includeUnchanged: true);
+            yield return (ArrivalFor(departureSource?.SubmittedByEmployee?.StaffMemberId ?? staffId), ActualDeparture, true);
+    }
+
+    private (DateTimeOffset? Arrival, DateTimeOffset? Departure) WorkEditBounds()
+    {
+        // A changed row must fit every report that Save will check, including pending corrections.
+        var bounds = NormalWorkBounds().ToArray();
+        return (bounds.Max(pair => pair.Arrival), bounds.Min(pair => pair.Departure));
+    }
+
+    private void ValidateNormalBounds(IReadOnlyList<PortalWorkDraft> work, PortalFlightValidation errors)
+    {
+        foreach (var (arrival, departure, includeUnchanged) in NormalWorkBounds())
+            PortalWorkDraft.ValidateActualBounds(work, errors, arrival, departure, includeUnchanged);
     }
 
     private bool NormalWorkChanged() => ArrivalChanged() || DepartureChanged() ||

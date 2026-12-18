@@ -171,14 +171,14 @@
                                              AllowedServiceIds="@(AdministratorEntry ? null : flight.AllowedServiceIds)"
                                              PlannedServices="@flight.PlannedServices"
                                              MissingScheduledServices="@(scheduledServicesDismissed ? [] : missingScheduledServices)"
-                                             CurrentStaffMemberId="@flight.CurrentStaffMemberId" ActualArrival="@ActualArrival"
+                                             CurrentStaffMemberId="@flight.CurrentStaffMemberId" ActualArrival="@ActualArrival" WorkBounds="@WorkEditBounds()"
                                              ScheduledServicesDismissed="@(() => scheduledServicesDismissed = true)"
                                              CanAdd="@(!NormalWorkReadOnly && (flight.CanAddServices ?? flight.CanSaveServices))" ReadOnly="@(NormalWorkReadOnly || saving)"
                                              Validation="@validation" ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;
                 case 2:
                     <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@tasks" Zone="@zone" Lookups="@lookups" IsTask="true"
-                                             ActualArrival="@ActualArrival"
+                                             ActualArrival="@ActualArrival" WorkBounds="@WorkEditBounds()"
                                              CanAdd="@(!NormalWorkReadOnly && (flight.CanAddTasks ?? flight.CanSaveTasks))" ReadOnly="@(NormalWorkReadOnly || saving)"
                                              Validation="@validation" ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;

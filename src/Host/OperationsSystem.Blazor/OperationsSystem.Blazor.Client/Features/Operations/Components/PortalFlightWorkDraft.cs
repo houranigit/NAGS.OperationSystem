@@ -12,7 +12,7 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
     private DateTimeOffset? confirmedUtc;
 
     public bool HasOriginal => original.HasValue;
-    public bool HasChanged => Local != originalLocal;
+    public bool HasChanged => Local != originalLocal || UtcOrNull != original;
     public DateTime? Local { get; set; } = original is { } value ? zone.ToLocalDateTime(value) : null;
 
     internal string DisplayText => Local?.ToString(DisplayFormat, CultureInfo.InvariantCulture) ?? string.Empty;
@@ -31,6 +31,13 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
     }
 
     internal DateTime ToLocal(DateTimeOffset utc) => zone.ToLocalDateTime(utc);
+
+    // A copied boundary can fall in the other occurrence of the same station hour.
+    internal void SetUtc(DateTimeOffset utc)
+    {
+        Local = ToLocal(utc);
+        confirmedUtc = utc;
+    }
 
     internal DateTimeOffset? PickerDefault(DateTimeOffset? scheduledUtc, DateTimeOffset now)
     {
@@ -57,10 +64,10 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
 
     internal bool TryReadUtc(out DateTimeOffset? utc, out string? error)
     {
-        if (Local == originalLocal)
-            utc = original;
-        else if (confirmedUtc is { } confirmed && Local == ToLocal(confirmed))
+        if (confirmedUtc is { } confirmed && Local == ToLocal(confirmed))
             utc = confirmed;
+        else if (Local == originalLocal)
+            utc = original;
         else
             return zone.TryToUtc(Local, out utc, out error);
 
@@ -196,6 +203,54 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
             .SelectMany(employee => employee.OrderBy(item => item.StartUtc))
             .Select(item => PortalPerformerDraft.From(item, zone)).ToList();
 
+    // Only a confirmed work time edit adjusts shifts. Validation and loading are read-only.
+    internal void AdjustPerformerPeriods(bool editable)
+    {
+        if (Deleted || ReadPeriod(Start, End) is not { } work)
+            return;
+
+        var canEditStart = editable && CanEdit;
+        foreach (var person in Performers)
+        {
+            if (!person.Start.TryReadUtc(out var from, out _) || !person.End.TryReadUtc(out var to, out _) || to < from)
+                continue;
+
+            var canEditEnd = CanSetEnd && (canEditStart || !person.End.HasOriginal);
+            if (to < work.Start || from > work.End)
+            {
+                if (canEditStart && canEditEnd && work.End is { } finish)
+                {
+                    person.PeriodBeforeReset ??= (person.Start.Local, person.End.Local);
+                    person.Start.SetUtc(work.Start);
+                    person.End.SetUtc(finish);
+                }
+                continue;
+            }
+
+            if (canEditStart && (from is null || from < work.Start))
+                person.Start.SetUtc(work.Start);
+            if (canEditEnd && work.End is { } end && (to is null || to > end))
+                person.End.SetUtc(end);
+        }
+    }
+
+    // A shift edit may extend one existing boundary, without adjusting the other shifts.
+    internal void ExtendForPerformerEdit(PortalPerformerDraft person, bool editingStart,
+        DateTimeOffset? actualArrival, DateTimeOffset? actualDeparture)
+    {
+        if (Deleted || !CanEdit || ReadPeriod(person.Start, person.End) is not { } shift)
+            return;
+
+        var time = editingStart ? shift.Start : shift.End;
+        if (time is null || time < actualArrival || time > actualDeparture)
+            return;
+
+        if (editingStart && time < Start.UtcOrNull)
+            Start.SetUtc(time.Value);
+        else if (!editingStart && CanSetEnd && time > End.UtcOrNull)
+            End.SetUtc(time.Value);
+    }
+
     public PortalServiceChange ToServiceChange(int index, PortalFlightValidation errors, bool closing = false)
     {
         if (Deleted)
@@ -277,6 +332,7 @@ public sealed class PortalPerformerDraft(Guid id, StationTimeZone zone, DateTime
 {
     public Guid Id { get; } = id;
     internal bool IsSaved { get; private init; }
+    internal (DateTime? Start, DateTime? End)? PeriodBeforeReset { get; set; }
     public Guid? StaffMemberId { get; set; }
     public string? DisplayName { get; init; }
     public string? FullName { get; init; }

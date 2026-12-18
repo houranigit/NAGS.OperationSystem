@@ -66,13 +66,13 @@
                 case 1:
                     <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@services" Zone="@zone" Lookups="@lookups"
                                              AllowedServiceIds="@(AdministratorEntry ? null : flight.AllowedServiceIds)"
-                                             ActualArrival="@arrivalTime.UtcOrNull" CanAdd="@CanEdit"
+                                             ActualArrival="@arrivalTime.UtcOrNull" WorkBounds="@((arrivalTime.UtcOrNull, departureTime.UtcOrNull))" CanAdd="@CanEdit"
                                              ReadOnly="@(!CanEdit || saving)" Validation="@validation"
                                              ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;
                 case 2:
                     <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@tasks" Zone="@zone" Lookups="@lookups" IsTask="true"
-                                             ActualArrival="@arrivalTime.UtcOrNull" CanAdd="@CanEdit"
+                                             ActualArrival="@arrivalTime.UtcOrNull" WorkBounds="@((arrivalTime.UtcOrNull, departureTime.UtcOrNull))" CanAdd="@CanEdit"
                                              ReadOnly="@(!CanEdit || saving)" Validation="@validation"
                                              ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;

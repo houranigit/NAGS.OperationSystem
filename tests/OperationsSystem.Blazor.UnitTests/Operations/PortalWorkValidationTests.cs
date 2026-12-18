@@ -135,6 +135,142 @@ public sealed class PortalWorkValidationTests
     }
 
     [Fact]
+    public void Confirming_work_times_clips_starts_without_reopening_shifts_or_changing_resources()
+    {
+        var work = new PortalWorkDraft(Guid.NewGuid(), true, Zone, Hour);
+        var early = Performer(Guid.NewGuid(), Hour.AddMinutes(-5), Hour.AddMinutes(15));
+        var finishedBefore = Performer(Guid.NewGuid(), Hour.AddHours(-1), Hour.AddMinutes(-10));
+        var blank = new PortalPerformerDraft(Guid.NewGuid(), Zone);
+        var openTool = Resource(ResourceCalculationType.Duration, Hour, null);
+        work.Performers.AddRange([early, finishedBefore, blank]);
+        work.Tools.Add(openTool);
+
+        work.AdjustPerformerPeriods(editable: true);
+        early.Start.UtcOrNull.ShouldBe(Hour);
+        early.End.UtcOrNull.ShouldBe(Hour.AddMinutes(15));
+        blank.Start.UtcOrNull.ShouldBe(Hour);
+        blank.End.Local.ShouldBeNull();
+        finishedBefore.End.UtcOrNull.ShouldBe(Hour.AddMinutes(-10));
+        finishedBefore.PeriodBeforeReset.ShouldBeNull();
+
+        var end = Hour.AddMinutes(30).AddSeconds(25);
+        work.End.SetUtc(end);
+        work.AdjustPerformerPeriods(editable: true);
+        finishedBefore.Start.UtcOrNull.ShouldBe(Hour);
+        finishedBefore.End.UtcOrNull.ShouldBe(end);
+        finishedBefore.PeriodBeforeReset.ShouldNotBeNull().End.ShouldBe(Zone.ToLocalDateTime(Hour.AddMinutes(-10)));
+        blank.End.UtcOrNull.ShouldBe(end);
+        openTool.End.Local.ShouldBeNull();
+
+        work.End.SetUtc(Hour.AddHours(1));
+        work.AdjustPerformerPeriods(editable: true);
+        work.End.Confirm(null, null);
+        work.AdjustPerformerPeriods(editable: true);
+        blank.End.UtcOrNull.ShouldBe(end);
+        early.End.UtcOrNull.ShouldBe(Hour.AddMinutes(15));
+    }
+
+    [Fact]
+    public void Closing_locked_work_can_only_change_originally_open_ends_that_fit()
+    {
+        var work = PortalWorkDraft.From(RecordedService(Hour, null) with
+        {
+            Performers =
+            [
+                new(Guid.NewGuid(), Guid.NewGuid(), "Open", "E1", Hour, null),
+                new(Guid.NewGuid(), Guid.NewGuid(), "Done", "E2", Hour, Hour.AddMinutes(45)),
+                new(Guid.NewGuid(), Guid.NewGuid(), "Later", "E3", Hour.AddHours(1), null)
+            ]
+        }, Zone);
+        work.End.SetUtc(Hour.AddMinutes(30));
+        work.AdjustPerformerPeriods(editable: false);
+        work.End.SetUtc(Hour.AddMinutes(25));
+        work.AdjustPerformerPeriods(editable: false);
+
+        work.Performers[0].End.UtcOrNull.ShouldBe(Hour.AddMinutes(25));
+        work.Performers[1].End.UtcOrNull.ShouldBe(Hour.AddMinutes(45));
+        work.Performers[2].Start.UtcOrNull.ShouldBe(Hour.AddHours(1));
+        work.Performers[2].End.Local.ShouldBeNull();
+        work.Performers.All(person => person.PeriodBeforeReset is null).ShouldBeTrue();
+        var errors = new PortalFlightValidation();
+        work.ToServiceChange(1, errors);
+        errors.HasErrorFor(work.Performers[1].Id).ShouldBeTrue();
+        errors.HasErrorFor(work.Performers[2].Id).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Invalid_or_incomplete_work_and_reversed_shifts_remain_available_for_correction()
+    {
+        var work = Service(null, Hour.AddMinutes(30));
+        var open = Performer(Guid.NewGuid(), Hour, null);
+        var reversed = Performer(Guid.NewGuid(), Hour.AddMinutes(45), Hour.AddMinutes(35));
+        work.Performers.AddRange([open, reversed]);
+
+        work.AdjustPerformerPeriods(editable: true);
+        open.End.Local.ShouldBeNull();
+        work.Start.SetUtc(Hour.AddHours(1));
+        work.AdjustPerformerPeriods(editable: true);
+        open.Start.UtcOrNull.ShouldBe(Hour);
+        open.End.Local.ShouldBeNull();
+        work.Start.SetUtc(Hour);
+        work.AdjustPerformerPeriods(editable: true);
+        reversed.Start.UtcOrNull.ShouldBe(Hour.AddMinutes(45));
+        reversed.End.UtcOrNull.ShouldBe(Hour.AddMinutes(35));
+        reversed.PeriodBeforeReset.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Shift_adjustment_keeps_the_exact_instant_across_a_repeated_station_hour()
+    {
+        var zone = StationTimeZone.FromId("America/Chicago");
+        var end = new DateTimeOffset(2026, 11, 1, 6, 30, 0, TimeSpan.Zero);
+        var work = new PortalWorkDraft(Guid.NewGuid(), false, zone, end.AddHours(-1), end);
+        var later = new PortalPerformerDraft(Guid.NewGuid(), zone, end.AddMinutes(-15), end.AddHours(1));
+        work.Performers.Add(later);
+        later.End.Local.ShouldBe(work.End.Local);
+        work.AdjustPerformerPeriods(editable: true);
+        later.End.UtcOrNull.ShouldBe(end);
+        later.End.HasChanged.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Performer_edits_never_fill_missing_boundaries_or_move_a_protected_time()
+    {
+        var shift = Performer(Guid.NewGuid(), Hour.AddMinutes(-10), Hour.AddMinutes(80));
+        var blank = Service(null, null);
+        var locked = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)) with { CanEdit = false }, Zone);
+        var endLocked = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)) with { CanSetEnd = false }, Zone);
+        foreach (var work in new[] { blank, locked, endLocked })
+        {
+            work.ExtendForPerformerEdit(shift, true, null, null);
+            work.ExtendForPerformerEdit(shift, false, null, null);
+        }
+        blank.Start.Local.ShouldBeNull();
+        blank.End.Local.ShouldBeNull();
+        locked.HasChanges().ShouldBeFalse();
+        endLocked.Start.UtcOrNull.ShouldBe(shift.Start.UtcOrNull);
+        endLocked.End.UtcOrNull.ShouldBe(Hour.AddHours(1));
+    }
+
+    [Fact]
+    public void Only_the_edited_boundary_of_a_valid_shift_can_extend_work()
+    {
+        var work = Service(Hour, Hour.AddHours(1));
+        var shift = Performer(Guid.NewGuid(), Hour.AddMinutes(-15), Hour.AddMinutes(90));
+        work.ExtendForPerformerEdit(shift, false, null, null);
+        work.Start.UtcOrNull.ShouldBe(Hour);
+        work.End.UtcOrNull.ShouldBe(Hour.AddMinutes(90));
+
+        shift.End.SetUtc(Hour.AddMinutes(-20));
+        work.ExtendForPerformerEdit(shift, true, null, null);
+        work.Start.UtcOrNull.ShouldBe(Hour);
+        shift.End.Confirm(null, null);
+        work.ExtendForPerformerEdit(shift, true, null, null);
+        work.Start.UtcOrNull.ShouldBe(Hour.AddMinutes(-15));
+        work.End.UtcOrNull.ShouldBe(Hour.AddMinutes(90));
+    }
+
+    [Fact]
     public void Task_duration_resources_must_fit_and_close_while_quantity_resources_need_no_period()
     {
         var task = new PortalWorkDraft(Guid.NewGuid(), true, Zone, Hour, Hour.AddHours(1));
@@ -217,7 +353,7 @@ public sealed class PortalWorkValidationTests
     private static PortalWorkDraft Service(DateTimeOffset? start, DateTimeOffset? end, Guid? serviceId = null) =>
         new(Guid.NewGuid(), false, Zone, start, end) { ServiceId = serviceId ?? ServiceId };
 
-    private static PortalFlightService RecordedService(DateTimeOffset start, DateTimeOffset end) =>
+    private static PortalFlightService RecordedService(DateTimeOffset start, DateTimeOffset? end) =>
         new(Guid.NewGuid(), ServiceId, "Service", start, end, null, null, [], [],
             true, true, true, true, null, null, Guid.NewGuid(), false);
 

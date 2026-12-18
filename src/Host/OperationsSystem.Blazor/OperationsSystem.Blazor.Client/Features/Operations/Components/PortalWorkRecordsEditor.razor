@@ -125,9 +125,9 @@
                             @CustomerReferenceField(record, edit)
                         }
                         <PortalOperationDateField Label="Start" Icon="schedule" Time="@record.Start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!edit)"
-                                                  Validation="@Validation" ValidationField="@Field(record.Id, "start")" Changed="@Changed" />
+                                                  Validation="@Validation" ValidationField="@Field(record.Id, "start")" Changed="@(() => WorkTimeChangedAsync(record, edit))" />
                         <PortalOperationDateField Label="End" Icon="schedule" Time="@record.End" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!end || locked && record.End.HasOriginal)"
-                                                  Validation="@Validation" ValidationField="@Field(record.Id, "end")" Changed="@Changed" />
+                                                  Validation="@Validation" ValidationField="@Field(record.Id, "end")" Changed="@(() => WorkTimeChangedAsync(record, edit))" />
                         <PortalOperationFormField Label="Performed by" Required="true" Icon="groups" Class="portal-work-full"
                                                   Validation="@Validation" Field="@Field(record.Id, "performers")">
                             <RadzenDropDown TValue="IEnumerable<Guid>" Data="@PerformerOptions(record)"
@@ -223,6 +223,7 @@
     [Parameter] public IReadOnlyList<PlannedServiceModel> MissingScheduledServices { get; set; } = [];
     [Parameter] public Guid? CurrentStaffMemberId { get; set; }
     [Parameter] public DateTimeOffset? ActualArrival { get; set; }
+    [Parameter] public (DateTimeOffset? Arrival, DateTimeOffset? Departure) WorkBounds { get; set; }
     [Parameter] public EventCallback ScheduledServicesDismissed { get; set; }
     [Parameter] public bool IsTask { get; set; }
     [Parameter] public bool CanAdd { get; set; }
@@ -281,6 +282,13 @@
     }
 
     private Task NotifyChangedAsync() => Changed.InvokeAsync();
+
+    private Task WorkTimeChangedAsync(PortalWorkDraft record, bool editable)
+    {
+        if (!ReadOnly)
+            record.AdjustPerformerPeriods(editable);
+        return NotifyChangedAsync();
+    }
 
     private string AddRecordLabel => IsTask ? "Add task" : "Add service";
 
@@ -382,7 +390,7 @@
                         periodNumber++;
                         var deleteLabel = $"Delete period {periodNumber} for {performerName}";
                         <div class="portal-work-entry-row portal-performer-period" @key="period.Id">
-                            @PeriodFields(period.Id, period.Start, period.End, edit, end)
+                            @PeriodFields(record, period, edit, end)
                             @if (edit)
                             {
                                 <div class="portal-work-entry-actions">
@@ -400,6 +408,21 @@
                                     }
                                 </div>
                             }
+                            @if (period.PeriodBeforeReset is { } previous)
+                            {
+                                var currentStart = period.Start.Local;
+                                var currentEnd = period.End.Local;
+                                var format = new[] { previous.Start, previous.End, currentStart, currentEnd }
+                                    .Any(time => time.HasValue && time.Value.Date != currentStart?.Date) ? "d MMM yyyy HH:mm" : "HH:mm";
+                                <div class="portal-shift-reset">
+                                    <DismissibleDialogMessage AlertStyle="AlertStyle.Warning" Title="@UiStrings.Flights.CheckAdjustedShift"
+                                                              CloseLabel="@UiStrings.Common.Close" OnDismiss="@(() => period.PeriodBeforeReset = null)">
+                                        <p>@UiStrings.Flights.ShiftOutsideWork</p>
+                                        <div>@UiStrings.Flights.ShiftBefore <bdi>@ShiftHours(previous.Start, previous.End, format)</bdi></div>
+                                        <div>@UiStrings.Flights.ShiftNow <bdi>@ShiftHours(currentStart, currentEnd, format)</bdi></div>
+                                    </DismissibleDialogMessage>
+                                </div>
+                            }
                             @if (IsTask)
                             {
                                 <PortalOperationFormField Label="Performer notes" Class="portal-work-full"
@@ -415,13 +438,30 @@
         }
     </text>;
 
-    private RenderFragment PeriodFields(Guid id, PortalOperationTime start, PortalOperationTime end, bool canEdit, bool canSetEnd) => @<text>
+    private static string ShiftHours(DateTime? from, DateTime? to, string format) =>
+        $"{from?.ToString(format) ?? "—"} – {to?.ToString(format) ?? UiStrings.Flights.ShiftActive}";
+
+    private RenderFragment PeriodFields(PortalWorkDraft record, PortalPerformerDraft period, bool canEdit, bool canSetEnd) => @<text>
         @{
-            var started = start.Local.HasValue;
-            var (status, tone) = WorkStatus(start.Local, IsCompletePeriod(start, end));
+            var (id, start, end) = (period.Id, period.Start, period.End);
+            var previousStart = start.Local;
+            var previousEnd = end.Local;
+            var started = previousStart.HasValue;
+            var (status, tone) = WorkStatus(previousStart, IsCompletePeriod(start, end));
+
+            Task PerformerTimeChangedAsync(bool editingStart)
+            {
+                if (editingStart ? start.Local != previousStart : end.Local != previousEnd)
+                {
+                    period.PeriodBeforeReset = null;
+                    if (canEdit)
+                        record.ExtendForPerformerEdit(period, editingStart, WorkBounds.Arrival, WorkBounds.Departure);
+                }
+                return NotifyChangedAsync();
+            }
         }
         <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!canEdit)"
-                                  Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@Changed">
+                                  Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@(() => PerformerTimeChangedAsync(editingStart: true))">
             <LabelContent>
                 @if (!started)
                 {
@@ -430,7 +470,7 @@
             </LabelContent>
         </PortalOperationDateField>
         <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
-                                  Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@Changed">
+                                  Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@(() => PerformerTimeChangedAsync(editingStart: false))">
             <LabelContent>
                 @if (started)
                 {
@@ -469,10 +509,11 @@
         record.Performers.RemoveAll(performer => performer.StaffMemberId is not { } id || !selected.Contains(id));
         var retained = SelectedPerformerIds(record).ToHashSet();
         var start = record.Start.UtcOrNull;
+        var end = record.End.UtcOrNull;
 
         foreach (var staff in Lookups.Staff.Where(staff => selected.Contains(staff.Id) && !retained.Contains(staff.Id)))
         {
-            var performer = new PortalPerformerDraft(Guid.NewGuid(), Zone, start)
+            var performer = new PortalPerformerDraft(Guid.NewGuid(), Zone, start, end)
             {
                 StaffMemberId = staff.Id,
                 DisplayName = staff.Label,

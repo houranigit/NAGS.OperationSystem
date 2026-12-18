@@ -251,6 +251,14 @@ public sealed class PortalFlightAccessTests
             first.Start.Local.ShouldBe(expected);
             first.End.Local.ShouldBeNull();
 
+            if (hasArrival)
+            {
+                var employeeStart = probe.DateFields.Single(field => field.Time == first.Start);
+                first.Start.SetUtc(ata.AddMinutes(-1));
+                await employeeStart.Changed.InvokeAsync();
+                work.Start.UtcOrNull.ShouldBe(ata);
+            }
+
             var editedStart = editor.Zone.ToLocalDateTime(ata.AddMinutes(15));
             work.Start.Local = editedStart;
             first.Start.Local = editedStart.AddMinutes(5);
@@ -259,6 +267,137 @@ public sealed class PortalFlightAccessTests
             var second = work.Performers.Single(row => row.StaffMemberId == colleague);
             second.Start.Local.ShouldBe(editedStart);
             second.End.Local.ShouldBeNull();
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Confirming_work_end_adjusts_only_its_performers_and_warns_for_a_replaced_shift(bool isTask)
+    {
+        var zone = StationTimeZone.FromId("Asia/Riyadh");
+        var start = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var end = start.AddHours(1);
+        var staff = Enumerable.Range(1, 5).Select(i => new PortalCatalogChoice(Guid.NewGuid(), $"Employee {i}")).ToArray();
+        PortalPerformerDraft Shift(int index, int from, int? to = null) =>
+            new(Guid.NewGuid(), zone, start.AddMinutes(from), to is { } minutes ? start.AddMinutes(minutes) : null)
+                { StaffMemberId = staff[index].Id };
+        var work = new PortalWorkDraft(Guid.NewGuid(), isTask, zone, start);
+        work.Performers.AddRange([Shift(0, 5), Shift(1, 10, 30), Shift(2, 15, 90), Shift(3, 75, 90)]);
+        var other = new PortalWorkDraft(Guid.NewGuid(), isTask, zone, start);
+        other.Performers.Add(Shift(0, 5));
+
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(Flight(false)), probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var editor = await renderer.RenderComponentAsync<PortalWorkRecordsEditor>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalWorkRecordsEditor.FlightId)] = Guid.NewGuid(),
+                    [nameof(PortalWorkRecordsEditor.Zone)] = zone,
+                    [nameof(PortalWorkRecordsEditor.IsTask)] = isTask,
+                    [nameof(PortalWorkRecordsEditor.Records)] = new List<PortalWorkDraft> { work, other },
+                    [nameof(PortalWorkRecordsEditor.Lookups)] = new PortalWorkLookups([], [], staff, [], [], [], [], false)
+                }));
+            var field = probe.DateFields.Single(item => item.Time == work.End);
+            field.Time.TryPaste("2026-12-01 14:00").ShouldBeTrue();
+            await field.Changed.InvokeAsync();
+
+            work.Performers[0].Start.UtcOrNull.ShouldBe(start.AddMinutes(5));
+            work.Performers[0].End.UtcOrNull.ShouldBe(end);
+            work.Performers[1].Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
+            work.Performers[1].End.UtcOrNull.ShouldBe(start.AddMinutes(30));
+            work.Performers[2].Start.UtcOrNull.ShouldBe(start.AddMinutes(15));
+            work.Performers[2].End.UtcOrNull.ShouldBe(end);
+            work.Performers[3].Start.UtcOrNull.ShouldBe(start);
+            work.Performers[3].End.UtcOrNull.ShouldBe(end);
+            other.Performers.Single().End.Local.ShouldBeNull();
+
+            const string warning = "Check the adjusted shift";
+            var html = editor.ToHtmlString();
+            html.ShouldContain(warning);
+            html.ShouldContain("14:15");
+            html.ShouldContain("14:30");
+            await probe.Messages.Single(message => message.Title == warning).OnDismiss.InvokeAsync();
+            editor.ToHtmlString().ShouldNotContain(warning);
+            work.Performers[3].Start.UtcOrNull.ShouldBe(start);
+            work.Performers[3].End.UtcOrNull.ShouldBe(end);
+
+            var picker = probe.MultiSelects.First(select => select.Placeholder == "Select staff");
+            await picker.ValueChanged.InvokeAsync(staff.Select(person => person.Id));
+            var added = work.Performers.Single(row => row.StaffMemberId == staff[4].Id);
+            added.Start.UtcOrNull.ShouldBe(start);
+            added.End.UtcOrNull.ShouldBe(end);
+            work.Performers[1].End.UtcOrNull.ShouldBe(start.AddMinutes(30));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Performer_edits_extend_only_the_matching_work_boundary_within_the_actuals(bool isTask)
+    {
+        var zone = StationTimeZone.FromId("Asia/Riyadh");
+        var start = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var end = start.AddHours(1);
+        var ata = start.AddMinutes(-15);
+        var atd = end.AddMinutes(30);
+        var work = new PortalWorkDraft(Guid.NewGuid(), isTask, zone, start, end);
+        var edited = new PortalPerformerDraft(Guid.NewGuid(), zone, start) { StaffMemberId = Guid.NewGuid() };
+        var other = new PortalPerformerDraft(Guid.NewGuid(), zone, start, end) { StaffMemberId = Guid.NewGuid() };
+        work.Performers.AddRange([edited, other]);
+        var open = new PortalWorkDraft(Guid.NewGuid(), isTask, zone, start);
+        var active = new PortalPerformerDraft(Guid.NewGuid(), zone, start) { StaffMemberId = Guid.NewGuid() };
+        open.Performers.Add(active);
+
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(Flight(false)), probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<PortalWorkRecordsEditor>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalWorkRecordsEditor.FlightId)] = Guid.NewGuid(),
+                    [nameof(PortalWorkRecordsEditor.Zone)] = zone,
+                    [nameof(PortalWorkRecordsEditor.IsTask)] = isTask,
+                    [nameof(PortalWorkRecordsEditor.ActualArrival)] = ata,
+                    [nameof(PortalWorkRecordsEditor.WorkBounds)] = ((DateTimeOffset?)ata, (DateTimeOffset?)atd),
+                    [nameof(PortalWorkRecordsEditor.Records)] = new List<PortalWorkDraft> { work, open },
+                    [nameof(PortalWorkRecordsEditor.Lookups)] = new PortalWorkLookups([], [], [], [], [], [], [], false)
+                }));
+            async Task EditAsync(PortalOperationTime time, string value)
+            {
+                var field = probe.DateFields.Single(item => item.Time == time);
+                field.Disabled.ShouldBeFalse();
+                field.Time.TryPaste($"2026-12-01 {value}").ShouldBeTrue();
+                await field.Changed.InvokeAsync();
+            }
+
+            await EditAsync(edited.Start, "12:45");
+            work.Start.UtcOrNull.ShouldBe(ata);
+            work.End.UtcOrNull.ShouldBe(end);
+            edited.End.Local.ShouldBeNull();
+            await EditAsync(edited.End, "14:30");
+            work.End.UtcOrNull.ShouldBe(atd);
+            other.Start.UtcOrNull.ShouldBe(start);
+            other.End.UtcOrNull.ShouldBe(end);
+
+            await EditAsync(edited.Start, "13:10");
+            await EditAsync(edited.End, "13:50");
+            work.Start.UtcOrNull.ShouldBe(ata);
+            work.End.UtcOrNull.ShouldBe(atd);
+            await EditAsync(edited.Start, "12:44");
+            await EditAsync(edited.End, "14:31");
+            work.Start.UtcOrNull.ShouldBe(ata);
+            work.End.UtcOrNull.ShouldBe(atd);
+
+            await EditAsync(active.End, "14:20");
+            open.End.Local.ShouldBeNull();
         });
     }
 
@@ -664,6 +803,8 @@ public sealed class PortalFlightAccessTests
         public ErrorState? Error { get; private set; }
         public List<RadzenButton> Buttons { get; } = [];
         public List<RadzenDropDown<IEnumerable<Guid>>> MultiSelects { get; } = [];
+        public List<PortalOperationDateField> DateFields { get; } = [];
+        public List<DismissibleDialogMessage> Messages { get; } = [];
         // RowAction registers with its menu and renders no markup until the popup opens.
         public List<RowAction> Actions { get; } = [];
 
@@ -682,6 +823,10 @@ public sealed class PortalFlightAccessTests
                 Buttons.Add(button);
             if (component is RadzenDropDown<IEnumerable<Guid>> select)
                 MultiSelects.Add(select);
+            if (component is PortalOperationDateField field)
+                DateFields.Add(field);
+            if (component is DismissibleDialogMessage message)
+                Messages.Add(message);
             return component;
         }
     }

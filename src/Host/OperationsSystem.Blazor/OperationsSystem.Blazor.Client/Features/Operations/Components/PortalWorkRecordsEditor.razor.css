@@ -344,6 +344,11 @@
     border-block-start: 1px solid var(--os-color-border);
 }
 
+.portal-shift-reset {
+    grid-column: 1 / -1;
+    font-variant-numeric: tabular-nums;
+}
+
 .portal-work-entry-actions {
     grid-column: -2;
     display: flex;

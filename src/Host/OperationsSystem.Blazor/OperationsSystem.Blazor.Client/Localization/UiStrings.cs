@@ -97,6 +97,11 @@ public static class UiStrings
             ? UiText.Get("Flights.AddScheduledService", "Add scheduled service")
             : UiText.Get("Flights.AddScheduledServices", "Add scheduled services");
         public static string DismissScheduledServices => UiText.Get("Flights.DismissScheduledServices", "Dismiss scheduled services notice");
+        public static string CheckAdjustedShift => UiText.Get("Flights.CheckAdjustedShift", "Check the adjusted shift");
+        public static string ShiftOutsideWork => UiText.Get("Flights.ShiftOutsideWork", "The previous shift was outside the work period.");
+        public static string ShiftBefore => UiText.Get("Flights.ShiftBefore", "Before");
+        public static string ShiftNow => UiText.Get("Flights.ShiftNow", "Now");
+        public static string ShiftActive => UiText.Get("Flights.ShiftActive", "Active");
         public static string UploadSignature => UiText.Get("Flights.UploadSignature", "Upload PNG signature");
         public static string ReplaceSignature => UiText.Get("Flights.ReplaceSignature", "Replace PNG signature");
         public static string DiscardSignature => UiText.Get("Flights.DiscardSignature", "Discard new signature");
