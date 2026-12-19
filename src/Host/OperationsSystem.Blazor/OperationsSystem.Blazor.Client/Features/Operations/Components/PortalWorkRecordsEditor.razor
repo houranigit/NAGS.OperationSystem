@@ -361,7 +361,7 @@
     }
 
     private RenderFragment CustomerReferenceField(PortalWorkDraft record, bool edit) => @<PortalOperationFormField
-        Label="Customer Ref #" Validation="@Validation" Field="@Field(record.Id, "reference")">
+        Label="Work Package Reference - TLB" Validation="@Validation" Field="@Field(record.Id, "reference")">
         <RadzenTextBox @bind-Value="record.Reference" @bind-Value:after="NotifyChangedAsync" Immediate="true" Disabled="@(!edit)"
                        aria-invalid="@Invalid(record.Id, "reference")" aria-describedby="@Description(record.Id, "reference")" />
     </PortalOperationFormField>;

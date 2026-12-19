@@ -106,7 +106,7 @@
                         @if (arrivalSource is not null || CanEditArrival)
                         {
                             <div class="portal-editor-grid">
-                                <PortalOperationDateField Label="Actual time of arrival" Icon="flight_land" Time="@arrivalTime" Required="true"
+                                <PortalOperationDateField Label="ATA" Icon="flight_land" Time="@arrivalTime" Required="true"
                                                           ConfirmOnOk="true" ScheduledUtc="@flight.ScheduledArrivalUtc"
                                                           Disabled="@(!CanEditArrivalFields)" Validation="@validation" ValidationField="@ArrivalTimeField"
                                                           Changed="@(() => ActualTimeChanged(arrival: true))" />
@@ -130,7 +130,7 @@
                                     <RadzenTextBox @bind-Value="tailNumber" @bind-Value:after="RefreshValidation" Immediate="true" Disabled="@(!CanEditArrivalFields)"
                                                    aria-required="true" aria-invalid="@validation.InvalidAttribute(TailField)" aria-describedby="@validation.DescriptionId(TailField)" />
                                 </PortalOperationFormField>
-                                <PortalOperationFormField Label="Customer work reference" Icon="description">
+                                <PortalOperationFormField Label="Work Package Reference - TLB" Icon="description">
                                     <RadzenTextBox @bind-Value="arrivalReference" @bind-Value:after="RefreshValidation" Immediate="true" Disabled="@(!CanEditArrivalFields)" />
                                 </PortalOperationFormField>
                                 <PortalOperationFormField Label="Arrival remarks" Required="@RequiresArrivalRemarks" Class="portal-editor-full"
@@ -223,7 +223,7 @@
                         {
                             <div class="portal-departure-form">
                                 <div class="portal-editor-grid portal-departure-fields">
-                                    <PortalOperationDateField Label="Actual time of departure" Icon="flight_takeoff" Time="@departureTime" Required="true"
+                                    <PortalOperationDateField Label="ATD" Icon="flight_takeoff" Time="@departureTime" Required="true"
                                                               ConfirmOnOk="true" ScheduledUtc="@flight.ScheduledDepartureUtc"
                                                               Disabled="@(!canEditDepartureFields)" Validation="@validation" ValidationField="@DepartureTimeField"
                                                               Changed="@(() => ActualTimeChanged(arrival: false))" />

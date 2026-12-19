@@ -322,7 +322,7 @@ public partial class PortalReturnToRampDialog
     private DateTimeOffset? ReadArrival()
     {
         validation.Step = ArrivalStep;
-        var arrived = arrivalTime.Read("RTR arrival time", validation, ArrivalTimeField, required: true);
+        var arrived = arrivalTime.Read("RTR ATA", validation, ArrivalTimeField, required: true);
         if (arrived is { } start && (occurrence is null || arrivalTime.HasChanged))
         {
             if (timeline.PreviousSequence is { } previous)
@@ -345,11 +345,11 @@ public partial class PortalReturnToRampDialog
     private PortalReturnToRampDepartureRequest? ReadDeparture(DateTimeOffset? arrived)
     {
         validation.Step = DepartureStep;
-        var departed = departureTime.Read("RTR departure time", validation, DepartureTimeField, required: RequiresDeparture);
+        var departed = departureTime.Read("RTR ATD", validation, DepartureTimeField, required: RequiresDeparture);
         if (AdministratorEntry && (departed.HasValue || RequiresDeparture) && (handledByStaffMemberId is null || handledByStaffMemberId == Guid.Empty))
             validation.Add(HandlerField, "Handling employee is required.");
         if (arrived > departed)
-            validation.Add(DepartureTimeField, "Return-to-ramp departure cannot be before arrival.");
+            validation.Add(DepartureTimeField, "RTR ATD cannot be before RTR ATA.");
         if (departed is { } departure && (occurrence is null || departureTime.HasChanged) &&
             timeline.NextSequence is { } next && timeline.NextArrival is { } nextArrival && departure >= nextArrival)
             validation.Add(DepartureTimeField, UiStrings.ReturnsToRamp.DepartureBeforeNextArrival(next));

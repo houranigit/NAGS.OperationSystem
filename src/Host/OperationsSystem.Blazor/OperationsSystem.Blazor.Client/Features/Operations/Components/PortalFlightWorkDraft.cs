@@ -306,7 +306,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         if (Performers.Count == 0)
             errors.Add(Field("performers"), $"{label} needs at least one performer.");
         if (Trim(Reference)?.Length > 200)
-            errors.Add(Field("reference"), $"{label} customer reference must be at most 200 characters.");
+            errors.Add(Field("reference"), $"Work Package Reference - TLB for {label} must be at most 200 characters.");
         if (Trim(Notes)?.Length > 2000)
             errors.Add(Field("notes"), $"{label} remarks must be at most 2,000 characters.");
         if (Attachments.Count > MaxAttachments)

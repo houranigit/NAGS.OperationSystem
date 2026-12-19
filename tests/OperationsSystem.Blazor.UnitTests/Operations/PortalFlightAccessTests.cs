@@ -239,7 +239,7 @@ public sealed class PortalFlightAccessTests
                     [nameof(PortalFlightWorkDialog.FlightId)] = details.Id,
                     [nameof(PortalFlightWorkDialog.InitialStep)] = arrival ? 0 : 4
                 }));
-            var field = probe.DateFields.Single(item => item.Label == (arrival ? "Actual time of arrival" : "Actual time of departure"));
+            var field = probe.DateFields.Single(item => item.Label == (arrival ? "ATA" : "ATD"));
             // Replay the plain HTML "Unlock to update" button before editing the rendered picker.
             var component = probe.WorkDialog.ShouldNotBeNull();
             var unlock = typeof(PortalFlightWorkDialog).GetField(arrival ? "unlockedArrivalId" : "unlockedDepartureId",
@@ -310,7 +310,7 @@ public sealed class PortalFlightAccessTests
                     [nameof(PortalReturnToRampDialog.Draft)] = draft
                 }));
             var layout = probe.WorkLayout.ShouldNotBeNull();
-            var arrival = probe.DateFields.Single(item => item.Label == "Actual time of arrival");
+            var arrival = probe.DateFields.Single(item => item.Label == "ATA");
             arrival.Time.SetUtc(start.AddMinutes(10));
             await arrival.Changed.InvokeAsync();
             await layout.StepChanged.InvokeAsync(2);
@@ -320,7 +320,7 @@ public sealed class PortalFlightAccessTests
             person.Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
 
             await layout.StepChanged.InvokeAsync(3);
-            var departure = probe.DateFields.Single(item => item.Label == "Actual time of departure");
+            var departure = probe.DateFields.Single(item => item.Label == "ATD");
             departure.Required.ShouldBeFalse();
             departure.Time.SetUtc(end.AddMinutes(-10));
             await departure.Changed.InvokeAsync();

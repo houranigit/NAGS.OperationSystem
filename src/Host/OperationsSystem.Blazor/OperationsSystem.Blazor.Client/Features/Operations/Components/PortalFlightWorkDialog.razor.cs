@@ -467,7 +467,7 @@ public partial class PortalFlightWorkDialog
             return null;
         }
 
-        var ata = arrivalTime.Read("Actual time of arrival", errors, ArrivalTimeField, required: true);
+        var ata = arrivalTime.Read("ATA", errors, ArrivalTimeField, required: true);
         if (ata is { } actual && flight?.ScheduledArrivalUtc is { } scheduled &&
             (actual - scheduled).Duration() > TimeSpan.FromHours(23))
             errors.Add(ArrivalTimeField, "ATA must be within 23 hours before or after STA.");
@@ -491,10 +491,10 @@ public partial class PortalFlightWorkDialog
             return null;
 
         errors.Step = DepartureStep;
-        var atd = departureTime.Read("Actual time of departure", errors, DepartureTimeField, required: true);
+        var atd = departureTime.Read("ATD", errors, DepartureTimeField, required: true);
         if (ArrivalFor(departureSource?.SubmittedByEmployee?.StaffMemberId ?? flight!.CurrentStaffMemberId) is { } ata &&
             atd is { } end && end < ata)
-            errors.Add(DepartureTimeField, "Actual departure cannot be before actual arrival.");
+            errors.Add(DepartureTimeField, "ATD cannot be before ATA.");
         if (atd is { } proposed && FirstReturnArrival() is { } firstArrival &&
             proposed >= firstArrival && proposed != departureSource?.Atd)
             errors.Add(DepartureTimeField, UiStrings.ReturnsToRamp.FlightDepartureBeforeFirstArrival);
