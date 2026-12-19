@@ -22,7 +22,8 @@
                 }
                 else if (CanCreateAdHocFlight)
                 {
-                    <RadzenButton Text="Create ad hoc flight" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenAdHocFlightAsync" />
+                    <RadzenButton Text="Create ad hoc flight" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenAdHocFlightAsync"
+                                  class="ofl-create-adhoc" aria-label="Create ad hoc flight" />
                 }
                 else if (!WorkOrdersOnly)
                 {
@@ -128,10 +129,13 @@
                     }
                     else
                     {
-                        @if (!DuplicateReview)
-                        {
-                            <p class="ofl-phone-result-count" aria-live="polite">@TotalLabel · @UiStrings.Flights.StationLocalTime</p>
-                        }
+                        <p class="ofl-phone-result-count" aria-live="polite" tabindex="-1" @ref="phoneResults">
+                            @TotalLabel
+                            @if (!DuplicateReview)
+                            {
+                                <span> · @UiStrings.Flights.StationLocalTime</span>
+                            }
+                        </p>
                         <ul class="ofl-phone-flight-list">
                             @foreach (var flight in items)
                             {
@@ -145,18 +149,20 @@
                                         {
                                             @FlightCheckbox(flight)
                                         }
-                                        <h2>@(flight.FlightNumber ?? UiStrings.Flights.NonFlight)</h2>
+                                        <h2>
+                                            @(flight.FlightNumber ?? UiStrings.Flights.NonFlight)
+                                            <span class="ofl-phone-station">@flight.StationIataCode</span>
+                                        </h2>
                                         @if (!WorkOrdersOnly || IsConflict(flight))
                                         {
                                             @FlightStatus(flight)
                                         }
                                         else if (!flight.IsAutoClosed)
                                         {
-                                            <FlightApprovalBadge Status="@flight.ApprovalStatus" Compact="true" />
+                                            <FlightApprovalBadge Status="@flight.ApprovalStatus" />
                                         }
                                     </div>
                                     <div class="ofl-phone-flight-meta">
-                                        <strong>@flight.StationIataCode</strong>
                                         @if (!string.IsNullOrWhiteSpace(flight.CustomerName))
                                         {
                                             <span>@flight.CustomerName</span>
@@ -215,11 +221,11 @@
                         <nav class="ofl-phone-pager" aria-label="@UiStrings.Flights.Pages">
                             <RadzenButton Text="@UiStrings.Flights.PreviousPage" ButtonStyle="ButtonStyle.Light"
                                           Disabled="@(isLoading || currentPage <= 1)"
-                                          Click="@(() => ChangePageAsync(Math.Min(currentPage - 1, PageCount)))" />
+                                          Click="@(() => ChangePhonePageAsync(Math.Min(currentPage - 1, PageCount)))" />
                             <span aria-live="polite">@(isLoading ? UiStrings.Common.Loading : UiStrings.Flights.PageOf(Math.Min(currentPage, PageCount), PageCount))</span>
                             <RadzenButton Text="@UiStrings.Flights.NextPage" ButtonStyle="ButtonStyle.Light"
                                           Disabled="@(isLoading || currentPage >= PageCount)"
-                                          Click="@(() => ChangePageAsync(currentPage + 1))" />
+                                          Click="@(() => ChangePhonePageAsync(currentPage + 1))" />
                         </nav>
                     }
                 </div>
@@ -471,6 +477,7 @@
     private enum WorkOrderStatus { All, NotApproved, Approved, AutoClosed, Unlocked, Conflict }
 
     private DataListCard<FlightListItem>? list;
+    private ElementReference phoneResults;
     private IReadOnlyList<FlightListItem> items = [];
     private Dictionary<Guid, DuplicateFlightMatch> duplicateMatches = [];
     private IReadOnlyList<DuplicateFlightStation>? duplicateStations;
@@ -550,16 +557,26 @@
 
     private static RenderFragment PhoneTime(string label, DateTimeOffset? timestamp, StationTimeZone zone) =>
         @<span>
+            <span>@label</span>
             @if (timestamp is { } time)
             {
-                <span>@label</span>
-                <time datetime="@time.ToString("O")">@zone.Format(time, "dd MMM HH:mm")</time>
+                var local = zone.ToLocalDateTime(time);
+                <time datetime="@time.ToString("O")">
+                    <strong>@local.ToString("HH:mm")</strong>
+                    <span>@local.ToString("dd MMM")</span>
+                </time>
             }
             else
             {
-                <span>@label —</span>
+                <span>—</span>
             }
         </span>;
+
+    private async Task ChangePhonePageAsync(int page)
+    {
+        await phoneResults.FocusAsync();
+        await ChangePageAsync(page);
+    }
 
     private Task ChangePageAsync(int page) => list?.GoToPageAsync(page - 1) ?? Task.CompletedTask;
 

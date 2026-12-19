@@ -434,3 +434,77 @@
         white-space: normal;
     }
 }
+
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .portal-section-heading ::deep > .portal-work-add-shortcut,
+    .portal-work-record-header ::deep .portal-work-delete {
+        inline-size: 2.75rem;
+        block-size: 2.75rem;
+        padding: 0;
+    }
+
+    .portal-work-record-header ::deep .portal-work-delete .rz-button-text {
+        display: none;
+    }
+
+    .portal-work-record-header ::deep .portal-work-delete .rzi {
+        margin: 0;
+    }
+
+    .portal-work-toggle {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .portal-work-status {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+
+    .portal-work-grid,
+    .portal-task-fields,
+    .portal-work-entry-row,
+    .portal-work-entry-row:has(> .portal-work-entry-actions) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .portal-task-type-options {
+        max-inline-size: none;
+    }
+
+    .portal-task-type-options > label {
+        min-block-size: 2.75rem;
+    }
+
+    .portal-work-entries {
+        padding-inline-start: 0;
+        border: 0;
+    }
+
+    .portal-work-entry-layout {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: var(--os-space-2);
+    }
+
+    .portal-work-entry-details,
+    .portal-performer-period:only-child {
+        display: contents;
+    }
+
+    .portal-performer-period,
+    .portal-performer-period ::deep .os-operation-field {
+        grid-column: 1 / -1;
+    }
+
+    .portal-work-entry-actions {
+        --portal-period-action-size: 2.75rem;
+        gap: var(--os-space-2);
+        margin-block-start: 0;
+    }
+
+    /* A single period shares the employee heading. Repeated shifts keep separate actions. */
+    .portal-performer-period:only-child > .portal-work-entry-actions {
+        grid-row: 1;
+    }
+}

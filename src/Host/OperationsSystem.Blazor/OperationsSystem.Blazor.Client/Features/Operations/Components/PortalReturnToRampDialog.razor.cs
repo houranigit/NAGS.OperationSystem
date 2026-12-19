@@ -385,6 +385,15 @@ public partial class PortalReturnToRampDialog
 
     private void CloseWithoutSaving() => DialogService.Close(false);
 
+    private Task CloseFromPhoneAsync()
+    {
+        if (!loading && flight is not null)
+            return CloseAsync();
+
+        CloseWithoutSaving();
+        return Task.CompletedTask;
+    }
+
     private async Task CloseAsync()
     {
         if (WorkFilesLoading())

@@ -173,3 +173,35 @@
         background: HighlightText;
     }
 }
+
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .notification-preferences {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--os-space-3);
+    }
+
+    .notification-preferences-row {
+        gap: var(--os-space-3);
+        padding-inline: var(--os-space-3);
+        touch-action: manipulation;
+    }
+
+    .notification-preferences-row + .notification-preferences-row::before {
+        inset-inline: var(--os-space-3);
+    }
+
+    .notification-preferences-group h2 {
+        margin-inline: var(--os-space-3);
+    }
+
+    .notification-preferences-copy strong {
+        font-size: var(--os-text-base);
+    }
+
+    .notification-preferences-copy > span,
+    .notification-preferences-feedback,
+    .notification-preferences-note {
+        font-size: .8125rem;
+    }
+}

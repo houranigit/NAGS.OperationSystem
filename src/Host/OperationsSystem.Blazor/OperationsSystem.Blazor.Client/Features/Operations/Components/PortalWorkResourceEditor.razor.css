@@ -107,3 +107,41 @@
         grid-column: auto;
     }
 }
+
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .portal-work-entries {
+        padding-inline-start: 0;
+        border: 0;
+    }
+
+    .portal-work-entry-layout {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: var(--os-space-2);
+        padding: var(--os-space-2);
+        background: var(--os-color-surface);
+        border: 1px solid var(--os-color-border);
+        border-radius: var(--os-radius-md);
+    }
+
+    /* Keep the remove button beside the resource name, clear of both timestamps. */
+    .portal-work-entry-details {
+        display: contents;
+    }
+
+    .portal-work-entry-actions {
+        --portal-period-action-size: 2.75rem;
+        grid-row: 1;
+        margin-block-start: 0;
+    }
+
+    .portal-work-entry-row ::deep .os-operation-field {
+        grid-column: 1 / -1;
+    }
+
+    .portal-work-entry-row ::deep .rz-numeric {
+        width: 100%;
+        min-block-size: 2.75rem;
+    }
+}

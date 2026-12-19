@@ -4,16 +4,18 @@
 <div class="portal-operations-editor @(PhoneHeaderContent is not null ? "portal-operations-editor--work-order" : null)" @ref="editor">
     @if (PhoneHeaderContent is not null)
     {
-        <header class="portal-editor-phone-header">@PhoneHeaderContent</header>
+        <header class="portal-editor-phone-header">
+            @PhoneHeaderContent
+            @if (ShowSteps)
+            {
+                <p class="portal-editor-phone-progress">@UiStrings.Flights.WorkOrderStep(CurrentStep + 1, StepLabels.Count)</p>
+            }
+        </header>
     }
     @if (ShowSteps)
     {
         @HeaderContent
         <div class="portal-editor-body" @ref="validationContainer">
-            @if (PhoneHeaderContent is not null)
-            {
-                <p class="portal-editor-phone-progress">@UiStrings.Flights.WorkOrderStep(CurrentStep + 1, StepLabels.Count)</p>
-            }
             <ol class="portal-stepper @(IsGuidedEntry && !AllowSkippingSteps && IndependentStep is null ? null : "portal-stepper--labeled")" aria-label="Flight operation steps">
                 @for (var i = 0; i < StepLabels.Count; i++)
                 {

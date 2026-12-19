@@ -590,6 +590,121 @@ a {
 
 @media (max-width: 700px) and (pointer: coarse),
        (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .os-row-actions-item,
+    .rz-dropdown-panel .rz-dropdown-item {
+        min-height: 2.75rem;
+    }
+
+    .rz-dropdown-panel .rz-dropdown-filter {
+        min-height: 2.75rem;
+        font-size: 1rem;
+    }
+
+    /* Keep the same grid data, actions and accessible headings in stacked phone rows. */
+    :is(.account-sessions-grid, .sa-page) .rz-grid-table,
+    :is(.account-sessions-grid, .sa-page) .rz-grid-table tbody {
+        display: block;
+        inline-size: 100%;
+    }
+
+    :is(.account-sessions-grid, .sa-page) .rz-grid-table thead {
+        position: absolute;
+        clip-path: inset(50%);
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+    }
+
+    :is(.account-sessions-grid, .sa-page) .rz-grid-table tr:is(.rz-data-row, .sa-staff-row-pending) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: center;
+        gap: var(--os-space-2);
+        padding: var(--os-space-3);
+        border-block-end: 1px solid var(--os-color-border);
+        background: var(--os-color-surface);
+    }
+
+    :is(.account-sessions-grid, .sa-page) .rz-grid-table tr:is(.rz-data-row, .sa-staff-row-pending) > td {
+        border: 0;
+        padding: 0;
+        min-inline-size: 0 !important;
+        inline-size: auto !important;
+        background: transparent !important;
+    }
+
+    :is(.account-sessions-grid, .sa-page) .rz-grid-table .rz-cell-data {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* Radzen moves open calendars under body, outside the originating form. */
+    .rz-datepicker-popup-container.rz-open {
+        --rz-datepicker-calendar-item-padding: 0.5rem 0.125rem;
+        --rz-datepicker-calendar-selected-background-color: var(--os-color-primary);
+        --rz-datepicker-calendar-selected-hover-background-color: var(--os-color-primary-strong);
+        --rz-datepicker-calendar-today-background-color: var(--os-color-primary-soft);
+        --rz-datepicker-calendar-today-color: var(--os-color-primary);
+        --rz-datepicker-month-dropdown-width: min(8rem, 36vw);
+        --rz-datepicker-year-dropdown-width: 4.5rem;
+        --rz-numeric-button-background-color: var(--os-color-primary-soft);
+        --rz-numeric-button-color: var(--os-color-primary);
+        --rz-numeric-button-width: 2rem;
+        --rz-numeric-button-height: 1.5rem;
+        --rz-numeric-button-offset: 2px;
+        position: fixed !important;
+        inset: 0 !important;
+        margin: auto;
+        box-sizing: border-box;
+        height: fit-content;
+        width: min(23rem, calc(100vw - 1rem)) !important;
+        max-height: calc(100dvh - 1rem);
+        overflow: auto;
+        overscroll-behavior: contain;
+        border-radius: var(--os-radius-lg);
+        background: var(--os-color-surface);
+        box-shadow: var(--os-shadow-lg), 0 0 0 100vmax rgb(15 23 42 / 24%);
+    }
+
+    .rz-datepicker-popup-container.rz-open :is(.rz-datepicker-inline, .rz-calendar, .rz-calendar-view) {
+        width: 100%;
+    }
+
+    .rz-datepicker-popup-container.rz-open .rz-calendar-view {
+        table-layout: fixed;
+    }
+
+    .rz-datepicker-popup-container.rz-open .rz-calendar-view th {
+        padding-inline: 0;
+    }
+
+    .rz-datepicker-popup-container.rz-open .rz-calendar-view td .rz-state-focused {
+        background: var(--os-color-primary);
+        color: var(--os-color-primary-contrast);
+    }
+
+    .rz-datepicker-popup-container.rz-open .rz-timepicker {
+        position: sticky;
+        bottom: 0;
+        background: var(--os-color-surface);
+    }
+
+    .rz-datepicker-popup-container.rz-open .rz-timepicker .rz-numeric {
+        width: 5.25rem;
+        height: 3.5rem;
+    }
+
+    .rz-datepicker-popup-container.rz-open .rz-numeric-input {
+        font-size: 1rem;
+        padding-inline-end: 2.5rem;
+    }
+
+    .rz-datepicker-popup-container.rz-open .rz-timepicker .rz-button-md {
+        min-height: 2.75rem;
+        background: var(--os-color-primary);
+        color: var(--os-color-primary-contrast);
+    }
+
     .rz-dialog-wrapper:has(> .rz-dialog > .portal-work-dialog-content > .portal-operations-editor--work-order) {
         top: var(--portal-work-viewport-top, 0);
         bottom: auto;

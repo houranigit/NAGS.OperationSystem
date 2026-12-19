@@ -43,11 +43,23 @@ export function observeViewport(editor) {
     clearViewport();
   }
 
+  // Next, validation and a new RTR can activate a tab beyond the visible strip.
+  function revealStep() {
+    const active = editor.querySelector('.portal-step button[aria-current="step"]');
+    if (!active || !phone.matches) return;
+    active.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  const stepChanges = new MutationObserver(revealStep);
+
   function updateMode() {
     if (!phone.matches) {
+      stepChanges.disconnect();
       stopListening();
     } else if (!listening) {
       listening = true;
+      stepChanges.observe(editor, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
+      revealStep();
       viewport.addEventListener("resize", schedule);
       viewport.addEventListener("scroll", schedule);
       schedule();
@@ -63,6 +75,7 @@ export function observeViewport(editor) {
     stopListening();
     phone.removeEventListener("change", updateMode);
     removal.disconnect();
+    stepChanges.disconnect();
   });
   updateMode();
 }

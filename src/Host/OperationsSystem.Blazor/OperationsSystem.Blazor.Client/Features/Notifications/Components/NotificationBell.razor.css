@@ -311,3 +311,16 @@
 .notification-tone--assignment { --notification-tone: #007aff; --notification-tone-soft: #eaf3ff; }
 .notification-tone--info { --notification-tone: #1689b9; --notification-tone-soft: #e9f7fc; }
 .notification-tone--invitation { --notification-tone: #248a3d; --notification-tone-soft: #e9f7ef; }
+
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .os-notification-bell__footer button,
+    .os-notification-bell__open {
+        min-block-size: 2.75rem;
+    }
+
+    .os-notification-bell__item {
+        gap: var(--os-space-2);
+        padding-inline: var(--os-space-2);
+    }
+}

@@ -477,6 +477,48 @@
        (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
     .os-list-page {
         --os-list-control-height: 2.75rem;
+        flex: none;
+        gap: var(--os-space-3);
+    }
+
+    /* The current tab already names the page. Keep the heading available to screen readers. */
+    .os-list-page:not(.ofl-review) ::deep .os-page-breadcrumb,
+    .os-list-page:not(.ofl-review) ::deep .os-page-header:not(:has(button)),
+    .os-list-page ::deep .ofl-create-adhoc .rz-button-text {
+        position: absolute;
+        overflow: hidden;
+        clip-path: inset(50%);
+        inline-size: 1px;
+        block-size: 1px;
+        min-block-size: 0;
+        white-space: nowrap;
+    }
+
+    .ofl-work-orders:has(.ofl-create-adhoc) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        align-content: start;
+        column-gap: var(--os-space-2);
+    }
+
+    .ofl-work-orders:has(.ofl-create-adhoc) ::deep .os-page-header {
+        grid-area: 1 / 2;
+    }
+
+    .ofl-work-orders ::deep .os-list-card {
+        grid-column: 1 / -1;
+    }
+
+    .ofl-work-orders ::deep .ofl-create-adhoc {
+        inline-size: var(--os-list-control-height);
+        border-radius: 50%;
+        padding: 0;
+    }
+
+    .ofl-work-orders ::deep .ofl-create-adhoc .rz-button-icon-left {
+        margin: 0;
+        font-size: 1.5rem;
     }
 
     .os-list-page ::deep .os-page-header {
@@ -497,26 +539,29 @@
 
     .ofl-phone-tabs {
         display: flex;
-        align-items: stretch;
-        gap: var(--os-space-4);
-        border-block-end: 1px solid var(--os-color-border);
+        gap: var(--os-space-1);
+        padding: 3px;
+        border-radius: var(--os-radius-lg);
+        background: var(--os-color-border);
     }
 
     .ofl-phone-tabs ::deep a {
         display: inline-flex;
+        flex: 1;
         align-items: center;
         justify-content: center;
         min-block-size: var(--os-list-control-height);
-        padding-inline: var(--os-space-2);
-        border-block-end: 2px solid transparent;
+        border-radius: calc(var(--os-radius-lg) - 3px);
         color: var(--os-color-text-muted);
-        font-weight: 600;
+        font-weight: 650;
         text-decoration: none;
+        text-align: center;
     }
 
     .ofl-phone-tabs ::deep a.active {
-        border-block-end-color: var(--os-color-primary);
+        background: var(--os-color-surface);
         color: var(--os-color-primary-strong);
+        box-shadow: 0 1px 4px rgb(15 23 42 / 12%);
     }
 
     .ofl-phone-tabs ::deep a:focus-visible {
@@ -551,6 +596,46 @@
         min-block-size: var(--os-list-control-height);
     }
 
+    .os-list-page ::deep .os-list-toolbar-toggles {
+        gap: var(--os-space-2);
+    }
+
+    .os-list-page ::deep .os-filter-toggle-chevron,
+    .os-list-page ::deep .os-list-toolbar-panels:not(:has(.is-expanded)) {
+        display: none;
+    }
+
+    .os-list-page ::deep .os-filter-toggle,
+    .os-list-page ::deep .os-search .rz-form-field-content {
+        border-radius: var(--os-radius-md);
+    }
+
+    .os-list-page ::deep .os-list-toolbar-filters:has(.os-list-toolbar-toggles > button:nth-child(2)) .os-search {
+        flex-basis: 7rem;
+    }
+
+    .os-list-page ::deep .os-list-toolbar-toggles button[aria-controls] {
+        min-width: var(--os-list-control-height);
+    }
+
+    .os-list-page ::deep .os-list-toolbar-toggles button[aria-controls] > span:not(.rzi) {
+        position: absolute;
+        clip-path: inset(50%);
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+    }
+
+    .os-list-page ::deep .os-filter .rz-dropdown,
+    .os-list-page ::deep .os-clear-filters {
+        min-block-size: var(--os-list-control-height);
+    }
+
+    .os-list-page ::deep .os-list-toolbar-panels .rz-dropdown .rz-placeholder,
+    .os-list-page ::deep .os-list-toolbar-panels input:not(:disabled)::placeholder {
+        color: var(--os-color-text-muted);
+    }
+
     .ofl-filters ::deep .ofl-date-filter input {
         min-block-size: var(--os-list-control-height);
         font-size: 1rem;
@@ -569,6 +654,9 @@
     }
 
     .ofl-phone-quick-filter ::deep .rz-selectbar-horizontal .rz-button {
+        min-width: 0;
+        white-space: normal;
+        padding-inline: var(--os-space-1);
         margin-inline-start: 0;
         border-radius: var(--os-radius-sm);
     }
@@ -607,62 +695,84 @@
 
     .ofl-phone-flight {
         display: grid;
-        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--os-space-2);
-        padding: var(--os-space-3);
+        padding: 0.875rem;
         border: 1px solid var(--os-color-border);
-        border-radius: var(--os-radius-md);
+        border-radius: var(--os-radius-lg);
         background: var(--os-color-surface);
+        box-shadow: 0 2px 4px rgb(15 23 42 / 3%);
     }
 
     .ofl-phone-flight-heading,
-    .ofl-phone-flight-meta,
-    .ofl-phone-flight-times {
+    .ofl-phone-flight-meta {
         display: flex;
         flex-wrap: wrap;
-        align-items: baseline;
+        align-items: center;
         gap: var(--os-space-1) var(--os-space-2);
-        min-width: 0;
-    }
-
-    .ofl-phone-flight-heading {
-        justify-content: space-between;
-    }
-
-    .ofl-phone-flight-heading h2 {
-        min-width: 0;
-        margin: 0;
-        color: var(--os-color-text);
-        font-size: var(--os-text-lg);
-        font-weight: 750;
         overflow-wrap: anywhere;
     }
 
-    .ofl-phone-flight-heading .ofl-flight-status {
+    .ofl-phone-flight-heading h2 {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--os-space-2);
+        min-width: 0;
+        margin: 0;
+        margin-inline-end: auto;
+        color: var(--os-color-text);
+        font-size: 1.125rem;
+        font-weight: 750;
+    }
+
+    .ofl-phone-station {
+        padding: 0.125rem 0.375rem;
+        border-radius: 0.375rem;
+        background: var(--os-color-surface-muted);
+        color: var(--os-color-text-muted);
+        font-size: 0.75rem;
+        letter-spacing: 0.03em;
+    }
+
+    .ofl-phone-flight-heading .ofl-flight-status,
+    .ofl-phone-flight-heading ::deep .os-pill {
         max-width: 100%;
         padding: var(--os-space-1) var(--os-space-2);
         border-radius: var(--os-radius-pill);
         font-size: var(--os-text-xs);
         font-weight: 650;
-        overflow-wrap: anywhere;
+        white-space: normal;
     }
 
-    .ofl-phone-flight-meta,
-    .ofl-phone-flight-times {
+    .ofl-phone-flight-meta {
+        margin-block-start: calc(-1 * var(--os-space-1));
         color: var(--os-color-text-muted);
         font-size: var(--os-text-sm);
-        overflow-wrap: anywhere;
+        justify-content: space-between;
     }
 
     .ofl-phone-flight-times {
-        column-gap: var(--os-space-3);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--os-space-2);
+        color: var(--os-color-text-muted);
+        font-size: var(--os-text-xs);
         font-variant-numeric: tabular-nums;
     }
 
-    .ofl-phone-flight-times > span {
-        display: inline-flex;
-        gap: var(--os-space-1);
+    .ofl-phone-flight-times > span,
+    .ofl-phone-flight-times time {
+        display: flex;
         align-items: baseline;
+        flex-wrap: wrap;
+        gap: var(--os-space-1);
+    }
+
+    .ofl-phone-flight-times strong {
+        color: var(--os-color-text);
+        font-size: 1rem;
+        font-weight: 650;
     }
 
     .ofl-phone-flight-actions,
@@ -677,12 +787,13 @@
         min-width: 0;
         min-block-size: var(--os-list-control-height);
         font-size: var(--os-text-sm);
+        border-radius: var(--os-radius-md);
         white-space: normal;
     }
 
     .ofl-phone-flight-actions ::deep .ofl-phone-primary.rz-variant-outlined {
-        border-color: var(--os-color-primary);
-        background: var(--os-color-surface);
+        border-color: var(--os-color-primary-soft-border);
+        background: var(--os-color-primary-soft);
         color: var(--os-color-primary-strong);
     }
 
@@ -692,6 +803,8 @@
 
     .ofl-phone-flight-actions ::deep .os-row-actions-trigger {
         flex: 0 0 auto;
+        border: 1px solid var(--os-color-border);
+        border-radius: var(--os-radius-md);
         min-inline-size: var(--os-list-control-height);
         min-block-size: var(--os-list-control-height);
         margin-inline-start: auto;

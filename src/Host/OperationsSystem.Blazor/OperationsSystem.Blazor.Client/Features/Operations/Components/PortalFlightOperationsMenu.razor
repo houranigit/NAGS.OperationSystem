@@ -11,7 +11,7 @@
         <RadzenButton Text="@(HasWorkOrder ? UiStrings.Flights.OpenWorkOrder : UiStrings.Flights.CreateWorkOrder)"
                       ButtonStyle="@(HasWorkOrder ? ButtonStyle.Light : ButtonStyle.Primary)"
                       Variant="@(HasWorkOrder ? Variant.Outlined : Variant.Filled)"
-                      class="ofl-phone-primary" Click="@OpenPrimaryAsync" IsBusy="@openingPrimary"
+                      Icon="@(HasWorkOrder ? "assignment" : "add")" class="ofl-phone-primary" Click="@OpenPrimaryAsync" IsBusy="@openingPrimary"
                       BusyText="@UiStrings.Common.Loading" />
     }
 }

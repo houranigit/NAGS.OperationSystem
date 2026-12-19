@@ -365,3 +365,108 @@
         flex-direction: column;
     }
 }
+
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .account-page,
+    .account-summary-card,
+    .account-security-grid,
+    .account-panel,
+    .account-mfa-setup,
+    .account-form-stack {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--os-space-3);
+    }
+
+    .account-summary-card,
+    .account-panel {
+        padding: var(--os-space-4);
+        overflow-wrap: anywhere;
+    }
+
+    .account-person {
+        align-items: center;
+        gap: var(--os-space-3);
+    }
+
+    /* Role and email are already visible alongside the avatar. */
+    .account-stat:not(:last-child) {
+        display: none;
+    }
+
+    .account-stat {
+        min-height: 0;
+        padding: var(--os-space-2) var(--os-space-3);
+    }
+
+    .account-stat-icon {
+        width: 1.75rem;
+        height: 1.75rem;
+    }
+
+    .account-stat div {
+        flex: 1;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+    }
+
+    .account-panel-head--split {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: var(--os-space-2);
+    }
+
+    .account-form-stack ::deep :is(.account-field, .account-control, input) {
+        min-inline-size: 0;
+        inline-size: 100%;
+    }
+
+    .account-form-stack ::deep input {
+        font-size: 1rem;
+        min-block-size: 2.75rem;
+        scroll-margin-block: var(--os-space-5);
+    }
+
+    .account-actions ::deep .rz-button,
+    .account-panel-head ::deep .rz-button {
+        inline-size: 100%;
+        min-block-size: 2.75rem;
+        block-size: auto;
+        white-space: normal;
+    }
+
+    .account-mfa-qr ::deep svg {
+        max-inline-size: 100%;
+        block-size: auto;
+    }
+
+    .account-panel--sessions ::deep .rz-grid-table tr:has(.account-session-device) {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .account-session-device {
+        flex-wrap: wrap;
+    }
+
+    .account-session-device div {
+        flex: 1 1 10rem;
+    }
+
+    .account-session-device strong {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .account-panel--sessions ::deep .rz-grid-table tr:has(.account-session-device) td:nth-child(-n+3) {
+        grid-column: 1 / -1;
+    }
+
+    .account-panel--sessions ::deep .rz-paginator {
+        flex-wrap: wrap;
+    }
+
+    .account-panel--sessions ::deep :is(.rz-paginator-element, .rz-button) {
+        min-block-size: 2.75rem;
+        min-inline-size: 2.75rem;
+    }
+}

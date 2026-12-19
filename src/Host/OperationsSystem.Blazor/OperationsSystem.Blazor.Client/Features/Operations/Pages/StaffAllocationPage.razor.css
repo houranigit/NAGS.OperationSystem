@@ -275,3 +275,40 @@
 .sa-reassign-status--error {
     color: var(--os-color-danger);
 }
+
+@media (max-width: 700px) and (pointer: coarse),
+       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .os-list-page.sa-page {
+        --os-list-control-height: 2.75rem;
+    }
+
+    .sa-page ::deep .os-list-grid {
+        min-block-size: 30rem;
+    }
+
+    .sa-page ::deep .rz-grid-table tr.sa-staff-row-pending {
+        background: var(--os-color-primary-soft);
+    }
+
+    .sa-page ::deep .rz-expanded-row-content:has(.sa-reassign),
+    .sa-page ::deep .rz-expanded-row-content:has(.sa-reassign) > td {
+        display: block;
+        width: 100%;
+    }
+
+    .sa-page ::deep td:has(.sa-staff-cell) {
+        order: -1;
+    }
+
+    .sa-staff-icon {
+        background: var(--os-color-primary-soft);
+    }
+
+    .sa-station-control ::deep .sa-station-select {
+        width: 100%;
+    }
+
+    .sa-page ::deep input.rz-textbox {
+        font-size: 1rem;
+    }
+}
