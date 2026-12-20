@@ -57,8 +57,8 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
             new(flight.Station.StationId, flight.Station.IataCode, flight.Station.Name),
             new(MasterData.Contracts.Seeding.WellKnownMasterDataIds.AdHocOperationType, "AdHoc"),
             FlightNumber.Create(null, "001", null).Value, ScheduledTime.Create(flight.Schedule.Sta, flight.Schedule.Std).Value,
-            adHocCreator, Now.AddHours(-1), Guid.NewGuid(), new string('A', 64)).Value;
-        adHoc.UpdateAdHocDetails(adHoc.Customer, FlightNumber.Create(null, "002", null).Value, adHoc.Schedule, adHocCreator, Now.AddHours(1)).IsSuccess.ShouldBeTrue();
+            aircraft, adHocCreator, Now.AddHours(-1), Guid.NewGuid(), new string('A', 64)).Value;
+        adHoc.UpdateAdHocDetails(adHoc.Customer, FlightNumber.Create(null, "002", null).Value, adHoc.Schedule, adHoc.AircraftType, adHocCreator, Now.AddHours(1)).IsSuccess.ShouldBeTrue();
         var planningOnly = FlightFor(planningCreator);
         foreach (var item in new[] { flight, canceled, adHoc, planningOnly })
             await PreRtrMigrationSeed.InsertFlightOwnerAsync(db, item, includesReturnToRampSequence: true);

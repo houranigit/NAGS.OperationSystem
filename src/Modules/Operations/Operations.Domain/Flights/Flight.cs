@@ -99,7 +99,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
 
     /// <summary>Creates a station-owned scratch flight without planned services or assignees.</summary>
     public static Result<Flight> CreateAdHoc(CustomerSnapshot customer, StationSnapshot station,
-        OperationTypeSnapshot operationType, FlightNumber? flightNumber, ScheduledTime schedule,
+        OperationTypeSnapshot operationType, FlightNumber? flightNumber, ScheduledTime schedule, AircraftTypeSnapshot? aircraftType,
         Guid createdByUserId, DateTimeOffset now, Guid id, string creationFingerprint, bool isFlight = true)
     {
         if (id == Guid.Empty || createdByUserId == Guid.Empty || string.IsNullOrWhiteSpace(creationFingerprint) || creationFingerprint.Length != 64)
@@ -109,10 +109,12 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         if (isFlight && (flightNumber?.ArrivalFlightNumber is null || schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
             schedule.Std is null || schedule.Std == DateTimeOffset.MinValue))
             return Error.Validation("Arrival flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
+        if (isFlight && (aircraftType is null || aircraftType.AircraftTypeId == Guid.Empty))
+            return Error.Validation("Aircraft type is required.", "Operations.Flight.AircraftTypeRequired");
         return new Flight
         {
             Id = id, IsFlight = isFlight, Customer = customer, Station = station, OperationType = operationType,
-            FlightNumber = flightNumber, Schedule = schedule, CreatedByUserId = createdByUserId,
+            FlightNumber = flightNumber, Schedule = schedule, AircraftType = aircraftType, CreatedByUserId = createdByUserId,
             CreatedAtUtc = now.ToUniversalTime(), AdHocCreationFingerprint = creationFingerprint
         };
     }
@@ -178,13 +180,14 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
 
     /// <summary>Collections must be loaded so another employee's work locks the same planning details.</summary>
     public Result UpdateAdHocDetails(CustomerSnapshot customer, FlightNumber? number, ScheduledTime schedule,
-        Guid userId, DateTimeOffset now)
+        AircraftTypeSnapshot? aircraftType, Guid userId, DateTimeOffset now)
     {
         var approval = EnsureApprovalAllowsEdit();
         if (approval.IsFailure) return approval;
         if (!IsAdHoc || CreatedByUserId != userId)
             return Error.Forbidden("Only its creator can change AdHoc flight details.", "Operations.AdHoc.DetailsReadOnly");
-        if (Customer == customer && FlightNumber == number && Schedule == schedule) return Result.Success();
+        if (Customer == customer && FlightNumber == number && Schedule == schedule && AircraftType == aircraftType)
+            return Result.Success();
         if (HasOperationalRecords())
             return Error.Conflict("Flight details are locked after operational work is saved.", "Operations.AdHoc.DetailsLocked");
         var identityChanged = number != FlightNumber || customer.CustomerId != Customer.CustomerId;
@@ -192,7 +195,13 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
             schedule.Std is null || schedule.Std == DateTimeOffset.MinValue))
             return Error.Validation("Arrival flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
-        Customer = customer; FlightNumber = number; Schedule = schedule; UpdatedAtUtc = now.ToUniversalTime();
+        if (IsFlight && AircraftType != aircraftType && (aircraftType is null || aircraftType.AircraftTypeId == Guid.Empty))
+            return Error.Validation("Aircraft type is required.", "Operations.Flight.AircraftTypeRequired");
+        Customer = customer;
+        FlightNumber = number;
+        Schedule = schedule;
+        AircraftType = aircraftType;
+        UpdatedAtUtc = now.ToUniversalTime();
         return Result.Success();
     }
 

@@ -4,6 +4,10 @@
     <string name="adhoc_select_customer">اختر العميل</string>
     <string name="adhoc_clear_customer">إلغاء اختيار العميل</string>
     <string name="adhoc_schedule">الجدول</string>
+    <string name="adhoc_aircraft_type">طراز الطائرة</string>
+    <string name="adhoc_scheduled_aircraft_type">طراز الطائرة المجدول</string>
+    <string name="adhoc_aircraft_required">اختر طراز الطائرة المجدول.</string>
+    <string name="adhoc_clear_aircraft">إلغاء اختيار طراز الطائرة المجدول</string>
     <string name="adhoc_scheduled_arrival">الوصول المجدول</string>
     <string name="adhoc_scheduled_departure">المغادرة المجدولة</string>
     <string name="adhoc_ground_duration">مدة التوقف المجدولة %1$s</string>

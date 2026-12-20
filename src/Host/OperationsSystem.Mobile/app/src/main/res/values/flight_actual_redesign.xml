@@ -4,6 +4,10 @@
     <string name="adhoc_select_customer">Select customer</string>
     <string name="adhoc_clear_customer">Clear customer</string>
     <string name="adhoc_schedule">Schedule</string>
+    <string name="adhoc_aircraft_type">Aircraft type</string>
+    <string name="adhoc_scheduled_aircraft_type">Scheduled aircraft type</string>
+    <string name="adhoc_aircraft_required">Select a scheduled aircraft type.</string>
+    <string name="adhoc_clear_aircraft">Clear scheduled aircraft type</string>
     <string name="adhoc_scheduled_arrival">Scheduled arrival</string>
     <string name="adhoc_scheduled_departure">Scheduled departure</string>
     <string name="adhoc_ground_duration">Scheduled ground time %1$s</string>

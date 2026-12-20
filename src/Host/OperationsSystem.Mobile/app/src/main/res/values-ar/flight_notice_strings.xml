@@ -47,6 +47,10 @@
     <string name="adhoc_creation_conflict_hint">قد تكون هذه الرحلة مسجّلة بالفعل. عملك محفوظ على هذا الجهاز. اطلب من المشرف مقارنة السجلين قبل المتابعة.</string>
     <string name="adhoc_review_numbers">راجع أرقام الرحلات</string>
     <string name="adhoc_review_numbers_hint">تحقق من رمز العميل وأدخل أرقام الرحلات بشكل منفصل. احفظ لاستئناف المزامنة.</string>
+    <string name="adhoc_review_aircraft">اختر نوع الطائرة المجدول</string>
+    <string name="adhoc_review_aircraft_hint">اختر نوع الطائرة المجدول في تفاصيل الرحلة ثم احفظ لاستئناف المزامنة.</string>
+    <string name="adhoc_review_numbers_aircraft">راجع أرقام الرحلات ونوع الطائرة</string>
+    <string name="adhoc_review_numbers_aircraft_hint">تحقق من رمز العميل وأدخل أرقام الرحلات بشكل منفصل واختر نوع الطائرة المجدول. احفظ لاستئناف المزامنة.</string>
     <string name="adhoc_code_format">استخدم حرفين أو رقمين كحد أقصى لرمز العميل (A–Z، 0–9).</string>
     <string name="adhoc_arrival_number_required">أدخل رقم رحلة الوصول.</string>
     <string name="adhoc_arrival_number_format">استخدم من رقم إلى 4 أرقام لرقم رحلة الوصول.</string>

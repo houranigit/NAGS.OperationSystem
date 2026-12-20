@@ -18,6 +18,7 @@ import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightCancellationPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
 import com.nags.operations.data.hasCreationConflict
+import com.nags.operations.data.requiresAircraftReview
 import com.nags.operations.data.requiresNumberReview
 import com.nags.operations.data.taskCalculationType
 import kotlinx.coroutines.flow.flowOf
@@ -78,8 +79,11 @@ internal fun rememberSavedChanges(viewModel: FlightsViewModel): Map<String, Save
     val adHoc by (viewModel.adHocRepository?.pending ?: flowOf(emptyList())).collectAsStateWithLifecycle(emptyList())
     val resources by viewModel.pendingFlightResources.collectAsStateWithLifecycle(emptyList())
     val reviewNumbers = stringResource(R.string.adhoc_review_numbers_hint)
+    val reviewAircraft = stringResource(R.string.adhoc_review_aircraft_hint)
+    val reviewBoth = stringResource(R.string.adhoc_review_numbers_aircraft_hint)
     val creationConflict = stringResource(R.string.adhoc_creation_conflict_hint)
-    return remember(arrivals, departures, cancellations, services, tasks, returns, adHoc, resources, reviewNumbers, creationConflict) {
+    return remember(arrivals, departures, cancellations, services, tasks, returns, adHoc, resources,
+        reviewNumbers, reviewAircraft, reviewBoth, creationConflict) {
         val selected = mutableMapOf<String, SavedChange>()
         fun select(id: String, raw: String, target: String, error: String?, revert: Boolean = false) {
             val status = when {
@@ -100,9 +104,12 @@ internal fun rememberSavedChanges(viewModel: FlightsViewModel): Map<String, Save
         occurrences.forEach { (row, _) -> select(row.flightId, row.status, "returns-to-ramp:" + row.occurrenceId, row.error) }
         cancellations.forEach { select(it.flightId, it.status, "cancellation", it.error, it.operation == "revert") }
         adHoc.forEach { row ->
+            val missingAircraft = row.requiresAircraftReview
             select(row.flightId, row.status, "adhoc", when {
                 row.hasCreationConflict -> creationConflict
+                row.requiresNumberReview && missingAircraft -> reviewBoth
                 row.requiresNumberReview -> reviewNumbers
+                missingAircraft -> reviewAircraft
                 else -> row.error
             })
         }

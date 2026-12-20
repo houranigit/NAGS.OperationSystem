@@ -14,6 +14,7 @@ public partial class AdHocFlightDetailsDialog
 
     private const string StationField = "ad-hoc-station";
     private const string CustomerField = "ad-hoc-customer";
+    private const string AircraftField = "ad-hoc-scheduled-aircraft";
     private const string ArrivalField = "ad-hoc-scheduled-arrival";
     private const string DepartureField = "ad-hoc-scheduled-departure";
     private const string LoadFailed = "Could not load the flight details form. Try again.";
@@ -25,12 +26,15 @@ public partial class AdHocFlightDetailsDialog
     private string? stationDisplay;
     private IReadOnlyList<StationOption> stations = [];
     private IReadOnlyList<CustomerOption> customers = [];
+    private IReadOnlyList<PortalCatalogChoice> aircraftTypes = [];
+    private bool aircraftLookupForbidden;
     private PortalOperationTime? arrivalTime;
     private PortalOperationTime? departureTime;
     private PortalFlightValidation validation = new();
     private AdHocFlightDetails? pendingRequest;
     private Guid? stationId;
     private Guid? customerId;
+    private Guid? aircraftTypeId;
     private FlightNumberInput numbers = new();
     private string? error;
     private DuplicateFlight? existingFlight;
@@ -42,6 +46,7 @@ public partial class AdHocFlightDetailsDialog
 
     private bool IsEditing => EditingFlight is not null;
     private bool CanChooseStation => !IsEditing && AdministratorEntry;
+    private bool AircraftRequired => isFlight && (!IsEditing || EditingFlight?.AircraftTypeId is not null);
     private bool HasForm => customers.Count > 0;
     private bool FieldsDisabled => saving || pendingRequest is not null;
     private string SubmitLabel => (IsEditing, pendingRequest is not null) switch
@@ -87,6 +92,7 @@ public partial class AdHocFlightDetailsDialog
                     ? flight.StationIata
                     : $"{flight.StationIata} · {flight.StationName}";
                 customerId = flight.CustomerId;
+                aircraftTypeId = flight.AircraftTypeId;
                 numbers = new(flight.CustomerCode, flight.ArrivalFlightNumber, flight.DepartureFlightNumber);
                 isFlight = flight.IsFlight;
             }
@@ -114,7 +120,11 @@ public partial class AdHocFlightDetailsDialog
             }
 
             loadingLookups = true;
-            customers = await MasterData.GetCustomerOptionsAsync(token);
+            var customerOptions = MasterData.GetCustomerOptionsAsync(token);
+            var aircraftOptions = LoadAircraftTypesAsync(token);
+            await Task.WhenAll(customerOptions, aircraftOptions);
+            customers = await customerOptions;
+            aircraftTypes = await aircraftOptions;
             if (customers.Count == 0)
             {
                 error = "No active customers are available.";
@@ -143,6 +153,22 @@ public partial class AdHocFlightDetailsDialog
         }
     }
 
+    private async Task<IReadOnlyList<PortalCatalogChoice>> LoadAircraftTypesAsync(CancellationToken token)
+    {
+        aircraftLookupForbidden = false;
+        try
+        {
+            var options = await MasterData.GetAircraftTypeOptionsAsync(token);
+            return options.Select(item => new PortalCatalogChoice(item.Id, $"{item.Manufacturer} · {item.Model}")).ToArray();
+        }
+        catch (ApiException ex) when (ex.IsForbidden)
+        {
+            // Non-flights and unchanged legacy details can still be saved.
+            aircraftLookupForbidden = true;
+            return [];
+        }
+    }
+
     private void ChangeStation()
     {
         if (stations.FirstOrDefault(station => station.Id == stationId) is { } selected)
@@ -161,8 +187,15 @@ public partial class AdHocFlightDetailsDialog
         validation.ClearField(nameof(numbers.CustomerCode));
     }
 
+    private void ChangeAircraftType()
+    {
+        ClearMessage();
+        validation.ClearField(AircraftField);
+    }
+
     private void ChangeFlightType()
     {
+        validation.ClearField(AircraftField);
         validation.ClearField(nameof(numbers.ArrivalFlightNumber));
         ClearScheduledTimeErrors();
     }
@@ -246,6 +279,8 @@ public partial class AdHocFlightDetailsDialog
             validation.Add(StationField, "Select a station.");
         if (customerId is null)
             validation.Add(CustomerField, "Select a customer.");
+        if (AircraftRequired && (aircraftTypeId is null || aircraftTypeId == Guid.Empty))
+            validation.Add(AircraftField, aircraftLookupForbidden ? UiStrings.Errors.ReferenceLookupsForbidden : UiStrings.Flights.SelectAircraftType);
         if (EditingFlight is not { } original || original.CustomerId != customerId ||
             !numbers.Matches(original.CustomerCode, original.ArrivalFlightNumber, original.DepartureFlightNumber))
         {
@@ -260,7 +295,8 @@ public partial class AdHocFlightDetailsDialog
 
         return validation.Count == 0
             ? new AdHocFlightDetails(customerId!.Value, numbers.CustomerCode, numbers.ArrivalFlightNumber, numbers.DepartureFlightNumber,
-                arrival, departure, isFlight)
+                arrival, departure, isFlight, AircraftTypeId: aircraftTypeId,
+                AircraftTypeChanged: IsEditing && EditingFlight?.AircraftTypeId != aircraftTypeId)
             : null;
     }
 

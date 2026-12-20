@@ -829,6 +829,9 @@
   <data name="Flights.Code" xml:space="preserve"><value>الرمز</value></data>
   <data name="Flights.Arrival" xml:space="preserve"><value>الوصول</value></data>
   <data name="Flights.Departure" xml:space="preserve"><value>المغادرة</value></data>
+  <data name="Flights.ScheduledAircraftType" xml:space="preserve"><value>نوع الطائرة المجدول</value></data>
+  <data name="Flights.SelectAircraftType" xml:space="preserve"><value>اختر نوع الطائرة</value></data>
+  <data name="Flights.AircraftTypesUnavailable" xml:space="preserve"><value>لا تتوفر أنواع طائرات</value></data>
   <data name="Flights.InvalidCustomerCode" xml:space="preserve"><value>استخدم خانتين على الأكثر لرمز العميل، من الأحرف الإنجليزية (A–Z) أو الأرقام (0–9).</value></data>
   <data name="Flights.ArrivalNumberRequired" xml:space="preserve"><value>رقم رحلة الوصول مطلوب.</value></data>
   <data name="Flights.InvalidArrivalNumber" xml:space="preserve"><value>أدخل من رقم واحد إلى ٤ أرقام لرحلة الوصول.</value></data>

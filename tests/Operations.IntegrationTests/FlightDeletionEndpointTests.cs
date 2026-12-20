@@ -467,7 +467,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var colleague = colleagueLogin.Client;
         using var creator = creatorLogin.Client;
         var id = Guid.NewGuid();
-        var input = AdHocDetails(refs.CustomerId);
+        var input = AdHocDetails(refs);
         using var first = await CreateMobileAdHocAsync(creator, id, input);
         first.StatusCode.ShouldBe(HttpStatusCode.OK);
         var detail = (await first.Content.ReadFromJsonAsync<FlightDetailDto>())!;

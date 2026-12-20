@@ -65,6 +65,9 @@ public static class UiStrings
         public static string Code => UiText.Get("Flights.Code", "Code");
         public static string Arrival => UiText.Get("Flights.Arrival", "Arrival");
         public static string Departure => UiText.Get("Flights.Departure", "Departure");
+        public static string ScheduledAircraftType => UiText.Get("Flights.ScheduledAircraftType", "Scheduled aircraft type");
+        public static string SelectAircraftType => UiText.Get("Flights.SelectAircraftType", "Select an aircraft type");
+        public static string AircraftTypesUnavailable => UiText.Get("Flights.AircraftTypesUnavailable", "No aircraft types available");
         public static string InvalidCustomerCode => UiText.Get("Flights.InvalidCustomerCode", "Use up to 2 letters (A–Z) or digits (0–9) for the customer code.");
         public static string ArrivalNumberRequired => UiText.Get("Flights.ArrivalNumberRequired", "Arrival flight number is required.");
         public static string InvalidArrivalNumber => UiText.Get("Flights.InvalidArrivalNumber", "Use 1–4 digits for the arrival flight number.");

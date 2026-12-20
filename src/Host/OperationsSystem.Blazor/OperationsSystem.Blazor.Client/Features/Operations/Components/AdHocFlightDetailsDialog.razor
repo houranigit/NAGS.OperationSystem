@@ -45,16 +45,29 @@
             </PortalOperationFormField>
             <FlightNumberFields Numbers="@numbers" IsFlight="@isFlight" Disabled="@FieldsDisabled" Validation="@validation"
                                 AllowUnnumberedEdit="@(EditingFlight is { IsFlight: true, ArrivalFlightNumber: null } && EditingFlight.CustomerId == customerId)" />
-            @if (arrivalTime is not null && departureTime is not null)
-            {
+        </div>
+        <PortalOperationFormField Label="@UiStrings.Flights.ScheduledAircraftType" Required="@AircraftRequired" Icon="flight"
+                                  Validation="@validation" Field="@AircraftField">
+            <RadzenDropDown TValue="Guid?" Data="@PortalWorkLookups.WithSaved(aircraftTypes, EditingFlight?.AircraftTypeId, EditingFlight?.AircraftTypeModel)"
+                            TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
+                            @bind-Value="aircraftTypeId" @bind-Value:after="ChangeAircraftType"
+                            AllowClear="@(!AircraftRequired)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                            Placeholder="@(aircraftTypes.Count == 0 ? UiStrings.Flights.AircraftTypesUnavailable : UiStrings.Flights.SelectAircraftType)"
+                            Disabled="@(FieldsDisabled || aircraftLookupForbidden || aircraftTypes.Count == 0 && aircraftTypeId is null)"
+                            aria-label="@UiStrings.Flights.ScheduledAircraftType" aria-required="@(AircraftRequired ? "true" : null)"
+                            aria-invalid="@validation.InvalidAttribute(AircraftField)" aria-describedby="@validation.DescriptionId(AircraftField)" />
+        </PortalOperationFormField>
+        @if (arrivalTime is not null && departureTime is not null)
+        {
+            <div class="ad-hoc-flight-fields">
                 <PortalOperationDateField Label="Scheduled arrival" Time="@arrivalTime" Icon="flight_land"
                                           Required="@isFlight" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
                                           Validation="@validation" ValidationField="@ArrivalField" />
                 <PortalOperationDateField Label="Scheduled departure" Time="@departureTime" Icon="flight_takeoff"
                                           Required="@isFlight" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
                                           Validation="@validation" ValidationField="@DepartureField" />
-            }
-        </div>
+            </div>
+        }
     }
 
     @if (error is not null)

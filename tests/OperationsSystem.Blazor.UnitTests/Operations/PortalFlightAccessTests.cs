@@ -111,6 +111,59 @@ public sealed class PortalFlightAccessTests
     }
 
     [Theory]
+    [InlineData(true, false, false, false, false)]
+    [InlineData(false, false, false, false, true)]
+    [InlineData(false, false, false, true, true)]
+    [InlineData(true, true, false, false, true)]
+    [InlineData(true, true, false, true, true)]
+    [InlineData(true, true, true, false, false)]
+    [InlineData(true, true, true, true, true)]
+    [InlineData(false, true, true, false, true)]
+    public async Task Ad_hoc_scheduled_aircraft_is_required_only_for_new_flights_and_flights_already_typed(
+        bool isFlight, bool editing, bool previouslyTyped, bool selectType, bool valid)
+    {
+        var customer = new CustomerOption(Guid.NewGuid(), "RJ", "Customer");
+        var saved = editing ? Flight(false) with
+        {
+            CustomerId = customer.Id, IsFlight = isFlight, IsAdHocFlight = true, CanEditFlightDetails = true,
+            AircraftTypeId = previouslyTyped ? Guid.NewGuid() : null
+        } : null;
+        await using var dialog = new AdHocFlightDetailsDialog();
+        ConfigureAdHoc(dialog, customer, "0123", isFlight, saved, null);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var selected = selectType ? Guid.NewGuid() : (Guid?)null;
+        typeof(AdHocFlightDetailsDialog).GetField("aircraftTypeId", flags)!.SetValue(dialog, selected);
+        var request = (AdHocFlightDetails?)typeof(AdHocFlightDetailsDialog).GetMethod("ReadRequest", flags)!.Invoke(dialog, null);
+
+        if (!valid)
+        {
+            request.ShouldBeNull();
+            var validation = (PortalFlightValidation)typeof(AdHocFlightDetailsDialog).GetField("validation", flags)!.GetValue(dialog)!;
+            validation.Messages.ShouldContain(UiStrings.Flights.SelectAircraftType);
+            return;
+        }
+
+        request.ShouldNotBeNull().AircraftTypeId.ShouldBe(selected);
+        request.AircraftTypeChanged.ShouldBe(editing && (previouslyTyped || selectType));
+    }
+
+    [Fact]
+    public async Task Ad_hoc_edits_show_a_saved_aircraft_model_even_after_it_leaves_the_catalog()
+    {
+        var saved = Flight(false) with
+        {
+            IsAdHocFlight = true, CanEditFlightDetails = true,
+            AircraftTypeId = Guid.NewGuid(), AircraftTypeModel = "A350"
+        };
+        var html = await RenderAsync<AdHocFlightDetailsDialog>(saved, new()
+        {
+            [nameof(AdHocFlightDetailsDialog.EditingFlight)] = saved
+        });
+        html.ShouldContain(UiStrings.Flights.ScheduledAircraftType);
+        html.ShouldContain("A350");
+    }
+
+    [Theory]
     [InlineData(null, null, null)]
     [InlineData("5Y", "0012", "0004")]
     [InlineData(null, "0012", null)]
@@ -121,6 +174,7 @@ public sealed class PortalFlightAccessTests
         var saved = Flight(false) with
         {
             IsAdHocFlight = true, CanEditFlightDetails = true, CustomerIataCode = "RJ",
+            AircraftTypeId = Guid.NewGuid(), AircraftTypeModel = "A350",
             FlightNumber = null, CustomerCode = code, ArrivalFlightNumber = arrival, DepartureFlightNumber = departure,
             ScheduledArrivalUtc = sta, ScheduledDepartureUtc = sta.AddHours(1)
         };
@@ -138,6 +192,8 @@ public sealed class PortalFlightAccessTests
         var request = (AdHocFlightDetails?)type.GetMethod("ReadRequest", flags)!.Invoke(dialog, null);
 
         request.ShouldNotBeNull().ScheduledArrivalUtc.ShouldBe(sta.AddMinutes(5));
+        request.AircraftTypeId.ShouldBe(saved.AircraftTypeId);
+        request.AircraftTypeChanged.ShouldBeFalse();
         request.CustomerCode.ShouldBe(code);
         request.ArrivalFlightNumber.ShouldBe(arrival);
         request.DepartureFlightNumber.ShouldBe(departure);
@@ -172,11 +228,14 @@ public sealed class PortalFlightAccessTests
         type.GetProperty("Operations", flags)!.SetValue(dialog, services.GetRequiredService<OperationsApiClient>());
         type.GetProperty(nameof(AdHocFlightDetailsDialog.AdministratorEntry))!.SetValue(dialog, admin);
         type.GetField("stationId", flags)!.SetValue(dialog, details.StationId);
+        var aircraftTypeId = Guid.NewGuid();
+        type.GetField("aircraftTypeId", flags)!.SetValue(dialog, aircraftTypeId);
 
         await Invoke("SaveAsync");
         await Invoke("SaveAsync");
         runtime.AdHocRequests.Count.ShouldBe(1);
         var first = runtime.AdHocRequests[0];
+        first.Request.GetProperty("aircraftTypeId").GetGuid().ShouldBe(aircraftTypeId);
         first.Request.GetProperty("customerCode").GetString().ShouldBe("SV");
         first.Request.GetProperty("arrivalFlightNumber").GetString().ShouldBe("0120");
         first.Request.GetProperty("departureFlightNumber").GetString().ShouldBe("0021");
@@ -186,6 +245,7 @@ public sealed class PortalFlightAccessTests
         await Invoke("ProceedAsync");
         var confirmed = runtime.AdHocRequests[1];
         confirmed.Path.ShouldBe(first.Path);
+        confirmed.Request.GetProperty("aircraftTypeId").GetGuid().ShouldBe(aircraftTypeId);
         confirmed.Request.GetProperty("arrivalWarningConfirmation").GetString().ShouldBe("nearby");
         type.GetMethod("ChangeCustomer", flags)!.Invoke(dialog, null);
         await Invoke("ProceedAsync");
@@ -213,6 +273,7 @@ public sealed class PortalFlightAccessTests
         type.GetProperty(nameof(AdHocFlightDetailsDialog.EditingFlight))!.SetValue(dialog, editing);
         type.GetField("customers", flags)!.SetValue(dialog, new[] { customer });
         type.GetField("customerId", flags)!.SetValue(dialog, customer.Id);
+        type.GetField("aircraftTypeId", flags)!.SetValue(dialog, editing is null && isFlight ? Guid.NewGuid() : editing?.AircraftTypeId);
         type.GetMethod("ChangeCustomer", flags)!.Invoke(dialog, null);
         var numbers = (FlightNumberInput)type.GetField("numbers", flags)!.GetValue(dialog)!;
         numbers.ArrivalFlightNumber = number;

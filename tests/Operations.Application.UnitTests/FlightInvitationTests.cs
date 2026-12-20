@@ -160,7 +160,7 @@ public sealed class FlightInvitationTests
                 new StationSnapshot(reader.StationId, "RUH", "Riyadh"),
                 new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "AdHoc"), FlightNumber.Create("AD", "100", null).Value,
                 ScheduledTime.Create(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1)).Value,
-                Guid.NewGuid(), DateTimeOffset.UtcNow, Guid.NewGuid(), new string('A', 64)).Value
+                new(Guid.NewGuid(), "Airbus", "A320"), Guid.NewGuid(), DateTimeOffset.UtcNow, Guid.NewGuid(), new string('A', 64)).Value
             : FlightFor(reader.StationId, [Snapshot(original)]);
         db.Flights.Add(flight);
         // Preserve a legacy imported roster without using the current scheduling path to assign it.

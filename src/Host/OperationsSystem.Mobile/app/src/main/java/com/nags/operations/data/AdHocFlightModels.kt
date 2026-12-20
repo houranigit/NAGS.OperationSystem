@@ -51,6 +51,19 @@ internal val AdHocFlightPendingEntity.duplicateFlight: DuplicateFlight?
 internal val AdHocFlightPendingEntity.requiresNumberReview: Boolean
     get() = status != "acknowledged" && "\"flightNumber\"" in inputJson
 
+/** Older unsent creates need a selection. Resolve an uncertain upload first using its frozen request. */
+internal val AdHocFlightPendingEntity.requiresAircraftReview: Boolean
+    get() {
+        if (status == "acknowledged" || materializedDetailJson != null || hasCreationConflict ||
+            (attemptInputJson != null && !attemptRejected && !requiresNumberReview)) return false
+        val input = runCatching { Json.parseToJsonElement(inputJson).jsonObject }.getOrNull() ?: return false
+        return (input["isFlight"] as? JsonPrimitive)?.content != "false" &&
+            !validArrivalId((input["aircraftTypeId"] as? JsonPrimitive)?.content)
+    }
+
+internal val AdHocFlightPendingEntity.requiresPlanningReview: Boolean
+    get() = requiresNumberReview || requiresAircraftReview
+
 // Keep the stable server code on the queue row. A conflict does not prove the prior upload failed.
 internal const val ADHOC_ID_CONFLICT = "Operations.AdHoc.IdConflict"
 internal val AdHocFlightPendingEntity.hasCreationConflict: Boolean
@@ -82,11 +95,19 @@ data class AdHocFlightInput(
     val scheduledDepartureUtc: String? = null,
     val isFlight: Boolean = true,
     val arrivalWarningConfirmation: String? = null,
+    val aircraftTypeId: String? = null,
+    val aircraftTypeChanged: Boolean = false,
 ) {
     val flightNumber: String? get() = formatFlightNumber(customerCode, arrivalFlightNumber, departureFlightNumber)
 
-    // Confirmation travels with a queued request, but is never part of the flight's identity.
-    internal fun planningOnly() = copy(arrivalWarningConfirmation = null)
+    // Confirmation and the explicit clear flag travel with a request, not the flight identity.
+    internal fun planningOnly() = copy(arrivalWarningConfirmation = null, aircraftTypeChanged = false)
+
+    internal fun requiresAircraft(flight: FlightDetail?) = isFlight &&
+        (flight == null || flight.rowVersion == LOCAL_ADHOC_VERSION || flight.aircraftTypeId != null)
+
+    internal fun invalidAircraft(flight: FlightDetail?) =
+        if (aircraftTypeId == null) requiresAircraft(flight) else !validArrivalId(aircraftTypeId)
 
     fun normalized() = copy(
         customerCode = customerCode?.uppercase(Locale.ROOT)?.takeIf(String::isNotEmpty),
@@ -109,13 +130,14 @@ data class AdHocFlightInput(
         }
     }
 
-    fun validationMessage(flight: FlightDetail? = null): String? {
-        val numberError = flightNumberError(flight)
+    fun validationMessage(flight: FlightDetail? = null, reviewedNumbers: Boolean = false): String? {
+        val numberError = flightNumberError(flight.takeUnless { reviewedNumbers })
         val arrival = scheduledArrivalUtc?.let { runCatching { parseFlightInstant(it) }.getOrNull() }
         val departure = scheduledDepartureUtc?.let { runCatching { parseFlightInstant(it) }.getOrNull() }
         return when {
             !validArrivalId(customerId) -> "Select a customer."
             numberError != null -> numberError.message
+            invalidAircraft(flight) -> "Select a scheduled aircraft type."
             (isFlight || scheduledArrivalUtc != null) && arrival == null -> "Choose a valid scheduled arrival."
             (isFlight || scheduledDepartureUtc != null) && departure == null -> "Choose a valid scheduled departure."
             arrival != null && departure != null && departure < arrival -> "Scheduled departure cannot be before scheduled arrival."
@@ -130,7 +152,7 @@ data class AdHocFlightInput(
 
 internal fun FlightDetail.adHocPlanningInput() =
     AdHocFlightInput(customerId, customerCode, arrivalFlightNumber, departureFlightNumber,
-        scheduledArrivalUtc, scheduledDepartureUtc, isFlight).normalized()
+        scheduledArrivalUtc, scheduledDepartureUtc, isFlight, aircraftTypeId = aircraftTypeId).normalized()
 
 /** Explicit Operations grants for a new flight; never inferred from another flight's assignment. */
 @Serializable

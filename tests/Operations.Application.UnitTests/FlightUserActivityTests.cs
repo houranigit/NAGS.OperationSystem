@@ -166,7 +166,7 @@ public sealed class FlightUserActivityTests
             schedule ??= ScheduledTime.Create(Now.AddHours(-1), Now.AddHours(1)).Value;
             return adHoc ? global::Operations.Domain.Flights.Flight.CreateAdHoc(customer, station,
                 new(WellKnownMasterDataIds.AdHocOperationType, "AdHoc"), FlightNumber.Create("SV", number, null).Value, schedule,
-                Creator, Now, id ?? Guid.NewGuid(), new string('A', 64)).Value :
+                new(Guid.NewGuid(), "Airbus", "A320"), Creator, Now, id ?? Guid.NewGuid(), new string('A', 64)).Value :
                 global::Operations.Domain.Flights.Flight.ScheduleNew(customer, station, new(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV", number, null).Value,
                     schedule, null, [new(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : Guid.NewGuid(), "Service")],
                     assigned ? [new(Actor.StaffMemberId, "Assigned", "E1")] : [], Creator, Now, id).Value;

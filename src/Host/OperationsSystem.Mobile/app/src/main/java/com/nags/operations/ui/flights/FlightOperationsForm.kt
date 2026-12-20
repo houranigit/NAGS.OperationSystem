@@ -430,7 +430,7 @@ internal fun FlightOperationsForm(
         queuedDepartureBaseline = null
     }
     // Refresh untouched arrival fields while retaining edits in every other section.
-    LaunchedEffect(arrival, flight.rowVersion, pending?.changeId, pending?.inputJson, pending?.rowVersion) {
+    LaunchedEffect(arrival, flight.rowVersion, flight.aircraftTypeId, pending?.changeId, pending?.inputJson, pending?.rowVersion) {
         if (pendingInput != null && reviewedChangeId != pending?.changeId) {
             queuedBaseline = pendingInput.withoutAcknowledgement().copy(targetSubmissionId = null).let { Json.encodeToString(it) }
             arrivalVersion = pending?.rowVersion.orEmpty()

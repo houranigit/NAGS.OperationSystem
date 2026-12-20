@@ -31,13 +31,119 @@ public sealed class MobileAdHocFlightTests
         saved.IsAdHocFlight.ShouldBeTrue();
         saved.Id.ShouldBe(id); saved.FlightNumber.ShouldBe("5Y 001"); saved.CustomerIataCode.ShouldBe("SV");
         saved.StationId.ShouldBe(f.Owner.StationId); saved.OperationTypeId.ShouldBe(WellKnownMasterDataIds.AdHocOperationType);
-        saved.PlannedServices.ShouldBeEmpty(); saved.AssignedEmployees.ShouldBeEmpty(); saved.AircraftTypeId.ShouldBeNull();
+        saved.PlannedServices.ShouldBeEmpty(); saved.AssignedEmployees.ShouldBeEmpty();
+        saved.AircraftTypeId.ShouldBe(input.AircraftTypeId); saved.AircraftTypeModel.ShouldBe("A350");
         saved.ArrivalSubmissions!.ShouldBeEmpty(); saved.Services!.ShouldBeEmpty(); saved.Tasks!.ShouldBeEmpty();
         saved.ScheduledArrivalUtc.ShouldBe(Now); saved.ScheduledArrivalUtc!.Value.Offset.ShouldBe(TimeSpan.Zero);
         saved.CreatedByUserId.ShouldBe(f.Owner.UserId); saved.CreatedByDisplayName.ShouldBe("Creator account");
         saved.CreatedAtUtc.ShouldBe(Now); saved.UpdatedAtUtc.ShouldBeNull(); saved.CanEditFlightDetails.ShouldBeTrue();
         f.Writes.SaveCalls.ShouldBe(1);
         var flight = await f.ReadAsync(id); flight.AdHocCreationFingerprint.ShouldNotBeNull().Length.ShouldBe(64);
+    }
+
+    [Theory]
+    [InlineData("missing", "Operations.Flight.AircraftTypeRequired")]
+    [InlineData("empty", "Operations.Flight.AircraftTypeRequired")]
+    [InlineData("unknown", "Operations.Ref.AircraftTypeNotFound")]
+    [InlineData("inactive", "Operations.Ref.AircraftTypeInactive")]
+    public async Task Invalid_scheduled_aircraft_is_rejected_on_creation_and_replacement(string reason, string code)
+    {
+        await using var f = new Fixture();
+        var id = Guid.NewGuid();
+        Guid? aircraftId = reason switch { "missing" => null, "empty" => Guid.Empty, _ => Guid.NewGuid() };
+        if (reason == "inactive")
+            f.Reader.AircraftTypes[aircraftId!.Value] = new(aircraftId.Value, "Airbus", "A320", false);
+        var invalid = f.Input with { AircraftTypeId = aircraftId, AircraftTypeChanged = true };
+
+        (await f.CreateAsync(id, invalid)).Error.Code.ShouldBe(code);
+        var created = await f.CreateAsync(id);
+        (await f.UpdateAsync(id, invalid, created.Value.RowVersion)).Error.Code.ShouldBe(code);
+        (await f.ReadAsync(id)).AircraftType!.AircraftTypeId.ShouldBe(f.Input.AircraftTypeId!.Value);
+        f.Writes.SaveCalls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Aircraft_only_edits_obey_concurrency_work_locks_and_original_creation_receipts()
+    {
+        await using var f = new Fixture();
+        var id = Guid.NewGuid();
+        var created = (await f.CreateAsync(id)).Value;
+        var replacement = Guid.NewGuid();
+        f.Reader.AircraftTypes[replacement] = new(replacement, "Boeing", "787", true);
+        var changed = f.Input with { AircraftTypeId = replacement };
+
+        var edited = (await f.UpdateAsync(id, changed, created.RowVersion)).Value;
+        edited.AircraftTypeId.ShouldBe(replacement);
+        edited.AircraftTypeModel.ShouldBe("787");
+        (await f.UpdateAsync(id, f.Input, created.RowVersion)).Error.Code.ShouldBe("General.ConcurrencyConflict");
+        (await f.CreateAsync(id, changed)).Error.Code.ShouldBe("Operations.AdHoc.IdConflict");
+        await f.SeedWorkAsync(id, "arrival");
+
+        var originalRetry = (await f.CreateAsync(id)).Value;
+        originalRetry.AircraftTypeId.ShouldBe(replacement);
+        originalRetry.ArrivalSubmissions!.ShouldHaveSingleItem().AircraftTypeModel.ShouldBe("A320");
+        (await f.UpdateAsync(id, changed, created.RowVersion)).IsSuccess.ShouldBeTrue();
+        (await f.UpdateAsync(id, f.Input, originalRetry.RowVersion)).Error.Code.ShouldBe("Operations.AdHoc.DetailsLocked");
+        f.Writes.SaveCalls.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Missing_type_on_older_clients_preserves_saved_snapshot_even_after_catalog_deactivation()
+    {
+        await using var f = new Fixture();
+        var id = Guid.NewGuid();
+        var created = (await f.CreateAsync(id)).Value;
+        f.Reader.AircraftTypes.Clear();
+        var olderClient = f.Input with { AircraftTypeId = null, ScheduledDepartureUtc = Now.AddHours(2) };
+
+        var changed = (await f.UpdateAsync(id, olderClient, created.RowVersion)).Value;
+        changed.AircraftTypeId.ShouldBe(created.AircraftTypeId);
+        changed.AircraftTypeModel.ShouldBe("A350");
+        changed.ScheduledDepartureUtc.ShouldBe(olderClient.ScheduledDepartureUtc);
+        (await f.UpdateAsync(id, olderClient, created.RowVersion)).IsSuccess.ShouldBeTrue();
+        f.Writes.SaveCalls.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Non_flight_may_omit_select_and_explicitly_clear_scheduled_aircraft()
+    {
+        await using var f = new Fixture();
+        var id = Guid.NewGuid();
+        var input = f.Input with { IsFlight = false, AircraftTypeId = null, ArrivalFlightNumber = null };
+        var created = (await f.CreateAsync(id, input)).Value;
+        created.AircraftTypeId.ShouldBeNull();
+
+        var assigned = (await f.UpdateAsync(id, input with { AircraftTypeId = f.Input.AircraftTypeId }, created.RowVersion)).Value;
+        assigned.AircraftTypeModel.ShouldBe("A350");
+        var cleared = await f.UpdateAsync(id, input with { AircraftTypeChanged = true }, assigned.RowVersion);
+        cleared.Value.AircraftTypeId.ShouldBeNull();
+        (await f.ReadAsync(id)).AircraftType.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Untyped_flight_retains_its_pre_aircraft_creation_receipt_and_can_be_corrected()
+    {
+        await using var f = new Fixture();
+        var id = Guid.NewGuid();
+        var created = (await f.CreateAsync(id)).Value;
+        var original = f.Input with { AircraftTypeId = null };
+        // Simulate a stored receipt from the prior API, when no aircraft ID was sent.
+        object?[] fields = [f.Owner.StationId, original.CustomerId, original.CustomerCode, original.ArrivalFlightNumber,
+            original.DepartureFlightNumber, original.ScheduledArrivalUtc, original.ScheduledDepartureUtc, original.IsFlight];
+        var historical = await f.ReadAsync(id);
+        f.Db.Entry(historical).Reference(item => item.AircraftType).CurrentValue = null;
+        f.Db.Entry(historical).Property(item => item.AdHocCreationFingerprint).CurrentValue = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(fields)));
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+
+        (await f.CreateAsync(id, original)).Value.AircraftTypeId.ShouldBeNull();
+        var corrected = original with { ScheduledDepartureUtc = Now.AddHours(2) };
+        var edited = (await f.UpdateAsync(id, corrected, created.RowVersion)).Value;
+        edited.AircraftTypeId.ShouldBeNull();
+        var withType = corrected with { AircraftTypeId = f.Input.AircraftTypeId };
+        (await f.UpdateAsync(id, withType, edited.RowVersion)).Value.AircraftTypeId.ShouldBe(withType.AircraftTypeId);
+        (await f.CreateAsync(id, original)).Value.AircraftTypeId.ShouldBe(withType.AircraftTypeId);
     }
 
     [Theory]
@@ -231,13 +337,16 @@ public sealed class MobileAdHocFlightTests
         public MobileFlightScopeContext Owner { get; }
         public Clock Clock { get; } = new();
         public WorkUserNames Names { get; } = new();
-        public SaveMobileAdHocFlightDetailsRequest Input { get; } = new(Guid.NewGuid(), "XY", "101", null, Now, Now.AddHours(1));
+        public SaveMobileAdHocFlightDetailsRequest Input { get; }
 
         public Fixture()
         {
             Writes = new(Db); Owner = new(Reader.StationId, Guid.NewGuid(), Guid.NewGuid(), Now);
             Reader.StaffMembers[Owner.StaffMemberId] = new(Owner.StaffMemberId, "Creator employee", "E1", Reader.StationId, Owner.UserId, true);
             Names.Values[Owner.UserId] = "Creator account";
+            var aircraftId = Guid.NewGuid();
+            Reader.AircraftTypes[aircraftId] = new(aircraftId, "Airbus", "A350", true);
+            Input = new(Guid.NewGuid(), "XY", "101", null, Now, Now.AddHours(1), AircraftTypeId: aircraftId);
         }
 
         public Task<Result<FlightDetailDto>> CreateAsync(Guid id, SaveMobileAdHocFlightDetailsRequest? input = null, MobileFlightScopeContext? actor = null) =>

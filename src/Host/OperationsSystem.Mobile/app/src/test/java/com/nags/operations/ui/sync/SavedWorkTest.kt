@@ -195,6 +195,39 @@ class SavedWorkTest {
     }
 
     @Test
+    fun missingScheduledAircraftPromptsForCorrectionBeforeRetryingAnUnsentFlight() {
+        val payload = Json.encodeToString(AdHocFlightInput("customer", customerCode = "AZ", arrivalFlightNumber = "0123"))
+        val draft = AdHocFlightPendingEntity(
+            ownerSubject = "employee", flightId = "flight", stationId = "station",
+            inputJson = payload, localDetailJson = "{}", operationsBaseVersion = "1", savedAtUtc = start,
+        )
+        val warning = DuplicateFlight("Nearby arrival", arrivalWarningConfirmation = "confirmation")
+        val rejected = draft.copy(status = "conflict", error = Json.encodeToString(warning),
+            attemptInputJson = payload, attemptRejected = true)
+        for (row in listOf(draft.savedWork(), rejected.savedWork())) {
+            assertEquals("AZ 0123", row.number)
+            assertTrue(row.needsReview)
+            assertTrue(row.canReview)
+            assertTrue(row.canDiscard)
+            assertFalse(row.showRetry)
+            assertNull(row.duplicate)
+            assertNull(row.error)
+            assertEquals(SavedWorkNotice.ScheduledAircraft, row.notice(null, online = false))
+        }
+
+        val legacy = draft.copy(inputJson = """{"customerId":"customer","flightNumber":"AZ0123"}""").savedWork()
+        assertEquals(SavedWorkNotice.FlightNumbersAndAircraft, legacy.notice(null, online = true))
+        assertFalse(legacy.canRetry(online = true))
+
+        val uncertain = draft.copy(attemptInputJson = payload).savedWork()
+        assertEquals(SavedWorkNotice.Unconfirmed, uncertain.notice(null, online = true))
+        assertTrue(uncertain.canRetry(online = true))
+        assertFalse(uncertain.canDiscard)
+        assertFalse(draft.copy(materializedDetailJson = "{}").savedWork().needsReview)
+        assertFalse(draft.copy(inputJson = """{"customerId":"customer","isFlight":false}""").savedWork().needsReview)
+    }
+
+    @Test
     fun conflictingCreationShowsManualReviewInsteadOfRetry() {
         val payload = Json.encodeToString(AdHocFlightInput("customer", arrivalFlightNumber = "0123"))
         val row = AdHocFlightPendingEntity(
@@ -210,7 +243,8 @@ class SavedWorkTest {
 
     @Test
     fun nearbyArrivalConfirmationOnlyAppearsForTheExactRejectedInput() {
-        val input = AdHocFlightInput("customer", customerCode = "AZ", arrivalFlightNumber = "120")
+        val input = AdHocFlightInput("customer", customerCode = "AZ", arrivalFlightNumber = "120",
+            aircraftTypeId = "88888888-8888-8888-8888-888888888888")
         val warning = DuplicateFlight("Nearby arrival", arrivalWarningConfirmation = "confirmation")
         val request = AdHocFlightPendingEntity(
             ownerSubject = "employee", flightId = "flight", stationId = "station",

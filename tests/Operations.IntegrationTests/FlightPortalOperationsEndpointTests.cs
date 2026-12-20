@@ -30,7 +30,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var otherStationClient = otherStation.Client;
 
         var id = Guid.NewGuid();
-        var input = AdHocDetails(refs.CustomerId);
+        var input = AdHocDetails(refs);
         using var create = await CreateMobileAdHocAsync(creatorClient, id, input);
         create.StatusCode.ShouldBe(HttpStatusCode.OK);
 
@@ -113,12 +113,16 @@ public sealed partial class FlightVisibilityScopeTests
         var administrator = await operatorAdmin.GetFromJsonAsync<JsonElement>($"{IdentityBase}/me");
         var id = Guid.NewGuid();
         var path = $"{Base}/flights/adhoc/{id}";
-        var scratch = AdHocDetails(refs.CustomerId);
+        var scratch = AdHocDetails(refs);
         var input = new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, "fr", "0123", "9",
-            scratch.ScheduledArrivalUtc, scratch.ScheduledDepartureUtc);
+            scratch.ScheduledArrivalUtc, scratch.ScheduledDepartureUtc, AircraftTypeId: refs.AircraftTypeId);
 
         using var denied = await staffClient.PutAsJsonAsync(path, input);
         denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var missingType = await operatorAdmin.PutAsJsonAsync(path, input with { AircraftTypeId = null });
+        missingType.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await missingType.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("Operations.Flight.AircraftTypeRequired");
         using var missingStation = await operatorAdmin.PutAsJsonAsync(path, input with { StationId = Guid.NewGuid() });
         missingStation.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var beyondWindow = DateTimeOffset.UtcNow.AddHours(13);
@@ -146,6 +150,7 @@ public sealed partial class FlightVisibilityScopeTests
         var work = await PortalOperationsDetailAsync(operatorAdmin, id);
         work.StationId.ShouldBe(refs.StationId);
         work.OperationTypeId.ShouldBe(WellKnownMasterDataIds.AdHocOperationType);
+        work.AircraftTypeId.ShouldBe(refs.AircraftTypeId);
         work.CreatedByUserId.ShouldBe(administrator.GetProperty("id").GetGuid());
         work.CurrentStaffMemberId.ShouldBeNull();
         work.AssignedEmployees.ShouldBeEmpty();
@@ -154,6 +159,7 @@ public sealed partial class FlightVisibilityScopeTests
         var mobile = await OperationsBatchDetailAsync(staffClient, id);
         mobile.CreatedByUserId.ShouldBe(work.CreatedByUserId);
         mobile.FlightNumber.ShouldBe("FR 0123/9");
+        mobile.AircraftTypeId.ShouldBe(refs.AircraftTypeId);
 
         var nonFlightId = Guid.NewGuid();
         using var nonFlight = await operatorAdmin.PutAsJsonAsync($"{Base}/flights/adhoc/{nonFlightId}",
@@ -175,7 +181,7 @@ public sealed partial class FlightVisibilityScopeTests
             ? await CreatePortalAccountAsync(admin, "SystemAdministrator", PortalOperatorPermissions)
             : (await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions)).Client;
         var id = Guid.NewGuid();
-        var details = AdHocDetails(refs.CustomerId);
+        var details = AdHocDetails(refs);
         using var created = await CreateInitialAsync();
         created.StatusCode.ShouldBe(HttpStatusCode.OK);
 
@@ -187,6 +193,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             CustomerId = WellKnownMasterDataIds.UnknownCustomer,
             CustomerCode = "rc", ArrivalFlightNumber = "0001", DepartureFlightNumber = "42",
+            AircraftTypeId = await OperationsBatchAircraftAsync(admin),
             ScheduledArrivalUtc = details.ScheduledArrivalUtc!.Value.AddMinutes(-30),
             ScheduledDepartureUtc = details.ScheduledDepartureUtc!.Value.AddMinutes(30)
         };
@@ -208,6 +215,7 @@ public sealed partial class FlightVisibilityScopeTests
         updated.CanEditFlightDetails.ShouldBeTrue();
         updated.CustomerId.ShouldBe(changed.CustomerId);
         updated.FlightNumber.ShouldBe("RC 0001/42");
+        updated.AircraftTypeId.ShouldBe(changed.AircraftTypeId);
         updated.StationId.ShouldBe(refs.StationId);
         updated.ScheduledArrivalUtc.ShouldBe(changed.ScheduledArrivalUtc);
         updated.ScheduledDepartureUtc.ShouldBe(changed.ScheduledDepartureUtc);
@@ -229,7 +237,8 @@ public sealed partial class FlightVisibilityScopeTests
         var locked = await PortalOperationsDetailAsync(creator, id);
         locked.CanEditFlightDetails.ShouldBeFalse();
 
-        using var lockedChange = await EditAsync(creator, changed with { ArrivalFlightNumber = "0003" }, locked.RowVersion);
+        locked.AircraftTypeId.ShouldBe(changed.AircraftTypeId);
+        using var lockedChange = await EditAsync(creator, changed with { AircraftTypeId = refs.AircraftTypeId }, locked.RowVersion);
         lockedChange.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await lockedChange.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
             .ShouldBe("Operations.AdHoc.DetailsLocked");
@@ -240,7 +249,7 @@ public sealed partial class FlightVisibilityScopeTests
         Task<HttpResponseMessage> CreateInitialAsync() => administrator
             ? creator.PutAsJsonAsync($"{Base}/flights/adhoc/{id}",
                 new CreatePortalAdHocFlightRequest(refs.StationId, details.CustomerId, details.CustomerCode, details.ArrivalFlightNumber, details.DepartureFlightNumber,
-                    details.ScheduledArrivalUtc, details.ScheduledDepartureUtc))
+                    details.ScheduledArrivalUtc, details.ScheduledDepartureUtc, AircraftTypeId: details.AircraftTypeId))
             : CreateMobileAdHocAsync(creator, id, details);
 
         async Task<HttpResponseMessage> EditAsync(HttpClient client, SaveMobileAdHocFlightDetailsRequest input, string? rowVersion)

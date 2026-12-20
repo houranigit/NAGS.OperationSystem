@@ -47,6 +47,10 @@
     <string name="adhoc_creation_conflict_hint">This flight may already be online. Your work is safe on this device. Ask a supervisor to compare both records before continuing.</string>
     <string name="adhoc_review_numbers">Review flight numbers</string>
     <string name="adhoc_review_numbers_hint">Check the customer code and enter the flight numbers separately. Save to resume sync.</string>
+    <string name="adhoc_review_aircraft">Select a scheduled aircraft type</string>
+    <string name="adhoc_review_aircraft_hint">Choose the scheduled aircraft type in Flight details and save to resume sync.</string>
+    <string name="adhoc_review_numbers_aircraft">Review flight numbers and aircraft type</string>
+    <string name="adhoc_review_numbers_aircraft_hint">Check the customer code, enter the flight numbers separately and select the scheduled aircraft type. Save to resume sync.</string>
     <string name="adhoc_code_format">Use up to 2 letters or digits for the customer code.</string>
     <string name="adhoc_arrival_number_required">Enter the arrival flight number.</string>
     <string name="adhoc_arrival_number_format">Use 1–4 digits for the arrival flight number.</string>

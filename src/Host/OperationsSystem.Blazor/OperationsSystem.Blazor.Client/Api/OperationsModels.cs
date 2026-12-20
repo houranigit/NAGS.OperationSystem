@@ -195,7 +195,7 @@ internal sealed record AdHocFlightCreationContext(string StationIata, string Sta
 
 internal sealed record AdHocFlightDetails(Guid CustomerId, string? CustomerCode, string? ArrivalFlightNumber, string? DepartureFlightNumber,
     DateTimeOffset? ScheduledArrivalUtc, DateTimeOffset? ScheduledDepartureUtc, bool IsFlight = true,
-    string? ArrivalWarningConfirmation = null);
+    string? ArrivalWarningConfirmation = null, Guid? AircraftTypeId = null, bool AircraftTypeChanged = false);
 
 internal sealed record CreatedAdHocFlight(Guid Id, string? FlightNumber, bool IsFlight = true);
 

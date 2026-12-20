@@ -825,6 +825,9 @@
   <data name="Flights.Code" xml:space="preserve"><value>Code</value></data>
   <data name="Flights.Arrival" xml:space="preserve"><value>Arrival</value></data>
   <data name="Flights.Departure" xml:space="preserve"><value>Departure</value></data>
+  <data name="Flights.ScheduledAircraftType" xml:space="preserve"><value>Scheduled aircraft type</value></data>
+  <data name="Flights.SelectAircraftType" xml:space="preserve"><value>Select an aircraft type</value></data>
+  <data name="Flights.AircraftTypesUnavailable" xml:space="preserve"><value>No aircraft types available</value></data>
   <data name="Flights.InvalidCustomerCode" xml:space="preserve"><value>Use up to 2 letters (A–Z) or digits (0–9) for the customer code.</value></data>
   <data name="Flights.ArrivalNumberRequired" xml:space="preserve"><value>Arrival flight number is required.</value></data>
   <data name="Flights.InvalidArrivalNumber" xml:space="preserve"><value>Use 1–4 digits for the arrival flight number.</value></data>

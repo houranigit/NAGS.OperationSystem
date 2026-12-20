@@ -113,6 +113,18 @@ public sealed partial class FlightVisibilityScopeTests
         detail.StationId.ShouldBe(refs.StationId);
         detail.FlightNumber.ShouldBeNull();
         detail.ScheduledArrivalUtc.ShouldBeNull();
+        detail.AircraftTypeId.ShouldBeNull();
+
+        var selected = new SaveMobileAdHocFlightDetailsRequest(refs.CustomerId, null, null, null, null, null,
+            IsFlight: false, AircraftTypeId: refs.AircraftTypeId);
+        using var edit = await UpdateMobileAdHocAsync(mobile, id, selected, detail.RowVersion);
+        edit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var typed = (await edit.Content.ReadFromJsonAsync<FlightDetailDto>())!;
+        typed.AircraftTypeId.ShouldBe(refs.AircraftTypeId);
+        using var cleared = await UpdateMobileAdHocAsync(mobile, id,
+            selected with { AircraftTypeId = null, AircraftTypeChanged = true }, typed.RowVersion);
+        cleared.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OperationsBatchDetailAsync(mobile, id)).AircraftTypeId.ShouldBeNull();
 
         var tab = (await mobile.GetFromJsonAsync<MobileFlightPageDto>($"{Base}/flights/mobile?category=NonFlights"))!;
         tab.Items.ShouldContain(item => item.Id == id && !item.IsFlight);

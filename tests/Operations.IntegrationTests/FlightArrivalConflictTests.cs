@@ -18,7 +18,7 @@ public sealed partial class FlightVisibilityScopeTests
         var sta = DateTimeOffset.UtcNow.AddMinutes(-10);
         var existing = await SchedulePortalFlightAtAsync(admin, refs, "9011", sta, []);
         var candidate = Guid.NewGuid();
-        var input = AdHocDetails(refs.CustomerId) with
+        var input = AdHocDetails(refs) with
         {
             ScheduledArrivalUtc = sta.ToOffset(TimeSpan.FromHours(3)), ScheduledDepartureUtc = sta.AddHours(3)
         };
@@ -32,7 +32,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var portal = await client.PutAsJsonAsync($"{path}?portal=true", input);
         (await AssertDuplicateAsync(portal, existing, "9011")).GetProperty("existingFlightIsDiscoveryOnly").GetBoolean().ShouldBeTrue();
         using var adminCreate = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{candidate}",
-            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9012", null, sta, sta.AddHours(2)));
+            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9012", null, sta, sta.AddHours(2), AircraftTypeId: refs.AircraftTypeId));
         await AssertDuplicateAsync(adminCreate, existing, "9011");
 
         var hidden = await CreateStaffLoginAsync(admin, refs, ["operations.flights.operate"]);
@@ -69,7 +69,7 @@ public sealed partial class FlightVisibilityScopeTests
         var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1));
         var sta = new DateTimeOffset(date.ToDateTime(new TimeOnly(9, 15)), TimeSpan.Zero);
         var id = Guid.NewGuid();
-        using var created = await CreateMobileAdHocAsync(client, id, AdHocDetails(refs.CustomerId) with
+        using var created = await CreateMobileAdHocAsync(client, id, AdHocDetails(refs) with
         {
             ScheduledArrivalUtc = sta, ScheduledDepartureUtc = sta.AddHours(1)
         });
@@ -138,7 +138,7 @@ public sealed partial class FlightVisibilityScopeTests
         var sta = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-1), TimeSpan.Zero);
         var existing = await SchedulePortalFlightAtAsync(admin, refs, "9051", sta, []);
         var candidate = Guid.NewGuid();
-        var input = AdHocDetails(refs.CustomerId) with
+        var input = AdHocDetails(refs) with
         {
             ScheduledArrivalUtc = sta.AddMinutes(minutes).ToOffset(TimeSpan.FromHours(3)), ScheduledDepartureUtc = sta.AddHours(2)
         };
@@ -148,7 +148,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var unconfirmed = await CreateMobileAdHocAsync(client, candidate, input);
         (await AssertNearbyAsync(unconfirmed, existing, "9051")).ShouldBe(confirmation);
         using var portal = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{candidate}",
-            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9052", null, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc));
+            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9052", null, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, AircraftTypeId: refs.AircraftTypeId));
         await AssertNearbyAsync(portal, existing, "9051");
         (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem().Id.ShouldBe(existing);
 
@@ -184,7 +184,7 @@ public sealed partial class FlightVisibilityScopeTests
         var existing = await SchedulePortalFlightAtAsync(admin, refs, "9081", sta.AddMinutes(5), []);
         var candidate = Guid.NewGuid();
         using var restricted = await CreateMobileAdHocAsync(operatorOnly, candidate,
-            AdHocDetails(refs.CustomerId) with { ScheduledArrivalUtc = sta });
+            AdHocDetails(refs) with { ScheduledArrivalUtc = sta });
         restricted.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         var problem = await restricted.Content.ReadFromJsonAsync<JsonElement>();
         problem.GetProperty("code").GetString().ShouldBe("Operations.Flight.NearbyArrival");
@@ -193,7 +193,7 @@ public sealed partial class FlightVisibilityScopeTests
         problem.TryGetProperty("existingFlightNumber", out _).ShouldBeFalse();
 
         var path = $"{Base}/flights/adhoc/{candidate}";
-        var input = new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9082", null, sta, sta.AddHours(1));
+        var input = new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9082", null, sta, sta.AddHours(1), AircraftTypeId: refs.AircraftTypeId);
         using var warning = await admin.PutAsJsonAsync(path, input);
         var confirmation = await AssertNearbyAsync(warning, existing, "9081");
         using var proceed = await admin.PutAsJsonAsync(path, input with { ArrivalWarningConfirmation = confirmation });
@@ -259,7 +259,7 @@ public sealed partial class FlightVisibilityScopeTests
         var refs = await SetupMasterDataAsync(admin);
         var staff = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
         using var client = staff.Client;
-        var input = AdHocDetails(refs.CustomerId);
+        var input = AdHocDetails(refs);
         var scratch = Guid.NewGuid();
         var results = await Task.WhenAll(CreateMobileAdHocAsync(client, scratch, input),
             admin.PostAsJsonAsync($"{Base}/flights", new

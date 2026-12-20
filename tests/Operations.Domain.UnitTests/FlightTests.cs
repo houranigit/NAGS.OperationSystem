@@ -124,6 +124,24 @@ public sealed class FlightTests
     }
 
     [Fact]
+    public void AdHocFlightRequiresScheduledAircraftAndCannotClearItAfterCreation()
+    {
+        var operation = new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "AdHoc");
+        var creator = Guid.NewGuid();
+        var scheduledType = TestData.AircraftType();
+        var missing = Flight.CreateAdHoc(TestData.Customer(), TestData.Station(), operation, TestData.FlightNo(),
+            TestData.Schedule(), null, creator, TestData.Now, Guid.NewGuid(), new string('A', 64));
+        missing.Error.Code.ShouldBe("Operations.Flight.AircraftTypeRequired");
+
+        var flight = Flight.CreateAdHoc(TestData.Customer(), TestData.Station(), operation, TestData.FlightNo(),
+            TestData.Schedule(), scheduledType, creator, TestData.Now, Guid.NewGuid(), new string('A', 64)).Value;
+        flight.UpdateAdHocDetails(flight.Customer, flight.FlightNumber, flight.Schedule, null, creator, TestData.Now.AddMinutes(1))
+            .Error.Code.ShouldBe("Operations.Flight.AircraftTypeRequired");
+        flight.AircraftType.ShouldBe(scheduledType);
+        flight.UpdatedAtUtc.ShouldBeNull();
+    }
+
+    [Fact]
     public void ScheduleNew_RejectsAssignedStaffForAdHoc()
     {
         var operation = new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "AdHoc");
@@ -141,7 +159,7 @@ public sealed class FlightTests
         var operation = new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "AdHoc");
         var flight = withFingerprint
             ? Flight.CreateAdHoc(TestData.Customer(), TestData.Station(), operation, TestData.FlightNo(),
-                TestData.Schedule(), Guid.NewGuid(), TestData.Now, Guid.NewGuid(), new string('A', 64)).Value
+                TestData.Schedule(), TestData.AircraftType(), Guid.NewGuid(), TestData.Now, Guid.NewGuid(), new string('A', 64)).Value
             : Flight.ScheduleNew(TestData.Customer(), TestData.Station(), operation, TestData.FlightNo(),
                 TestData.Schedule(), null, [TestData.Service()], [], Guid.NewGuid(), TestData.Now).Value;
         var employee = TestData.Staff();

@@ -24,6 +24,8 @@ internal enum class SavedWorkNotice(val title: Int, val detail: Int, val locked:
     Nearby(R.string.hub_possible, R.string.hub_possible_hint),
     CreationConflict(R.string.adhoc_creation_conflict, R.string.adhoc_creation_conflict_hint, true),
     FlightNumbers(R.string.adhoc_review_numbers, R.string.adhoc_review_numbers_hint),
+    ScheduledAircraft(R.string.adhoc_review_aircraft, R.string.adhoc_review_aircraft_hint),
+    FlightNumbersAndAircraft(R.string.adhoc_review_numbers_aircraft, R.string.adhoc_review_numbers_aircraft_hint),
     Schedule(R.string.hub_schedule_changed, R.string.hub_check_schedule),
     OrderEdit(R.string.hub_order_changed, R.string.hub_check_schedule),
     FlightCreation(R.string.hub_new_failed, R.string.hub_check_schedule),
@@ -59,7 +61,9 @@ internal fun SavedWork.notice(flight: FlightDetail?, online: Boolean): SavedWork
     if (section == SavedSection.AdHoc) return when {
         flight?.isApprovalLocked == true -> SavedWorkNotice.Locked
         outsideWindow || flight?.isInFlightWindow(Instant.now()) == false -> SavedWorkNotice.Outside
+        reviewNumbers && reviewAircraft -> SavedWorkNotice.FlightNumbersAndAircraft
         reviewNumbers -> SavedWorkNotice.FlightNumbers
+        reviewAircraft -> SavedWorkNotice.ScheduledAircraft
         duplicate?.arrivalWarningConfirmation != null -> SavedWorkNotice.Nearby
         duplicate != null -> SavedWorkNotice.Duplicate
         isEdit && isFlight -> SavedWorkNotice.Schedule

@@ -25,6 +25,7 @@ internal data class SavedWork(
     val duplicate: DuplicateFlight? = null,
     val isEdit: Boolean = false,
     val reviewNumbers: Boolean = false,
+    val reviewAircraft: Boolean = false,
     val creationConflict: Boolean = false,
     val isFlight: Boolean = true,
     val revert: Boolean = false,
@@ -44,8 +45,9 @@ internal data class SavedWork(
     val needsReview = status != "pending" && status != "waiting-creation"
     val showReview = needsReview || section == SavedSection.AdHoc || section == SavedSection.Resources
     val canReview = showReview && (section != SavedSection.Return || canDiscard)
-    val uploadUnconfirmed = !reviewNumbers && !canDiscard && status != "waiting-creation"
-    val showRetry = !creationConflict && !reviewNumbers && !(section == SavedSection.Return && needsReview) && batch?.held != true
+    private val reviewPlanning = reviewNumbers || reviewAircraft
+    val uploadUnconfirmed = !reviewPlanning && !canDiscard && status != "waiting-creation"
+    val showRetry = !creationConflict && !reviewPlanning && !(section == SavedSection.Return && needsReview) && batch?.held != true
     fun canRetry(online: Boolean) = online && showRetry && when (section) {
         SavedSection.Return -> status == "pending"
         SavedSection.Resources -> status != "waiting-creation"
@@ -95,13 +97,16 @@ private inline fun <reified T> decodeSaved(raw: String?): T? = raw?.let {
 
 internal fun AdHocFlightPendingEntity.savedWork(): SavedWork {
     val input = decodeSaved<AdHocFlightInput>(inputJson)
-    val warning = duplicateFlight.takeUnless { requiresNumberReview }
+    val reviewNumbers = requiresNumberReview
+    val reviewAircraft = requiresAircraftReview
+    val reviewPlanning = reviewNumbers || reviewAircraft
+    val warning = duplicateFlight.takeUnless { reviewPlanning }
     val matchingWarning = warning?.takeIf { it.arrivalWarningConfirmation == null ||
         (attemptRejected && attemptInputJson == inputJson && it.arrivalWarningConfirmation.isNotBlank()) }
-    return SavedWork(SavedSection.AdHoc, flightId, input?.flightNumber, if (requiresNumberReview) "failed" else status, savedAtUtc,
-        warning?.message ?: error.takeUnless { requiresNumberReview || hasCreationConflict },
+    return SavedWork(SavedSection.AdHoc, flightId, input?.flightNumber, if (reviewPlanning) "failed" else status, savedAtUtc,
+        warning?.message ?: error.takeUnless { reviewPlanning || hasCreationConflict },
         canDiscard = attemptInputJson == null || attemptRejected,
-        reviewNumbers = requiresNumberReview, creationConflict = hasCreationConflict,
+        reviewNumbers = reviewNumbers, reviewAircraft = reviewAircraft, creationConflict = hasCreationConflict,
         duplicate = matchingWarning, isEdit = materializedDetailJson != null, isFlight = input?.isFlight != false,
         outsideWindow = !viewRevoked && status != "pending" &&
             decodeSaved<FlightDetail>(localDetailJson)?.isInFlightWindow(java.time.Instant.now()) == false)

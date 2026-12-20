@@ -21,7 +21,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var client = employee.Client; using var other = colleague.Client;
         var userId = (await client.GetFromJsonAsync<JsonElement>($"{IdentityBase}/me")).GetProperty("id").GetGuid();
         var firstId = Guid.NewGuid(); var otherId = Guid.NewGuid(); var latestId = Guid.NewGuid();
-        var firstInput = AdHocDetails(refs.CustomerId) with { ArrivalFlightNumber = "9001" };
+        var firstInput = AdHocDetails(refs) with { ArrivalFlightNumber = "9001" };
         using (var created = await CreateMobileAdHocAsync(client, firstId, firstInput)) created.StatusCode.ShouldBe(HttpStatusCode.OK);
         using (var created = await CreateMobileAdHocAsync(other, otherId, firstInput with { ArrivalFlightNumber = "9002", ScheduledArrivalUtc = firstInput.ScheduledArrivalUtc!.Value.AddHours(-1) }))
             created.StatusCode.ShouldBe(HttpStatusCode.OK);

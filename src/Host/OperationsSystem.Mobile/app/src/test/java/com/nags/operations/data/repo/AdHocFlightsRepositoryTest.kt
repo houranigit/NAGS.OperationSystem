@@ -336,6 +336,80 @@ class AdHocFlightsRepositoryTest {
         assertNotNull(input.copy(arrivalFlightNumber = "12//1").validationMessage())
     }
 
+    @Test fun aircraftSelectionIsRequiredForNewFlightsAndSurvivesAnOfflineEdit() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        f.online = false
+        val blank = f.input.copy(aircraftTypeId = null)
+        val flight = repo.newFlight(f.id, blank)
+        for (id in listOf(null, "not-an-id", "00000000-0000-0000-0000-000000000000")) {
+            val save = runCatching { repo.save(flight, blank.copy(aircraftTypeId = id)) { fail("Staged dependent work") } }
+            assertTrue(save.exceptionOrNull() is IllegalStateException)
+        }
+        assertNull(repo.row(f.id))
+        assertNull(blank.validationMessage(f.ack(f.id, blank, f.v1)))
+        repo.save(flight, f.input, aircraftTypeModel = "A320") {}
+        val local = f.repository().localFlight(f.id)!!
+        assertEquals(f.input.aircraftTypeId, local.aircraftTypeId)
+        assertEquals("A320", local.aircraftTypeModel)
+        f.online = true
+        assertFalse(repo.syncPending())
+        val existing = repo.localFlight(f.id)!!
+        assertNotNull(blank.validationMessage(existing))
+        val edit = f.input.copy(aircraftTypeId = "77777777-7777-7777-7777-777777777777")
+        f.online = false
+        repo.save(existing, edit, aircraftTypeModel = "B737") {}
+        assertEquals("B737", f.repository().localFlight(f.id)!!.aircraftTypeModel)
+        f.online = true
+        assertFalse(repo.syncPending())
+        assertEquals(listOf(Triple(f.id, edit, f.v1)), f.updates)
+    }
+
+    @Test fun optionalAircraftCanBeClearedOnAnExistingNonFlight() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        val input = f.input.copy(isFlight = false)
+        val original = f.ack(f.id, input, f.v1)
+        repo.save(original, input.copy(aircraftTypeId = null)) {}
+        val local = f.repository().localFlight(f.id)!!
+        assertNull(local.aircraftTypeId)
+        assertNull(local.aircraftTypeModel)
+        assertFalse(repo.syncPending())
+        assertEquals(input.copy(aircraftTypeId = null, aircraftTypeChanged = true), f.updates.single().second)
+    }
+
+    @Test fun olderCreationWaitsForATypeUnlessTheServerMayHaveAlreadyAcceptedIt() = runBlocking {
+        for (attempted in listOf(false, true)) {
+            val f = Fixture()
+            val repo = f.repository()
+            repo.refreshContext()
+            val blank = f.input.copy(aircraftTypeId = null)
+            val flight = repo.newFlight(f.id, blank)
+            val json = com.nags.operations.data.api.HttpClientFactory.json
+            val payload = json.encodeToString(blank)
+            f.work[f.id] = flight.rowVersion
+            f.dao.put(AdHocFlightPendingEntity(f.firstOwner, f.id, f.station, payload,
+                json.encodeToString(flight), flight.rowVersion, f.context.asOfUtc,
+                attemptOperation = "create".takeIf { attempted }, attemptInputJson = payload.takeIf { attempted }))
+            assertFalse(repo.syncPending())
+            if (attempted) {
+                assertEquals(listOf(f.id to blank), f.creates)
+            } else {
+                assertTrue(f.creates.isEmpty())
+                assertTrue(repo.row(f.id)!!.requiresAircraftReview)
+                val recovered = repo.recoveryFlight(f.id)!!
+                assertTrue(recovered.canEditFlightDetails)
+                assertTrue(runCatching { repo.save(recovered, f.input.copy(arrivalFlightNumber = "001")) {} }.isFailure)
+                repo.save(recovered, f.input, aircraftTypeModel = "A320") {}
+                assertFalse(repo.syncPending())
+                assertEquals(listOf(f.id to f.input), f.creates)
+            }
+            assertEquals(f.v1, f.work[f.id])
+        }
+    }
+
     @Test fun invalidFlightNumbersCannotBeQueuedOfflineOrSaveDependentWork() = runBlocking {
         val f = Fixture()
         val repo = f.repository()
@@ -724,7 +798,8 @@ class AdHocFlightsRepositoryTest {
         val id = "11111111-1111-1111-1111-111111111111"
         val station = "22222222-2222-2222-2222-222222222222"
         val staff = "33333333-3333-3333-3333-333333333333"
-        val input = AdHocFlightInput("44444444-4444-4444-4444-444444444444", "SV", "123", null, "2026-11-13T10:00:00Z", "2026-11-13T11:00:00Z")
+        val input = AdHocFlightInput("44444444-4444-4444-4444-444444444444", "SV", "123", null,
+            "2026-11-13T10:00:00Z", "2026-11-13T11:00:00Z", aircraftTypeId = "88888888-8888-8888-8888-888888888888")
         val v1 = "AAAAAAAAAAE="
         val context = AdHocFlightContext(station, "AAA", "Station", "Etc/UTC", staff, true, true, true, true, true,
             listOf("55555555-5555-5555-5555-555555555555"), "2026-11-13T10:00:00Z", "2026-11-12T22:00:00Z", "2026-11-13T22:00:00Z")
@@ -742,6 +817,7 @@ class AdHocFlightsRepositoryTest {
         var updateHandler: suspend (String, AdHocFlightInput, String) -> FlightDetail = { id, input, _ -> ack(id, input, "AAAAAAAAAAI=") }
         fun ack(id: String, input: AdHocFlightInput, version: String) = FlightDetail(id, input.arrivalFlightNumber, input.customerId,
             customerCode = input.customerCode, departureFlightNumber = input.departureFlightNumber, isFlight = input.isFlight,
+            aircraftTypeId = input.aircraftTypeId, aircraftTypeModel = input.aircraftTypeId?.let { "A320" },
             customerName = "Customer", stationId = station, stationIata = "AAA", stationName = "Station",
             operationTypeId = ADHOC_OPERATION_TYPE_ID, operationTypeName = "AdHoc", scheduledArrivalUtc = input.scheduledArrivalUtc,
             scheduledDepartureUtc = input.scheduledDepartureUtc, isPerLanding = false, createdAtUtc = context.asOfUtc,

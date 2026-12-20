@@ -110,10 +110,10 @@ public sealed partial class FlightVisibilityScopeTests
             saved.StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
-        var scratch = AdHocDetails(refs.CustomerId);
+        var scratch = AdHocDetails(refs);
         using var createScratch = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{Guid.NewGuid()}",
             new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, scratch.CustomerCode, scratch.ArrivalFlightNumber, scratch.DepartureFlightNumber,
-                scratch.ScheduledArrivalUtc, scratch.ScheduledDepartureUtc));
+                scratch.ScheduledArrivalUtc, scratch.ScheduledDepartureUtc, AircraftTypeId: refs.AircraftTypeId));
         createScratch.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         using var billing = await admin.GetAsync(
