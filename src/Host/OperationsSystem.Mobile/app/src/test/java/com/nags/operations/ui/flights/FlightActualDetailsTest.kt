@@ -37,6 +37,17 @@ class FlightActualDetailsTest {
     private val aircraft = listOf(AircraftTypeCatalogItem("new-type", "Boeing", "B737"))
     private val staff = listOf(StaffCatalogItem(staffId, actor.fullName, actor.employeeId, flight.stationId, "JED", "Staff"))
 
+    @Test fun changingTheScheduleAloneDoesNotStartAnArrivalOrReplaceARecordedAircraft() {
+        val empty = SaveFlightArrivalRequest("", "", "")
+        val initial = empty.withScheduledAircraftDefault(flight.aircraftTypeId)
+        assertEquals("planned-type", initial.aircraftTypeId)
+        val changed = initial.withScheduledAircraftDefault("new-type")
+        assertEquals(empty.copy(aircraftTypeId = "new-type"), changed)
+        assertEquals(empty, changed.withScheduledAircraftDefault(null))
+        assertEquals(localArrival, localArrival.withScheduledAircraftDefault(flight.aircraftTypeId))
+        assertEquals(arrival.input(), arrival.input().withScheduledAircraftDefault(flight.aircraftTypeId))
+    }
+
     @Test fun blankActualsOpenAtTheirOwnScheduleAndRetainTheOffsetAcrossARepeatedStationHour() {
         val overnight = flight.copy(stationTimeZoneId = "America/Chicago",
             scheduledArrivalUtc = "2026-11-01T06:30:00Z", scheduledDepartureUtc = "2026-11-01T07:30:00Z")

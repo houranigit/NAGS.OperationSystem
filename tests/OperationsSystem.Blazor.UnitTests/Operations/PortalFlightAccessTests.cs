@@ -316,6 +316,43 @@ public sealed class PortalFlightAccessTests
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task Arrival_defaults_to_the_scheduled_type_and_keeps_the_employee_selection_after_validation(
+        bool adHoc, bool hasScheduledType)
+    {
+        var details = Flight(false) with
+        {
+            IsAdHocFlight = adHoc, AircraftTypeId = hasScheduledType ? Guid.NewGuid() : null,
+            AircraftTypeModel = hasScheduledType ? "A320" : null
+        };
+        var replacement = new AircraftTypeOption(Guid.NewGuid(), AircraftManufacturer.Boeing, "B737");
+        var probe = new GridProbe();
+        var runtime = new FlightRuntime(details) { AircraftTypes = [replacement] };
+        await using var services = GridServices(runtime, probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = await renderer.RenderComponentAsync<PortalFlightWorkDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?> { [nameof(PortalFlightWorkDialog.FlightId)] = details.Id }));
+            var picker = probe.SingleSelects.Single();
+            picker.Value.ShouldBe(details.AircraftTypeId);
+            picker.Disabled.ShouldBeFalse();
+            var next = probe.Buttons.Single(button => button.Text == "Next");
+            await next.Click.InvokeAsync(new());
+            dialog.ToHtmlString().Contains("Aircraft type is required.").ShouldBe(!hasScheduledType);
+
+            await picker.ValueChanged.InvokeAsync(replacement.Id);
+            await next.Click.InvokeAsync(new());
+            dialog.ToHtmlString().ShouldContain("Tail number is required.");
+            dialog.ToHtmlString().ShouldNotContain("Aircraft type is required.");
+            picker.Value.ShouldBe(replacement.Id);
+        });
+    }
+
+    [Theory]
     [InlineData(-1381, false)]
     [InlineData(-1380, true)]
     [InlineData(1380, true)]
@@ -360,6 +397,7 @@ public sealed class PortalFlightAccessTests
         var details = Flight(false) with
         {
             CurrentStaffMemberId = staff.StaffMemberId, ScheduledArrivalUtc = ata, ScheduledDepartureUtc = atd,
+            AircraftTypeId = Guid.NewGuid(), AircraftTypeModel = "B737",
             ArrivalSubmissions = [new(Guid.NewGuid(), staff, ata, Guid.NewGuid(), "A320", "HZ-100", null, staff, null, true, ata)],
             DepartureSubmissions = [new(Guid.NewGuid(), staff, atd, staff, null, true, atd, null, false)],
             CanSaveServices = true, AllowedServiceIds = [serviceId], CanSaveTasks = true,
@@ -409,6 +447,8 @@ public sealed class PortalFlightAccessTests
 
             var request = runtime.WorkRequest.ShouldNotBeNull();
             (arrival ? request.Arrival?.Ata : request.Departure?.Atd).ShouldBe(revised);
+            if (arrival)
+                request.Arrival!.AircraftTypeId.ShouldBe(details.ArrivalSubmissions.Single().AircraftTypeId);
             var service = request.ServiceChanges.ShouldHaveSingleItem().Input.ShouldNotBeNull();
             var task = request.TaskChanges.ShouldHaveSingleItem().Input.ShouldNotBeNull();
             service.StartUtc.ShouldBe(arrival ? revised : start);
@@ -1083,6 +1123,7 @@ public sealed class PortalFlightAccessTests
         public PortalWorkRecordsEditor? WorkEditor { get; private set; }
         public ErrorState? Error { get; private set; }
         public List<RadzenButton> Buttons { get; } = [];
+        public List<RadzenDropDown<Guid?>> SingleSelects { get; } = [];
         public List<RadzenDropDown<IEnumerable<Guid>>> MultiSelects { get; } = [];
         public List<PortalOperationDateField> DateFields { get; } = [];
         public List<DismissibleDialogMessage> Messages { get; } = [];
@@ -1106,6 +1147,8 @@ public sealed class PortalFlightAccessTests
                 Error = error;
             if (component is RadzenButton button)
                 Buttons.Add(button);
+            if (component is RadzenDropDown<Guid?> singleSelect)
+                SingleSelects.Add(singleSelect);
             if (component is RadzenDropDown<IEnumerable<Guid>> select)
                 MultiSelects.Add(select);
             if (component is PortalOperationDateField field)
@@ -1150,6 +1193,7 @@ public sealed class PortalFlightAccessTests
     {
         public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
         public PortalWorkBatchRequest? WorkRequest { get; private set; }
+        public IReadOnlyList<AircraftTypeOption> AircraftTypes { get; init; } = [];
         public IReadOnlyList<StaffMemberOption> Staff { get; init; } = [];
         private readonly Dictionary<string, string> storage = [];
         public bool DuplicateStationsRequested { get; private set; }
@@ -1226,7 +1270,8 @@ public sealed class PortalFlightAccessTests
                 {
                     new CustomerOption(details.CustomerId, details.CustomerIataCode, details.CustomerName)
                 }),
-                "/masterdata/aircraft-types/options" or "/masterdata/tools/options" or
+                "/masterdata/aircraft-types/options" => JsonSerializer.Serialize(AircraftTypes),
+                "/masterdata/tools/options" or
                 "/masterdata/materials/options" or "/masterdata/general-supports/options" or "/masterdata/ata-chapters/options" => "[]",
                 "/masterdata/services/performed-options" => JsonSerializer.Serialize(details.PlannedServices
                     .Select(item => new ServiceOption(item.ServiceId, item.Name, item.IsAircraftPerLanding))),

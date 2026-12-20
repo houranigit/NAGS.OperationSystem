@@ -20,6 +20,10 @@ import kotlinx.serialization.json.Json
 
 private val actualDetailsJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
+/** Only an empty arrival baseline follows a schedule edit. A saved or queued ATA has its own aircraft. */
+internal fun SaveFlightArrivalRequest.withScheduledAircraftDefault(scheduledAircraftId: String?): SaveFlightArrivalRequest =
+    if (ata.isBlank()) copy(aircraftTypeId = scheduledAircraftId.orEmpty()) else this
+
 /** Keep the schedule's instant until Done so an ambiguous station hour preserves its offset. */
 internal fun FlightDetail.actualPickerSeed(isArrival: Boolean, entered: String, now: Instant = Instant.now()): String? {
     if (entered.isNotBlank()) return null

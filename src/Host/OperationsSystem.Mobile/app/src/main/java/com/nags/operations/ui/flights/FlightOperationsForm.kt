@@ -217,15 +217,15 @@ internal fun FlightOperationsForm(
     val workArrivalReady = flight.workAvailable(pending, pendingInput)
     val canAddRtr = workArrivalReady && flight.nextReturnAvailable(rtrOccurrences, returnsNeedReview, queuedDeparture)
     val canSaveRtr = if (editedReturn != null) workArrivalReady && editedReturn.eligible else canAddRtr
-    val initialAircraftId = rememberSaveable { pendingInput?.aircraftTypeId ?: arrival?.aircraftTypeId ?: flight.aircraftTypeId.orEmpty() }
-    val initialAircraftModel = rememberSaveable { arrival?.aircraftTypeModel ?: flight.aircraftTypeModel.orEmpty() }
     val initialAta = rememberSaveable {
         (pendingInput?.ata ?: arrival?.ata)?.let { operationLocalTime(it, entryZone) }.orEmpty()
     }
     val initialAtd = rememberSaveable { (pendingDepartureInput?.atd ?: departure?.atd)?.let { operationLocalTime(it, entryZone) }.orEmpty() }
     val initialDepartureRemarks = rememberSaveable { pendingDepartureInput?.remarks ?: departure?.remarks.orEmpty() }
     val referenceYear = rememberSaveable { LocalDate.now(entryZone).year }
-    var aircraftId by rememberSaveable { mutableStateOf(initialAircraftId) }
+    // Until the employee picks an actual type, a new arrival follows the schedule even after ATA is entered.
+    var actualAircraftId by rememberSaveable { mutableStateOf(pendingInput?.aircraftTypeId ?: arrival?.aircraftTypeId) }
+    fun selectedAircraftId() = actualAircraftId ?: flight.aircraftTypeId.orEmpty()
     var ata by rememberSaveable { mutableStateOf(initialAta) }
     var atd by rememberSaveable { mutableStateOf(initialAtd) }
     var tailNumber by rememberSaveable { mutableStateOf(pendingInput?.aircraftTailNumber ?: arrival?.aircraftTailNumber.orEmpty()) }
@@ -277,7 +277,7 @@ internal fun FlightOperationsForm(
     var arrivalReviewedSnapshot by rememberSaveable { mutableStateOf(Json.encodeToString(flight.arrivalSubmissions)) }
     fun input() = SaveFlightArrivalRequest(
         arrivalInputTime(ata, originalAta, entryZone),
-        aircraftId, tailNumber, reference, arrivalRemarks).normalized()
+        selectedAircraftId(), tailNumber, reference, arrivalRemarks).normalized()
     var arrivalBaseline by rememberSaveable { mutableStateOf(Json.encodeToString(input())) }
     var queuedBaseline by rememberSaveable { mutableStateOf(pendingInput?.withoutAcknowledgement()?.copy(targetSubmissionId = null)?.let { Json.encodeToString(it) }) }
     var reviewedChangeId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -382,8 +382,12 @@ internal fun FlightOperationsForm(
             if (!validationState.revealFirstError()) validationState.revealTarget("save-error")
         }
     }
+    val aircraftId = selectedAircraftId()
     val aircraftAvailable = aircraftTypes.any { it.id.equals(aircraftId, ignoreCase = true) }
-    val arrivalChanged = Json.encodeToString(input()) != arrivalBaseline
+    val baselineArrival = remember(arrivalBaseline, flight.aircraftTypeId) {
+        Json.decodeFromString<SaveFlightArrivalRequest>(arrivalBaseline).withScheduledAircraftDefault(flight.aircraftTypeId)
+    }
+    val arrivalChanged = input() != baselineArrival
     val departureChanged = atd != departureBaselineAtd || departureRemarks.trim() != departureBaselineRemarks.trim() || signature.isNotBlank()
     val savedDeparture = departureSummary.takeUnless { departureChanged }
     val matchesPendingDeparture = pendingDepartureInput != null && pendingDeparture?.flightId == flight.id &&
@@ -407,7 +411,7 @@ internal fun FlightOperationsForm(
     val errors = if (validationAttempted && arrivalEnabled && (arrivalChanged || reviewedChangeId != null))
         input().validationErrors(arrivalVersion, flight.scheduledArrivalUtc) else emptySet()
     fun restoreOnlineArrival() {
-        aircraftId = arrival?.aircraftTypeId ?: flight.aircraftTypeId.orEmpty()
+        actualAircraftId = arrival?.aircraftTypeId
         originalAta = arrival?.ata
         ata = arrival?.let { operationLocalTime(it.ata, entryZone) }.orEmpty()
         tailNumber = arrival?.aircraftTailNumber.orEmpty()
@@ -430,12 +434,12 @@ internal fun FlightOperationsForm(
         queuedDepartureBaseline = null
     }
     // Refresh untouched arrival fields while retaining edits in every other section.
-    LaunchedEffect(arrival, flight.rowVersion, flight.aircraftTypeId, pending?.changeId, pending?.inputJson, pending?.rowVersion) {
+    LaunchedEffect(arrival, flight.rowVersion, pending?.changeId, pending?.inputJson, pending?.rowVersion) {
         if (pendingInput != null && reviewedChangeId != pending?.changeId) {
             queuedBaseline = pendingInput.withoutAcknowledgement().copy(targetSubmissionId = null).let { Json.encodeToString(it) }
             arrivalVersion = pending?.rowVersion.orEmpty()
             if (!arrivalChanged) {
-                aircraftId = pendingInput.aircraftTypeId
+                actualAircraftId = pendingInput.aircraftTypeId
                 originalAta = pendingInput.ata
                 ata = operationLocalTime(pendingInput.ata, entryZone)
                 tailNumber = pendingInput.aircraftTailNumber
@@ -844,6 +848,7 @@ internal fun FlightOperationsForm(
                     }
                     // A failed later section must leave every editor dirty, including its review state.
                     if (saveArrivalInput) {
+                        if (actualAircraftId == null) actualAircraftId = arrivalValue.aircraftTypeId
                         arrivalBaseline = Json.encodeToString(arrivalValue)
                         queuedBaseline = Json.encodeToString(arrivalValue)
                         reviewedChangeId = null
@@ -953,23 +958,24 @@ internal fun FlightOperationsForm(
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val unavailable = stringResource(R.string.flights_card_aircraft_unavailable)
-    val scheduled = stringResource(R.string.flights_scheduled)
-    val aircraftChoices = remember(aircraftTypes, initialAircraftId, initialAircraftModel, unavailable, scheduled) {
+    val savedModel = arrival?.takeIf { it.aircraftTypeId.equals(aircraftId, true) }?.aircraftTypeModel
+        ?: flight.aircraftTypeModel?.takeIf { flight.aircraftTypeId.equals(aircraftId, true) }
+    val savedLabel = stringResource(if (actualAircraftId == null) R.string.flights_scheduled else R.string.arrival_saved_aircraft_group)
+    val aircraftChoices = remember(aircraftTypes, aircraftId, savedModel, unavailable, savedLabel) {
         val choices = aircraftTypes.map { ArrivalChoice(it.id, it.model, it.manufacturer) }.toMutableList()
-        if (initialAircraftId.isNotBlank() && choices.none { it.id == initialAircraftId }) {
-            choices += ArrivalChoice(initialAircraftId, initialAircraftModel.ifBlank { unavailable }, scheduled)
+        if (aircraftId.isNotBlank() && choices.none { it.id.equals(aircraftId, true) }) {
+            choices += ArrivalChoice(aircraftId, savedModel ?: unavailable, savedLabel)
         }
         choices.sortedBy { it.title }
     }
-    val selectedAircraft = aircraftChoices.firstOrNull { it.id == aircraftId }?.title
-        ?: arrival?.takeIf { it.aircraftTypeId == aircraftId }?.aircraftTypeModel.orEmpty()
+    val selectedAircraft = aircraftChoices.firstOrNull { it.id.equals(aircraftId, true) }?.title.orEmpty()
     fun removeArrival() {
         workDrafts = workDrafts.undoActualEdits(arrivalEdits)
         arrivalEdits = emptyList()
-        val baseline = Json.decodeFromString<SaveFlightArrivalRequest>(arrivalBaseline)
         ata = ""; originalAta = null
-        aircraftId = baseline.aircraftTypeId; tailNumber = baseline.aircraftTailNumber
-        reference = baseline.customerWorkReferenceNumber.orEmpty(); arrivalRemarks = baseline.remarks.orEmpty()
+        actualAircraftId = null
+        tailNumber = baselineArrival.aircraftTailNumber
+        reference = baselineArrival.customerWorkReferenceNumber.orEmpty(); arrivalRemarks = baselineArrival.remarks.orEmpty()
     }
     fun removeDeparture() {
         workDrafts = workDrafts.undoActualEdits(departureEdits)
@@ -1663,7 +1669,7 @@ internal fun FlightOperationsForm(
                 val manufacturer = manufacturers[choice.id]
                 FlightWorkChoice(choice.id, choice.title, choice.subtitle,
                     groupKey = manufacturer ?: "saved-aircraft", groupTitle = manufacturer ?: savedAircraftGroup)
-            }, selectedId = aircraftId, onDismiss = { picker = null }, onSelect = { aircraftId = it })
+            }, selectedId = aircraftId, onDismiss = { picker = null }, onSelect = { actualAircraftId = it })
     }
     if (picker == "signature") FlightSignatureSheet(signature, hasSavedSignature, savedSignaturePreview,
         signaturePreviewLoading, onRetry = { signaturePreviewRetry++ }, onValueChange = {
