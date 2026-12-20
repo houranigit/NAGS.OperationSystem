@@ -3,7 +3,7 @@
 @inject AuthSession Auth
 @inject DialogService DialogService
 
-<div class="sf-form @(StaffMemberId is null ? "sf-form-create" : "sf-form-edit")">
+<div @ref="validationContainer" class="sf-form @(StaffMemberId is null ? "sf-form-create" : "sf-form-edit")">
     @if (StaffMemberId is null)
     {
         @WizardStepper()
@@ -27,7 +27,7 @@
                 }
                 @if (step < 2)
                 {
-                    <RadzenButton Text="@UiStrings.StaffMembers.Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary" Click="@NextAsync" />
+                    <RadzenButton Text="@UiStrings.StaffMembers.Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary" Click="@Next" />
                 }
                 else
                 {
@@ -51,6 +51,7 @@
             </div>
         </RadzenTemplateForm>
     }
+    <PortalValidationFocus Container="@validationContainer" Attempt="@validationAttempt" />
 </div>
 
 @code {
@@ -58,6 +59,9 @@
     [Parameter] public Guid? PreselectedStationId { get; set; }
 
     private StaffModel model = new();
+    private readonly DialogValidation validation = new();
+    private ElementReference validationContainer;
+    private int validationAttempt;
     private readonly List<DayScheduleRow> scheduleDays =
     [
         new(DayOfWeek.Sunday, UiStrings.Days.Sunday),
@@ -99,12 +103,36 @@
     private RenderFragment IdentityStep() => @<section class="sf-step-content">
         <div class="sf-section-line"><RadzenIcon Icon="badge" /><span>@UiStrings.StaffMembers.BasicInformation</span></div>
         <div class="sf-grid-2">
-            <div class="sf-field-block"><label class="sf-label">@UiStrings.StaffMembers.EmployeeId <span class="sf-required">*</span></label><div class="sf-input-wrap"><RadzenIcon Icon="badge" class="sf-field-icon" /><RadzenTextBox @bind-Value="model.EmployeeId" Change="@((string? value) => model.EmployeeId = value)" class="sf-control sf-control-icon" MaxLength="50" Placeholder="e.g. EMP-1042" /></div></div>
-            <div class="sf-field-block"><label class="sf-label">@UiStrings.StaffMembers.FullName <span class="sf-required">*</span></label><div class="sf-input-wrap"><RadzenIcon Icon="person" class="sf-field-icon" /><RadzenTextBox @bind-Value="model.FullName" Change="@((string? value) => model.FullName = value)" class="sf-control sf-control-icon" MaxLength="200" Placeholder="e.g. Jane Doe" /></div></div>
+            <div class="sf-field-block">
+                <label class="sf-label">@UiStrings.StaffMembers.EmployeeId <span class="sf-required">*</span></label>
+                <div class="sf-input-wrap">
+                    <RadzenIcon Icon="badge" class="sf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.EmployeeId" @bind-Value:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(model.EmployeeId))" Immediate="true"
+                        class="sf-control sf-control-icon" MaxLength="50" Placeholder="e.g. EMP-1042" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.EmployeeId)" />
+            </div>
+            <div class="sf-field-block">
+                <label class="sf-label">@UiStrings.StaffMembers.FullName <span class="sf-required">*</span></label>
+                <div class="sf-input-wrap">
+                    <RadzenIcon Icon="person" class="sf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.FullName" @bind-Value:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(model.FullName))" Immediate="true"
+                        class="sf-control sf-control-icon" MaxLength="200" Placeholder="e.g. Jane Doe" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.FullName)" />
+            </div>
         </div>
         <div class="sf-field-block">
             <label class="sf-label">@UiStrings.StaffMembers.Email <span class="sf-required">*</span></label>
-            <div class="sf-input-wrap"><RadzenIcon Icon="mail" class="sf-field-icon" /><RadzenTextBox @bind-Value="model.Email" Change="@((string? value) => model.Email = value)" class="sf-control sf-control-icon" MaxLength="256" Placeholder="jane.doe@example.com" /></div>
+            <div class="sf-input-wrap">
+                <RadzenIcon Icon="mail" class="sf-field-icon" />
+                <RadzenTextBox @bind-Value="model.Email" @bind-Value:after="RefreshValidation"
+                    @attributes="@validation.InputAttributes(nameof(model.Email))" Immediate="true"
+                    class="sf-control sf-control-icon" MaxLength="256" Placeholder="jane.doe@example.com" />
+            </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Email)" />
         </div>
         <div class="sf-field-block">
             <label class="sf-label">Legacy system ID</label>
@@ -116,11 +144,23 @@
         <div class="sf-grid-2">
             <div class="sf-field-block">
                 <label class="sf-label">@UiStrings.StaffMembers.Station <span class="sf-required">*</span></label>
-                <div class="sf-input-wrap"><RadzenIcon Icon="flight_takeoff" class="sf-field-icon" /><RadzenDropDown @bind-Value="model.StationId" Data="@stations" TextProperty="IataCode" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="sf-control sf-control-icon" Placeholder="@UiStrings.StaffMembers.SelectStation" /></div>
+                <div class="sf-input-wrap">
+                    <RadzenIcon Icon="flight_takeoff" class="sf-field-icon" />
+                    <RadzenDropDown @bind-Value="model.StationId" @bind-Value:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(model.StationId))" Data="@stations" TextProperty="IataCode" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                        class="sf-control sf-control-icon" Placeholder="@UiStrings.StaffMembers.SelectStation" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.StationId)" />
             </div>
             <div class="sf-field-block">
                 <label class="sf-label">@UiStrings.StaffMembers.ManpowerType <span class="sf-required">*</span></label>
-                <div class="sf-input-wrap"><RadzenIcon Icon="engineering" class="sf-field-icon" /><RadzenDropDown @bind-Value="model.ManpowerTypeId" Data="@manpowerTypes" TextProperty="Name" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="sf-control sf-control-icon" Placeholder="@UiStrings.StaffMembers.SelectManpowerType" /></div>
+                <div class="sf-input-wrap">
+                    <RadzenIcon Icon="engineering" class="sf-field-icon" />
+                    <RadzenDropDown @bind-Value="model.ManpowerTypeId" @bind-Value:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(model.ManpowerTypeId))" Data="@manpowerTypes" TextProperty="Name" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                        class="sf-control sf-control-icon" Placeholder="@UiStrings.StaffMembers.SelectManpowerType" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.ManpowerTypeId)" />
             </div>
         </div>
         <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="@UiStrings.StaffMembers.EmployeeIdHintTitle">
@@ -131,8 +171,20 @@
     private RenderFragment EmploymentStep() => @<section class="sf-step-content">
         <div class="sf-section-heading"><RadzenIcon Icon="event" /><h3>@UiStrings.StaffMembers.EmploymentContract</h3></div>
         <div class="sf-grid-2">
-            <div class="sf-field-block"><label class="sf-label">@UiStrings.StaffMembers.StartDate</label><RadzenDatePicker @bind-Value="model.StartDate" DateFormat="yyyy-MM-dd" class="sf-control" ShowTime="false" /></div>
-            <div class="sf-field-block"><label class="sf-label">@UiStrings.StaffMembers.EndDate</label><RadzenDatePicker @bind-Value="model.EndDate" DateFormat="yyyy-MM-dd" class="sf-control" ShowTime="false" /></div>
+            <div class="sf-field-block">
+                <label class="sf-label">@UiStrings.StaffMembers.StartDate</label>
+                <RadzenDatePicker @bind-Value="model.StartDate" @bind-Value:after="RefreshValidation"
+                    InputAttributes="@validation.InputAttributes(nameof(model.StartDate))" DateFormat="yyyy-MM-dd"
+                    class="sf-control" ShowTime="false" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.StartDate)" />
+            </div>
+            <div class="sf-field-block">
+                <label class="sf-label">@UiStrings.StaffMembers.EndDate</label>
+                <RadzenDatePicker @bind-Value="model.EndDate" @bind-Value:after="RefreshValidation"
+                    InputAttributes="@validation.InputAttributes(nameof(model.EndDate))" DateFormat="yyyy-MM-dd"
+                    class="sf-control" ShowTime="false" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.EndDate)" />
+            </div>
         </div>
         <div class="sf-section-heading"><RadzenIcon Icon="calendar_month" /><h3>@UiStrings.StaffMembers.WorkingSchedule</h3></div>
         <div class="sf-days">
@@ -158,9 +210,20 @@
                 @foreach (var row in licenseRows)
                 {
                     <div class="sf-license-row" @key="row.Key">
-                        <RadzenDropDown @bind-Value="row.LicenseId" Data="@licenses" TextProperty="Code" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Placeholder="@UiStrings.StaffMembers.License" class="sf-control" />
-                        <RadzenTextBox @bind-Value="row.LicenseNumber" Placeholder="@UiStrings.StaffMembers.LicenseNumber" class="sf-control" MaxLength="100" />
-                        <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => licenseRows.Remove(row))" />
+                        <div class="sf-field-block">
+                            <RadzenDropDown @bind-Value="row.LicenseId" @bind-Value:after="RefreshValidation"
+                                @attributes="@validation.InputAttributes(row.LicenseField)" Data="@licenses"
+                                TextProperty="Code" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                aria-label="@UiStrings.StaffMembers.License" Placeholder="@UiStrings.StaffMembers.License" class="sf-control" />
+                            <PortalFieldError Validation="@validation" Field="@row.LicenseField" />
+                        </div>
+                        <div class="sf-field-block">
+                            <RadzenTextBox @bind-Value="row.LicenseNumber" @bind-Value:after="RefreshValidation" Immediate="true"
+                                @attributes="@validation.InputAttributes(row.NumberField)" aria-label="@UiStrings.StaffMembers.LicenseNumber"
+                                Placeholder="@UiStrings.StaffMembers.LicenseNumber" class="sf-control" MaxLength="100" />
+                            <PortalFieldError Validation="@validation" Field="@row.NumberField" />
+                        </div>
+                        <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => RemoveLicense(row))" />
                     </div>
                 }
             </div>
@@ -168,29 +231,30 @@
         @if (StaffMemberId is null && Auth.CanGrantStaffPortalAccess)
         {
             <div class="sf-section-heading"><RadzenIcon Icon="vpn_key" /><h3>@UiStrings.PortalAccess.GrantTitle</h3></div>
-            <div class="sf-portal-row"><RadzenSwitch @bind-Value="grantPortal" Name="grantPortal" /><div><RadzenLabel Text="@UiStrings.PortalAccess.GrantOnCreate" Component="grantPortal" /><p>@UiStrings.PortalAccess.GrantOnCreateHint</p></div></div>
-            @if (grantPortal)
+            <div class="sf-portal-row">
+                <RadzenSwitch @bind-Value="grantPortal" @bind-Value:after="GrantChanged" Name="grantPortal"
+                    aria-invalid="@validation.InvalidAttribute(nameof(grantPortal))" aria-describedby="@validation.DescriptionId(nameof(grantPortal))" />
+                <div><RadzenLabel Text="@UiStrings.PortalAccess.GrantOnCreate" Component="grantPortal" /><p>@UiStrings.PortalAccess.GrantOnCreateHint</p></div>
+            </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(grantPortal)" />
+            @if (grantPortal && portalRoles.Count > 0)
             {
-                @if (portalRoles.Count == 0)
-                {
-                    <DismissibleDialogMessage AlertStyle="AlertStyle.Warning">
-                        @UiStrings.PortalAccess.NoCompatibleRoles
-                    </DismissibleDialogMessage>
-                }
-                else
-                {
-                    <RadzenDropDown @bind-Value="portalRoleId" Data="@portalRoles" TextProperty="Name" ValueProperty="Id" Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="sf-control" />
-                }
+                <div class="sf-field-block">
+                    <RadzenDropDown @bind-Value="portalRoleId" @bind-Value:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(portalRoleId))" Data="@portalRoles" TextProperty="Name" ValueProperty="Id"
+                        Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="sf-control" />
+                    <PortalFieldError Validation="@validation" Field="@nameof(portalRoleId)" />
+                </div>
             }
         }
     </section>;
 
     private RenderFragment ReviewStep() => @<section class="sf-step-content">
         <div class="sf-review-intro"><h3>@UiStrings.StaffMembers.ReviewTitle</h3><p>@UiStrings.StaffMembers.ReviewIntro</p></div>
-        <div class="sf-review-card"><div class="sf-review-head"><h4>@UiStrings.StaffMembers.BasicInformation</h4><button type="button" @onclick="@(() => step = 0)"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
+        <div class="sf-review-card"><div class="sf-review-head"><h4>@UiStrings.StaffMembers.BasicInformation</h4><button type="button" @onclick="@(() => MoveToStep(0))"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
             <dl class="sf-review-grid"><div><dt>@UiStrings.StaffMembers.EmployeeId</dt><dd>@model.EmployeeId</dd></div><div><dt>@UiStrings.StaffMembers.FullName</dt><dd>@model.FullName</dd></div><div><dt>Legacy system ID</dt><dd>@(string.IsNullOrWhiteSpace(model.LegacySystemId) ? UiStrings.Common.None : model.LegacySystemId)</dd></div><div><dt>@UiStrings.StaffMembers.Email</dt><dd>@model.Email</dd></div><div><dt>@UiStrings.StaffMembers.Station</dt><dd>@StationName</dd></div><div><dt>@UiStrings.StaffMembers.ManpowerType</dt><dd>@ManpowerTypeName</dd></div></dl>
         </div>
-        <div class="sf-review-card"><div class="sf-review-head"><h4>@UiStrings.StaffMembers.EmploymentDetails</h4><button type="button" @onclick="@(() => step = 1)"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
+        <div class="sf-review-card"><div class="sf-review-head"><h4>@UiStrings.StaffMembers.EmploymentDetails</h4><button type="button" @onclick="@(() => MoveToStep(1))"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
             <dl class="sf-review-grid"><div><dt>@UiStrings.StaffMembers.StartDate</dt><dd>@DateDisplay(model.StartDate)</dd></div><div><dt>@UiStrings.StaffMembers.EndDate</dt><dd>@DateDisplay(model.EndDate)</dd></div><div><dt>@UiStrings.StaffMembers.WorkingSchedule</dt><dd>@WorkingDaysDisplay</dd></div><div><dt>@UiStrings.StaffMembers.Licenses</dt><dd>@licenseRows.Count</dd></div><div><dt>@UiStrings.PortalAccess.GrantTitle</dt><dd>@(grantPortal ? UiStrings.Common.Yes : UiStrings.Common.No)</dd></div></dl>
         </div>
         <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Icon="lock">
@@ -201,29 +265,33 @@
     private RenderFragment ErrorBanner() => @<text>
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="@UiStrings.StaffMembers.FixErrors"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
     </text>;
 
     private string StepLabel(int index) => index switch { 0 => UiStrings.StaffMembers.StepProfile, 1 => UiStrings.StaffMembers.StepEmployment, _ => UiStrings.StaffMembers.StepReview };
     private string StepClass(int index) => $"sf-step sf-step-{(index < step ? "complete" : index == step ? "active" : "pending")}";
-    private void MoveToStep(int index) { if (index > step) return; errorMessage = null; step = index; }
+    private void MoveToStep(int index)
+    {
+        if (index >= step) return;
+        errorMessage = null;
+        validation.Clear();
+        step = index;
+    }
     private string StationName => stations.FirstOrDefault(s => s.Id == model.StationId)?.IataCode ?? UiStrings.Common.None;
     private string ManpowerTypeName => manpowerTypes.FirstOrDefault(m => m.Id == model.ManpowerTypeId)?.Name ?? UiStrings.Common.None;
     private string WorkingDaysDisplay => string.Join(", ", scheduleDays.Where(d => d.Selected).Select(d => d.Label)) is { Length: > 0 } value ? value : UiStrings.StaffMembers.NoSchedule;
     private static string DateDisplay(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? UiStrings.Common.None;
-    private void Previous() { errorMessage = null; step = Math.Max(0, step - 1); }
+    private void Previous() => MoveToStep(Math.Max(0, step - 1));
 
-    private async Task NextAsync()
+    private void Next()
     {
         errorMessage = null;
-        if (step == 0 && !ValidateIdentity()) return;
-        if (step == 1 && !ValidateEmployment()) return;
-        step = Math.Min(2, step + 1);
-        await Task.CompletedTask;
+        if (Validate(step))
+            step = Math.Min(2, step + 1);
     }
 
     protected override async Task OnInitializedAsync()
@@ -286,11 +354,17 @@
 
     private void AddLicense() => licenseRows.Add(new LicenseRow());
 
+    private void RemoveLicense(LicenseRow row)
+    {
+        licenseRows.Remove(row);
+        RefreshValidation();
+    }
+
     private async Task SubmitAsync()
     {
         errorMessage = null;
 
-        if (!ValidateIdentity() || !ValidateEmployment())
+        if (!Validate())
             return;
 
         isSubmitting = true;
@@ -339,82 +413,87 @@
         }
     }
 
-    private bool ValidateIdentity()
+    private bool Validate(int? onlyStep = null)
     {
-        if (string.IsNullOrWhiteSpace(model.EmployeeId))
-        {
-            errorMessage = UiStrings.StaffMembers.EmployeeIdRequired;
-            return false;
-        }
+        ValidateFields(onlyStep);
+        if (validation.Count == 0)
+            return true;
 
-        if (string.IsNullOrWhiteSpace(model.FullName))
-        {
-            errorMessage = UiStrings.StaffMembers.NameRequired;
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(model.Email))
-        {
-            errorMessage = UiStrings.StaffMembers.EmailRequired;
-            return false;
-        }
-
-        if (model.StationId == Guid.Empty)
-        {
-            errorMessage = UiStrings.StaffMembers.StationRequired;
-            return false;
-        }
-
-        if (model.ManpowerTypeId == Guid.Empty)
-        {
-            errorMessage = UiStrings.StaffMembers.ManpowerTypeRequired;
-            return false;
-        }
-
-        return true;
+        if (StaffMemberId is null)
+            step = validation.FirstInvalidStep;
+        validationAttempt++;
+        return false;
     }
 
-    private bool ValidateEmployment()
+    private void GrantChanged()
     {
+        validation.ClearField(nameof(grantPortal));
+        validation.ClearField(nameof(portalRoleId));
+        if (grantPortal && portalRoles.Count == 0)
+        {
+            validation.Step = 1;
+            validation.Add(nameof(grantPortal), UiStrings.PortalAccess.NoCompatibleRoles);
+        }
+    }
+
+    private void RefreshValidation()
+    {
+        if (validation.Count > 0)
+            ValidateFields(StaffMemberId is null ? step : null);
+    }
+
+    private void ValidateFields(int? onlyStep)
+    {
+        validation.Clear();
+        if (onlyStep is null or 0)
+            ValidateIdentity();
+        if (onlyStep is null or 1)
+            ValidateEmployment();
+    }
+
+    private void ValidateIdentity()
+    {
+        validation.Step = 0;
+        if (string.IsNullOrWhiteSpace(model.EmployeeId))
+            validation.Add(nameof(model.EmployeeId), UiStrings.StaffMembers.EmployeeIdRequired);
+        if (string.IsNullOrWhiteSpace(model.FullName))
+            validation.Add(nameof(model.FullName), UiStrings.StaffMembers.NameRequired);
+        if (string.IsNullOrWhiteSpace(model.Email))
+            validation.Add(nameof(model.Email), UiStrings.StaffMembers.EmailRequired);
+        if (model.StationId == Guid.Empty)
+            validation.Add(nameof(model.StationId), UiStrings.StaffMembers.StationRequired);
+        if (model.ManpowerTypeId == Guid.Empty)
+            validation.Add(nameof(model.ManpowerTypeId), UiStrings.StaffMembers.ManpowerTypeRequired);
+    }
+
+    private void ValidateEmployment()
+    {
+        validation.Step = 1;
         if (model.StartDate is null && model.EndDate is not null)
-        {
-            errorMessage = UiStrings.StaffMembers.EndBeforeStart;
-            return false;
-        }
-
+            validation.Add(nameof(model.StartDate), UiStrings.StaffMembers.StartDateRequired);
         if (model is { StartDate: { } start, EndDate: { } end } && end < start)
-        {
-            errorMessage = UiStrings.StaffMembers.EndBeforeStart;
-            return false;
-        }
+            validation.Add(nameof(model.EndDate), UiStrings.StaffMembers.EndBeforeStart);
 
-        if (licenseRows.Any(r => r.LicenseId == Guid.Empty))
+        var duplicates = licenseRows.GroupBy(row => row.LicenseId)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
+        foreach (var row in licenseRows)
         {
-            errorMessage = UiStrings.StaffMembers.LicenseRequired;
-            return false;
-        }
+            if (row.LicenseId == Guid.Empty)
+                validation.Add(row.LicenseField, UiStrings.StaffMembers.LicenseRequired);
+            else if (duplicates.Contains(row.LicenseId))
+                validation.Add(row.LicenseField, UiStrings.StaffMembers.LicenseDuplicate);
 
-        if (licenseRows.Any(r => string.IsNullOrWhiteSpace(r.LicenseNumber)))
-        {
-            errorMessage = UiStrings.StaffMembers.LicenseNumberRequired;
-            return false;
-        }
-
-        if (licenseRows.GroupBy(r => r.LicenseId).Any(g => g.Count() > 1))
-        {
-            errorMessage = UiStrings.StaffMembers.LicenseDuplicate;
-            return false;
+            if (string.IsNullOrWhiteSpace(row.LicenseNumber))
+                validation.Add(row.NumberField, UiStrings.StaffMembers.LicenseNumberRequired);
         }
 
         if (StaffMemberId is null && grantPortal && portalRoleId is null)
         {
-            errorMessage = portalRoles.Count == 0
-                ? UiStrings.PortalAccess.NoCompatibleRoles
-                : UiStrings.PortalAccess.RoleRequired;
-            return false;
+            if (portalRoles.Count == 0)
+                validation.Add(nameof(grantPortal), UiStrings.PortalAccess.NoCompatibleRoles);
+            else
+                validation.Add(nameof(portalRoleId), UiStrings.PortalAccess.RoleRequired);
         }
-
-        return true;
     }
 
     private sealed class StaffModel
@@ -432,6 +511,8 @@
     private sealed class LicenseRow
     {
         public Guid Key { get; } = Guid.NewGuid();
+        public string LicenseField => DialogValidation.Field(Key, nameof(LicenseId));
+        public string NumberField => DialogValidation.Field(Key, nameof(LicenseNumber));
         public Guid? Id { get; set; }
         public Guid LicenseId { get; set; }
         public string? LicenseNumber { get; set; }

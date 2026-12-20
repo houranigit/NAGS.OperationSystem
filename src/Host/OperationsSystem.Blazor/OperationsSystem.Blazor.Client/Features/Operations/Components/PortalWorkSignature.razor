@@ -31,7 +31,6 @@
                               Click="@(() => SetRemoveSavedAsync(true))" />
             }
         </div>
-        <PortalFieldError Message="@downloadError" />
     }
     else if (Draft.RemoveSaved)
     {
@@ -64,6 +63,12 @@
         </label>
         <PortalFieldError Field="@UploadField" Message="@uploadError" />
     }
+    @if (mediaError is not null)
+    {
+        <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@mediaError" OnDismiss="@(() => mediaError = null)">
+            @mediaError
+        </DismissibleDialogMessage>
+    }
 </section>
 
 @code {
@@ -78,11 +83,11 @@
     private bool draggingFile;
     private int pickerRevision;
     private string? uploadError;
-    private string? downloadError;
+    private string? mediaError;
     private string UploadHelpId => $"{UploadField}-help";
     private string UploadDescriptionIds => uploadError is null
         ? UploadHelpId
-        : $"{UploadHelpId} {PortalFlightValidation.ErrorId(UploadField)}";
+        : $"{UploadHelpId} {DialogValidation.ErrorId(UploadField)}";
     private string UploadLabel => Draft.Bytes is null && (Draft.SavedPath is null || Draft.RemoveSaved)
         ? UiStrings.Flights.UploadSignature
         : UiStrings.Flights.ReplaceSignature;
@@ -99,6 +104,7 @@
 
         Draft.Clear();
         uploadError = null;
+        mediaError = null;
         await Changed.InvokeAsync();
     }
 
@@ -107,6 +113,7 @@
         if (remove && (Disabled || !CanRemove))
             return;
 
+        mediaError = null;
         Draft.RemoveSaved = remove;
         await Changed.InvokeAsync();
     }
@@ -118,6 +125,7 @@
             return;
 
         uploadError = null;
+        mediaError = null;
         const int limit = 2 * 1024 * 1024;
         if (args.FileCount != 1)
         {
@@ -154,32 +162,32 @@
         }
         catch (Exception ex) when (ex is IOException or JSException)
         {
-            uploadError = "The signature could not be read. Choose the file again.";
+            mediaError = "The signature could not be read. Choose the file again.";
+            return;
         }
         finally
         {
             Draft.IsReading = false;
             pickerRevision++;
         }
-        if (uploadError is null)
-            await Changed.InvokeAsync();
+        await Changed.InvokeAsync();
     }
 
     private async Task DownloadAsync(string path)
     {
         downloading = true;
-        downloadError = null;
+        mediaError = null;
         try
         {
             await Operations.DownloadPortalFlightMediaAsync(FlightId, path, "customer-signature.png");
         }
         catch (ApiException ex)
         {
-            downloadError = ex.ToDisplayMessage("Could not download the signature.");
+            mediaError = ex.ToDisplayMessage("Could not download the signature.");
         }
         catch (JSException)
         {
-            downloadError = "Could not download the signature. Try again.";
+            mediaError = "Could not download the signature. Try again.";
         }
         finally
         {

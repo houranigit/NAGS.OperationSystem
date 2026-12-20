@@ -3,7 +3,8 @@
 @inject DialogService DialogService
 @inject NotificationService Notifications
 
-<div class="rlf-form">
+<div class="rlf-form" @ref="form">
+    <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (isLoading)
     {
         <div class="rlf-loading">
@@ -92,6 +93,9 @@
     [Parameter] public string? Description { get; set; }
     [Parameter] public bool StartAtPermissions { get; set; }
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private RoleModel model = new();
     private RoleDetail? role;
     private IReadOnlyList<PermissionGroup> catalog = [];
@@ -225,9 +229,11 @@
             <label class="rlf-label" for="name">@UiStrings.Roles.Name <span class="rlf-required">*</span></label>
             <div class="rlf-input-wrap">
                 <RadzenIcon Icon="badge" class="rlf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Name" Name="name" MaxLength="100" Immediate="true" class="rlf-control rlf-control-icon"
+                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" MaxLength="100" Immediate="true" class="rlf-control rlf-control-icon"
                                Disabled="@(!CanEditDetails)" />
             </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
             <span class="rlf-field-meta">@(model.Name?.Length ?? 0) / 100</span>
         </div>
 
@@ -235,9 +241,11 @@
             <label class="rlf-label" for="description">@UiStrings.Roles.RoleDescription</label>
             <div class="rlf-input-wrap">
                 <RadzenIcon Icon="notes" class="rlf-field-icon rlf-field-icon--top" />
-                <RadzenTextArea @bind-Value="model.Description" Name="description" Rows="4" MaxLength="500" Immediate="true"
+                <RadzenTextArea @bind-Value="model.Description" @bind-Value:after="@(() => validation.ClearField(nameof(model.Description)))"
+                            @attributes="@validation.InputAttributes(nameof(model.Description))" Name="description" Rows="4" MaxLength="500" Immediate="true"
                                 class="rlf-control rlf-control-icon" Disabled="@(!CanEditDetails)" />
             </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Description)" />
             <span class="rlf-field-meta">@(model.Description?.Length ?? 0) / 500</span>
         </div>
 
@@ -410,25 +418,20 @@
 
     private bool ValidateDetails()
     {
+        validation.Clear();
         if (string.IsNullOrWhiteSpace(model.Name))
-        {
-            errorMessage = UiStrings.Roles.NameRequired;
-            return false;
-        }
-
-        if (model.Name.Trim().Length > 100)
-        {
-            errorMessage = UiStrings.Roles.NameTooLong;
-            return false;
-        }
-
+            validation.Add(nameof(model.Name), UiStrings.Roles.NameRequired);
+        else if (model.Name.Trim().Length > 100)
+            validation.Add(nameof(model.Name), UiStrings.Roles.NameTooLong);
         if (model.Description?.Trim().Length > 500)
-        {
-            errorMessage = UiStrings.Roles.DescriptionTooLong;
-            return false;
-        }
+            validation.Add(nameof(model.Description), UiStrings.Roles.DescriptionTooLong);
 
-        return true;
+        if (validation.Count == 0)
+            return true;
+
+        step = 0;
+        validationFocusAttempt++;
+        return false;
     }
 
     private async Task SubmitAsync()

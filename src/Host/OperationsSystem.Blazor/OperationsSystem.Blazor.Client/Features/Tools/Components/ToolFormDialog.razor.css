@@ -12,7 +12,7 @@
 .mtf-form ::deep .mtf-control-icon input, .mtf-form ::deep input.mtf-control-icon { padding-inline-start:52px; }
 .mtf-callout { display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--os-space-3); align-items:center; padding:var(--os-space-3) var(--os-space-4); border:1px solid var(--os-color-primary-soft-border); border-radius:8px; background:var(--os-color-surface-muted); }
 .mtf-callout > .rz-icon { color:var(--os-color-primary); font-size:1.2rem; }
-.mtf-equipment-grid { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(8rem,1fr) minmax(9rem,1fr) auto; gap:var(--os-space-2); align-items:center; min-width:0; }
+.mtf-equipment-grid { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(8rem,1fr) minmax(9rem,1fr) auto; gap:var(--os-space-2); align-items:start; min-width:0; }
 .mtf-error-panel { display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--os-space-3); padding:var(--os-space-4); border:2px solid color-mix(in srgb,var(--os-color-danger) 62%,white); border-radius:8px; background:color-mix(in srgb,var(--os-color-danger-bg) 72%,white); }
 .mtf-error-panel > .rz-icon { color:var(--os-color-danger); font-size:1.35rem; }
 .mtf-error-panel strong { font-weight:800; }

@@ -2,7 +2,8 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="ToolModel" Data="@model" Submit="@SubmitAsync">
-    <div class="mtf-form">
+    <div class="mtf-form" @ref="form">
+        <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
         <p class="mtf-intro os-muted">Define the tool and optional equipment rows attached to it.</p>
         @if (isSystem)
         {
@@ -14,8 +15,10 @@
             <label class="mtf-label">Name <span>*</span></label>
             <div class="mtf-input-wrap">
                 <RadzenIcon Icon="build" class="mtf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Name" ReadOnly="@isSystem" Name="name" class="mtf-control mtf-control-icon" MaxLength="100" />
+                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" ReadOnly="@isSystem" Name="name" class="mtf-control mtf-control-icon" MaxLength="100" />
             </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
         </div>
         <div class="mtf-field-block">
             <label class="mtf-label">Description</label>
@@ -41,8 +44,18 @@
                 <div class="mtf-callout" @key="equipment.Key">
                     <RadzenIcon Icon="tag" />
                     <div class="mtf-equipment-grid">
-                        <RadzenTextBox @bind-Value="equipment.FactoryId" ReadOnly="@isSystem" Placeholder="Factory id" MaxLength="100" class="mtf-control" />
-                        <RadzenTextBox @bind-Value="equipment.SerialId" ReadOnly="@isSystem" Placeholder="Serial id" MaxLength="100" class="mtf-control" />
+                        <div>
+                            @{ var factoryIdField = DialogValidation.Field(equipment.Key, nameof(equipment.FactoryId)); }
+                            <RadzenTextBox @bind-Value="equipment.FactoryId" @bind-Value:after="@(() => validation.ClearField(factoryIdField))" Immediate="true"
+                            @attributes="@validation.InputAttributes(factoryIdField)" aria-label="Factory ID" ReadOnly="@isSystem" Placeholder="Factory id" MaxLength="100" class="mtf-control" />
+                            <PortalFieldError Validation="@validation" Field="@factoryIdField" />
+                        </div>
+                        <div>
+                            @{ var serialIdField = DialogValidation.Field(equipment.Key, nameof(equipment.SerialId)); }
+                            <RadzenTextBox @bind-Value="equipment.SerialId" @bind-Value:after="@(() => validation.ClearField(serialIdField))" Immediate="true"
+                            @attributes="@validation.InputAttributes(serialIdField)" aria-label="Serial ID" ReadOnly="@isSystem" Placeholder="Serial id" MaxLength="100" class="mtf-control" />
+                            <PortalFieldError Validation="@validation" Field="@serialIdField" />
+                        </div>
                         <RadzenDatePicker @bind-Value="equipment.CalibrationDate" Disabled="@isSystem" DateFormat="yyyy-MM-dd" ShowTime="false" Placeholder="Calibration date" class="mtf-control" />
                         @if (!isSystem)
                         {
@@ -59,9 +72,9 @@
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
 
@@ -76,6 +89,9 @@
 @code {
     [Parameter] public Guid? ToolId { get; set; }
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private readonly IReadOnlyList<ResourceCalculationType> calculationTypes = Enum.GetValues<ResourceCalculationType>();
     private ToolModel model = new();
     private string? rowVersion;
@@ -119,20 +135,29 @@
 
     private void AddEquipment() => model.Equipments.Add(new ToolEquipmentModelState());
 
-    private void RemoveEquipment(ToolEquipmentModelState equipment) => model.Equipments.Remove(equipment);
+    private void RemoveEquipment(ToolEquipmentModelState equipment)
+    {
+        model.Equipments.Remove(equipment);
+        validation.ClearField(DialogValidation.Field(equipment.Key, nameof(equipment.FactoryId)));
+        validation.ClearField(DialogValidation.Field(equipment.Key, nameof(equipment.SerialId)));
+    }
 
     private async Task SubmitAsync()
     {
         errorMessage = null;
+        validation.Clear();
         if (string.IsNullOrWhiteSpace(model.Name))
+            validation.Add(nameof(model.Name), "A name is required.");
+        foreach (var equipment in model.Equipments)
         {
-            errorMessage = "A name is required.";
-            return;
+            if (string.IsNullOrWhiteSpace(equipment.FactoryId))
+                validation.Add(DialogValidation.Field(equipment.Key, nameof(equipment.FactoryId)), "Factory ID is required.");
+            if (string.IsNullOrWhiteSpace(equipment.SerialId))
+                validation.Add(DialogValidation.Field(equipment.Key, nameof(equipment.SerialId)), "Serial ID is required.");
         }
-
-        if (model.Equipments.Any(e => string.IsNullOrWhiteSpace(e.FactoryId) || string.IsNullOrWhiteSpace(e.SerialId)))
+        if (validation.Count > 0)
         {
-            errorMessage = "Each equipment row needs a factory id and serial id.";
+            validationFocusAttempt++;
             return;
         }
 

@@ -2,11 +2,20 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="ManpowerTypeModel" Data="@model" Submit="@SubmitAsync">
-    <div class="mtf-form">
+    <div class="mtf-form" @ref="form">
+        <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
         <p class="mtf-intro os-muted">@UiStrings.ManpowerTypes.FormIntro</p>
 
         <div class="mtf-section-line"><RadzenIcon Icon="engineering" /><span>@UiStrings.Common.Details</span></div>
-        <div class="mtf-field-block"><label class="mtf-label">@UiStrings.ManpowerTypes.Name <span>*</span></label><div class="mtf-input-wrap"><RadzenIcon Icon="engineering" class="mtf-field-icon" /><RadzenTextBox @bind-Value="model.Name" Name="name" class="mtf-control mtf-control-icon" MaxLength="100" Placeholder="e.g. Operations Officer" /></div></div>
+        <div class="mtf-field-block">
+            <label class="mtf-label">@UiStrings.ManpowerTypes.Name <span>*</span></label>
+            <div class="mtf-input-wrap">
+                <RadzenIcon Icon="engineering" class="mtf-field-icon" />
+                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" class="mtf-control mtf-control-icon" MaxLength="100" Placeholder="e.g. Operations Officer" />
+            </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
+        </div>
         <div class="mtf-field-block"><label class="mtf-label">@UiStrings.ManpowerTypes.ManpowerDescription</label><RadzenTextArea @bind-Value="model.Description" Name="description" Rows="4" class="mtf-control" MaxLength="500" Placeholder="Describe the responsibilities for this manpower type" /></div>
         <div class="mtf-field-block">
             <label class="mtf-label">Legacy system ID</label>
@@ -20,9 +29,9 @@
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
 
@@ -37,6 +46,9 @@
 @code {
     [Parameter] public Guid? ManpowerTypeId { get; set; }
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private ManpowerTypeModel model = new();
     private string? rowVersion;
     private bool isSubmitting;
@@ -62,10 +74,12 @@
     private async Task SubmitAsync()
     {
         errorMessage = null;
-
+        validation.Clear();
         if (string.IsNullOrWhiteSpace(model.Name))
+            validation.Add(nameof(model.Name), UiStrings.ManpowerTypes.NameRequired);
+        if (validation.Count > 0)
         {
-            errorMessage = UiStrings.ManpowerTypes.NameRequired;
+            validationFocusAttempt++;
             return;
         }
 

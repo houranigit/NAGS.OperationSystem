@@ -2,7 +2,8 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="SimpleCatalogModel" Data="@model" Submit="@SubmitAsync">
-    <div class="mtf-form">
+    <div class="mtf-form" @ref="form">
+        <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
         <p class="mtf-intro os-muted">@SimpleCatalogText.Description(Kind)</p>
         @if (isSystem)
         {
@@ -14,8 +15,10 @@
             <label class="mtf-label">Name <span>*</span></label>
             <div class="mtf-input-wrap">
                 <RadzenIcon Icon="@SimpleCatalogText.Icon(Kind)" class="mtf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Name" ReadOnly="@isSystem" Name="name" class="mtf-control mtf-control-icon" MaxLength="@NameMaxLength" />
+                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" ReadOnly="@isSystem" Name="name" class="mtf-control mtf-control-icon" MaxLength="@NameMaxLength" />
             </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
         </div>
         <div class="mtf-field-block">
             <label class="mtf-label">Description</label>
@@ -39,9 +42,9 @@
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
 
@@ -57,6 +60,9 @@
     [Parameter] public SimpleCatalogKind Kind { get; set; }
     [Parameter] public Guid? EntityId { get; set; }
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private readonly IReadOnlyList<ResourceCalculationType> calculationTypes = Enum.GetValues<ResourceCalculationType>();
     private SimpleCatalogModel model = new();
     private string? rowVersion;
@@ -101,9 +107,12 @@
     private async Task SubmitAsync()
     {
         errorMessage = null;
+        validation.Clear();
         if (string.IsNullOrWhiteSpace(model.Name))
+            validation.Add(nameof(model.Name), "A name is required.");
+        if (validation.Count > 0)
         {
-            errorMessage = "A name is required.";
+            validationFocusAttempt++;
             return;
         }
 

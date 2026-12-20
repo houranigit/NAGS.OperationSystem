@@ -92,20 +92,24 @@
             }
             else
             {
-                <RadzenFormField Text="@UiStrings.Users.Role" Variant="Variant.Outlined" class="cua-field">
-                    <Start><RadzenIcon Icon="badge" /></Start>
-                    <ChildContent>
-                        <RadzenDropDown @bind-Value="model.RoleId"
-                                        Data="@roles"
-                                        TextProperty="@nameof(RoleOption.Name)"
-                                        ValueProperty="@nameof(RoleOption.Id)"
-                                        Placeholder="@UiStrings.Users.SelectRole"
-                                        AllowFiltering="true"
-                                        FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                                        Disabled="@(IsBusy || isStale)"
-                                        class="cua-control" />
-                    </ChildContent>
-                </RadzenFormField>
+                <div>
+                    <RadzenFormField Text="@UiStrings.Users.Role" Variant="Variant.Outlined" class="cua-field">
+                        <Start><RadzenIcon Icon="badge" /></Start>
+                        <ChildContent>
+                            <RadzenDropDown @bind-Value="model.RoleId" @bind-Value:after="@(() => validation.ClearField(nameof(model.RoleId)))"
+                                @attributes="@validation.InputAttributes(nameof(model.RoleId))"
+                                            Data="@roles"
+                                            TextProperty="@nameof(RoleOption.Name)"
+                                            ValueProperty="@nameof(RoleOption.Id)"
+                                            Placeholder="@UiStrings.Users.SelectRole"
+                                            AllowFiltering="true"
+                                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                            Disabled="@(IsBusy || isStale)"
+                                            class="cua-control" />
+                        </ChildContent>
+                    </RadzenFormField>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.RoleId)" />
+                </div>
             }
 
             @if (NeedsStaffMember && !isLoadingRoles && loadErrorMessage is null)

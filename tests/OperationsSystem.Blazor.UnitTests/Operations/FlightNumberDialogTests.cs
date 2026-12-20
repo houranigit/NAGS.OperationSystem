@@ -4,6 +4,7 @@ using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Features.Operations.Components;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 using Shouldly;
 
@@ -146,7 +147,9 @@ public sealed class FlightNumberDialogTests
         await InvokeAsync(dialog, "NextAsync");
 
         ReadField<int>(dialog, "step").ShouldBe(0);
-        ReadField<string?>(dialog, "errorMessage").ShouldNotBeNull();
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        validation.HasError(field).ShouldBeTrue();
         runtime.Requests.ShouldBe(0);
         runtime.Writes.ShouldBe(0);
     }
@@ -162,7 +165,9 @@ public sealed class FlightNumberDialogTests
         await InvokeAsync(dialog, "NextAsync");
 
         ReadField<int>(dialog, "step").ShouldBe(0);
-        ReadField<string?>(dialog, "errorMessage").ShouldBe("Aircraft type is required.");
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        validation.For("AircraftTypeId").ShouldContain("Aircraft type is required.");
         runtime.Requests.ShouldBe(0);
     }
 
@@ -189,7 +194,10 @@ public sealed class FlightNumberDialogTests
         await InvokeAsync(dialog, "NextAsync");
 
         ReadField<int>(dialog, "step").ShouldBe(0);
-        ReadField<string?>(dialog, "errorMessage").ShouldNotBeNull();
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        var field = departure is not null ? "DepartureFlightNumber" : code != "XY" ? "CustomerCode" : "ArrivalFlightNumber";
+        validation.HasError(field).ShouldBeTrue();
         runtime.Requests.ShouldBe(0);
         runtime.Writes.ShouldBe(0);
     }
@@ -253,7 +261,9 @@ public sealed class FlightNumberDialogTests
         await next;
 
         ReadField<int>(dialog, "step").ShouldBe(0);
-        ReadField<string?>(dialog, "errorMessage").ShouldBe("Station is required.");
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        validation.For("StationId").ShouldContain("Station is required.");
         runtime.Writes.ShouldBe(0);
     }
 
@@ -320,7 +330,9 @@ public sealed class FlightNumberDialogTests
         await InvokeAsync(dialog, "NextAsync");
         await InvokeAsync(dialog, "SubmitAsync");
 
-        ReadField<string>(dialog, "errorMessage").ShouldContain("must be the only planned service");
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        validation.For("PlannedServiceIds").Single().ShouldContain("must be the only planned service");
         runtime.Writes.ShouldBe(0);
     }
 
@@ -372,7 +384,46 @@ public sealed class FlightNumberDialogTests
         await InvokeAsync(dialog, "NextAsync");
 
         ReadField<int>(dialog, "step").ShouldBe(0);
-        ReadField<string>(dialog, "errorMessage").ShouldContain(message);
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        validation.For("ScheduledArrivalUtc").Single().ShouldContain(message);
+        runtime.Writes.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Bulk_save_returns_to_the_first_invalid_step_with_all_its_errors_and_no_summary()
+    {
+        var (dialog, runtime) = CreateDialog("XY", "", bulkMode: true);
+        SetModel(dialog, "AircraftTypeId", null);
+        SetModel(dialog, "Weekdays", new HashSet<DayOfWeek>());
+        SetField(dialog, "step", 2);
+
+        await InvokeAsync(dialog, "SubmitAsync");
+
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        ReadField<int>(dialog, "step").ShouldBe(0);
+        validation.HasError("ArrivalFlightNumber").ShouldBeTrue();
+        validation.HasError("AircraftTypeId").ShouldBeTrue();
+        validation.HasError("Weekdays").ShouldBeTrue();
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+
+        Numbers(dialog).ArrivalFlightNumber = "123";
+        SetModel(dialog, "AircraftTypeId", Guid.NewGuid());
+        SetModel(dialog, "Weekdays", new HashSet<DayOfWeek> { DayOfWeek.Thursday });
+        await InvokeAsync(dialog, "SubmitAsync");
+
+        ReadField<int>(dialog, "step").ShouldBe(1);
+        validation.Count.ShouldBe(1);
+        validation.HasError("SelectedScheduleDates").ShouldBeTrue();
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+
+        SetModel(dialog, "SelectedScheduleDates", new HashSet<DateOnly> { new(2026, 11, 5) });
+        await InvokeAsync(dialog, "SubmitAsync");
+
+        ReadField<int>(dialog, "step").ShouldBe(2);
+        validation.Count.ShouldBe(1);
+        validation.HasError("PlannedServiceIds").ShouldBeTrue();
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
         runtime.Writes.ShouldBe(0);
     }
 

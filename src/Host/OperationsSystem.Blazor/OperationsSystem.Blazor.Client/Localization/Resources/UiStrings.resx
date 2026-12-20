@@ -716,7 +716,6 @@
   <data name="StaffMembers.ReviewTitle" xml:space="preserve"><value>Review staff member</value></data>
   <data name="StaffMembers.ReviewIntro" xml:space="preserve"><value>Confirm the information below before creating this staff member.</value></data>
   <data name="StaffMembers.ReviewNote" xml:space="preserve"><value>You can return to any step and make changes before creating the staff member.</value></data>
-  <data name="StaffMembers.FixErrors" xml:space="preserve"><value>Please fix the following errors before continuing</value></data>
   <data name="StaffMembers.Email" xml:space="preserve"><value>Email</value></data>
   <data name="StaffMembers.Station" xml:space="preserve"><value>Station</value></data>
   <data name="StaffMembers.ManpowerType" xml:space="preserve"><value>Manpower type</value></data>
@@ -746,6 +745,7 @@
   <data name="StaffMembers.EmploymentContract" xml:space="preserve"><value>Employment contract</value></data>
   <data name="StaffMembers.StartDate" xml:space="preserve"><value>Start date</value></data>
   <data name="StaffMembers.EndDate" xml:space="preserve"><value>End date</value></data>
+  <data name="StaffMembers.StartDateRequired" xml:space="preserve"><value>Enter a start date when you set an end date.</value></data>
   <data name="StaffMembers.EndBeforeStart" xml:space="preserve"><value>The end date cannot precede the start date.</value></data>
   <data name="StaffMembers.WorkingSchedule" xml:space="preserve"><value>Working schedule</value></data>
   <data name="StaffMembers.NoSchedule" xml:space="preserve"><value>No working schedule set.</value></data>

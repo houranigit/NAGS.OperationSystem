@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using OperationsSystem.Blazor.Client.Api;
+using OperationsSystem.Blazor.Client.Shared;
 
 namespace OperationsSystem.Blazor.Client.Features.AtaChapters.Components;
 
@@ -7,6 +8,9 @@ public partial class AtaChapterFormDialog
 {
     [Parameter] public bool CategoryMode { get; set; }
     [Parameter] public Guid? RecordId { get; set; }
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private FormModel model = new();
     private IReadOnlyList<CategoryChoice> categories = [];
     private string? rowVersion, errorMessage;
@@ -55,12 +59,27 @@ public partial class AtaChapterFormDialog
     {
         if (loadFailed) return;
         errorMessage = null;
-        if (CategoryMode ? string.IsNullOrWhiteSpace(model.Name) :
-            model.CategoryId is null || string.IsNullOrWhiteSpace(model.Code) || string.IsNullOrWhiteSpace(model.Title))
+        validation.Clear();
+        if (CategoryMode)
         {
-            errorMessage = CategoryMode ? "Enter a category name." : "Select a category and enter the chapter number and title.";
+            if (string.IsNullOrWhiteSpace(model.Name))
+                validation.Add(nameof(model.Name), "Enter a category name.");
+        }
+        else
+        {
+            if (model.CategoryId is null)
+                validation.Add(nameof(model.CategoryId), "Select a category.");
+            if (string.IsNullOrWhiteSpace(model.Code))
+                validation.Add(nameof(model.Code), "Enter the chapter number.");
+            if (string.IsNullOrWhiteSpace(model.Title))
+                validation.Add(nameof(model.Title), "Enter the chapter title.");
+        }
+        if (validation.Count > 0)
+        {
+            validationFocusAttempt++;
             return;
         }
+
         isSaving = true;
         try
         {

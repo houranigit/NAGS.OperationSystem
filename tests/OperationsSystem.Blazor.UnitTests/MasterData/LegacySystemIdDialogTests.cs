@@ -12,6 +12,7 @@ using OperationsSystem.Blazor.Client.Features.ManpowerTypes.Components;
 using OperationsSystem.Blazor.Client.Features.StaffMembers.Components;
 using OperationsSystem.Blazor.Client.Features.Stations.Components;
 using OperationsSystem.Blazor.Client.Features.Tools.Components;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 using Radzen;
 using Shouldly;
@@ -82,6 +83,40 @@ public sealed class LegacySystemIdDialogTests
         edit.Runtime.SavedMethod.ShouldBe("PUT");
         edit.Runtime.SavedLegacyId.ShouldBe(string.Empty);
         edit.ReadError().ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Staff_form_locates_errors_across_steps_and_updates_the_date_field_after_correction()
+    {
+        const string catalog = "staff-members";
+        var harness = CreateDialog(catalog, editing: false);
+        await harness.InitializeAsync();
+        var end = new DateTime(2026, 12, 19);
+        harness.SetModel("EndDate", end);
+
+        await harness.SubmitAsync();
+
+        harness.ReadError().ShouldBeNull();
+        harness.Runtime.SavedMethod.ShouldBeNull();
+        harness.Validation.FirstInvalidStep.ShouldBe(0);
+        foreach (var field in new[] { "EmployeeId", "FullName", "Email", "StationId", "ManpowerTypeId", "StartDate" })
+            harness.Validation.HasError(field).ShouldBeTrue();
+
+        harness.SetRequiredFields(catalog);
+        harness.SetModel("StartDate", end.AddDays(1));
+        await harness.SubmitAsync();
+
+        harness.ReadError().ShouldBeNull();
+        harness.Runtime.SavedMethod.ShouldBeNull();
+        harness.Validation.FirstInvalidStep.ShouldBe(1);
+        harness.Validation.Count.ShouldBe(1);
+        harness.Validation.HasError("EndDate").ShouldBeTrue();
+
+        harness.SetModel("StartDate", end.AddDays(-1));
+        await harness.SubmitAsync();
+
+        harness.Validation.Count.ShouldBe(0);
+        harness.Runtime.SavedMethod.ShouldBe("POST");
     }
 
     [Theory]
@@ -164,6 +199,8 @@ public sealed class LegacySystemIdDialogTests
             (Task)DialogType.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(dialog, null)!;
         public object? ReadModel(string name) => Model.GetType().GetProperty(name)!.GetValue(Model);
         public void SetModel(string name, object? value) => Model.GetType().GetProperty(name)!.SetValue(Model, value);
+        public DialogValidation Validation =>
+            (DialogValidation)DialogType.GetField("validation", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dialog)!;
         public string? ReadError() =>
             (string?)DialogType.GetField("errorMessage", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dialog);
         public bool ReadSystemFlag() =>

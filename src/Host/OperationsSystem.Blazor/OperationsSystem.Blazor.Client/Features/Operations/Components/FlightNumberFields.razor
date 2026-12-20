@@ -15,10 +15,10 @@
                      Numbers.ArrivalFlightNumber, value => Numbers.ArrivalFlightNumber = value)
         @NumberField(nameof(Numbers.DepartureFlightNumber), UiStrings.Flights.DepartureFlightNumber, UiStrings.Flights.Departure,
                      Numbers.DepartureFlightNumber, value => Numbers.DepartureFlightNumber = value)
+        <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.CustomerCode)" Class="code-error" />
+        <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.ArrivalFlightNumber)" Class="arrival-error" />
+        <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.DepartureFlightNumber)" Class="departure-error" />
     </div>
-    <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.CustomerCode)" />
-    <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.ArrivalFlightNumber)" />
-    <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.DepartureFlightNumber)" />
 </div>
 
 @code {
@@ -26,7 +26,9 @@
     [Parameter] public bool IsFlight { get; set; }
     [Parameter] public bool AllowUnnumberedEdit { get; set; }
     [Parameter] public bool Disabled { get; set; }
-    [Parameter] public PortalFlightValidation? Validation { get; set; }
+    [Parameter] public DialogValidation? Validation { get; set; }
+
+    [Parameter] public EventCallback Changed { get; set; }
 
     private ElementReference fields;
     private bool ArrivalRequired => IsFlight && (!AllowUnnumberedEdit || !Numbers.Matches(null, null, null));
@@ -53,13 +55,19 @@
         }
     }
 
+    private Task SetNumberAsync(string next, Action<string?> set)
+    {
+        set(next);
+        return Changed.InvokeAsync();
+    }
+
     private RenderFragment NumberField(string field, string label, string placeholder, string? value,
         Action<string?> set) => @<text>
         @{
             var code = field == nameof(Numbers.CustomerCode);
             var required = field == nameof(Numbers.ArrivalFlightNumber) && ArrivalRequired;
         }
-        <RadzenTextBox Name="@field" Value="@(value ?? string.Empty)" ValueChanged="@((string next) => { set(next); Validation?.ClearField(field); })"
+        <RadzenTextBox Name="@field" Value="@(value ?? string.Empty)" ValueChanged="@((string next) => SetNumberAsync(next, set))"
                        MaxLength="@(code ? FlightNumberInput.CustomerCodeMaxLength : FlightNumberInput.FlightNumberMaxLength)"
                        Placeholder="@placeholder" Immediate="true" Disabled="@Disabled"
                        class="opf-control" autocomplete="off" dir="ltr" inputmode="@(code ? "text" : "numeric")"

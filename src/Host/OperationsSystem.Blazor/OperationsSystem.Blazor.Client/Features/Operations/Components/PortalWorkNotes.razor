@@ -69,7 +69,7 @@
     [Parameter] public bool CanDeleteSavedAttachments { get; set; } = true;
     [Parameter] public bool Visible { get; set; }
     [Parameter] public string IdPrefix { get; set; } = "portal";
-    [Parameter] public PortalFlightValidation? Validation { get; set; }
+    [Parameter] public DialogValidation? Validation { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
 
     private List<PortalAttachmentDraft> Files => Draft.Attachments;
@@ -78,11 +78,11 @@
     private string? uploadError;
     private string? mediaError;
     private string NotesId => $"{IdPrefix}-work-notes-{Draft.Id:N}";
-    private string NotesField => PortalFlightValidation.Field(Draft.Id, "notes");
-    private string AttachmentField => PortalFlightValidation.Field(Draft.Id, "attachments");
+    private string NotesField => DialogValidation.Field(Draft.Id, "notes");
+    private string AttachmentField => DialogValidation.Field(Draft.Id, "attachments");
     private string? AttachmentInvalid => uploadError is not null ? "true" : Validation?.InvalidAttribute(AttachmentField);
     private string? AttachmentErrorId => uploadError is not null
-        ? PortalFlightValidation.ErrorId(AttachmentField)
+        ? DialogValidation.ErrorId(AttachmentField)
         : Validation?.DescriptionId(AttachmentField);
 
     private bool CanRemove(PortalAttachmentDraft file) => CanEdit &&
@@ -91,7 +91,10 @@
     private async Task RemoveAsync(PortalAttachmentDraft file)
     {
         if (CanRemove(file) && !busy && Files.Remove(file))
+        {
+            uploadError = null;
             await Changed.InvokeAsync();
+        }
     }
 
     private async Task AddAsync(InputFileChangeEventArgs args)
@@ -100,6 +103,7 @@
             return;
 
         uploadError = null;
+        mediaError = null;
         if (args.FileCount > PortalWorkDraft.MaxAttachments - Files.Count)
         {
             uploadError = $"You can add up to {PortalWorkDraft.MaxAttachments} attachments per record. " +
@@ -162,7 +166,8 @@
         }
         catch (Exception ex) when (ex is IOException or JSException)
         {
-            return "Could not read the attachment. Choose the file again.";
+            mediaError = "Could not read the attachment. Choose the file again.";
+            return null;
         }
     }
 

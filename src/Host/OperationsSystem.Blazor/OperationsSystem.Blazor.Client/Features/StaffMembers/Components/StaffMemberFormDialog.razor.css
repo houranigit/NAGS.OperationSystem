@@ -40,7 +40,7 @@
 .sf-hint, .sf-portal-row p { margin: 0; color: var(--os-color-text-muted); font-size: var(--os-text-sm); }
 .sf-empty { display: flex; align-items: center; justify-content: center; gap: var(--os-space-2); min-height: 72px; border: 1px dashed var(--os-color-border-strong); border-radius: 8px; color: var(--os-color-text-muted); }
 .sf-license-list { display: flex; flex-direction: column; gap: var(--os-space-2); }
-.sf-license-row { display: grid; grid-template-columns: 1fr 1fr 40px; gap: var(--os-space-2); align-items: center; padding: var(--os-space-3); border: 1px solid var(--os-color-border); border-radius: 8px; }
+.sf-license-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; gap: var(--os-space-2); align-items: start; padding: var(--os-space-3); border: 1px solid var(--os-color-border); border-radius: 8px; }
 .sf-portal-row { display: flex; align-items: flex-start; gap: var(--os-space-3); padding: var(--os-space-3); border-radius: 8px; background: var(--os-color-surface-muted); }
 .sf-review-intro h3, .sf-review-intro p { margin: 0; }
 .sf-review-intro p { margin-block-start: var(--os-space-1); color: var(--os-color-text-muted); }

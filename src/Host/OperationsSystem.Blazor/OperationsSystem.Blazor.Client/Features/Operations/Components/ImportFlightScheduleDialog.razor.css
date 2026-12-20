@@ -148,8 +148,8 @@
     cursor: default;
 }
 
-.schedule-import-error {
-    color: var(--os-color-danger);
+.schedule-import-drop-zone:has(input[aria-invalid="true"]) {
+    border-color: var(--os-color-danger);
 }
 
 .schedule-import-issues {

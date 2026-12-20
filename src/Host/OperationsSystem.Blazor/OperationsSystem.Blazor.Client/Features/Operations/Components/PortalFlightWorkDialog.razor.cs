@@ -3,6 +3,7 @@ using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 using Radzen;
 
@@ -60,7 +61,7 @@ public partial class PortalFlightWorkDialog
     private List<PortalResourceDraft> materials = [];
     private List<PortalResourceDraft> generalSupports = [];
     private readonly List<PortalReturnToRampDraft> pendingReturns = [];
-    private PortalFlightValidation validation = new();
+    private DialogValidation validation = new();
     private int validationFocusAttempt;
     private bool requireArrivalForValidation;
     private bool savedChanges;
@@ -123,7 +124,7 @@ public partial class PortalFlightWorkDialog
     {
         get
         {
-            var checks = new PortalFlightValidation();
+            var checks = new DialogValidation();
             ReadArrival(checks, requireArrival: !IsNonFlight);
             PortalWorkDraft.ValidateDeparturePeriods(services, tasks, checks, DepartureTimeField);
             return checks.Count == 0;
@@ -147,7 +148,7 @@ public partial class PortalFlightWorkDialog
         if (!ActualDeparture.HasValue)
             return false;
 
-        var checks = new PortalFlightValidation();
+        var checks = new DialogValidation();
         ReadArrival(checks, requireArrival: true);
         return ReadDeparture(checks) is not null && checks.Count == 0;
     }
@@ -280,6 +281,7 @@ public partial class PortalFlightWorkDialog
         SetArrival(flight!.ArrivalSubmissions.Single(item => item.Id == target));
         validation.ClearStep(0);
         RefreshWorkValidation();
+        RefreshDepartureValidation();
     }
 
     private async Task SelectDepartureAsync(Guid? id)
@@ -335,7 +337,7 @@ public partial class PortalFlightWorkDialog
         return (bounds.Max(pair => pair.Arrival), bounds.Min(pair => pair.Departure));
     }
 
-    private void ValidateNormalBounds(IReadOnlyList<PortalWorkDraft> work, PortalFlightValidation errors)
+    private void ValidateNormalBounds(IReadOnlyList<PortalWorkDraft> work, DialogValidation errors)
     {
         foreach (var (arrival, departure, includeUnchanged) in NormalWorkBounds())
             PortalWorkDraft.ValidateActualBounds(work, errors, arrival, departure, includeUnchanged);
@@ -419,11 +421,8 @@ public partial class PortalFlightWorkDialog
         if (step == 1)
             RefreshScheduledServices();
 
-        if (step == 1 && validation.HasErrorsInStep(DepartureStep))
-        {
-            validation.ClearStep(DepartureStep);
-            ReadDeparture(validation);
-        }
+        if (step is 0 or 1 or 2)
+            RefreshDepartureValidation();
 
         if (!validation.HasErrorsInStep(step))
             return;
@@ -454,7 +453,7 @@ public partial class PortalFlightWorkDialog
         }
     }
 
-    private PortalFlightArrivalRequest? ReadArrival(PortalFlightValidation errors, bool requireArrival = false)
+    private PortalFlightArrivalRequest? ReadArrival(DialogValidation errors, bool requireArrival = false)
     {
         if (!ArrivalChanged() && (!requireArrival || arrivalSource is not null))
             return null;
@@ -485,12 +484,16 @@ public partial class PortalFlightWorkDialog
             AdministratorEntry ? receivedByStaffMemberId : null);
     }
 
-    private PortalFlightDepartureRequest? ReadDeparture(PortalFlightValidation errors)
+    private PortalFlightDepartureRequest? ReadDeparture(DialogValidation errors)
     {
-        if (!DepartureChanged() || !CanEditDeparture)
-            return null;
-
         errors.Step = DepartureStep;
+        if (!DepartureChanged() || !CanEditDeparture)
+        {
+            if (pendingReturns.Count > 0 && flight?.DepartureSubmissions.Count == 0)
+                errors.Add(DepartureTimeField, UiStrings.ReturnsToRamp.CompleteDepartureBeforeSave);
+            return null;
+        }
+
         var atd = departureTime.Read("ATD", errors, DepartureTimeField, required: true);
         if (ArrivalFor(departureSource?.SubmittedByEmployee?.StaffMemberId ?? flight!.CurrentStaffMemberId) is { } ata &&
             atd is { } end && end < ata)
@@ -507,27 +510,31 @@ public partial class PortalFlightWorkDialog
             AdministratorEntry ? handledByStaffMemberId : null);
     }
 
-    private PortalServiceChange[] ReadServices(PortalFlightValidation errors)
+    private PortalServiceChange[] ReadServices(DialogValidation errors)
     {
         errors.Step = 1;
         PortalWorkDraft.ValidateServicePeriods(services, errors);
         ValidateNormalBounds(services, errors);
         var closing = DepartureFor(flight!.CurrentStaffMemberId).HasValue;
+        if (closing && DepartureChanged())
+            PortalWorkDraft.ValidateOpenWork(services, errors);
         return services.Select((row, index) => (row, index)).Where(pair => pair.row.HasChanges())
             .Select(pair => pair.row.ToServiceChange(pair.index + 1, errors, closing)).ToArray();
     }
 
-    private PortalTaskChange[] ReadTasks(PortalFlightValidation errors)
+    private PortalTaskChange[] ReadTasks(DialogValidation errors)
     {
         errors.Step = 2;
         ValidateNormalBounds(tasks, errors);
         var closing = DepartureFor(flight!.CurrentStaffMemberId).HasValue;
+        if (closing && DepartureChanged())
+            PortalWorkDraft.ValidateOpenWork(tasks, errors);
         return tasks.Select((row, index) => (row, index)).Where(pair => pair.row.HasChanges())
             .Select(pair => pair.row.ToTaskChange(pair.index + 1, errors, closing)).ToArray();
     }
 
     private (PortalFlightResourceRequest[]? Tools, PortalFlightResourceRequest[]? Materials,
-        PortalFlightResourceRequest[]? GeneralSupports) ReadFlightResources(PortalFlightValidation errors)
+        PortalFlightResourceRequest[]? GeneralSupports) ReadFlightResources(DialogValidation errors)
     {
         if (!CanEditResources || flight is not { } saved)
             return (null, null, null);
@@ -587,12 +594,6 @@ public partial class PortalFlightWorkDialog
         requireArrivalForValidation = requireArrivalForValidation && validation.HasErrorsInStep(0);
         validation = new();
         var request = ReadNormalWork();
-        if (pendingReturns.Count > 0 && flight.DepartureSubmissions.Count == 0 && request?.Departure is null)
-        {
-            validation.Step = DepartureStep;
-            validation.Add(DepartureTimeField, UiStrings.ReturnsToRamp.CompleteDepartureBeforeSave);
-        }
-
         if (validation.Count > 0)
         {
             FocusFirstInvalidStep();
@@ -810,6 +811,7 @@ public partial class PortalFlightWorkDialog
         else
             pendingReturns.Add(pending);
         SelectReturn(pending.Id);
+        RefreshDepartureValidation();
         error = null;
     }
 
@@ -823,6 +825,16 @@ public partial class PortalFlightWorkDialog
         for (var index = 0; index < pendingReturns.Count; index++)
             pendingReturns[index] = pendingReturns[index] with { Sequence = flight!.LastReturnToRampSequence + index + 1 };
         step = Math.Min(step, StepLabels.Length - 1);
+        RefreshDepartureValidation();
+    }
+
+    private void RefreshDepartureValidation()
+    {
+        if (validation.HasErrorsInStep(DepartureStep))
+        {
+            validation.ClearStep(DepartureStep);
+            ReadDeparture(validation);
+        }
     }
 
     private void CloseWithoutSaving() => DialogService.Close(false);

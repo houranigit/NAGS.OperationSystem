@@ -720,7 +720,6 @@
   <data name="StaffMembers.ReviewTitle" xml:space="preserve"><value>مراجعة الموظف</value></data>
   <data name="StaffMembers.ReviewIntro" xml:space="preserve"><value>تأكد من المعلومات أدناه قبل إنشاء الموظف.</value></data>
   <data name="StaffMembers.ReviewNote" xml:space="preserve"><value>يمكنك الرجوع إلى أي خطوة وإجراء التغييرات قبل إنشاء الموظف.</value></data>
-  <data name="StaffMembers.FixErrors" xml:space="preserve"><value>يرجى تصحيح الأخطاء التالية قبل المتابعة</value></data>
   <data name="StaffMembers.Email" xml:space="preserve"><value>بريد إلكتروني</value></data>
   <data name="StaffMembers.Station" xml:space="preserve"><value>محطة</value></data>
   <data name="StaffMembers.ManpowerType" xml:space="preserve"><value>نوع القوى العاملة</value></data>
@@ -750,6 +749,7 @@
   <data name="StaffMembers.EmploymentContract" xml:space="preserve"><value>عقد العمل</value></data>
   <data name="StaffMembers.StartDate" xml:space="preserve"><value>تاريخ البدء</value></data>
   <data name="StaffMembers.EndDate" xml:space="preserve"><value>تاريخ الانتهاء</value></data>
+  <data name="StaffMembers.StartDateRequired" xml:space="preserve"><value>أدخل تاريخ البدء عند تحديد تاريخ الانتهاء.</value></data>
   <data name="StaffMembers.EndBeforeStart" xml:space="preserve"><value>لا يمكن أن يسبق تاريخ الانتهاء تاريخ البدء.</value></data>
   <data name="StaffMembers.WorkingSchedule" xml:space="preserve"><value>جدول العمل</value></data>
   <data name="StaffMembers.NoSchedule" xml:space="preserve"><value>لم يتم تحديد جدول العمل.</value></data>

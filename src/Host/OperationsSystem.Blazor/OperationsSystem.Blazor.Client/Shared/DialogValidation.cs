@@ -1,6 +1,6 @@
-namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
+namespace OperationsSystem.Blazor.Client.Shared;
 
-public sealed class PortalFlightValidation
+public sealed class DialogValidation
 {
     private readonly List<Issue> issues = [];
 
@@ -25,15 +25,18 @@ public sealed class PortalFlightValidation
 
     public string? InvalidAttribute(string? field) => HasError(field) ? "true" : null;
 
-    internal Dictionary<string, object>? InputAttributes(string? field) => DescriptionId(field) is { } descriptionId
+    // Keep an explicit attribute when valid so components clear their previous unmatched attributes.
+    internal Dictionary<string, object> InputAttributes(string? field) => DescriptionId(field) is { } descriptionId
         ? new() { ["aria-invalid"] = "true", ["aria-describedby"] = descriptionId }
-        : null;
+        : new() { ["aria-invalid"] = "false" };
 
     internal IEnumerable<string> For(string? field) => issues.Where(issue => issue.Field == field).Select(issue => issue.Message).Distinct();
 
     internal void Add(string field, string message) => issues.Add(new(Step, field, message));
 
     internal bool HasErrorsInStep(int step) => issues.Any(issue => issue.Step == step);
+
+    internal void Clear() => issues.Clear();
 
     internal void ClearField(string field) => issues.RemoveAll(issue => issue.Field == field);
 

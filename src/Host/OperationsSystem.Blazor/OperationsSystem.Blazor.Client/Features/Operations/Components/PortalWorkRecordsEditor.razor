@@ -230,7 +230,7 @@
     [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public string IdPrefix { get; set; } = "portal";
     [Parameter] public bool CanDeleteRecords { get; set; } = true;
-    [Parameter] public PortalFlightValidation? Validation { get; set; }
+    [Parameter] public DialogValidation? Validation { get; set; }
     [Parameter] public int ValidationAttempt { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
 
@@ -268,7 +268,7 @@
 
     private void Toggle(PortalWorkDraft record) => expandedRecords[record.Id] = !IsExpanded(record);
 
-    private static string Field(Guid id, string name) => PortalFlightValidation.Field(id, name);
+    private static string Field(Guid id, string name) => DialogValidation.Field(id, name);
     private string? Invalid(Guid id, string name) => Validation?.InvalidAttribute(Field(id, name));
     private string? Description(Guid id, string name) => Validation?.DescriptionId(Field(id, name));
 

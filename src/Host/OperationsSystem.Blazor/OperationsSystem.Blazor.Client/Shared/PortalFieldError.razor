@@ -5,8 +5,8 @@
 }
 @if (messages.Count > 0)
 {
-    <span id="@(Field is { } key ? PortalFlightValidation.ErrorId(key) : null)" class="portal-field-error"
-          role="@(Message is not null ? "alert" : null)">
+    <span id="@(Field is { } key ? DialogValidation.ErrorId(key) : null)" class="portal-field-error @Class"
+          role="alert">
         @foreach (var message in messages)
         {
             <span>@message</span>
@@ -15,7 +15,8 @@
 }
 
 @code {
-    [Parameter] public PortalFlightValidation? Validation { get; set; }
+    [Parameter] public DialogValidation? Validation { get; set; }
     [Parameter] public string? Field { get; set; }
+    [Parameter] public string? Class { get; set; }
     [Parameter] public string? Message { get; set; }
 }

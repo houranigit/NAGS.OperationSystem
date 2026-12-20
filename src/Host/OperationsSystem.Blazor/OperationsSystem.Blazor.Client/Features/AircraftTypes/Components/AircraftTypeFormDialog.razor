@@ -2,7 +2,8 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="AircraftTypeModel" Data="@model" Submit="@SubmitAsync">
-    <div class="mtf-form">
+    <div class="mtf-form" @ref="form">
+        <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
         <p class="mtf-intro os-muted">Define an aircraft manufacturer and model for operational use.</p>
         <div class="mtf-section-line"><RadzenIcon Icon="flight" /><span>@UiStrings.Common.Details</span></div>
 
@@ -14,8 +15,10 @@
             <label class="mtf-label">Model <span>*</span></label>
             <div class="mtf-input-wrap">
                 <RadzenIcon Icon="flight" class="mtf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Model" Name="model" class="mtf-control mtf-control-icon" MaxLength="50" />
+                <RadzenTextBox @bind-Value="model.Model" @bind-Value:after="@(() => validation.ClearField(nameof(model.Model)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Model))" Name="model" class="mtf-control mtf-control-icon" MaxLength="50" />
             </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Model)" />
         </div>
         <div class="mtf-field-block">
             <label class="mtf-label">Notes</label>
@@ -30,9 +33,9 @@
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
 
@@ -47,6 +50,9 @@
 @code {
     [Parameter] public Guid? AircraftTypeId { get; set; }
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private readonly IReadOnlyList<AircraftManufacturer> manufacturers = Enum.GetValues<AircraftManufacturer>();
     private AircraftTypeModel model = new();
     private string? rowVersion;
@@ -79,9 +85,12 @@
     private async Task SubmitAsync()
     {
         errorMessage = null;
+        validation.Clear();
         if (string.IsNullOrWhiteSpace(model.Model))
+            validation.Add(nameof(model.Model), "A model is required.");
+        if (validation.Count > 0)
         {
-            errorMessage = "A model is required.";
+            validationFocusAttempt++;
             return;
         }
 

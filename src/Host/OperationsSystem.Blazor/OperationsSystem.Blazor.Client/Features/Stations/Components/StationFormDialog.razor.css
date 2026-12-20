@@ -355,6 +355,21 @@
     align-items: end;
 }
 
+.stf-recipient:has([aria-invalid="true"]) {
+    align-items: start;
+}
+
+.stf-recipient:has([aria-invalid="true"]) ::deep button {
+    margin-block-start: calc(var(--os-text-sm) * 1.5 + var(--os-space-1));
+}
+
+.stf-report-statuses[aria-invalid="true"],
+.stf-form ::deep .stf-add-recipient[aria-invalid="true"] {
+    outline: 1px solid var(--os-color-danger);
+    outline-offset: 3px;
+    border-radius: 8px;
+}
+
 .stf-form ::deep .stf-add-recipient {
     width: 100%;
     border: 1px dashed var(--os-color-border);

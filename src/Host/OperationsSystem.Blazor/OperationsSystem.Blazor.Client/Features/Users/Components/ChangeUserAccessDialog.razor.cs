@@ -2,12 +2,14 @@ using Microsoft.AspNetCore.Components;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.Shared;
 using Radzen;
 
 namespace OperationsSystem.Blazor.Client.Features.Users.Components;
 
 public partial class ChangeUserAccessDialog : IAsyncDisposable
 {
+    private readonly DialogValidation validation = new();
     private readonly AccessChangeModel model = new();
     private readonly CancellationTokenSource disposeCts = new();
     private IReadOnlyList<RoleOption> roles = [];
@@ -225,7 +227,8 @@ public partial class ChangeUserAccessDialog : IAsyncDisposable
 
         if (SelectedRole is not { } selectedRole)
         {
-            errorMessage = UiStrings.Users.RoleRequired;
+            validation.ClearField(nameof(model.RoleId));
+            validation.Add(nameof(model.RoleId), UiStrings.Users.RoleRequired);
             return;
         }
 

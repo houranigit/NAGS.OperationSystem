@@ -10,7 +10,7 @@
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = default!;
     [Parameter, EditorRequired] public string Field { get; set; } = default!;
-    [Parameter, EditorRequired] public PortalFlightValidation Validation { get; set; } = default!;
+    [Parameter, EditorRequired] public DialogValidation Validation { get; set; } = default!;
     [Parameter, EditorRequired] public IReadOnlyList<PortalCatalogChoice> Options { get; set; } = [];
     [Parameter] public Guid? Value { get; set; }
     [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }

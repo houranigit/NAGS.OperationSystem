@@ -3,7 +3,8 @@
 @inject DialogService DialogService
 @inject AuthSession Auth
 
-<div class="stf-form @(StationId is null ? "stf-form-create" : "stf-form-edit")">
+<div class="stf-form @(StationId is null ? "stf-form-create" : "stf-form-edit")" @ref="form">
+    <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (StepCount > 1)
     {
         @WizardStepper()
@@ -75,6 +76,9 @@
     [Parameter] public Guid? StationId { get; set; }
 
     private StationModel model = new();
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private StationFlightReportDraft report = new();
     private readonly List<StaffRow> staff = [];
     private IReadOnlyList<CountryOption> countries = [];
@@ -163,9 +167,10 @@
 
     private void MoveToStep(int index)
     {
-        if (index > step)
+        if (index >= step)
             return;
 
+        validation.Clear();
         errorMessage = null;
         step = index;
     }
@@ -223,16 +228,20 @@
                 <label class="stf-label">@UiStrings.Stations.IataCode <span class="stf-required">*</span></label>
                 <div class="stf-input-wrap">
                     <RadzenIcon Icon="flight_takeoff" class="stf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.IataCode" class="stf-control stf-control-icon" MaxLength="3" Placeholder="e.g. JFK" />
+                    <RadzenTextBox @bind-Value="model.IataCode" @bind-Value:after="RefreshValidation" Immediate="true"
+                        @attributes="@validation.InputAttributes(nameof(model.IataCode))" class="stf-control stf-control-icon" MaxLength="3" Placeholder="e.g. JFK" />
                 </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.IataCode)" />
                 <span class="stf-field-help">3 letters (e.g. JFK)</span>
             </div>
             <div class="stf-field-block">
                 <label class="stf-label">@UiStrings.Stations.IcaoCode</label>
                 <div class="stf-input-wrap">
                     <RadzenIcon Icon="flight_takeoff" class="stf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.IcaoCode" class="stf-control stf-control-icon" MaxLength="4" Placeholder="e.g. KJFK" />
+                    <RadzenTextBox @bind-Value="model.IcaoCode" @bind-Value:after="RefreshValidation" Immediate="true"
+                        @attributes="@validation.InputAttributes(nameof(model.IcaoCode))" class="stf-control stf-control-icon" MaxLength="4" Placeholder="e.g. KJFK" />
                 </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.IcaoCode)" />
                 <span class="stf-field-help">4 letters (e.g. KJFK)</span>
             </div>
         </div>
@@ -246,8 +255,10 @@
             <label class="stf-label">@UiStrings.Stations.Name <span class="stf-required">*</span></label>
             <div class="stf-input-wrap">
                 <RadzenIcon Icon="business" class="stf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Name" class="stf-control stf-control-icon" MaxLength="150" Placeholder="e.g. John F. Kennedy International Airport" />
+                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="RefreshValidation" Immediate="true"
+                    @attributes="@validation.InputAttributes(nameof(model.Name))" class="stf-control stf-control-icon" MaxLength="150" Placeholder="e.g. John F. Kennedy International Airport" />
             </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
         </div>
 
         <div class="stf-field-block">
@@ -269,27 +280,37 @@
                 <label class="stf-label">@UiStrings.Stations.Country <span class="stf-required">*</span></label>
                 <div class="stf-input-wrap">
                     <RadzenIcon Icon="public" class="stf-field-icon" />
-                    <RadzenDropDown @bind-Value="model.CountryId" Data="@countries" TextProperty="Name" ValueProperty="Id"
+                    <RadzenDropDown @bind-Value="model.CountryId" @bind-Value:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(model.CountryId))" Data="@countries" TextProperty="Name" ValueProperty="Id"
                                     AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Placeholder="@UiStrings.Stations.SelectCountry" class="stf-control stf-control-icon" />
                 </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.CountryId)" />
             </div>
         </div>
 
         <div class="stf-field-block">
             <label class="stf-label" for="station-time-zone">@UiStrings.Stations.TimeZone <span class="stf-required">*</span></label>
-            <RadzenDropDown @bind-Value="model.TimeZoneId" id="station-time-zone" Name="timeZoneId" Data="@timeZones"
+            <RadzenDropDown @bind-Value="model.TimeZoneId" @bind-Value:after="RefreshValidation"
+                @attributes="@validation.InputAttributes(nameof(model.TimeZoneId))" id="station-time-zone" Name="timeZoneId" Data="@timeZones"
                             TextProperty="DisplayName" ValueProperty="Id" AllowFiltering="true"
                             FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="stf-control"
                             Placeholder="@UiStrings.Stations.SelectTimeZone" />
+            <PortalFieldError Validation="@validation" Field="@nameof(model.TimeZoneId)" />
         </div>
         <div class="stf-grid-2">
             <div class="stf-field-block">
                 <label class="stf-label" for="station-latitude">@UiStrings.Stations.Latitude</label>
-                <RadzenNumeric TValue="decimal?" @bind-Value="model.Latitude" id="station-latitude" Name="latitude" Min="-90" Max="90" ShowUpDown="false" class="stf-control" />
+                <RadzenNumeric TValue="decimal?" @bind-Value="model.Latitude" @bind-Value:after="RefreshValidation"
+                    aria-invalid="@validation.InvalidAttribute(nameof(model.Latitude))" aria-describedby="@validation.DescriptionId(nameof(model.Latitude))"
+                    InputAttributes="@validation.InputAttributes(nameof(model.Latitude))" id="station-latitude" Name="latitude" Min="-90" Max="90" ShowUpDown="false" class="stf-control" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Latitude)" />
             </div>
             <div class="stf-field-block">
                 <label class="stf-label" for="station-longitude">@UiStrings.Stations.Longitude</label>
-                <RadzenNumeric TValue="decimal?" @bind-Value="model.Longitude" id="station-longitude" Name="longitude" Min="-180" Max="180" ShowUpDown="false" class="stf-control" />
+                <RadzenNumeric TValue="decimal?" @bind-Value="model.Longitude" @bind-Value:after="RefreshValidation"
+                    aria-invalid="@validation.InvalidAttribute(nameof(model.Longitude))" aria-describedby="@validation.DescriptionId(nameof(model.Longitude))"
+                    InputAttributes="@validation.InputAttributes(nameof(model.Longitude))" id="station-longitude" Name="longitude" Min="-180" Max="180" ShowUpDown="false" class="stf-control" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Longitude)" />
             </div>
         </div>
 
@@ -306,7 +327,7 @@
 
     private RenderFragment FlightReportStep() =>@<section class="stf-step-content">
         <div class="stf-check-row">
-            <RadzenSwitch @bind-Value="report.Enabled" Name="flightReportEnabled" Change="@(_ => errorMessage = null)" />
+            <RadzenSwitch @bind-Value="report.Enabled" @bind-Value:after="RefreshValidation" Name="flightReportEnabled" Change="@(_ => errorMessage = null)" />
             <RadzenLabel Component="flightReportEnabled" Text="@UiStrings.Stations.ReportEnabled" class="stf-label" />
         </div>
         @if (!report.Enabled)
@@ -322,12 +343,17 @@
             <div class="stf-grid-2">
                 <div class="stf-field-block">
                     <label class="stf-label" for="report-time">@UiStrings.Stations.ReportStartTime</label>
-                    <input id="report-time" type="time" class="rz-textbox stf-control" @bind="report.StartTime" />
+                    <input id="report-time" type="time" class="rz-textbox stf-control" @bind="report.StartTime" @bind:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(report.StartTime))" />
+                    <PortalFieldError Validation="@validation" Field="@nameof(report.StartTime)" />
                 </div>
                 <div class="stf-field-block">
                     <RadzenLabel Text="@UiStrings.Stations.ReportInterval" Component="reportInterval" class="stf-label" />
-                    <RadzenNumeric TValue="int?" @bind-Value="report.IntervalHours" Name="reportInterval"
+                    <RadzenNumeric TValue="int?" @bind-Value="report.IntervalHours" @bind-Value:after="RefreshValidation"
+                                   aria-invalid="@validation.InvalidAttribute(nameof(report.IntervalHours))" aria-describedby="@validation.DescriptionId(nameof(report.IntervalHours))"
+                                   InputAttributes="@validation.InputAttributes(nameof(report.IntervalHours))" Name="reportInterval"
                                    Min="1" Max="8760" Step="1" class="stf-control" />
+                    <PortalFieldError Validation="@validation" Field="@nameof(report.IntervalHours)" />
                 </div>
             </div>
             <span class="stf-field-help">@UiStrings.Stations.ReportTimeHint(model.TimeZoneId!)</span>
@@ -341,33 +367,41 @@
                 <div @key="row" class="stf-recipient">
                     <label class="stf-field-block">
                         <span class="stf-label">@UiStrings.Stations.Name</span>
-                        <RadzenTextBox @bind-Value="row.Name" MaxLength="200" class="stf-control" />
+                        <RadzenTextBox @bind-Value="row.Name" @bind-Value:after="RefreshValidation" Immediate="true"
+                            @attributes="@validation.InputAttributes(row.NameField)" MaxLength="200" class="stf-control" />
+                        <PortalFieldError Validation="@validation" Field="@row.NameField" />
                     </label>
                     <label class="stf-field-block">
                         <span class="stf-label">@UiStrings.Stations.StaffEmail</span>
-                        <RadzenTextBox @bind-Value="row.Email" MaxLength="256" type="email" dir="ltr" class="stf-control" />
+                        <RadzenTextBox @bind-Value="row.Email" @bind-Value:after="RefreshValidation" Immediate="true"
+                            @attributes="@validation.InputAttributes(row.EmailField)" MaxLength="256" type="email" dir="ltr" class="stf-control" />
+                        <PortalFieldError Validation="@validation" Field="@row.EmailField" />
                     </label>
                     <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Light" aria-label="@UiStrings.Stations.RemoveRecipient"
-                                  title="@UiStrings.Stations.RemoveRecipient" Click="@(() => report.Recipients.Remove(row))" />
+                                  title="@UiStrings.Stations.RemoveRecipient" Click="@(() => { report.Recipients.Remove(row); RefreshValidation(); })" />
                 </div>
             }
             <RadzenButton Text="@UiStrings.Stations.AddRecipient" Icon="add_circle" ButtonStyle="ButtonStyle.Light"
-                          class="stf-add-recipient" Click="@(() => report.Recipients.Add(new()))" />
+                          class="stf-add-recipient" @attributes="@validation.InputAttributes(nameof(report.Recipients))"
+                          Click="@(() => { report.Recipients.Add(new()); RefreshValidation(); })" />
+            <PortalFieldError Validation="@validation" Field="@nameof(report.Recipients)" />
 
             <div class="stf-section-line">
                 <RadzenIcon Icon="flight_takeoff" />
                 <span>@UiStrings.Stations.ReportStatuses</span>
             </div>
-            <div class="stf-report-statuses">
+            <div class="stf-report-statuses" role="group" tabindex="-1" aria-label="@UiStrings.Stations.ReportStatuses"
+                 @attributes="@validation.InputAttributes(nameof(report.Statuses))">
                 @foreach (var option in report.Options)
                 {
                     <label class="stf-check-row" @key="option.Value">
                         <RadzenCheckBox TValue="bool" Value="@report.Statuses.Contains(option.Value)" aria-label="@option.Label"
-                                        Change="@(selected => report.SetStatus(option.Value, selected))" />
+                                        Change="@(selected => { report.SetStatus(option.Value, selected); RefreshValidation(); })" />
                         <StatusBadge Label="@option.Label" Tone="@option.Tone" />
                     </label>
                 }
             </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(report.Statuses)" />
             <span class="stf-field-help">@UiStrings.Stations.ReportWindowHint</span>
         }
     </section>;
@@ -393,20 +427,28 @@
                     <div class="stf-grid-3">
                         <div class="stf-field-block">
                             <label class="stf-label">@UiStrings.Stations.StaffName</label>
-                            <RadzenTextBox @bind-Value="row.FullName" class="stf-control" Placeholder="John Doe" MaxLength="150" />
+                            <RadzenTextBox @bind-Value="row.FullName" @bind-Value:after="RefreshValidation" Immediate="true"
+                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.FullName)))" class="stf-control" Placeholder="John Doe" MaxLength="150" />
+                            <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.FullName))" />
                         </div>
                         <div class="stf-field-block">
                             <label class="stf-label">@UiStrings.StaffMembers.EmployeeId</label>
-                            <RadzenTextBox @bind-Value="row.EmployeeId" class="stf-control" Placeholder="EMP-1042" MaxLength="50" />
+                            <RadzenTextBox @bind-Value="row.EmployeeId" @bind-Value:after="RefreshValidation" Immediate="true"
+                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.EmployeeId)))" class="stf-control" Placeholder="EMP-1042" MaxLength="50" />
+                            <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.EmployeeId))" />
                         </div>
                         <div class="stf-field-block">
                             <label class="stf-label">@UiStrings.Stations.StaffEmail</label>
-                            <RadzenTextBox @bind-Value="row.Email" class="stf-control" Placeholder="john.doe@example.com" MaxLength="256" />
+                            <RadzenTextBox @bind-Value="row.Email" @bind-Value:after="RefreshValidation" Immediate="true"
+                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.Email)))" class="stf-control" Placeholder="john.doe@example.com" MaxLength="256" />
+                            <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.Email))" />
                         </div>
                         <div class="stf-field-block">
                             <label class="stf-label">@UiStrings.Stations.ManpowerType</label>
-                            <RadzenDropDown @bind-Value="row.ManpowerTypeId" Data="@manpowerTypes" TextProperty="Name" ValueProperty="Id"
+                            <RadzenDropDown @bind-Value="row.ManpowerTypeId" @bind-Value:after="RefreshValidation"
+                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.ManpowerTypeId)))" Data="@manpowerTypes" TextProperty="Name" ValueProperty="Id"
                                             Placeholder="@UiStrings.Stations.ManpowerType" class="stf-control" />
+                            <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.ManpowerTypeId))" />
                         </div>
                     </div>
 
@@ -414,19 +456,23 @@
                     {
                         <div class="stf-portal">
                             <div class="stf-check-row">
-                                <RadzenCheckBox @bind-Value="row.GrantPortal" Name="@($"gp-{row.Key}")" />
+                                <RadzenCheckBox @bind-Value="row.GrantPortal" @bind-Value:after="RefreshValidation" Name="@($"gp-{row.Key}")" />
                                 <RadzenLabel Text="@UiStrings.Stations.GrantPortal" Component="@($"gp-{row.Key}")" />
                             </div>
                             @if (row.GrantPortal)
                             {
-                                <RadzenDropDown @bind-Value="row.PortalRoleId" Data="@stationRoles" TextProperty="Name" ValueProperty="Id"
-                                                Placeholder="@UiStrings.Stations.PortalRole" class="stf-role-select" />
+                                <div class="stf-field-block">
+                                    <RadzenDropDown @bind-Value="row.PortalRoleId" @bind-Value:after="RefreshValidation"
+                                        @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.PortalRoleId)))" Data="@stationRoles" TextProperty="Name" ValueProperty="Id"
+                                                    Placeholder="@UiStrings.Stations.PortalRole" class="stf-role-select" />
+                                    <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.PortalRoleId))" />
+                                </div>
                             }
                         </div>
                     }
 
                     <RadzenButton Text="@UiStrings.Stations.RemoveStaff" Icon="delete" ButtonStyle="ButtonStyle.Light"
-                                  Size="ButtonSize.Small" class="stf-remove-button" Click="@(() => staff.Remove(row))" />
+                                  Size="ButtonSize.Small" class="stf-remove-button" Click="@(() => { staff.Remove(row); RefreshValidation(); })" />
                 </div>
             }
         </div>
@@ -593,9 +639,9 @@
     private RenderFragment ErrorBanner() =>@<text>
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
     </text>;
@@ -603,59 +649,76 @@
     private void Next()
     {
         errorMessage = null;
-        if (step == 0 && !ValidateDetails())
-            return;
-        if (CanManageReport && step == 1 && !ValidateReport())
-            return;
-        if (CanCreateStaff && step == StaffStepIndex && !ValidateStaff())
-            return;
-
-        step = Math.Min(StepCount - 1, step + 1);
+        if (CheckStep(step))
+            step = Math.Min(StepCount - 1, step + 1);
     }
 
-    private bool ValidateReport()
+    private void RefreshValidation()
     {
-        errorMessage = report.Validate();
-        return errorMessage is null;
+        if (validation.Count > 0)
+            ValidateStep(step);
     }
 
-    private bool ValidateDetails()
+    private bool CheckStep(int index)
     {
-        if (string.IsNullOrWhiteSpace(model.IataCode) || model.IataCode.Trim().Length != 3) { errorMessage = UiStrings.Stations.IataRequired; return false; }
-        if (!string.IsNullOrWhiteSpace(model.IcaoCode) && model.IcaoCode.Trim().Length != 4) { errorMessage = UiStrings.Stations.IcaoInvalid; return false; }
-        if (string.IsNullOrWhiteSpace(model.Name)) { errorMessage = UiStrings.Stations.NameRequired; return false; }
-        if (model.CountryId == Guid.Empty) { errorMessage = UiStrings.Stations.CountryRequired; return false; }
-        if (!timeZones.Any(zone => zone.Id == model.TimeZoneId)) { errorMessage = UiStrings.Stations.TimeZoneRequired; return false; }
-        if (model.Latitude.HasValue != model.Longitude.HasValue || model.Latitude is < -90 or > 90 || model.Longitude is < -180 or > 180)
-        {
-            errorMessage = UiStrings.Stations.CoordinatesInvalid;
-            return false;
-        }
-        return true;
+        ValidateStep(index);
+        if (validation.Count == 0)
+            return true;
+        step = index;
+        validationFocusAttempt++;
+        return false;
     }
 
-    private bool ValidateStaff()
+    private void ValidateStep(int index)
+    {
+        validation.Clear();
+        if (index == 0)
+            ValidateDetails();
+        else if (CanManageReport && index == 1)
+            report.Validate(validation);
+        else if (CanCreateStaff && index == StaffStepIndex)
+            ValidateStaff();
+    }
+
+    private void ValidateDetails()
+    {
+        if (string.IsNullOrWhiteSpace(model.IataCode) || model.IataCode.Trim().Length != 3)
+            validation.Add(nameof(model.IataCode), UiStrings.Stations.IataRequired);
+        if (!string.IsNullOrWhiteSpace(model.IcaoCode) && model.IcaoCode.Trim().Length != 4)
+            validation.Add(nameof(model.IcaoCode), UiStrings.Stations.IcaoInvalid);
+        if (string.IsNullOrWhiteSpace(model.Name))
+            validation.Add(nameof(model.Name), UiStrings.Stations.NameRequired);
+        if (model.CountryId == Guid.Empty)
+            validation.Add(nameof(model.CountryId), UiStrings.Stations.CountryRequired);
+        if (!timeZones.Any(zone => zone.Id == model.TimeZoneId))
+            validation.Add(nameof(model.TimeZoneId), UiStrings.Stations.TimeZoneRequired);
+        if (model.Latitude is < -90 or > 90 || model.Latitude is null && model.Longitude.HasValue)
+            validation.Add(nameof(model.Latitude), UiStrings.Stations.CoordinatesInvalid);
+        if (model.Longitude is < -180 or > 180 || model.Longitude is null && model.Latitude.HasValue)
+            validation.Add(nameof(model.Longitude), UiStrings.Stations.CoordinatesInvalid);
+    }
+
+    private void ValidateStaff()
     {
         foreach (var row in staff)
         {
-            if (string.IsNullOrWhiteSpace(row.FullName) || string.IsNullOrWhiteSpace(row.EmployeeId) || string.IsNullOrWhiteSpace(row.Email) || row.ManpowerTypeId == Guid.Empty)
-            {
-                errorMessage = UiStrings.Stations.StaffIncomplete;
-                return false;
-            }
+            if (string.IsNullOrWhiteSpace(row.FullName))
+                validation.Add(DialogValidation.Field(row.Key, nameof(row.FullName)), UiStrings.StaffMembers.NameRequired);
+            if (string.IsNullOrWhiteSpace(row.EmployeeId))
+                validation.Add(DialogValidation.Field(row.Key, nameof(row.EmployeeId)), UiStrings.StaffMembers.EmployeeIdRequired);
+            if (string.IsNullOrWhiteSpace(row.Email))
+                validation.Add(DialogValidation.Field(row.Key, nameof(row.Email)), UiStrings.StaffMembers.EmailRequired);
+            if (row.ManpowerTypeId == Guid.Empty)
+                validation.Add(DialogValidation.Field(row.Key, nameof(row.ManpowerTypeId)), UiStrings.StaffMembers.ManpowerTypeRequired);
             if (row.GrantPortal && (row.PortalRoleId is null || row.PortalRoleId == Guid.Empty))
-            {
-                errorMessage = UiStrings.Stations.StaffRoleRequired;
-                return false;
-            }
+                validation.Add(DialogValidation.Field(row.Key, nameof(row.PortalRoleId)), UiStrings.Stations.StaffRoleRequired);
         }
-        return true;
     }
 
     private async Task SubmitAsync()
     {
         errorMessage = null;
-        if (!ValidateDetails() || (CanManageReport && !ValidateReport()) || (CanCreateStaff && !ValidateStaff()))
+        if (!CheckStep(0) || (CanManageReport && !CheckStep(1)) || (CanCreateStaff && !CheckStep(StaffStepIndex)))
             return;
 
         isSubmitting = true;

@@ -2,13 +2,18 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="EditModel" Data="@model" Submit="@SubmitAsync">
-    <div class="eud-form">
-        <RadzenFormField Text="@UiStrings.Users.DisplayName" Variant="Variant.Outlined" Style="width: 100%;">
-            <Start><RadzenIcon Icon="person" /></Start>
-            <ChildContent>
-                <RadzenTextBox @bind-Value="model.DisplayName" Name="displayName" Style="width: 100%;" />
-            </ChildContent>
-        </RadzenFormField>
+    <div class="eud-form" @ref="form">
+        <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
+        <div>
+            <RadzenFormField Text="@UiStrings.Users.DisplayName" Variant="Variant.Outlined" Style="width: 100%;">
+                <Start><RadzenIcon Icon="person" /></Start>
+                <ChildContent>
+                    <RadzenTextBox @bind-Value="model.DisplayName" @bind-Value:after="@(() => validation.ClearField(nameof(model.DisplayName)))" Immediate="true"
+                                @attributes="@validation.InputAttributes(nameof(model.DisplayName))" Name="displayName" Style="width: 100%;" />
+                </ChildContent>
+            </RadzenFormField>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.DisplayName)" />
+        </div>
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
@@ -29,6 +34,9 @@
     [Parameter] public Guid UserId { get; set; }
     [Parameter] public string DisplayName { get; set; } = string.Empty;
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private EditModel model = new();
     private bool isSubmitting;
     private string? errorMessage;
@@ -38,6 +46,13 @@
     private async Task SubmitAsync()
     {
         errorMessage = null;
+        validation.Clear();
+        if (string.IsNullOrWhiteSpace(model.DisplayName))
+        {
+            validation.Add(nameof(model.DisplayName), UiStrings.Users.DisplayNameRequired);
+            validationFocusAttempt++;
+            return;
+        }
         isSubmitting = true;
 
         try

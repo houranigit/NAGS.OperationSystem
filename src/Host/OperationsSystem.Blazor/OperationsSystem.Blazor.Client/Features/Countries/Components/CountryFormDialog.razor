@@ -2,12 +2,30 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="CountryModel" Data="@model" Submit="@SubmitAsync">
-    <div class="cnf-form">
+    <div class="cnf-form" @ref="form">
+        <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
         <p class="cnf-intro os-muted">@UiStrings.Countries.FormIntro</p>
         <div class="cnf-section-line"><RadzenIcon Icon="public" /><span>@UiStrings.Common.Details</span></div>
         <div class="cnf-grid-2">
-            <div class="cnf-field-block"><label class="cnf-label">@UiStrings.Countries.Name <span>*</span></label><div class="cnf-input-wrap"><RadzenIcon Icon="public" class="cnf-field-icon" /><RadzenTextBox @bind-Value="model.Name" Name="name" class="cnf-control cnf-control-icon" MaxLength="100" Placeholder="e.g. Saudi Arabia" /></div></div>
-            <div class="cnf-field-block"><label class="cnf-label">@UiStrings.Countries.IsoCode <span>*</span></label><div class="cnf-input-wrap"><RadzenIcon Icon="tag" class="cnf-field-icon" /><RadzenTextBox @bind-Value="model.IsoCode" Name="isoCode" class="cnf-control cnf-control-icon" MaxLength="2" Placeholder="e.g. SA" /></div><span class="cnf-help">2-letter ISO code</span></div>
+            <div class="cnf-field-block">
+                <label class="cnf-label">@UiStrings.Countries.Name <span>*</span></label>
+                <div class="cnf-input-wrap">
+                    <RadzenIcon Icon="public" class="cnf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" class="cnf-control cnf-control-icon" MaxLength="100" Placeholder="e.g. Saudi Arabia" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
+            </div>
+            <div class="cnf-field-block">
+                <label class="cnf-label">@UiStrings.Countries.IsoCode <span>*</span></label>
+                <div class="cnf-input-wrap">
+                    <RadzenIcon Icon="tag" class="cnf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.IsoCode" @bind-Value:after="@(() => validation.ClearField(nameof(model.IsoCode)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.IsoCode))" Name="isoCode" class="cnf-control cnf-control-icon" MaxLength="2" Placeholder="e.g. SA" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.IsoCode)" />
+                <span class="cnf-help">2-letter ISO code</span>
+            </div>
         </div>
         <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="@UiStrings.Countries.IsoCode">
             <p>Use the official ISO 3166-1 alpha-2 country code.</p>
@@ -15,9 +33,9 @@
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
 
@@ -32,6 +50,9 @@
 @code {
     [Parameter] public Guid? CountryId { get; set; }
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private CountryModel model = new();
     private string? rowVersion;
     private bool isSubmitting;
@@ -57,16 +78,14 @@
     private async Task SubmitAsync()
     {
         errorMessage = null;
-
+        validation.Clear();
         if (string.IsNullOrWhiteSpace(model.Name))
-        {
-            errorMessage = UiStrings.Countries.NameRequired;
-            return;
-        }
-
+            validation.Add(nameof(model.Name), UiStrings.Countries.NameRequired);
         if (string.IsNullOrWhiteSpace(model.IsoCode) || model.IsoCode.Trim().Length != 2)
+            validation.Add(nameof(model.IsoCode), UiStrings.Countries.IsoCodeRequired);
+        if (validation.Count > 0)
         {
-            errorMessage = UiStrings.Countries.IsoCodeRequired;
+            validationFocusAttempt++;
             return;
         }
 

@@ -138,7 +138,7 @@ public sealed class PortalFlightAccessTests
         if (!valid)
         {
             request.ShouldBeNull();
-            var validation = (PortalFlightValidation)typeof(AdHocFlightDetailsDialog).GetField("validation", flags)!.GetValue(dialog)!;
+            var validation = (DialogValidation)typeof(AdHocFlightDetailsDialog).GetField("validation", flags)!.GetValue(dialog)!;
             validation.Messages.ShouldContain(UiStrings.Flights.SelectAircraftType);
             return;
         }
@@ -347,8 +347,38 @@ public sealed class PortalFlightAccessTests
             await picker.ValueChanged.InvokeAsync(replacement.Id);
             await next.Click.InvokeAsync(new());
             dialog.ToHtmlString().ShouldContain("Tail number is required.");
+            dialog.ToHtmlString().ShouldContain("aria-describedby=\"portal-field-error-arrival-time\"");
+            dialog.ToHtmlString().ShouldContain("aria-describedby=\"portal-field-error-arrival-tail\"");
+            dialog.ToHtmlString().ShouldNotContain("Review the highlighted fields");
             dialog.ToHtmlString().ShouldNotContain("Aircraft type is required.");
             picker.Value.ShouldBe(replacement.Id);
+        });
+    }
+
+    [Fact]
+    public async Task Planned_cancellation_marks_both_missing_fields_and_clears_only_the_corrected_error()
+    {
+        var details = Flight(false) with { CanSaveCancellation = true };
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(details), probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = await renderer.RenderComponentAsync<PortalFlightCancellationDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?> { [nameof(PortalFlightCancellationDialog.FlightId)] = details.Id }));
+            var date = probe.DateFields.Single();
+            date.Time.Local = null;
+            await probe.CancellationType!.ValueChanged.InvokeAsync(PortalCancellationType.Planned);
+            await probe.Buttons.Single(button => button.Text == "Submit cancellation").Click.InvokeAsync(new());
+            dialog.ToHtmlString().ShouldContain("portal-field-error-cancellation-date");
+            dialog.ToHtmlString().ShouldContain("aria-describedby=\"portal-field-error-cancellation-remarks\"");
+            probe.Messages.ShouldBeEmpty();
+
+            date.Time.Local = new DateTime(2026, 12, 19, 10, 0, 0);
+            await date.Changed.InvokeAsync();
+            dialog.ToHtmlString().ShouldNotContain("portal-field-error-cancellation-date");
+            dialog.ToHtmlString().ShouldContain("Enter remarks for a planned cancellation.");
         });
     }
 
@@ -374,7 +404,7 @@ public sealed class PortalFlightAccessTests
         type.GetMethod("NextStep", flags)!.Invoke(dialog, null);
 
         type.GetField("step", flags)!.GetValue(dialog).ShouldBe(allowed ? 1 : 0);
-        var validation = (PortalFlightValidation)type.GetField("validation", flags)!.GetValue(dialog)!;
+        var validation = (DialogValidation)type.GetField("validation", flags)!.GetValue(dialog)!;
         validation.HasError("arrival-time").ShouldBe(!allowed);
     }
 
@@ -765,7 +795,7 @@ public sealed class PortalFlightAccessTests
             {
                 row.Start.Local.ShouldBe(editor.Zone.ToLocalDateTime(ata));
                 row.HasChanges().ShouldBeTrue();
-                var errors = new PortalFlightValidation();
+                var errors = new DialogValidation();
                 var input = row.ToServiceChange(1, errors).Input.ShouldNotBeNull();
                 errors.Count.ShouldBe(0);
                 input.StartUtc.ShouldBe(ata);
@@ -832,7 +862,7 @@ public sealed class PortalFlightAccessTests
 
         var request = (PortalWorkBatchRequest)type.GetMethod("ReadNormalWork", flags)!.Invoke(dialog, null)!;
 
-        var validation = (PortalFlightValidation)type.GetField("validation", flags)!.GetValue(dialog)!;
+        var validation = (DialogValidation)type.GetField("validation", flags)!.GetValue(dialog)!;
         validation.Count.ShouldBe(0);
         request.Departure.ShouldNotBeNull().Atd.ShouldBe(atd);
         request.ServiceChanges.ShouldBeEmpty();
@@ -1125,6 +1155,7 @@ public sealed class PortalFlightAccessTests
         public List<RadzenButton> Buttons { get; } = [];
         public List<RadzenDropDown<Guid?>> SingleSelects { get; } = [];
         public List<RadzenDropDown<IEnumerable<Guid>>> MultiSelects { get; } = [];
+        public RadzenSelectBar<PortalCancellationType>? CancellationType { get; private set; }
         public List<PortalOperationDateField> DateFields { get; } = [];
         public List<DismissibleDialogMessage> Messages { get; } = [];
         // RowAction registers with its menu and renders no markup until the popup opens.
@@ -1151,6 +1182,8 @@ public sealed class PortalFlightAccessTests
                 SingleSelects.Add(singleSelect);
             if (component is RadzenDropDown<IEnumerable<Guid>> select)
                 MultiSelects.Add(select);
+            if (component is RadzenSelectBar<PortalCancellationType> cancellationType)
+                CancellationType = cancellationType;
             if (component is PortalOperationDateField field)
                 DateFields.Add(field);
             if (component is DismissibleDialogMessage message)

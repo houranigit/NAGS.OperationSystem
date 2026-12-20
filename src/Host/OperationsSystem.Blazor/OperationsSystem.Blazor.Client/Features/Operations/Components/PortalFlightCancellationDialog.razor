@@ -3,7 +3,8 @@
 @inject DialogService Dialogs
 @inject NotificationService Notifications
 
-<div class="pcf-dialog">
+<div class="pcf-dialog" @ref="form">
+    <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (isLoading)
     {
         <div role="status">Loading flight…</div>
@@ -35,11 +36,12 @@
             }
             <div class="pcf-field-row">
                 <PortalOperationDateField Label="Cancellation Date"
-                                          Time="@time" Required="@CanSave" Disabled="@(!CanSave || isSaving)" />
+                                          Time="@time" Required="@CanSave" Disabled="@(!CanSave || isSaving)"
+                                          Validation="@validation" ValidationField="@DateField" Changed="@RefreshValidation" />
                 <div class="pcf-type os-operation-field">
                     <span class="os-operation-label">Cancellation type</span>
                     <RadzenSelectBar TValue="PortalCancellationType" @bind-Value="cancellationType"
-                                     @bind-Value:after="ClearRemarksError" AriaLabel="Cancellation type" Disabled="@(!CanSave || isSaving)">
+                                     @bind-Value:after="RefreshValidation" AriaLabel="Cancellation type" Disabled="@(!CanSave || isSaving)">
                         <Items>
                             <RadzenSelectBarItem Value="@PortalCancellationType.Unplanned" Text="Unplanned" />
                             <RadzenSelectBarItem Value="@PortalCancellationType.Planned" Text="Planned" />
@@ -48,14 +50,13 @@
                 </div>
             </div>
             <PortalOperationFormField Label="@(CanSave && !RequiresRemarks ? "Remarks (optional)" : "Remarks")"
-                                      Required="@(CanSave && RequiresRemarks)">
-                <RadzenTextArea Name="portalCancellationRemarks" @bind-Value="remarks" @bind-Value:after="ClearRemarksError"
+                                      Required="@(CanSave && RequiresRemarks)" Validation="@validation" Field="@RemarksField">
+                <RadzenTextArea Name="portalCancellationRemarks" @bind-Value="remarks" @bind-Value:after="RefreshValidation"
                                 Immediate="true" Rows="4" Placeholder="@(CanSave && RequiresRemarks ? PlannedRemarksPlaceholder : null)"
                                 Disabled="@(!CanSave || isSaving)" class="pcf-control"
                                 aria-required="@(CanSave && RequiresRemarks ? "true" : null)"
-                                aria-invalid="@(showRemarksError ? "true" : null)"
-                                aria-describedby="@(showRemarksError ? PortalFlightValidation.ErrorId(RemarksField) : null)" />
-                <PortalFieldError Field="@RemarksField" Message="@(showRemarksError ? "Enter remarks for a planned cancellation." : null)" />
+                                aria-invalid="@validation.InvalidAttribute(RemarksField)"
+                                aria-describedby="@validation.DescriptionId(RemarksField)" />
             </PortalOperationFormField>
         </section>
     }
@@ -104,6 +105,7 @@
     [Parameter] public bool ViewOrder { get; set; }
     [Parameter] public PortalFlightWorkDialog.ApprovalAction ReviewAction { get; set; }
 
+    private const string DateField = "cancellation-date";
     private const string RemarksField = "cancellation-remarks";
     private const string PlannedRemarksPlaceholder = "Name:\nEmail:";
     private PortalFlightOperations? flight;
@@ -113,7 +115,9 @@
     private PortalOperationTime? canceledAt;
     private PortalCancellationType cancellationType;
     private string? remarks;
-    private bool showRemarksError;
+    private ElementReference form;
+    private DialogValidation validation = new();
+    private int validationFocusAttempt;
     private string? errorMessage;
     private bool isLoading = true;
     private bool isSaving;
@@ -193,13 +197,22 @@
         canceledAt = new PortalOperationTime(zone, report?.CanceledAtUtc ?? DateTimeOffset.UtcNow);
         cancellationType = report?.CancellationType ?? PortalCancellationType.Unplanned;
         remarks = report?.Remarks;
-        showRemarksError = false;
+        validation = new();
     }
 
-    private void ClearRemarksError()
+    private void RefreshValidation()
     {
-        if (!RequiresRemarks || !string.IsNullOrWhiteSpace(remarks))
-            showRemarksError = false;
+        if (validation.Count > 0)
+            ValidateCancellation();
+    }
+
+    private DateTimeOffset? ValidateCancellation()
+    {
+        validation = new();
+        var utc = canceledAt?.Read("Cancellation date and time", validation, DateField, required: true);
+        if (RequiresRemarks && string.IsNullOrWhiteSpace(remarks))
+            validation.Add(RemarksField, "Enter remarks for a planned cancellation.");
+        return utc;
     }
 
     private async Task SelectReportAsync(Guid? id)
@@ -283,15 +296,11 @@
             return;
 
         errorMessage = null;
-        showRemarksError = RequiresRemarks && string.IsNullOrWhiteSpace(remarks);
-        var errors = new List<string>();
-        if (canceledAt.Read("Cancellation date and time", errors, required: true) is not { } utc)
+        if (ValidateCancellation() is not { } utc || validation.Count > 0)
         {
-            errorMessage = errors.FirstOrDefault() ?? "Enter the cancellation date and time.";
+            validationFocusAttempt++;
             return;
         }
-        if (showRemarksError)
-            return;
 
         isSaving = true;
         try

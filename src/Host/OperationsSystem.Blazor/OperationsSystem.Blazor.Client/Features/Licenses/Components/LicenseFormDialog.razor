@@ -2,13 +2,30 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="LicenseModel" Data="@model" Submit="@SubmitAsync">
-    <div class="lcf-form">
+    <div class="lcf-form" @ref="form">
+        <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
         <p class="lcf-intro os-muted">@UiStrings.Licenses.FormIntro</p>
 
         <div class="lcf-section-line"><RadzenIcon Icon="badge" /><span>@UiStrings.Common.Details</span></div>
         <div class="lcf-grid-2">
-            <div class="lcf-field-block"><label class="lcf-label">@UiStrings.Licenses.Code <span>*</span></label><div class="lcf-input-wrap"><RadzenIcon Icon="tag" class="lcf-field-icon" /><RadzenTextBox @bind-Value="model.Code" Name="code" class="lcf-control lcf-control-icon" MaxLength="10" Disabled="@(LicenseId is not null)" Placeholder="e.g. GSE" /></div></div>
-            <div class="lcf-field-block"><label class="lcf-label">@UiStrings.Licenses.Name <span>*</span></label><div class="lcf-input-wrap"><RadzenIcon Icon="badge" class="lcf-field-icon" /><RadzenTextBox @bind-Value="model.Name" Name="name" class="lcf-control lcf-control-icon" MaxLength="100" Placeholder="e.g. Ground Support Equipment" /></div></div>
+            <div class="lcf-field-block">
+                <label class="lcf-label">@UiStrings.Licenses.Code <span>*</span></label>
+                <div class="lcf-input-wrap">
+                    <RadzenIcon Icon="tag" class="lcf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.Code" @bind-Value:after="@(() => validation.ClearField(nameof(model.Code)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Code))" Name="code" class="lcf-control lcf-control-icon" MaxLength="10" Disabled="@(LicenseId is not null)" Placeholder="e.g. GSE" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Code)" />
+            </div>
+            <div class="lcf-field-block">
+                <label class="lcf-label">@UiStrings.Licenses.Name <span>*</span></label>
+                <div class="lcf-input-wrap">
+                    <RadzenIcon Icon="badge" class="lcf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" class="lcf-control lcf-control-icon" MaxLength="100" Placeholder="e.g. Ground Support Equipment" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
+            </div>
         </div>
         <div class="lcf-field-block"><label class="lcf-label">@UiStrings.Licenses.LicenseDescription</label><RadzenTextArea @bind-Value="model.Description" Name="description" Rows="4" class="lcf-control" MaxLength="500" Placeholder="Describe what this license authorizes" /></div>
         <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="@UiStrings.Licenses.Code">
@@ -17,9 +34,9 @@
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
 
@@ -34,6 +51,9 @@
 @code {
     [Parameter] public Guid? LicenseId { get; set; }
 
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private LicenseModel model = new();
     private string? rowVersion;
     private bool isSubmitting;
@@ -59,16 +79,14 @@
     private async Task SubmitAsync()
     {
         errorMessage = null;
-
+        validation.Clear();
         if (LicenseId is null && (string.IsNullOrWhiteSpace(model.Code) || model.Code.Trim().Length < 2))
-        {
-            errorMessage = UiStrings.Licenses.CodeRequired;
-            return;
-        }
-
+            validation.Add(nameof(model.Code), UiStrings.Licenses.CodeRequired);
         if (string.IsNullOrWhiteSpace(model.Name))
+            validation.Add(nameof(model.Name), UiStrings.Licenses.NameRequired);
+        if (validation.Count > 0)
         {
-            errorMessage = UiStrings.Licenses.NameRequired;
+            validationFocusAttempt++;
             return;
         }
 

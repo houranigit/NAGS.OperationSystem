@@ -164,6 +164,7 @@
                         else
                         {
                             <p class="portal-work-note">No arrival reported.</p>
+                            <PortalFieldError Validation="@validation" Field="@ArrivalTimeField" />
                         }
                     </section>
                     break;
@@ -273,6 +274,7 @@
                         else
                         {
                             <p class="portal-work-note">No departure reported.</p>
+                            <PortalFieldError Validation="@validation" Field="@DepartureTimeField" />
                         }
                     </section>
                     break;
@@ -305,7 +307,6 @@
     <FooterContent>
         @if (!loading && flight is not null)
         {
-            <PortalFlightValidationSummary Validation="@validation" Attempt="@validationFocusAttempt" />
             @if (error is not null)
             {
                 <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error" OnDismiss="@(() => error = null)">

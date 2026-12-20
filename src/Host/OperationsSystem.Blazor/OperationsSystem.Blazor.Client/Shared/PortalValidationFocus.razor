@@ -26,7 +26,7 @@
 
     private sealed class ValidationFocusInterop(IJSRuntime js) : IAsyncDisposable
     {
-        private const string ModulePath = "./Features/Operations/Components/PortalValidationFocus.razor.js";
+        private const string ModulePath = "./Shared/PortalValidationFocus.razor.js";
         private const string FocusMethod = "focusFirstInvalid";
         private Task<IJSObjectReference>? module;
 

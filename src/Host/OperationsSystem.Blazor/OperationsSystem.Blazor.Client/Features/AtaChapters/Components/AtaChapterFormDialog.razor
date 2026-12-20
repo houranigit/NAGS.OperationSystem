@@ -8,25 +8,34 @@
 else
 {
     <RadzenTemplateForm TItem="FormModel" Data="@model" Submit="@SaveAsync">
-        <div class="ata-form">
+        <div class="ata-form" @ref="form">
+            <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
             @if (CategoryMode)
             {
                 <label>Category name</label>
-                <RadzenTextBox @bind-Value="model.Name" Name="categoryName" MaxLength="100" class="ata-control" />
+                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="categoryName" MaxLength="100" class="ata-control" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
             }
             else
             {
                 <label>Category</label>
-                <RadzenDropDown TValue="Guid?" @bind-Value="model.CategoryId" Data="@categories" TextProperty="Label" ValueProperty="Id"
+                <RadzenDropDown TValue="Guid?" @bind-Value="model.CategoryId" @bind-Value:after="@(() => validation.ClearField(nameof(model.CategoryId)))"
+                            @attributes="@validation.InputAttributes(nameof(model.CategoryId))" Data="@categories" TextProperty="Label" ValueProperty="Id"
                                 AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="ata-control" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.CategoryId)" />
                 @if (categories.Count == 0)
                 {
                     <small class="os-muted">Create a category before adding a chapter.</small>
                 }
                 <label>Chapter number</label>
-                <RadzenTextBox @bind-Value="model.Code" Name="code" MaxLength="20" Placeholder="e.g. 21" class="ata-control" />
+                <RadzenTextBox @bind-Value="model.Code" @bind-Value:after="@(() => validation.ClearField(nameof(model.Code)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Code))" Name="code" MaxLength="20" Placeholder="e.g. 21" class="ata-control" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Code)" />
                 <label>Title</label>
-                <RadzenTextBox @bind-Value="model.Title" Name="title" MaxLength="200" Placeholder="e.g. Air Conditioning" class="ata-control" />
+                <RadzenTextBox @bind-Value="model.Title" @bind-Value:after="@(() => validation.ClearField(nameof(model.Title)))" Immediate="true"
+                            @attributes="@validation.InputAttributes(nameof(model.Title))" Name="title" MaxLength="200" Placeholder="e.g. Air Conditioning" class="ata-control" />
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Title)" />
             }
             @if (!string.IsNullOrWhiteSpace(errorMessage))
             {

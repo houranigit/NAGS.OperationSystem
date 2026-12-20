@@ -1106,7 +1106,6 @@ public static class UiStrings
         public static string ReviewTitle => UiText.Get("StaffMembers.ReviewTitle", "Review staff member");
         public static string ReviewIntro => UiText.Get("StaffMembers.ReviewIntro", "Confirm the information below before creating this staff member.");
         public static string ReviewNote => UiText.Get("StaffMembers.ReviewNote", "You can return to any step and make changes before creating the staff member.");
-        public static string FixErrors => UiText.Get("StaffMembers.FixErrors", "Please fix the following errors before continuing");
         public static string Station => UiText.Get("StaffMembers.Station", "Station");
         public static string ManpowerType => UiText.Get("StaffMembers.ManpowerType", "Manpower type");
         public static string Status => UiText.Get("StaffMembers.Status", "Status");
@@ -1135,6 +1134,7 @@ public static class UiStrings
         public static string EmploymentContract => UiText.Get("StaffMembers.EmploymentContract", "Employment contract");
         public static string StartDate => UiText.Get("StaffMembers.StartDate", "Start date");
         public static string EndDate => UiText.Get("StaffMembers.EndDate", "End date");
+        public static string StartDateRequired => UiText.Get("StaffMembers.StartDateRequired", "Enter a start date when you set an end date.");
         public static string EndBeforeStart => UiText.Get("StaffMembers.EndBeforeStart", "The end date cannot precede the start date.");
         public static string WorkingSchedule => UiText.Get("StaffMembers.WorkingSchedule", "Working schedule");
         public static string NoSchedule => UiText.Get("StaffMembers.NoSchedule", "No working schedule set.");

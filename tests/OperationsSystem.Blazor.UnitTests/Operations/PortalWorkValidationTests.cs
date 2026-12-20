@@ -1,5 +1,6 @@
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Features.Operations.Components;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 using Shouldly;
 
@@ -75,7 +76,7 @@ public sealed class PortalWorkValidationTests
         var adjacent = Service(Hour.AddHours(1), Hour.AddHours(2));
         var moment = Service(Hour.AddMinutes(30), Hour.AddMinutes(30));
         var otherService = Service(Hour, Hour.AddHours(1), Guid.NewGuid());
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
 
         PortalWorkDraft.ValidateServicePeriods([first, adjacent, moment, otherService], errors);
         errors.Count.ShouldBe(0);
@@ -84,8 +85,8 @@ public sealed class PortalWorkValidationTests
         var overlapping = Service(Hour.AddMinutes(45), null);
         PortalWorkDraft.ValidateServicePeriods([first, adjacent, moment, duplicateMoment, overlapping, otherService], errors);
 
-        errors.HasError(PortalFlightValidation.Field(duplicateMoment.Id, "start")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(overlapping.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(duplicateMoment.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(overlapping.Id, "start")).ShouldBeTrue();
         errors.HasErrorFor(otherService.Id).ShouldBeFalse();
     }
 
@@ -94,7 +95,7 @@ public sealed class PortalWorkValidationTests
     {
         var first = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)), Zone);
         var second = PortalWorkDraft.From(RecordedService(Hour.AddMinutes(30), Hour.AddHours(2)), Zone);
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
 
         PortalWorkDraft.ValidateServicePeriods([first, second], errors);
         errors.Count.ShouldBe(0);
@@ -103,7 +104,7 @@ public sealed class PortalWorkValidationTests
         PortalWorkDraft.ValidateServicePeriods([first, second], errors);
 
         errors.HasErrorFor(first.Id).ShouldBeFalse();
-        errors.HasError(PortalFlightValidation.Field(second.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(second.Id, "start")).ShouldBeTrue();
     }
 
     [Theory]
@@ -119,18 +120,18 @@ public sealed class PortalWorkValidationTests
         var late = Performer(Guid.NewGuid(), Hour.AddMinutes(30), Hour.AddHours(2));
         var active = Performer(Guid.NewGuid(), Hour.AddMinutes(10), null);
         work.Performers.AddRange([first, overlapping, early, late, active]);
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
 
         if (isTask)
             work.ToTaskChange(1, errors);
         else
             work.ToServiceChange(1, errors);
 
-        errors.HasError(PortalFlightValidation.Field(overlapping.Id, "start")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(early.Id, "start")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(late.Id, "end")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(active.Id, "end")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(work.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(overlapping.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(early.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(late.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(active.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(work.Id, "end")).ShouldBeTrue();
         errors.HasErrorFor(first.Id).ShouldBeFalse();
     }
 
@@ -192,7 +193,7 @@ public sealed class PortalWorkValidationTests
         work.Performers[2].Start.UtcOrNull.ShouldBe(Hour.AddHours(1));
         work.Performers[2].End.Local.ShouldBeNull();
         work.Performers.All(person => person.PeriodBeforeReset is null).ShouldBeTrue();
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
         work.ToServiceChange(1, errors);
         errors.HasErrorFor(work.Performers[1].Id).ShouldBeTrue();
         errors.HasErrorFor(work.Performers[2].Id).ShouldBeTrue();
@@ -282,15 +283,47 @@ public sealed class PortalWorkValidationTests
         task.Tools.Add(earlyTool);
         task.Materials.Add(openMaterial);
         task.GeneralSupports.AddRange([lateSupport, quantity]);
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
 
         task.ToTaskChange(1, errors);
 
-        errors.HasError(PortalFlightValidation.Field(earlyTool.Id, "start")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(openMaterial.Id, "end")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(lateSupport.Id, "end")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(task.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(earlyTool.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(openMaterial.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(lateSupport.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(task.Id, "end")).ShouldBeTrue();
         errors.HasErrorFor(quantity.Id).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Departure_highlights_each_incomplete_recorded_period_on_its_own_field()
+    {
+        var service = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)), Zone);
+        var performer = new PortalFlightPerformer(Guid.NewGuid(), Guid.NewGuid(), "Staff", "E1", Hour, null);
+        var tool = new PortalFlightResource(Guid.NewGuid(), Guid.NewGuid(), "Tool", ResourceCalculationType.Duration, null, Hour, null, null);
+        var recorded = new PortalFlightTask(Guid.NewGuid(), 0, null, null, null, Hour, null, null, null,
+            [performer], [tool], [], [], [], true, true, true, true, null, null, Guid.NewGuid(), false);
+        var task = PortalWorkDraft.From(recorded, Zone);
+        var errors = new DialogValidation();
+
+        PortalWorkDraft.ValidateOpenWork([service, task], errors);
+
+        errors.HasError(DialogValidation.Field(service.Id, "performers")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(service.Id, "end")).ShouldBeFalse();
+        errors.HasError(DialogValidation.Field(task.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(performer.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(tool.Id, "end")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Missing_employee_is_reported_on_the_performed_by_selector()
+    {
+        var service = Service(Hour, null);
+        service.Performers.Add(Performer(Guid.Empty, Hour, null));
+        var errors = new DialogValidation();
+
+        service.ToServiceChange(1, errors);
+
+        errors.HasError(DialogValidation.Field(service.Id, "performers")).ShouldBeTrue();
     }
 
     [Fact]
@@ -301,7 +334,7 @@ public sealed class PortalWorkValidationTests
         removed.Deleted = true;
         var task = new PortalWorkDraft(Guid.NewGuid(), true, Zone, Hour, Hour.AddHours(1));
         task.Performers.Add(Performer(Guid.NewGuid(), Hour, Hour.AddHours(1)));
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
         const string field = "departure-time";
 
         PortalWorkDraft.ValidateDeparturePeriods([unstarted, removed], [task], errors, field);
@@ -319,7 +352,7 @@ public sealed class PortalWorkValidationTests
     {
         var planned = new PlannedServiceModel(ServiceId, "Planned service", false);
         var service = PortalWorkDraft.FromPlan(planned, Guid.NewGuid(), null, Zone, Hour);
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
         const string field = "departure-time";
 
         PortalWorkDraft.ValidateDeparturePeriods([service], [], errors, field);
@@ -364,9 +397,9 @@ public sealed class PortalWorkValidationTests
         later.Start.HasChanged.ShouldBeFalse();
         later.End.HasChanged.ShouldBeFalse();
         resource.Start.UtcOrNull.ShouldBe(Hour);
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
         work.ToTaskChange(1, errors);
-        errors.HasError(PortalFlightValidation.Field(resource.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(resource.Id, "start")).ShouldBeTrue();
         deleted.Start.HasChanged.ShouldBeFalse();
         reversed.Start.HasChanged.ShouldBeFalse();
     }
@@ -449,14 +482,14 @@ public sealed class PortalWorkValidationTests
     public void Actual_bounds_report_periods_on_retained_records_when_actual_time_changes()
     {
         var existing = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)), Zone);
-        var errors = new PortalFlightValidation();
+        var errors = new DialogValidation();
 
         PortalWorkDraft.ValidateActualBounds([existing], errors, Hour.AddMinutes(15), Hour.AddMinutes(45));
         errors.Count.ShouldBe(0);
 
         PortalWorkDraft.ValidateActualBounds([existing], errors, Hour.AddMinutes(15), Hour.AddMinutes(45), includeUnchanged: true);
-        errors.HasError(PortalFlightValidation.Field(existing.Id, "start")).ShouldBeTrue();
-        errors.HasError(PortalFlightValidation.Field(existing.Id, "end")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(existing.Id, "start")).ShouldBeTrue();
+        errors.HasError(DialogValidation.Field(existing.Id, "end")).ShouldBeTrue();
     }
 
     private static PortalWorkDraft Service(DateTimeOffset? start, DateTimeOffset? end, Guid? serviceId = null) =>

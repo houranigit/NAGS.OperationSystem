@@ -1,10 +1,11 @@
 using OperationsSystem.Blazor.Client.Api;
+using OperationsSystem.Blazor.Client.Shared;
 
 namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
 
 public sealed partial class PortalWorkDraft
 {
-    internal static void ValidateServicePeriods(IReadOnlyList<PortalWorkDraft> services, PortalFlightValidation errors,
+    internal static void ValidateServicePeriods(IReadOnlyList<PortalWorkDraft> services, DialogValidation errors,
         bool includeUnchanged = false)
     {
         var serviceGroups = services.Select((row, index) => (Row: row, Index: index + 1))
@@ -34,7 +35,7 @@ public sealed partial class PortalWorkDraft
     }
 
     internal static void ValidateDeparturePeriods(IReadOnlyList<PortalWorkDraft> services, IReadOnlyList<PortalWorkDraft> tasks,
-        PortalFlightValidation errors, string departureTimeField)
+        DialogValidation errors, string departureTimeField)
     {
         Check(services, "Service");
         Check(tasks, "Task");
@@ -47,15 +48,55 @@ public sealed partial class PortalWorkDraft
                 if (row.Deleted || row.Start.Local is null)
                     continue;
 
-                if (ReadPeriod(row.Start, row.End) is not { End: not null } || row.Performers.Count == 0 ||
-                    row.Performers.Any(person => ReadPeriod(person.Start, person.End) is not { End: not null }) ||
-                    row.DurationResources().Any(resource => ReadPeriod(resource.Start, resource.End) is not { End: not null }))
+                if (row.HasOpenWork())
                     errors.Add(departureTimeField, $"Complete {kind} {index + 1} and all its work periods before entering departure.");
             }
         }
     }
 
-    internal static void ValidateActualBounds(IReadOnlyList<PortalWorkDraft> work, PortalFlightValidation errors,
+    // Changed records already report these fields when their save requests are built.
+    internal static void ValidateOpenWork(IReadOnlyList<PortalWorkDraft> rows, DialogValidation errors)
+    {
+        foreach (var row in rows)
+            if (!row.Deleted && row.Start.Local.HasValue && !row.HasChanges())
+                row.HasOpenWork(errors);
+    }
+
+    private bool HasOpenWork(DialogValidation? errors = null)
+    {
+        var open = Incomplete(Id, Start, End);
+        if (Performers.Count == 0)
+        {
+            errors?.Add(Field("performers"), "Select at least one performer before departure.");
+            open = true;
+        }
+
+        foreach (var person in Performers)
+            open |= Incomplete(person.Id, person.Start, person.End);
+        foreach (var resource in DurationResources())
+            open |= Incomplete(resource.Id, resource.Start, resource.End);
+        return open;
+
+        bool Incomplete(Guid id, PortalOperationTime start, PortalOperationTime end)
+        {
+            if (ReadPeriod(start, end) is { End: not null })
+                return false;
+            if (errors is null)
+                return true;
+
+            var startField = DialogValidation.Field(id, "start");
+            var endField = DialogValidation.Field(id, "end");
+            var from = start.Read("Start", errors, startField, required: true);
+            var to = end.Read("End", errors, endField, required: true);
+            if (from == DateTimeOffset.MinValue)
+                errors.Add(startField, "Choose a valid start before departure.");
+            if (to < from)
+                errors.Add(endField, "End cannot be before start.");
+            return true;
+        }
+    }
+
+    internal static void ValidateActualBounds(IReadOnlyList<PortalWorkDraft> work, DialogValidation errors,
         DateTimeOffset? actualArrival, DateTimeOffset? actualDeparture, bool includeUnchanged = false)
     {
         for (var index = 0; index < work.Count; index++)
@@ -81,13 +122,13 @@ public sealed partial class PortalWorkDraft
             if (start.TryReadUtc(out var from, out _) && from.HasValue)
             {
                 if (from < actualArrival)
-                    errors.Add(PortalFlightValidation.Field(id, "start"), $"{label} start cannot be before actual arrival.");
+                    errors.Add(DialogValidation.Field(id, "start"), $"{label} start cannot be before actual arrival.");
                 if (from > actualDeparture)
-                    errors.Add(PortalFlightValidation.Field(id, "start"), $"{label} start cannot be after actual departure.");
+                    errors.Add(DialogValidation.Field(id, "start"), $"{label} start cannot be after actual departure.");
             }
 
             if (end.TryReadUtc(out var to, out _) && to.HasValue && to > actualDeparture)
-                errors.Add(PortalFlightValidation.Field(id, "end"), $"{label} end cannot be after actual departure.");
+                errors.Add(DialogValidation.Field(id, "end"), $"{label} end cannot be after actual departure.");
         }
     }
 
@@ -95,23 +136,23 @@ public sealed partial class PortalWorkDraft
         Tools.Concat(Materials).Concat(GeneralSupports).Where(item => item.CalculationType is ResourceCalculationType.Duration);
 
     private static void ValidateContainedPeriod(Guid id, string label, DateTimeOffset? start, DateTimeOffset? end,
-        string parentLabel, DateTimeOffset? parentStart, DateTimeOffset? parentEnd, PortalFlightValidation errors)
+        string parentLabel, DateTimeOffset? parentStart, DateTimeOffset? parentEnd, DialogValidation errors)
     {
         if (start < parentStart)
-            errors.Add(PortalFlightValidation.Field(id, "start"), $"{label} start cannot be before the start of {parentLabel}.");
+            errors.Add(DialogValidation.Field(id, "start"), $"{label} start cannot be before the start of {parentLabel}.");
         if (start > parentEnd)
-            errors.Add(PortalFlightValidation.Field(id, "start"), $"{label} start cannot be after the end of {parentLabel}.");
+            errors.Add(DialogValidation.Field(id, "start"), $"{label} start cannot be after the end of {parentLabel}.");
         if (end > parentEnd)
-            errors.Add(PortalFlightValidation.Field(id, "end"), $"{label} end cannot be after the end of {parentLabel}.");
+            errors.Add(DialogValidation.Field(id, "end"), $"{label} end cannot be after the end of {parentLabel}.");
     }
 
     private static void ValidatePerformerPeriods(IReadOnlyList<PortalFlightPerformerRequest> performers, string label,
-        PortalFlightValidation errors)
+        DialogValidation errors)
     {
         var employeeGroups = performers.Select((input, index) => (Input: input, Index: index + 1))
             .Where(item => item.Input.StaffMemberId != Guid.Empty && item.Input.StartUtc != default &&
-                !errors.HasError(PortalFlightValidation.Field(item.Input.Id, "start")) &&
-                !errors.HasError(PortalFlightValidation.Field(item.Input.Id, "end")))
+                !errors.HasError(DialogValidation.Field(item.Input.Id, "start")) &&
+                !errors.HasError(DialogValidation.Field(item.Input.Id, "end")))
             .GroupBy(item => item.Input.StaffMemberId);
 
         foreach (var employee in employeeGroups)
@@ -124,7 +165,7 @@ public sealed partial class PortalWorkDraft
                 var left = periods[first];
                 var right = periods[second];
                 if (left.Period.ConflictsWith(right.Period))
-                    errors.Add(PortalFlightValidation.Field(right.Id, "start"),
+                    errors.Add(DialogValidation.Field(right.Id, "start"),
                         $"{label} performer {right.Index} overlaps performer {left.Index} for the same employee.");
             }
         }

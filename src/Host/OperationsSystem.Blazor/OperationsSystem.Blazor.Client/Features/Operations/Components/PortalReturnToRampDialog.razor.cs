@@ -3,6 +3,7 @@ using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 using Radzen;
 
@@ -54,7 +55,7 @@ public partial class PortalReturnToRampDialog
     private PortalSignatureDraft signature = new();
     private List<PortalWorkDraft> services = [];
     private List<PortalWorkDraft> tasks = [];
-    private PortalFlightValidation validation = new();
+    private DialogValidation validation = new();
     private int validationFocusAttempt;
     private int step;
     private bool validateAllSteps;
@@ -224,9 +225,11 @@ public partial class PortalReturnToRampDialog
             validation = new();
             ReadRequest();
         }
-        else if (validation.HasErrorsInStep(step))
+        else
         {
-            ValidateStep(step);
+            for (var index = ArrivalStep; index <= DepartureStep; index++)
+                if (validation.HasErrorsInStep(index))
+                    ValidateStep(index);
         }
     }
 

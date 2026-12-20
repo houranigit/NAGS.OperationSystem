@@ -24,8 +24,8 @@ public partial class PortalFlightWorkDialog
             var adjustment = arrival ? arrivalAdjustment : departureAdjustment;
             adjustment.Update(arrival ? arrivalTime : departureTime, services, tasks, Auth.User?.Id,
                 data.CanSaveServices, data.CanSaveTasks);
-            RefreshWorkValidation();
         }
+        RefreshWorkValidation();
         RefreshValidation();
     }
 

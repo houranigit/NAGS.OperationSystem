@@ -10,6 +10,7 @@ using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Features.Operations.Components;
 using OperationsSystem.Blazor.Client.Features.Stations.Components;
+using OperationsSystem.Blazor.Client.Shared;
 using Radzen;
 using Shouldly;
 
@@ -82,7 +83,8 @@ public sealed class StationTimeZoneDialogTests
         await InvokeAsync(dialog, "SubmitAsync");
 
         runtime.SavedTimeZoneId.ShouldBeNull();
-        ReadField<string?>(dialog, "errorMessage").ShouldNotBeNullOrWhiteSpace();
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        ReadField<DialogValidation>(dialog, "validation").HasError("TimeZoneId").ShouldBeTrue();
     }
 
     [Fact]
@@ -129,11 +131,16 @@ public sealed class StationTimeZoneDialogTests
 
         Next();
         ReadField<int>(dialog, "step").ShouldBe(1);
-        ReadField<string?>(dialog, "errorMessage").ShouldNotBeNullOrWhiteSpace();
+        ReadField<string?>(dialog, "errorMessage").ShouldBeNull();
+        var validation = ReadField<DialogValidation>(dialog, "validation");
+        validation.Count.ShouldBe(2);
+        foreach (var recipient in report.Recipients)
+            validation.HasError(recipient.EmailField).ShouldBeTrue();
 
         report.Recipients.RemoveAt(1);
         Next();
         ReadField<int>(dialog, "step").ShouldBe(2);
+        validation.Count.ShouldBe(0);
         Next();
         ReadField<int>(dialog, "step").ShouldBe(3);
         await InvokeAsync(dialog, "SubmitAsync");

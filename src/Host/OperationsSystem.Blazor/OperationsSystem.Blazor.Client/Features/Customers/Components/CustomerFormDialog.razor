@@ -2,7 +2,8 @@
 @inject DialogService DialogService
 @inject AuthSession Auth
 
-<div class="cuf-form">
+<div class="cuf-form" @ref="form">
+    <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (IsCreate)
     {
         @WizardStepper()
@@ -64,6 +65,10 @@
     [Parameter] public Guid? CustomerId { get; set; }
 
     private CustomerModel model = new();
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
+    private string? logoError;
     private readonly List<ContactRow> contacts = [];
     private IReadOnlyList<CountryOption> countries = [];
     private string? rowVersion;
@@ -109,8 +114,15 @@
     };
 
     private string StepClass(int index) => $"cuf-step-item cuf-step-{(index < step ? "complete" : index == step ? "active" : "pending")}";
-    private void MoveToStep(int index) { if (index > step) return; errorMessage = null; step = index; }
-    private void Previous() { errorMessage = null; step = Math.Max(0, step - 1); }
+    private void MoveToStep(int index)
+    {
+        if (index >= step) return;
+        validation.Clear();
+        errorMessage = null;
+        step = index;
+    }
+
+    private void Previous() => MoveToStep(Math.Max(0, step - 1));
 
     private RenderFragment DetailsSection() =>@<section class="cuf-step-content">
         <div class="cuf-section-line"><RadzenIcon Icon="business" /><span>@UiStrings.Common.Details</span></div>
@@ -125,9 +137,11 @@
                     <strong>Customer logo</strong>
                     <p>PNG, JPEG, WEBP or GIF. Maximum file size 2 MB.</p>
                     <div class="cuf-logo-actions">
-                        <label class="cuf-logo-button"><RadzenIcon Icon="upload" /><span>@(logoContent is null && existingLogoPreviewUrl is null ? "Choose logo" : "Replace logo")</span><InputFile OnChange="@SelectLogoAsync" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
-                        @if (logoContent is not null) { <button type="button" class="cuf-logo-remove" @onclick="ClearSelectedLogo"><RadzenIcon Icon="close" /><span>Clear selection</span></button> }
+                        <label class="cuf-logo-button @(logoError is null ? null : "cuf-logo-invalid")"><RadzenIcon Icon="upload" /><span>@(logoContent is null && existingLogoPreviewUrl is null ? "Choose logo" : "Replace logo")</span><InputFile OnChange="@SelectLogoAsync" accept="image/png,image/jpeg,image/webp,image/gif"
+                            aria-invalid="@(logoError is null ? null : "true")" aria-describedby="@(logoError is null ? null : DialogValidation.ErrorId("customer-logo"))" /></label>
+                        @if (logoContent is not null || logoError is not null) { <button type="button" class="cuf-logo-remove" @onclick="ClearSelectedLogo"><RadzenIcon Icon="close" /><span>Clear selection</span></button> }
                     </div>
+                    <PortalFieldError Field="customer-logo" Message="@logoError" />
                     @if (!string.IsNullOrWhiteSpace(logoFileName)) { <span class="cuf-logo-file"><RadzenIcon Icon="check_circle" />@logoFileName (@FormatFileSize(logoContent?.LongLength ?? 0))</span> }
                 </div>
             </div>
@@ -139,10 +153,31 @@
             </DismissibleDialogMessage>
         }
         <div class="cuf-grid-2">
-            <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.IataCode</label><div class="cuf-input-wrap"><RadzenIcon Icon="tag" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.IataCode" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="2" Placeholder="e.g. SV" /></div></div>
-            <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.IcaoCode</label><div class="cuf-input-wrap"><RadzenIcon Icon="tag" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.IcaoCode" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="3" Placeholder="e.g. SVA" /></div></div>
+            <div class="cuf-field-block">
+                <label class="cuf-label">@UiStrings.Customers.IataCode</label>
+                <div class="cuf-input-wrap"><RadzenIcon Icon="tag" class="cuf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.IataCode" @bind-Value:after="RefreshValidation" Immediate="true"
+                        @attributes="@validation.InputAttributes(nameof(model.IataCode))" Name="@nameof(model.IataCode)" aria-label="@UiStrings.Customers.IataCode" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="2" Placeholder="e.g. SV" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.IataCode)" />
+            </div>
+            <div class="cuf-field-block">
+                <label class="cuf-label">@UiStrings.Customers.IcaoCode</label>
+                <div class="cuf-input-wrap"><RadzenIcon Icon="tag" class="cuf-field-icon" />
+                    <RadzenTextBox @bind-Value="model.IcaoCode" @bind-Value:after="RefreshValidation" Immediate="true"
+                        @attributes="@validation.InputAttributes(nameof(model.IcaoCode))" Name="@nameof(model.IcaoCode)" aria-label="@UiStrings.Customers.IcaoCode" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="3" Placeholder="e.g. SVA" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.IcaoCode)" />
+            </div>
         </div>
-        <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.Name <span class="cuf-required">*</span></label><div class="cuf-input-wrap"><RadzenIcon Icon="badge" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.Name" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="200" Placeholder="e.g. Saudi Arabian Airlines" /></div></div>
+        <div class="cuf-field-block">
+            <label class="cuf-label">@UiStrings.Customers.Name <span class="cuf-required">*</span></label>
+            <div class="cuf-input-wrap"><RadzenIcon Icon="badge" class="cuf-field-icon" />
+                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="RefreshValidation" Immediate="true"
+                    @attributes="@validation.InputAttributes(nameof(model.Name))" Name="@nameof(model.Name)" aria-label="@UiStrings.Customers.Name" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="200" Placeholder="e.g. Saudi Arabian Airlines" />
+            </div>
+            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
+        </div>
         <div class="cuf-field-block">
             <label class="cuf-label">Legacy system ID</label>
             <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" class="cuf-control" MaxLength="200" Placeholder="e.g. XYZ123" />
@@ -150,7 +185,14 @@
         </div>
 
         <div class="cuf-grid-2">
-            <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.Country <span class="cuf-required">*</span></label><div class="cuf-input-wrap"><RadzenIcon Icon="public" class="cuf-field-icon" /><RadzenDropDown @bind-Value="model.CountryId" Disabled="@isSystem" Data="@countries" TextProperty="Name" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="cuf-control cuf-control-icon" Placeholder="@UiStrings.Stations.SelectCountry" /></div></div>
+            <div class="cuf-field-block">
+                <label class="cuf-label">@UiStrings.Customers.Country <span class="cuf-required">*</span></label>
+                <div class="cuf-input-wrap"><RadzenIcon Icon="public" class="cuf-field-icon" />
+                    <RadzenDropDown @bind-Value="model.CountryId" @bind-Value:after="RefreshValidation"
+                        @attributes="@validation.InputAttributes(nameof(model.CountryId))" Name="@nameof(model.CountryId)" aria-label="@UiStrings.Customers.Country" Disabled="@isSystem" Data="@countries" TextProperty="Name" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="cuf-control cuf-control-icon" Placeholder="@UiStrings.Stations.SelectCountry" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.CountryId)" />
+            </div>
             <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.OfficialPhone</label><div class="cuf-input-wrap"><RadzenIcon Icon="call" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.OfficialPhone" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="30" Placeholder="e.g. +966 11 000 0000" /></div></div>
         </div>
         <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.OfficialEmail</label><div class="cuf-input-wrap"><RadzenIcon Icon="mail" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.OfficialEmail" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="256" Placeholder="operations@example.com" /></div></div>
@@ -186,8 +228,18 @@
                 @foreach (var contact in contacts.Where(c => !c.Removed))
                 {
                     <div class="cuf-contact" @key="contact">
-                        <RadzenTextBox @bind-Value="contact.Name" Placeholder="@UiStrings.Customers.ContactName" class="cuf-control" MaxLength="150" />
-                        <RadzenTextBox @bind-Value="contact.Email" Placeholder="@UiStrings.Customers.ContactEmail" class="cuf-control" MaxLength="256" />
+                        <div class="cuf-field-block">
+                            <RadzenTextBox @bind-Value="contact.Name" @bind-Value:after="RefreshValidation" Immediate="true"
+                                           @attributes="@validation.InputAttributes(contact.NameField)" aria-required="true"
+                                           Placeholder="@UiStrings.Customers.ContactName" class="cuf-control" MaxLength="150" />
+                            <PortalFieldError Validation="@validation" Field="@contact.NameField" />
+                        </div>
+                        <div class="cuf-field-block">
+                            <RadzenTextBox @bind-Value="contact.Email" @bind-Value:after="RefreshValidation" Immediate="true"
+                                           @attributes="@validation.InputAttributes(contact.EmailField)" aria-required="true"
+                                           Placeholder="@UiStrings.Customers.ContactEmail" class="cuf-control" MaxLength="256" />
+                            <PortalFieldError Validation="@validation" Field="@contact.EmailField" />
+                        </div>
                         <RadzenTextBox @bind-Value="contact.JobTitle" Placeholder="@UiStrings.Customers.ContactJobTitle" class="cuf-control" MaxLength="100" />
                         <RadzenTextBox @bind-Value="contact.Phone" Placeholder="@UiStrings.Customers.ContactPhone" class="cuf-control" MaxLength="30" />
                         <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => RemoveContact(contact))" />
@@ -222,9 +274,9 @@
     private RenderFragment ErrorBanner() =>@<text>
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" Title="Please fix the following errors before continuing"
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
                                       StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                <ul><li>@errorMessage</li></ul>
+                @errorMessage
             </DismissibleDialogMessage>
         }
     </text>;
@@ -296,15 +348,16 @@
             return;
 
         errorMessage = null;
+        logoError = null;
         var file = args.File;
         if (file.ContentType is not ("image/png" or "image/jpeg" or "image/webp" or "image/gif"))
         {
-            errorMessage = "The logo must be a PNG, JPEG, WEBP, or GIF image.";
+            logoError = "The logo must be a PNG, JPEG, WEBP, or GIF image.";
             return;
         }
         if (file.Size > 2 * 1024 * 1024)
         {
-            errorMessage = "The logo file must be at most 2 MB.";
+            logoError = "The logo file must be at most 2 MB.";
             return;
         }
 
@@ -319,6 +372,7 @@
 
     private void ClearSelectedLogo()
     {
+        logoError = null;
         logoContent = null;
         logoFileName = null;
         logoContentType = null;
@@ -331,49 +385,68 @@
             contacts.Remove(contact);
         else
             contact.Removed = true;
+        RefreshValidation();
     }
 
     private void NextAsync()
     {
         errorMessage = null;
-        if (step == 0 && !ValidateDetails())
-            return;
-        if (step == 1 && !ValidateAddress())
-            return;
-        if (CanCreateContacts && step == 2 && !ValidateContacts())
-            return;
-        step = Math.Min(ReviewStepIndex, step + 1);
+        if (CheckStep(step))
+            step = Math.Min(ReviewStepIndex, step + 1);
     }
 
-    private bool ValidateDetails()
+    private void RefreshValidation()
     {
-        if (!string.IsNullOrWhiteSpace(model.IataCode) && model.IataCode.Trim().Length != 2) { errorMessage = UiStrings.Customers.IataRequired; return false; }
-        if (!string.IsNullOrWhiteSpace(model.IcaoCode) && model.IcaoCode.Trim().Length != 3) { errorMessage = UiStrings.Customers.IcaoInvalid; return false; }
-        if (string.IsNullOrWhiteSpace(model.Name)) { errorMessage = UiStrings.Customers.NameRequired; return false; }
-        if (model.CountryId == Guid.Empty) { errorMessage = UiStrings.Customers.CountryRequired; return false; }
-        return true;
+        if (validation.Count > 0)
+            ValidateStep(step);
     }
 
-    private bool ValidateAddress()
+    private bool CheckStep(int index)
     {
-        return true;
+        ValidateStep(index);
+        if (validation.Count == 0)
+            return true;
+        step = index;
+        validationFocusAttempt++;
+        return false;
     }
 
-    private bool ValidateContacts()
+    private void ValidateStep(int index)
     {
-        var active = contacts.Where(c => !c.Removed).ToList();
-        if (active.Any(c => string.IsNullOrWhiteSpace(c.Name))) { errorMessage = UiStrings.Customers.ContactNameRequired; return false; }
-        if (active.Any(c => string.IsNullOrWhiteSpace(c.Email))) { errorMessage = UiStrings.Customers.ContactEmailRequired; return false; }
-        if (active.GroupBy(c => c.Email!.Trim().ToLowerInvariant()).Any(g => g.Count() > 1)) { errorMessage = UiStrings.Customers.ContactEmailDuplicate; return false; }
-        return true;
+        validation.Clear();
+        if (index == 0)
+        {
+            if (!string.IsNullOrWhiteSpace(model.IataCode) && model.IataCode.Trim().Length != 2)
+                validation.Add(nameof(model.IataCode), UiStrings.Customers.IataRequired);
+            if (!string.IsNullOrWhiteSpace(model.IcaoCode) && model.IcaoCode.Trim().Length != 3)
+                validation.Add(nameof(model.IcaoCode), UiStrings.Customers.IcaoInvalid);
+            if (string.IsNullOrWhiteSpace(model.Name))
+                validation.Add(nameof(model.Name), UiStrings.Customers.NameRequired);
+            if (model.CountryId == Guid.Empty)
+                validation.Add(nameof(model.CountryId), UiStrings.Customers.CountryRequired);
+        }
+        else if (index == 2 && CanCreateContacts)
+        {
+            var active = contacts.Where(c => !c.Removed).ToList();
+            foreach (var contact in active)
+            {
+                if (string.IsNullOrWhiteSpace(contact.Name))
+                    validation.Add(contact.NameField, UiStrings.Customers.ContactNameRequired);
+                if (string.IsNullOrWhiteSpace(contact.Email))
+                    validation.Add(contact.EmailField, UiStrings.Customers.ContactEmailRequired);
+            }
+            var duplicates = active.Where(c => !string.IsNullOrWhiteSpace(c.Email))
+                .GroupBy(c => c.Email!.Trim().ToLowerInvariant()).Where(group => group.Count() > 1);
+            foreach (var contact in duplicates.SelectMany(group => group))
+                validation.Add(contact.EmailField, UiStrings.Customers.ContactEmailDuplicate);
+        }
     }
 
     private async Task SubmitAsync()
     {
         errorMessage = null;
-        if (!ValidateDetails()) { step = 0; return; }
-        if (!ValidateAddress()) { step = 1; return; }
-        if (CanCreateContacts && !ValidateContacts()) { step = 2; return; }
+        if (!CheckStep(0) || IsCreate && CanCreateContacts && !CheckStep(2))
+            return;
 
         isSubmitting = true;
         try
@@ -464,6 +537,9 @@
 
     private sealed class ContactRow
     {
+        private readonly Guid validationId = Guid.NewGuid();
+        public string NameField => DialogValidation.Field(validationId, nameof(Name));
+        public string EmailField => DialogValidation.Field(validationId, nameof(Email));
         public Guid? Id { get; set; }
         public string? Name { get; set; }
         public string? JobTitle { get; set; }

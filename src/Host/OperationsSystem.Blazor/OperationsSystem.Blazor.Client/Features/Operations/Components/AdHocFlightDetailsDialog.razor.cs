@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 using Radzen;
 
@@ -30,7 +31,9 @@ public partial class AdHocFlightDetailsDialog
     private bool aircraftLookupForbidden;
     private PortalOperationTime? arrivalTime;
     private PortalOperationTime? departureTime;
-    private PortalFlightValidation validation = new();
+    private ElementReference form;
+    private DialogValidation validation = new();
+    private int validationFocusAttempt;
     private AdHocFlightDetails? pendingRequest;
     private Guid? stationId;
     private Guid? customerId;
@@ -174,37 +177,21 @@ public partial class AdHocFlightDetailsDialog
         if (stations.FirstOrDefault(station => station.Id == stationId) is { } selected)
         {
             SetScheduledTimeZone(selected.TimeZoneId);
-            validation.ClearField(StationField);
-            ClearScheduledTimeErrors();
+            RefreshValidation();
         }
     }
 
     private void ChangeCustomer()
     {
-        ClearMessage();
         numbers.CustomerCode = customers.FirstOrDefault(option => option.Id == customerId)?.IataCode?.Trim();
-        validation.ClearField(CustomerField);
-        validation.ClearField(nameof(numbers.CustomerCode));
+        RefreshValidation();
     }
 
-    private void ChangeAircraftType()
+    private void RefreshValidation()
     {
         ClearMessage();
-        validation.ClearField(AircraftField);
-    }
-
-    private void ChangeFlightType()
-    {
-        validation.ClearField(AircraftField);
-        validation.ClearField(nameof(numbers.ArrivalFlightNumber));
-        ClearScheduledTimeErrors();
-    }
-
-    private void ClearScheduledTimeErrors()
-    {
-        ClearMessage();
-        validation.ClearField(ArrivalField);
-        validation.ClearField(DepartureField);
+        if (validation.Count > 0)
+            ReadRequest();
     }
 
     private void SetScheduledTimeZone(string timeZoneId)
@@ -233,7 +220,10 @@ public partial class AdHocFlightDetailsDialog
         ClearMessage();
         pendingRequest ??= ReadRequest();
         if (pendingRequest is null)
+        {
+            validationFocusAttempt++;
             return;
+        }
         if (confirmation is not null)
             pendingRequest = pendingRequest with { ArrivalWarningConfirmation = confirmation };
 
@@ -274,7 +264,7 @@ public partial class AdHocFlightDetailsDialog
 
     private AdHocFlightDetails? ReadRequest()
     {
-        validation = new PortalFlightValidation();
+        validation = new DialogValidation();
         if (CanChooseStation && stationId is null)
             validation.Add(StationField, "Select a station.");
         if (customerId is null)

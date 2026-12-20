@@ -3,7 +3,8 @@
 @inject MasterDataApiClient MasterData
 @inject DialogService DialogService
 
-<form class="ad-hoc-flight-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+<form class="ad-hoc-flight-form" @ref="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (loading)
     {
         <LoadingCard />
@@ -29,7 +30,7 @@
             </div>
         }
         <div class="ad-hoc-flight-type">
-            <RadzenSwitch @bind-Value="isFlight" @bind-Value:after="ChangeFlightType" Name="isFlight"
+            <RadzenSwitch @bind-Value="isFlight" @bind-Value:after="RefreshValidation" Name="isFlight"
                           Disabled="@(FieldsDisabled || IsEditing)" />
             <RadzenLabel Text="Is Flight" Component="isFlight" class="os-operation-label" />
         </div>
@@ -43,14 +44,14 @@
                                 aria-label="Customer" aria-required="true" aria-invalid="@validation.InvalidAttribute(CustomerField)"
                                 aria-describedby="@validation.DescriptionId(CustomerField)" />
             </PortalOperationFormField>
-            <FlightNumberFields Numbers="@numbers" IsFlight="@isFlight" Disabled="@FieldsDisabled" Validation="@validation"
+            <FlightNumberFields Numbers="@numbers" IsFlight="@isFlight" Disabled="@FieldsDisabled" Validation="@validation" Changed="@RefreshValidation"
                                 AllowUnnumberedEdit="@(EditingFlight is { IsFlight: true, ArrivalFlightNumber: null } && EditingFlight.CustomerId == customerId)" />
         </div>
         <PortalOperationFormField Label="@UiStrings.Flights.ScheduledAircraftType" Required="@AircraftRequired" Icon="flight"
                                   Validation="@validation" Field="@AircraftField">
             <RadzenDropDown TValue="Guid?" Data="@PortalWorkLookups.WithSaved(aircraftTypes, EditingFlight?.AircraftTypeId, EditingFlight?.AircraftTypeModel)"
                             TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
-                            @bind-Value="aircraftTypeId" @bind-Value:after="ChangeAircraftType"
+                            @bind-Value="aircraftTypeId" @bind-Value:after="RefreshValidation"
                             AllowClear="@(!AircraftRequired)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
                             Placeholder="@(aircraftTypes.Count == 0 ? UiStrings.Flights.AircraftTypesUnavailable : UiStrings.Flights.SelectAircraftType)"
                             Disabled="@(FieldsDisabled || aircraftLookupForbidden || aircraftTypes.Count == 0 && aircraftTypeId is null)"
@@ -61,10 +62,10 @@
         {
             <div class="ad-hoc-flight-fields">
                 <PortalOperationDateField Label="Scheduled arrival" Time="@arrivalTime" Icon="flight_land"
-                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
+                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@RefreshValidation"
                                           Validation="@validation" ValidationField="@ArrivalField" />
                 <PortalOperationDateField Label="Scheduled departure" Time="@departureTime" Icon="flight_takeoff"
-                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@ClearScheduledTimeErrors"
+                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@RefreshValidation"
                                           Validation="@validation" ValidationField="@DepartureField" />
             </div>
         }

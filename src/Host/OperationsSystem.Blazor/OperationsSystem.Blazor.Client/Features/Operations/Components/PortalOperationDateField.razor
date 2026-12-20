@@ -23,7 +23,8 @@
                            aria-label="@Label" title="@(Disabled ? "Copy date and time" : "Copy or paste date and time (yyyy-MM-dd HH:mm)")"
                            onfocus="this.select()" onpaste="this.select()"
                            @bind:get="Time.DisplayText" @bind:set="ApplyTextAsync" @bind:event="oninput"
-                           @attributes="@Validation?.InputAttributes(ValidationField)" />
+                           aria-invalid="@(pasteError is not null ? "true" : Validation?.InvalidAttribute(ValidationField))"
+                           aria-describedby="@(pasteError is not null && ValidationField is not null ? DialogValidation.ErrorId(ValidationField) : Validation?.DescriptionId(ValidationField))" />
                     <button type="button" class="rz-datepicker-trigger rz-datepicker-field-button" disabled="@Disabled"
                             aria-label="Choose @Label date and time" aria-haspopup="dialog" aria-expanded="@(popup?.IsOpen == true ? "true" : "false")"
                             @onclick="@(() => popup!.ToggleAsync(field))">
@@ -72,7 +73,7 @@
     [Parameter] public string? Icon { get; set; }
     [Parameter] public RenderFragment? LabelContent { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
-    [Parameter] public PortalFlightValidation? Validation { get; set; }
+    [Parameter] public DialogValidation? Validation { get; set; }
     [Parameter] public string? ValidationField { get; set; }
 
     private ElementReference field;

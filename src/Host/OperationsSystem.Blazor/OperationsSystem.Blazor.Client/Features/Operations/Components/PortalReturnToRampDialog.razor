@@ -143,7 +143,6 @@
     <FooterContent>
         @if (!loading && flight is not null)
         {
-            <PortalFlightValidationSummary Validation="@validation" Attempt="@validationFocusAttempt" />
             @if (error is not null)
             {
                 <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error" OnDismiss="@(() => error = null)">

@@ -39,10 +39,7 @@
                 <label for="schedule-import-workbook">@(workbook is null ? ImportText.ChooseWorkbook : ImportText.ReplaceWorkbook)</label>
             </div>
         </div>
-        @if (fileError is not null)
-        {
-            <p id="schedule-import-file-error" class="schedule-import-error" role="alert">@fileError</p>
-        }
+        <PortalFieldError Field="schedule-import-file" Message="@fileError" />
     </div>
 
     @if (requestError is not null)

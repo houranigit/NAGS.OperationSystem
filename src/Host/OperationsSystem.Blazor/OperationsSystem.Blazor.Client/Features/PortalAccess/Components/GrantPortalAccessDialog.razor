@@ -30,13 +30,17 @@
     }
     else
     {
-        <RadzenFormField Text="@UiStrings.PortalAccess.Role" Variant="Variant.Outlined" Style="width: 100%;">
-            <Start><RadzenIcon Icon="badge" /></Start>
-            <ChildContent>
-                <RadzenDropDown @bind-Value="selectedRoleId" Data="@roles" TextProperty="Name" ValueProperty="Id"
-                                Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Style="width: 100%;" />
-            </ChildContent>
-        </RadzenFormField>
+        <div>
+            <RadzenFormField Text="@UiStrings.PortalAccess.Role" Variant="Variant.Outlined" Style="width: 100%;">
+                <Start><RadzenIcon Icon="badge" /></Start>
+                <ChildContent>
+                    <RadzenDropDown @bind-Value="selectedRoleId" @bind-Value:after="@(() => validation.ClearField(nameof(selectedRoleId)))"
+                                @attributes="@validation.InputAttributes(nameof(selectedRoleId))" Data="@roles" TextProperty="Name" ValueProperty="Id"
+                                    Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Style="width: 100%;" />
+                </ChildContent>
+            </RadzenFormField>
+            <PortalFieldError Validation="@validation" Field="@nameof(selectedRoleId)" />
+        </div>
 
         @if (errorMessage is not null)
         {
@@ -60,6 +64,7 @@
     /// <summary>Performs the grant against the selected role; throws <see cref="ApiException"/> on failure.</summary>
     [Parameter] public Func<Guid, CancellationToken, Task>? GrantAsync { get; set; }
 
+    private readonly DialogValidation validation = new();
     private readonly List<RoleOption> roles = [];
     private Guid? selectedRoleId;
     private bool isLoading = true;
@@ -88,9 +93,10 @@
     {
         errorMessage = null;
 
+        validation.Clear();
         if (selectedRoleId is not { } roleId)
         {
-            errorMessage = UiStrings.PortalAccess.RoleRequired;
+            validation.Add(nameof(selectedRoleId), UiStrings.PortalAccess.RoleRequired);
             return;
         }
 

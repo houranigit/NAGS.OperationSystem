@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using OperationsSystem.Blazor.Client.Api;
+using OperationsSystem.Blazor.Client.Shared;
 using Radzen;
 using ImportText = OperationsSystem.Blazor.Client.Localization.UiStrings.FlightScheduleImport;
 using PreviewText = OperationsSystem.Blazor.Client.Localization.UiStrings.FlightSchedulePreview;
@@ -38,7 +39,9 @@ public sealed partial class ImportFlightScheduleDialog : IAsyncDisposable
     private bool canDropWorkbook;
 
     private bool IsBusy => isDownloading || isImporting || isOpeningPreview;
-    private string FileDescriptionIds => fileError is null ? "schedule-import-file-hint" : "schedule-import-file-hint schedule-import-file-error";
+    private string FileDescriptionIds => fileError is null
+        ? "schedule-import-file-hint"
+        : $"schedule-import-file-hint {DialogValidation.ErrorId("schedule-import-file")}";
     private IEnumerable<FlightScheduleImportIssue> VisibleIssues => issues.Skip(firstIssueIndex).Take(IssuesPerPage);
 
     internal static DialogOptions CreateOptions() => new()

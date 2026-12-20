@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using OperationsSystem.Blazor.Client.Api;
+using OperationsSystem.Blazor.Client.Shared;
 using OperationsSystem.Blazor.Client.State;
 
 namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
@@ -59,7 +60,7 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
 
     public DateTimeOffset? Read(string label, List<string> errors, bool required = false) => Read(label, errors.Add, required);
 
-    public DateTimeOffset? Read(string label, PortalFlightValidation errors, string field, bool required = false) =>
+    public DateTimeOffset? Read(string label, DialogValidation errors, string field, bool required = false) =>
         Read(label, message => errors.Add(field, message), required);
 
     internal bool TryReadUtc(out DateTimeOffset? utc, out string? error)
@@ -253,7 +254,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
             End.SetUtc(time.Value);
     }
 
-    public PortalServiceChange ToServiceChange(int index, PortalFlightValidation errors, bool closing = false)
+    public PortalServiceChange ToServiceChange(int index, DialogValidation errors, bool closing = false)
     {
         if (Deleted)
             return new(Id, null);
@@ -265,7 +266,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         return new(Id, new(ServiceId.GetValueOrDefault(), from.GetValueOrDefault(), to, Trim(Reference), Trim(Notes), performers, attachments));
     }
 
-    public PortalTaskChange ToTaskChange(int index, PortalFlightValidation errors, bool closing = false)
+    public PortalTaskChange ToTaskChange(int index, DialogValidation errors, bool closing = false)
     {
         if (Deleted)
             return new(Id, null);
@@ -286,7 +287,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
             return resources.Select((resource, resourceIndex) =>
             {
                 if (!selections.Add(resource.ResourceId))
-                    errors.Add(PortalFlightValidation.Field(resource.Id, "resource"), $"{label} already uses this {kind}.");
+                    errors.Add(DialogValidation.Field(resource.Id, "resource"), $"{label} already uses this {kind}.");
                 var resourceLabel = $"{label} {kind} {resourceIndex + 1}";
                 var input = resource.ToRequest(resourceLabel, errors, closing || to.HasValue);
                 if (resource.CalculationType is ResourceCalculationType.Duration)
@@ -297,7 +298,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
     }
 
     private (DateTimeOffset? Start, DateTimeOffset? End, PortalFlightPerformerRequest[] Performers, PortalFlightAttachmentRequest[] Attachments)
-        ReadWork(string label, PortalFlightValidation errors, bool closing)
+        ReadWork(string label, DialogValidation errors, bool closing)
     {
         var from = Start.Read($"{label} start", errors, Field("start"), required: true);
         var to = End.Read($"{label} end", errors, Field("end"), required: closing);
@@ -316,6 +317,8 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         var performerInputs = Performers.Select((item, index) =>
         {
             var performerLabel = $"{label} performer {index + 1}";
+            if (item.StaffMemberId is null || item.StaffMemberId == Guid.Empty)
+                errors.Add(Field("performers"), $"{performerLabel} needs an employee.");
             var input = item.ToRequest(performerLabel, errors, closing || to.HasValue, IsTask);
             ValidateContainedPeriod(item.Id, performerLabel, input.StartUtc == default ? null : input.StartUtc, input.EndUtc,
                 label, from, to, errors);
@@ -325,7 +328,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         return (from, to, performerInputs, Attachments.Select(item => item.ToRequest()).ToArray());
     }
 
-    private string Field(string name) => PortalFlightValidation.Field(Id, name);
+    private string Field(string name) => DialogValidation.Field(Id, name);
 
     public static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
@@ -352,18 +355,15 @@ public sealed class PortalPerformerDraft(Guid id, StationTimeZone zone, DateTime
             Notes = source.Notes
         };
 
-    public PortalFlightPerformerRequest ToRequest(string label, PortalFlightValidation errors, bool closing, bool isTask)
+    public PortalFlightPerformerRequest ToRequest(string label, DialogValidation errors, bool closing, bool isTask)
     {
-        if (StaffMemberId is null || StaffMemberId == Guid.Empty)
-            errors.Add(PortalFlightValidation.Field(Id, "employee"), $"{label} needs an employee.");
-
-        var from = Start.Read($"{label} start", errors, PortalFlightValidation.Field(Id, "start"), required: true);
-        var endField = PortalFlightValidation.Field(Id, "end");
+        var from = Start.Read($"{label} start", errors, DialogValidation.Field(Id, "start"), required: true);
+        var endField = DialogValidation.Field(Id, "end");
         var to = End.Read($"{label} end", errors, endField, required: closing);
         if (from > to)
             errors.Add(endField, $"{label} end cannot be before its start.");
         if (isTask && PortalWorkDraft.Trim(Notes)?.Length > 2000)
-            errors.Add(PortalFlightValidation.Field(Id, "notes"), $"{label} remarks must be at most 2,000 characters.");
+            errors.Add(DialogValidation.Field(Id, "notes"), $"{label} remarks must be at most 2,000 characters.");
         return new(Id, StaffMemberId.GetValueOrDefault(), from.GetValueOrDefault(), to, PortalWorkDraft.Trim(Notes));
     }
 }
@@ -391,24 +391,24 @@ public sealed class PortalResourceDraft(Guid id, Guid resourceId, string name, R
         saved is null || Quantity != saved.Quantity || Start.HasChanged || End.HasChanged ||
         PortalWorkDraft.Trim(Notes) != saved.Notes;
 
-    public PortalFlightResourceRequest ToRequest(string label, PortalFlightValidation errors, bool closing)
+    public PortalFlightResourceRequest ToRequest(string label, DialogValidation errors, bool closing)
     {
         if (PortalWorkDraft.Trim(Notes)?.Length > 2000)
-            errors.Add(PortalFlightValidation.Field(Id, "notes"), $"{label} remarks must be at most 2,000 characters.");
+            errors.Add(DialogValidation.Field(Id, "notes"), $"{label} remarks must be at most 2,000 characters.");
         if (ResourceId == Guid.Empty || CalculationType is not (ResourceCalculationType.Quantity or ResourceCalculationType.Duration))
         {
-            errors.Add(PortalFlightValidation.Field(Id, "resource"), $"{label} needs a valid resource.");
+            errors.Add(DialogValidation.Field(Id, "resource"), $"{label} needs a valid resource.");
             return new(Id, Guid.Empty, null, null, null, PortalWorkDraft.Trim(Notes));
         }
         if (CalculationType is ResourceCalculationType.Quantity)
         {
             if (Quantity is null or <= 0)
-                errors.Add(PortalFlightValidation.Field(Id, "quantity"), $"{label} quantity must be greater than zero.");
+                errors.Add(DialogValidation.Field(Id, "quantity"), $"{label} quantity must be greater than zero.");
             return new(Id, ResourceId, Quantity, null, null, PortalWorkDraft.Trim(Notes));
         }
 
-        var from = Start.Read($"{label} start", errors, PortalFlightValidation.Field(Id, "start"), required: true);
-        var endField = PortalFlightValidation.Field(Id, "end");
+        var from = Start.Read($"{label} start", errors, DialogValidation.Field(Id, "start"), required: true);
+        var endField = DialogValidation.Field(Id, "end");
         var to = End.Read($"{label} end", errors, endField, required: closing);
         if (from > to)
             errors.Add(endField, $"{label} end cannot be before its start.");

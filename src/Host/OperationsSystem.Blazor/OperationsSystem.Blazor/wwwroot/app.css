@@ -1298,8 +1298,35 @@ input.os-operation-control-icon,
     }
 }
 
+/* Form controls can render the visible border on a wrapper (numeric and outlined inputs). */
+:is(.rz-dialog, .os-operation-field) :is(input:not([type=hidden], [type=file], .rz-numeric-input), textarea, select, .rz-dropdown, .rz-multiselect, .rz-numeric)[aria-invalid="true"],
+.rz-dialog .rz-numeric:has(input[aria-invalid="true"]),
+.rz-dialog .rz-form-field:has([aria-invalid="true"]) .rz-form-field-content {
+    border: 1px solid var(--os-color-danger);
+    outline-color: var(--os-color-danger);
+    --rz-input-hover-border: 1px solid var(--os-color-danger);
+    --rz-input-focus-border: 1px solid var(--os-color-danger);
+    --rz-input-focus-shadow: 0 0 0 2px var(--os-color-danger-bg);
+}
+
+.rz-dialog .rz-datepicker > input.rz-inputtext[aria-invalid="true"] {
+    border: 1px solid var(--os-color-danger);
+}
+
+.rz-dialog .rz-switch[aria-invalid="true"] {
+    outline: 1px solid var(--os-color-danger);
+    outline-offset: 2px;
+}
+
+.rz-dialog .rz-form-field-content input.rz-textbox[aria-invalid="true"],
+.rz-dialog .rz-numeric:has([aria-invalid="true"]) .rz-numeric-input {
+    border: 0;
+    outline: none;
+    box-shadow: none;
+}
+
 /* --- Blazor framework error UI ------------------------------------------ */
-.valid.modified:not([type=checkbox]) {
+.valid.modified:not([type=checkbox], [aria-invalid="true"]) {
     outline: 1px solid var(--os-color-success);
 }
 

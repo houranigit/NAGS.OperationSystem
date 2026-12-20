@@ -2,6 +2,7 @@ using System.Net.Mail;
 using OperationsSystem.Blazor.Client.Api;
 using OperationsSystem.Blazor.Client.Features.Operations;
 using OperationsSystem.Blazor.Client.Localization;
+using OperationsSystem.Blazor.Client.Shared;
 
 namespace OperationsSystem.Blazor.Client.Features.Stations.Components;
 
@@ -24,31 +25,36 @@ internal sealed class StationFlightReportDraft(StationFlightReport? saved = null
             Statuses.Remove(status);
     }
 
-    public string? Validate()
+    public void Validate(DialogValidation validation)
     {
         if (!Enabled)
-            return null;
+            return;
 
-        if (StartTime is null || IntervalHours is null or < 1 or > 8760)
-            return UiStrings.Stations.ReportScheduleRequired;
-
+        if (StartTime is null)
+            validation.Add(nameof(StartTime), UiStrings.Stations.ReportScheduleRequired);
+        if (IntervalHours is null or < 1 or > 8760)
+            validation.Add(nameof(IntervalHours), UiStrings.Stations.ReportScheduleRequired);
         if (Recipients.Count == 0)
-            return UiStrings.Stations.ReportRecipientRequired;
+            validation.Add(nameof(Recipients), UiStrings.Stations.ReportRecipientRequired);
 
-        var addresses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in Recipients)
         {
-            var email = row.Email.Trim();
-            if (string.IsNullOrWhiteSpace(row.Name) || row.Name.Any(char.IsControl)
-                || email.Any(char.IsWhiteSpace) || !MailAddress.TryCreate(email, out var address)
-                || address.Address != email || !address.Host.Contains('.'))
-                return UiStrings.Stations.ReportRecipientRequired;
+            if (string.IsNullOrWhiteSpace(row.Name) || row.Name.Any(char.IsControl))
+                validation.Add(row.NameField, UiStrings.StaffMembers.NameRequired);
 
-            if (!addresses.Add(email))
-                return UiStrings.Stations.ReportDuplicateEmail;
+            var email = row.Email?.Trim();
+            if (string.IsNullOrEmpty(email) || email.Any(char.IsWhiteSpace) || !MailAddress.TryCreate(email, out var address)
+                || address.Address != email || !address.Host.Contains('.'))
+                validation.Add(row.EmailField, UiStrings.StaffMembers.EmailRequired);
         }
 
-        return Statuses.Count == 0 ? UiStrings.Stations.ReportStatusRequired : null;
+        var duplicates = Recipients.Where(r => !validation.HasError(r.EmailField))
+            .GroupBy(r => r.Email.Trim(), StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1);
+        foreach (var row in duplicates.SelectMany(group => group))
+            validation.Add(row.EmailField, UiStrings.Stations.ReportDuplicateEmail);
+
+        if (Statuses.Count == 0)
+            validation.Add(nameof(Statuses), UiStrings.Stations.ReportStatusRequired);
     }
 
     public StationFlightReport? ToRequest()
@@ -63,6 +69,9 @@ internal sealed class StationFlightReportDraft(StationFlightReport? saved = null
 
     internal sealed class RecipientRow
     {
+        private readonly Guid validationId = Guid.NewGuid();
+        public string NameField => DialogValidation.Field(validationId, nameof(Name));
+        public string EmailField => DialogValidation.Field(validationId, nameof(Email));
         public string Name { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
     }

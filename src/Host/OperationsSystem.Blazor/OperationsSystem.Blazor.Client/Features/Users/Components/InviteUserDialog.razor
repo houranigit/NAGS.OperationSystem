@@ -18,7 +18,8 @@
 else
 {
     <RadzenTemplateForm TItem="InviteModel" Data="@model" Submit="@SubmitAsync">
-        <div class="iud-form">
+        <div class="iud-form" @ref="form">
+            <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
             <p class="iud-intro os-muted">@UiStrings.Users.InviteIntro</p>
 
             <DismissibleDialogMessage AlertStyle="AlertStyle.Info">
@@ -39,19 +40,27 @@ else
                 </ChildContent>
             </RadzenFormField>
 
-            <RadzenFormField Text="@UiStrings.Auth.Email" Variant="Variant.Outlined" Style="width: 100%;">
-                <Start><RadzenIcon Icon="mail" /></Start>
-                <ChildContent>
-                    <RadzenTextBox @bind-Value="model.Email" Name="email" Style="width: 100%;" />
-                </ChildContent>
-            </RadzenFormField>
+            <div>
+                <RadzenFormField Text="@UiStrings.Auth.Email" Variant="Variant.Outlined" Style="width: 100%;">
+                    <Start><RadzenIcon Icon="mail" /></Start>
+                    <ChildContent>
+                        <RadzenTextBox @bind-Value="model.Email" @bind-Value:after="@(() => validation.ClearField(nameof(model.Email)))" Immediate="true"
+                                @attributes="@validation.InputAttributes(nameof(model.Email))" Name="email" Style="width: 100%;" />
+                    </ChildContent>
+                </RadzenFormField>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Email)" />
+            </div>
 
-            <RadzenFormField Text="@UiStrings.Users.DisplayName" Variant="Variant.Outlined" Style="width: 100%;">
-                <Start><RadzenIcon Icon="person" /></Start>
-                <ChildContent>
-                    <RadzenTextBox @bind-Value="model.DisplayName" Name="displayName" Style="width: 100%;" />
-                </ChildContent>
-            </RadzenFormField>
+            <div>
+                <RadzenFormField Text="@UiStrings.Users.DisplayName" Variant="Variant.Outlined" Style="width: 100%;">
+                    <Start><RadzenIcon Icon="person" /></Start>
+                    <ChildContent>
+                        <RadzenTextBox @bind-Value="model.DisplayName" @bind-Value:after="@(() => validation.ClearField(nameof(model.DisplayName)))" Immediate="true"
+                                @attributes="@validation.InputAttributes(nameof(model.DisplayName))" Name="displayName" Style="width: 100%;" />
+                    </ChildContent>
+                </RadzenFormField>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.DisplayName)" />
+            </div>
 
             @if (isLoadingRoles)
             {
@@ -65,13 +74,17 @@ else
             }
             else
             {
-                <RadzenFormField Text="@UiStrings.Users.Role" Variant="Variant.Outlined" Style="width: 100%;">
-                    <Start><RadzenIcon Icon="badge" /></Start>
-                    <ChildContent>
-                        <RadzenDropDown @bind-Value="model.RoleId" Data="@roles" TextProperty="@nameof(RoleOption.Name)"
-                                        ValueProperty="@nameof(RoleOption.Id)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Style="width: 100%;" />
-                    </ChildContent>
-                </RadzenFormField>
+                <div>
+                    <RadzenFormField Text="@UiStrings.Users.Role" Variant="Variant.Outlined" Style="width: 100%;">
+                        <Start><RadzenIcon Icon="badge" /></Start>
+                        <ChildContent>
+                            <RadzenDropDown @bind-Value="model.RoleId" @bind-Value:after="@(() => validation.ClearField(nameof(model.RoleId)))"
+                                @attributes="@validation.InputAttributes(nameof(model.RoleId))" Data="@roles" TextProperty="@nameof(RoleOption.Name)"
+                                            ValueProperty="@nameof(RoleOption.Id)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Style="width: 100%;" />
+                        </ChildContent>
+                    </RadzenFormField>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.RoleId)" />
+                </div>
             }
 
             @if (!string.IsNullOrWhiteSpace(errorMessage))
@@ -91,6 +104,9 @@ else
 }
 
 @code {
+    private readonly DialogValidation validation = new();
+    private ElementReference form;
+    private int validationFocusAttempt;
     private readonly InviteModel model = new();
     private InvitedUser? invited;
     private IReadOnlyList<RoleOption> roles = [];
@@ -117,6 +133,7 @@ else
         isLoadingRoles = true;
         roles = [];
         model.RoleId = null;
+        validation.ClearField(nameof(model.RoleId));
         errorMessage = null;
 
         try
@@ -136,25 +153,23 @@ else
 
     private async Task SubmitAsync()
     {
-        errorMessage = null;
-
+        if (roles.Count > 0)
+            errorMessage = null;
+        validation.Clear();
         if (string.IsNullOrWhiteSpace(model.Email))
-        {
-            errorMessage = UiStrings.Auth.EmailRequired;
-            return;
-        }
-
+            validation.Add(nameof(model.Email), UiStrings.Auth.EmailRequired);
         if (string.IsNullOrWhiteSpace(model.DisplayName))
+            validation.Add(nameof(model.DisplayName), UiStrings.Users.DisplayNameRequired);
+        if (model.RoleId is null && roles.Count > 0)
+            validation.Add(nameof(model.RoleId), UiStrings.Users.RoleRequired);
+        if (validation.Count > 0)
         {
-            errorMessage = UiStrings.Users.DisplayNameRequired;
+            validationFocusAttempt++;
             return;
         }
 
         if (model.RoleId is null)
-        {
-            errorMessage = UiStrings.Users.RoleRequired;
             return;
-        }
 
         isSubmitting = true;
 
