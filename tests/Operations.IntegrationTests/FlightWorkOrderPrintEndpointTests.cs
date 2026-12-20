@@ -1,7 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using MasterData.Contracts.Readers;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MigraDoc.DocumentObjectModel;
+using MigraDoc.DocumentObjectModel.Visitors;
+using Operations.Api.Exports;
 using Operations.Application.Contracts;
+using Operations.Application.Features.Flights;
+using Operations.Infrastructure.Persistence;
 using PdfSharp.Pdf.IO;
 using Shouldly;
 
@@ -64,6 +72,39 @@ public sealed partial class FlightVisibilityScopeTests
         await AssertWorkOrderPdfAsync(viewerClient, path, "8799", expectedMinPages: 2);
         await AssertWorkOrderPdfAsync(viewerClient, mobilePath, "8799", expectedMinPages: 2);
         (await PortalOperationsDetailAsync(operatorClient, flight)).RowVersion.ShouldBe(afterReturn.RowVersion);
+
+        await AssertCustomerCopyAsync(flight, refs.ManpowerTypeId, afterReturn.AssignedEmployees);
+    }
+
+    private async Task AssertCustomerCopyAsync(Guid flight, Guid manpowerTypeId, IReadOnlyList<AssignedEmployeeDto> employees)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
+        var savedFlight = await db.Flights.AsNoTracking().AsSplitQuery()
+            .Include(f => f.PlannedServices).Include(f => f.AssignedEmployees)
+            .Include(f => f.ArrivalSubmissions).Include(f => f.DepartureSubmissions).Include(f => f.ReturnToRamps)
+            .Include(f => f.ServiceRecords).ThenInclude(service => service.Performers)
+            .SingleAsync(f => f.Id == flight);
+        var source = scope.ServiceProvider.GetRequiredService<FlightWorkOrderPrintSource>();
+        var print = (await source.BuildAsync(savedFlight, CancellationToken.None)).Value;
+        var masterData = scope.ServiceProvider.GetRequiredService<IMasterDataReader>();
+        var type = (await masterData.GetManpowerTypeAsync(manpowerTypeId, CancellationToken.None)).ShouldNotBeNull();
+        var ramp = print.ReturnToRamps.ShouldHaveSingleItem();
+        foreach (var work in new[] { print.WorkOrder, ramp })
+        {
+            var service = work.ServiceLines.ShouldHaveSingleItem();
+            service.Duration.ShouldBe(TimeSpan.FromMinutes(15));
+            service.PerformedBy.ShouldHaveSingleItem().ShouldBe(new WorkOrderPrintPerformerDto(type.Name, TimeSpan.FromMinutes(5)));
+        }
+        ramp.ArrivalRemarks.ShouldBe("Returned to stand");
+        ramp.DepartureRemarks.ShouldBe("Released from stand");
+        var text = WorkOrderPrintDocumentFactory.BuildDocument(print)
+            .GetElementsRecursively<Paragraph>(includeHeaderFooter: true).GetText();
+        foreach (var employee in employees)
+        {
+            text.ShouldNotContain(employee.FullName);
+            text.ShouldNotContain(employee.EmployeeId);
+        }
     }
 
     private static async Task AssertWorkOrderPdfAsync(HttpClient client, string path, string flightNumber, int expectedMinPages)

@@ -1,7 +1,7 @@
-using MasterData.Contracts.Resources;
+using System.Text.RegularExpressions;
 using MigraDoc.DocumentObjectModel;
-using MigraDoc.DocumentObjectModel.IO;
-using MigraDoc.DocumentObjectModel.Tables;
+using MigraDoc.DocumentObjectModel.Shapes;
+using MigraDoc.DocumentObjectModel.Visitors;
 using Operations.Api.Exports;
 using Operations.Application.Contracts;
 using Shouldly;
@@ -10,116 +10,163 @@ namespace Operations.IntegrationTests;
 
 public sealed class WorkOrderPrintLayoutTests
 {
-    private static readonly DateTimeOffset ArrivalTime = new(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset ArrivalTime = new(2026, 11, 30, 20, 50, 0, TimeSpan.Zero);
+    private static readonly WorkOrderPrintDto Empty = new("RUH", "Riyadh", "Test customer",
+        TimeZoneInfo.FindSystemTimeZoneById("Asia/Riyadh"), new());
 
     [Fact]
-    public void Empty_non_flight_print_keeps_identity_and_omits_empty_sections()
+    public void Empty_non_flight_print_keeps_identity_and_omits_missing_fields_and_sections()
     {
-        var source = EmptyWorkOrder();
-        source = source with { WorkOrder = source.WorkOrder with { IsFlight = false } };
+        var text = PrintedText(Empty with { WorkOrder = new() { ArrivalRemarks = "  " } });
 
-        var document = WorkOrderPrintDocumentFactory.BuildDocument(source, TimeZoneInfo.Utc);
-
-        Headings(document).ShouldBe(["Non-Flight Overview", "Submission and Customer Acceptance", "Document Control"],
-            ignoreOrder: true);
-    }
-
-    [Fact]
-    public void Schedule_copy_keeps_arrival_and_an_assigned_roster_without_empty_departure_or_service_rows()
-    {
-        var source = EmptyWorkOrder();
-        source = source with
+        text.ShouldContain("RUH");
+        text.ShouldContain("Riyadh");
+        text.ShouldContain("Test customer");
+        foreach (var missing in new[]
         {
-            WorkOrder = source.WorkOrder with { ScheduledArrivalUtc = ArrivalTime },
-            Flight = source.Flight with { AssignedEmployees = [new(Guid.NewGuid(), "Assigned technician", "T1")] }
-        };
-
-        var document = WorkOrderPrintDocumentFactory.BuildDocument(source, TimeZoneInfo.Utc);
-
-        Headings(document).ShouldContain("Assigned Flight Roster (1)");
-        Headings(document).ShouldNotContain(heading => heading.StartsWith("Planned Flight Services", StringComparison.Ordinal));
-        var timeTable = Tables(document).Single(table => Heading(table) == "Flight Schedule and Actual Times");
-        var schedule = DdlWriter.WriteToString(timeTable);
-        schedule.ShouldContain("Arrival");
-        schedule.ShouldNotContain("Departure");
-    }
-
-    [Fact]
-    public void Populated_print_keeps_recorded_work_and_hides_the_empty_return_to_ramp_subtables()
-    {
-        var source = EmptyWorkOrder();
-        var departureTime = ArrivalTime.AddHours(1);
-        var returnTime = departureTime.AddMinutes(10);
-        var worker = new WorkOrderPrintPerformerDto(Guid.NewGuid(), "Line technician", "T1",
-            ArrivalTime.AddMinutes(5), ArrivalTime.AddMinutes(20));
-        var task = new WorkOrderTaskDto("Minor", "Secured access panel", worker.FromUtc, worker.ToUtc, null, null, null,
-            [], [Quantity("Torque wrench")], [], [], []);
-        var performed = new WorkOrderServiceLineDto("Safety walkaround", worker.FromUtc, worker.ToUtc, null, null,
-            [worker], [new("Document", "walkaround.pdf", "application/pdf", 250)]);
-        var ramp = new WorkOrderReturnToRampDto(Guid.NewGuid(), 1, returnTime, null, "Returned for inspection", [], [], null);
-        source = source with
-        {
-            WorkOrder = source.WorkOrder with
-            {
-                ActualArrivalUtc = ArrivalTime,
-                ActualDepartureUtc = departureTime,
-                SubmittedAtUtc = departureTime,
-                ServiceLines = [performed],
-                Tasks = [task],
-                ReturnToRamps = [ramp],
-                Submissions =
-                [
-                    new("Arrival", ArrivalTime, "Receiving technician", null, ArrivalTime, null),
-                    new("Departure", departureTime, "Handling technician", null, departureTime, "Released to customer")
-                ],
-                Materials = [Quantity("Cotter pin")],
-                GeneralSupports = [Quantity("Tow support")]
-            },
-            Flight = source.Flight with { PlannedServices = [new(Guid.NewGuid(), "Ground inspection", false)] }
-        };
-
-        var document = WorkOrderPrintDocumentFactory.BuildDocument(source, TimeZoneInfo.Utc);
-
-        var headings = Headings(document);
-        foreach (var heading in new[]
-        {
-            "Planned Flight Services (1)", "Performed Services (1)", "CA-01  CORRECTIVE ACTION", "Return to Ramp",
-            "Remarks", "RTR no. 1", "Tools Used (1)", "Materials Used (1)", "General Support (1)",
-            "Staff Utilization (1)", "Attachment Register (1)"
+            "Flight No", "Operation type", "Aircraft", "Performed services", "Performed by", "Tasks",
+            "Resources", "Remarks", "Customer signature", "Return to ramp", "Not recorded", "Document control"
         })
-        {
-            headings.ShouldContain(heading);
-        }
-        headings.ShouldNotContain(heading => heading.EndsWith("(0)", StringComparison.Ordinal));
-        headings.ShouldNotContain("RTR no. 1 - Customer Acceptance (Optional)");
+            text.ShouldNotContain(missing);
+    }
 
-        var text = DdlWriter.WriteToString(document);
+    [Fact]
+    public void Flight_details_use_station_dates_across_midnight_without_a_zone_or_offset()
+    {
+        var text = PrintedText(Empty with
+        {
+            ApprovalNumber = "RUH-0011",
+            FlightNumber = "AZ 1234/1235",
+            OperationTypeName = "Transit",
+            AircraftManufacturer = "Airbus",
+            AircraftModel = "A320",
+            AircraftTailNumber = "HZ-TEST",
+            ScheduledArrivalUtc = ArrivalTime,
+            ScheduledDepartureUtc = ArrivalTime.AddHours(1),
+            WorkOrder = new()
+            {
+                ActualArrivalUtc = ArrivalTime.AddMinutes(5),
+                ActualDepartureUtc = ArrivalTime.AddMinutes(65),
+                ArrivalRemarks = "Parked at gate",
+                DepartureRemarks = "Released to customer"
+            }
+        });
+
+        // The date and clock share a time block but occupy separate cells.
+        text = Regex.Replace(text, @"\s+", " ");
         foreach (var value in new[]
         {
-            "Ground inspection", "Safety walkaround", "Secured access panel", "Receiving technician", "Released to customer",
-            "Returned for inspection", "Torque wrench", "Cotter pin", "Tow support", "Line technician", "walkaround.pdf"
+            "RUH-0011", "AZ 1234/1235", "Transit", "Airbus", "A320", "HZ-TEST",
+            "30 Nov 2026 23:50", "STD", "01 Dec 2026 00:50",
+            "ATA", "30 Nov 2026 23:55", "ATD", "01 Dec 2026 00:55",
+            "Parked at gate", "Released to customer"
         })
-        {
             text.ShouldContain(value);
-        }
+        text.ShouldMatch(@"\bSTA\b");
+        text.ShouldNotContain("Asia/Riyadh");
+        text.ShouldNotContain("+03:00");
+        text.ShouldNotContain("UTC");
     }
 
-    private static WorkOrderPrintResourceDto Quantity(string name) =>
-        new(name, ResourceCalculationType.Quantity, 1, null, null, null);
+    [Fact]
+    public void Work_shows_each_performer_period_and_remarks_for_services_tasks_and_their_resources()
+    {
+        var text = PrintedText(Empty with
+        {
+            WorkOrder = new()
+            {
+                ServiceLines =
+                [
+                    new("Safety walkaround", TimeSpan.FromMinutes(65),
+                        [new("Technician", TimeSpan.FromMinutes(15)), new("Technician", TimeSpan.FromMinutes(22))],
+                        "No defects found")
+                ],
+                Tasks =
+                [
+                    new("Minor", "52", "Doors", TimeSpan.FromMinutes(30),
+                        [new("Engineer", TimeSpan.FromMinutes(18))], "Secured access panel",
+                        [new("Tool", "Torque wrench", null, TimeSpan.FromMinutes(9), "Calibration checked")]),
+                    new("Major", null, null, null, [new(null, TimeSpan.FromMinutes(12))], "Inspection ongoing", [])
+                ],
+                Resources =
+                [
+                    new("Material", "Hydraulic fluid", 2.5m, null, "Sealed containers"),
+                    new("General support", "Tow support", null, TimeSpan.FromMinutes(14), "To hangar")
+                ]
+            }
+        });
 
-    private static WorkOrderPrintDto EmptyWorkOrder() =>
-        new(new(Guid.NewGuid(), "Scheduled", null, null, "Test customer", "RUH", "Test station", "Transit", "1234",
-            null, null, null, null, null, null, null, null, null, [], [], null, [], [], null),
-            new(false, null, null, [], []), "Etc/UTC", null, [], null, new Dictionary<Guid, byte[]>());
+        foreach (var value in new[]
+        {
+            "Performed services", "Safety walkaround", "1h 05m", "Performed by", "15m", "22m", "No defects found",
+            "Tasks", "Minor", "52", "Doors", "30m", "Engineer", "18m", "Secured access panel",
+            "Major", "Open", "12m", "Inspection ongoing", "Resources", "Torque wrench", "9m", "Calibration checked",
+            "Hydraulic fluid", "2.5", "Sealed containers", "Tow support", "14m", "To hangar"
+        })
+            text.ShouldContain(value);
+        Regex.Count(text, "Technician", RegexOptions.IgnoreCase).ShouldBe(2);
+        text.ShouldNotContain("Employee ID");
+        text.ShouldNotContain("Staff utilization");
+        text.ShouldNotContain("Attachments");
+    }
 
-    private static IEnumerable<Table> Tables(Document document) =>
-        document.Sections.OfType<Section>().SelectMany(section => section.Elements.OfType<Table>());
+    [Fact]
+    public void Return_to_ramp_includes_its_own_work_remarks_and_drawn_signature_only_once()
+    {
+        const string signature = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        var document = WorkOrderPrintDocumentFactory.BuildDocument(Empty with
+        {
+            ReturnToRamps =
+            [
+                new()
+                {
+                    ReturnToRampSequence = 1,
+                    ActualArrivalUtc = ArrivalTime,
+                    ArrivalRemarks = "Returned for inspection",
+                    ActualDepartureUtc = ArrivalTime.AddMinutes(20),
+                    DepartureRemarks = "Released from stand",
+                    ServiceLines = [new("Panel check", TimeSpan.FromMinutes(10), [new("Mechanic", TimeSpan.FromMinutes(6))], null)],
+                    CustomerSignatureContent = Convert.FromBase64String(signature)
+                }
+            ]
+        });
 
-    private static string[] Headings(Document document) =>
-        Tables(document).Where(table => table.Rows[0].HeadingFormat).Select(Heading).ToArray();
+        var text = document.GetElementsRecursively<Paragraph>().GetText();
+        text.ShouldContain("Return to ramp 1");
+        text.ShouldContain("Returned to ramp");
+        text.ShouldContain("Departed from ramp");
+        text.ShouldNotMatch(@"\b(ATA|ATD)\b");
+        text.ShouldContain("Returned for inspection");
+        text.ShouldContain("Released from stand");
+        text.ShouldContain("Panel check");
+        text.ShouldContain("Mechanic");
+        text.ShouldContain("6m");
+        text.ShouldNotContain("Tasks");
+        text.ShouldNotContain("Resources");
+        Regex.Count(text, "Customer signature", RegexOptions.IgnoreCase).ShouldBe(1);
+        document.GetElementsRecursively<Image>().Count(image => image.Name == "base64:" + signature).ShouldBe(1);
+    }
 
-    private static string Heading(Table table) =>
-        string.Concat(table.Rows[0].Cells[0].Elements.OfType<Paragraph>()
-            .SelectMany(paragraph => paragraph.Elements.OfType<Text>())
-            .Select(text => text.Content));
+    [Fact]
+    public void Return_pages_identify_their_own_visit_even_when_an_earlier_visit_was_removed()
+    {
+        var document = WorkOrderPrintDocumentFactory.BuildDocument(Empty with
+        {
+            ReturnToRamps =
+            [
+                new() { ReturnToRampSequence = 1, ActualArrivalUtc = ArrivalTime, ActualDepartureUtc = ArrivalTime.AddMinutes(20) },
+                new() { ReturnToRampSequence = 3, ActualArrivalUtc = ArrivalTime.AddHours(1) }
+            ]
+        });
+
+        document.Sections[0].GetElementsRecursively<Paragraph>(includeHeaderFooter: true).GetText().ShouldNotContain("Return to ramp");
+        var last = document.LastSection;
+        last.Headers.Primary.GetElementsRecursively<Paragraph>().GetText().ShouldContain("Return to ramp 3 (continued)");
+        foreach (var footer in new[] { last.Footers.FirstPage, last.Footers.Primary })
+            footer.GetElementsRecursively<Paragraph>().GetText().ShouldContain("Return to ramp 3");
+        last.GetElementsRecursively<Paragraph>().GetText().ShouldNotContain("Departed from ramp");
+    }
+
+    private static string PrintedText(WorkOrderPrintDto source) =>
+        WorkOrderPrintDocumentFactory.BuildDocument(source).GetElementsRecursively<Paragraph>(includeHeaderFooter: true).GetText();
 }

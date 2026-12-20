@@ -1,7 +1,6 @@
 using BuildingBlocks.Application.Abstractions;
 using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Domain.Results;
-using Identity.Contracts;
 using MasterData.Contracts.Readers;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
@@ -51,99 +50,79 @@ public sealed class GetFlightWorkOrderPrintQueryHandler(IOperationsDbContext db,
     }
 }
 
-public sealed class FlightWorkOrderPrintSource(IMasterDataReader masterData, IFileStorage storage, IUserDisplayNameReader userNames)
+public sealed class FlightWorkOrderPrintSource(IMasterDataReader masterData, IFileStorage storage)
 {
     public async Task<Result<WorkOrderPrintDto>> BuildAsync(Flight flight, CancellationToken ct)
     {
         var station = await masterData.GetStationAsync(flight.Station.StationId, ct);
-        if (station is null || string.IsNullOrWhiteSpace(station.TimeZoneId))
+        if (station is null || !TimeZoneInfo.TryFindSystemTimeZoneById(station.TimeZoneId, out var zone))
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
 
-        var names = await FlightWorkAttribution.NamesAsync(userNames, FlightWorkAttribution.UserIds(flight), ct);
         var arrival = flight.ArrivalSubmissions.OrderByDescending(item => item.IsAccepted)
             .ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id).FirstOrDefault()?.Details;
         var departure = flight.DepartureSubmissions.OrderByDescending(item => item.IsAccepted)
             .ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id).FirstOrDefault()?.Details;
+        var aircraft = arrival?.AircraftType ?? flight.AircraftType;
+        var manpower = await LoadManpowerTypesAsync(flight, ct);
+        var work = new WorkOrderPrintDetailsDto
+        {
+            ActualArrivalUtc = arrival?.Ata,
+            ActualDepartureUtc = departure?.Atd,
+            ArrivalRemarks = arrival?.Remarks,
+            DepartureRemarks = departure?.Remarks,
+            ServiceLines = Services(flight, null, manpower),
+            Tasks = Tasks(flight, null, manpower),
+            Resources = Resources(
+                flight.Tools.Select(item => (item.Tool.Name, item.Usage, item.Notes)),
+                flight.Materials.Select(item => (item.Material.Name, item.Usage, item.Notes)),
+                flight.GeneralSupports.Select(item => (item.GeneralSupport.Name, item.Usage, item.Notes))),
+            CustomerSignatureContent = await ReadSignatureAsync(departure?.CustomerSignature, ct)
+        };
 
-        var reports = flight.ArrivalSubmissions.Select(item => new WorkOrderPrintSubmissionDto("Arrival", item.Details.Ata,
-                Person(item.Details.ReceivedByEmployee), item.SubmittedByEmployee?.FullName ?? names.GetValueOrDefault(item.CreatedByUserId),
-                item.CreatedAtUtc, item.Details.Remarks))
-            .Concat(flight.DepartureSubmissions.Select(item => new WorkOrderPrintSubmissionDto("Departure", item.Details.Atd,
-                Person(item.Details.HandledByEmployee), item.SubmittedByEmployee?.FullName ?? names.GetValueOrDefault(item.CreatedByUserId),
-                item.CreatedAtUtc, item.Details.Remarks)))
-            .Concat(flight.CancellationSubmissions.Select(item => new WorkOrderPrintSubmissionDto("Cancellation", item.Details.CanceledAtUtc,
-                null, item.SubmittedByEmployee?.FullName ?? names.GetValueOrDefault(item.CreatedByUserId), item.CreatedAtUtc, item.Details.Remarks)))
-            .OrderBy(item => item.SubmittedAtUtc).ThenBy(item => item.Type, StringComparer.Ordinal).ToList();
-
-        var firstRecordedWork = reports.Select(item => (At: item.SubmittedAtUtc, By: item.RecordedBy))
-            .Concat(flight.ServiceRecords.Select(item => (At: item.CreatedAtUtc, By: names.GetValueOrDefault(item.CreatedByUserId))))
-            .Concat(flight.TaskRecords.Select(item => (At: item.CreatedAtUtc, By: names.GetValueOrDefault(item.CreatedByUserId))))
-            .Concat(flight.ReturnToRamps.Select(item => (At: item.CreatedAtUtc, By: names.GetValueOrDefault(item.CreatedByUserId))))
-            .OrderBy(item => item.At).Select(item => (At: (DateTimeOffset?)item.At, item.By)).FirstOrDefault();
-
-        var rampSignatures = new Dictionary<Guid, byte[]>();
-        var ramps = new List<WorkOrderReturnToRampDto>();
+        var ramps = new List<WorkOrderPrintDetailsDto>();
         foreach (var ramp in flight.ReturnToRamps.OrderBy(item => item.Sequence))
         {
-            var signature = ramp.DepartureDetails?.CustomerSignature;
-            if (await ReadSignatureAsync(signature, ct) is { } content)
-                rampSignatures[ramp.Id] = content;
-            var arrivalSummary = $"Received by {Person(ramp.ArrivalDetails.ReceivedByEmployee)}";
-            var departureSummary = ramp.DepartureDetails is { } released
-                ? $"Handled by {Person(released.HandledByEmployee)}"
-                : null;
-            var remarks = JoinDetails(arrivalSummary, ramp.ArrivalDetails.Remarks, departureSummary, ramp.DepartureDetails?.Remarks);
-            ramps.Add(new(ramp.Id, ramp.Sequence, ramp.ArrivalDetails.ArrivedAtUtc, ramp.DepartureDetails?.DepartedAtUtc,
-                remarks, Services(flight, ramp.Id), Tasks(flight, ramp.Id), signature?.SignedAtUtc));
+            ramps.Add(new WorkOrderPrintDetailsDto
+            {
+                ReturnToRampSequence = ramp.Sequence,
+                ActualArrivalUtc = ramp.ArrivalDetails.ArrivedAtUtc,
+                ActualDepartureUtc = ramp.DepartureDetails?.DepartedAtUtc,
+                ArrivalRemarks = ramp.ArrivalDetails.Remarks,
+                DepartureRemarks = ramp.DepartureDetails?.Remarks,
+                ServiceLines = Services(flight, ramp.Id, manpower),
+                Tasks = Tasks(flight, ramp.Id, manpower),
+                CustomerSignatureContent = await ReadSignatureAsync(ramp.DepartureDetails?.CustomerSignature, ct)
+            });
         }
 
-        var status = flight.ApprovalStatus switch
+        return new WorkOrderPrintDto(flight.Station.IataCode, flight.Station.Name, flight.Customer.Name, zone, work)
         {
-            FlightApprovalStatus.Approved => "Approved",
-            FlightApprovalStatus.PendingRtr => "Pending RTR",
-            FlightApprovalStatus.Unlocked => "Unlocked",
-            _ => "Not Approved"
+            ApprovalNumber = flight.ApprovalNumber,
+            FlightNumber = flight.FlightNumber?.Value,
+            OperationTypeName = flight.OperationType?.Name,
+            AircraftManufacturer = aircraft?.Manufacturer,
+            AircraftModel = aircraft?.Model,
+            AircraftTailNumber = arrival?.AircraftTailNumber,
+            ScheduledArrivalUtc = flight.Schedule.Sta,
+            ScheduledDepartureUtc = flight.Schedule.Std,
+            ReturnToRamps = ramps
         };
-
-        var workOrder = new WorkOrderDetailDto(flight.Id, status, firstRecordedWork.By, flight.Customer.IataCode,
-            flight.Customer.Name, flight.Station.IataCode, flight.Station.Name, flight.OperationType?.Name ?? string.Empty,
-            flight.FlightNumber?.Value ?? string.Empty,
-            flight.Schedule.Sta, flight.Schedule.Std, arrival?.AircraftType.Model, arrival?.AircraftTailNumber,
-            arrival?.Ata, departure?.Atd, departure?.CustomerSignature?.SignedAtUtc, flight.ApprovalNumber,
-            flight.ApprovedAtUtc, Services(flight, null), Tasks(flight, null), firstRecordedWork.At ?? flight.NonFlightWorkOrderSubmittedAtUtc,
-            ramps, reports, arrival?.CustomerWorkReferenceNumber)
-        {
-            IsFlight = flight.IsFlight,
-            Tools = Resources(flight.Tools.Select(item => (item.Tool.Name, item.Usage, item.Notes))),
-            Materials = Resources(flight.Materials.Select(item => (item.Material.Name, item.Usage, item.Notes))),
-            GeneralSupports = Resources(flight.GeneralSupports.Select(item => (item.GeneralSupport.Name, item.Usage, item.Notes)))
-        };
-        var plannedFlight = new WorkOrderPrintFlightDto(flight.IsPerLanding, flight.AircraftType?.Manufacturer, flight.AircraftType?.Model,
-            flight.PlannedServices.OrderBy(item => item.Service.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(item => item.Service.ServiceId)
-                .Select(item => new PlannedServiceDto(item.Service.ServiceId, item.Service.Name, item.IsAircraftPerLanding)).ToList(),
-            flight.AssignedEmployees.OrderBy(item => item.Employee.FullName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(item => item.Employee.EmployeeId, StringComparer.OrdinalIgnoreCase)
-                .Select(item => new AssignedEmployeeDto(item.Employee.StaffMemberId, item.Employee.FullName, item.Employee.EmployeeId)).ToList());
-
-        var staff = await LoadStaffAsync(flight, ct);
-        return new WorkOrderPrintDto(workOrder, plannedFlight, station.TimeZoneId, arrival?.AircraftType.Manufacturer, staff,
-            await ReadSignatureAsync(departure?.CustomerSignature, ct), rampSignatures);
     }
 
-    private async Task<IReadOnlyList<WorkOrderPrintStaffDto>> LoadStaffAsync(Flight flight, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<Guid, string>> LoadManpowerTypesAsync(Flight flight, CancellationToken ct)
     {
         var ids = flight.ServiceRecords.SelectMany(item => item.Performers.Select(person => person.Employee.StaffMemberId))
             .Concat(flight.TaskRecords.SelectMany(item => item.Performers.Select(person => person.Employee.StaffMemberId)))
             .Distinct().ToArray();
         if (ids.Length == 0)
-            return [];
+            return new Dictionary<Guid, string>();
 
         var staff = await masterData.GetStaffMembersAsync(ids, ct);
         var atStation = staff.Where(item => item.StationId == flight.Station.StationId).ToList();
         var typeIds = atStation.Select(item => item.ManpowerTypeId).Distinct().ToArray();
         var names = (await masterData.GetManpowerTypesAsync(typeIds, ct)).ToDictionary(type => type.Id, type => type.Name);
-        return atStation.Select(item => new WorkOrderPrintStaffDto(item.Id, names.GetValueOrDefault(item.ManpowerTypeId))).ToList();
+        return atStation.Where(item => names.ContainsKey(item.ManpowerTypeId))
+            .ToDictionary(item => item.Id, item => names[item.ManpowerTypeId]);
     }
 
     private async Task<byte[]?> ReadSignatureAsync(CustomerSignature? signature, CancellationToken ct)
@@ -165,41 +144,44 @@ public sealed class FlightWorkOrderPrintSource(IMasterDataReader masterData, IFi
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    private static IReadOnlyList<WorkOrderServiceLineDto> Services(Flight flight, Guid? ramp) =>
+    private static IReadOnlyList<WorkOrderServiceLineDto> Services(
+        Flight flight, Guid? ramp, IReadOnlyDictionary<Guid, string> manpower) =>
         flight.ServiceRecords.Where(item => item.ReturnToRampId == ramp)
             .OrderBy(item => item.Window.FromUtc).ThenBy(item => item.Window.ToUtc)
             .ThenBy(item => item.Service.Name, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id)
-            .Select(item => new WorkOrderServiceLineDto(item.Service.Name, item.Window.FromUtc, item.Window.ToUtc,
-                item.Notes, item.CustomerReferenceNumber, Performers(item.Performers.Select(person => (person.Employee, person.Window))),
-                Attachments(item.Attachments.Select(attachment => attachment.Details)))).ToList();
+            .Select(item => new WorkOrderServiceLineDto(item.Service.Name, item.Window.ToUtc - item.Window.FromUtc,
+                Performers(item.Performers.Select(person => (person.Employee.StaffMemberId, person.Window)), manpower),
+                item.Notes)).ToList();
 
-    private static IReadOnlyList<WorkOrderTaskDto> Tasks(Flight flight, Guid? ramp) =>
+    private static IReadOnlyList<WorkOrderTaskDto> Tasks(
+        Flight flight, Guid? ramp, IReadOnlyDictionary<Guid, string> manpower) =>
         flight.TaskRecords.Where(item => item.ReturnToRampId == ramp)
             .OrderBy(item => item.Window.FromUtc).ThenBy(item => item.Window.ToUtc).ThenBy(item => item.TaskType).ThenBy(item => item.Id)
-            .Select(item => new WorkOrderTaskDto(item.TaskType.ToString(), item.Notes, item.Window.FromUtc, item.Window.ToUtc,
-                item.AtaChapter?.Code, item.AtaChapter?.Title, item.CustomerReferenceNumber,
-                Performers(item.Performers.Select(person => (person.Employee, person.Window))),
-                Resources(item.Tools.Select(resource => (resource.Tool.Name, resource.Usage, resource.Notes))),
-                Resources(item.Materials.Select(resource => (resource.Material.Name, resource.Usage, resource.Notes))),
-                Resources(item.GeneralSupports.Select(resource => (resource.GeneralSupport.Name, resource.Usage, resource.Notes))),
-                Attachments(item.Attachments.Select(attachment => attachment.Details)))).ToList();
+            .Select(item => new WorkOrderTaskDto(item.TaskType.ToString(), item.AtaChapter?.Code, item.AtaChapter?.Title,
+                item.Window.ToUtc - item.Window.FromUtc,
+                Performers(item.Performers.Select(person => (person.Employee.StaffMemberId, person.Window)), manpower),
+                item.Notes, Resources(
+                    item.Tools.Select(resource => (resource.Tool.Name, resource.Usage, resource.Notes)),
+                    item.Materials.Select(resource => (resource.Material.Name, resource.Usage, resource.Notes)),
+                    item.GeneralSupports.Select(resource => (resource.GeneralSupport.Name, resource.Usage, resource.Notes))))).ToList();
 
-    private static IReadOnlyList<WorkOrderPrintPerformerDto> Performers(IEnumerable<(StaffMemberSnapshot Employee, TimeWindow Window)> rows) =>
-        rows.OrderBy(item => item.Employee.FullName, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Employee.StaffMemberId)
-            .Select(item => new WorkOrderPrintPerformerDto(item.Employee.StaffMemberId, item.Employee.FullName,
-                item.Employee.EmployeeId, item.Window.FromUtc, item.Window.ToUtc)).ToList();
+    private static IReadOnlyList<WorkOrderPrintPerformerDto> Performers(
+        IEnumerable<(Guid StaffId, TimeWindow Window)> rows, IReadOnlyDictionary<Guid, string> manpower) =>
+        rows.OrderBy(item => item.Window.FromUtc).ThenBy(item => item.Window.ToUtc).ThenBy(item => item.StaffId)
+            .Select(item => new WorkOrderPrintPerformerDto(manpower.GetValueOrDefault(item.StaffId),
+                item.Window.ToUtc - item.Window.FromUtc)).ToList();
 
-    private static IReadOnlyList<WorkOrderPrintResourceDto> Resources(IEnumerable<(string Name, ResourceUsage Usage, string? Notes)> rows) =>
-        rows.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(item => new WorkOrderPrintResourceDto(item.Name, item.Usage.CalculationType, item.Usage.Quantity,
-                item.Usage.FromUtc, item.Usage.ToUtc, item.Notes)).ToList();
+    private static IReadOnlyList<WorkOrderPrintResourceDto> Resources(
+        IEnumerable<(string Name, ResourceUsage Usage, string? Notes)> tools,
+        IEnumerable<(string Name, ResourceUsage Usage, string? Notes)> materials,
+        IEnumerable<(string Name, ResourceUsage Usage, string? Notes)> supports)
+    {
+        static IEnumerable<WorkOrderPrintResourceDto> Project(string type,
+            IEnumerable<(string Name, ResourceUsage Usage, string? Notes)> rows) =>
+            rows.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(item => new WorkOrderPrintResourceDto(type, item.Name, item.Usage.Quantity,
+                    item.Usage.ToUtc - item.Usage.FromUtc, item.Notes));
 
-    private static IReadOnlyList<WorkOrderPrintAttachmentDto> Attachments(IEnumerable<AttachmentDetails> rows) =>
-        rows.OrderBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
-            .Select(item => new WorkOrderPrintAttachmentDto(item.Kind.ToString(), item.FileName, item.ContentType, item.SizeBytes)).ToList();
-
-    private static string Person(StaffMemberSnapshot person) => $"{person.FullName} ({person.EmployeeId})";
-
-    private static string JoinDetails(params string?[] parts) =>
-        string.Join("\n", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return [.. Project("Tool", tools), .. Project("Material", materials), .. Project("General support", supports)];
+    }
 }
