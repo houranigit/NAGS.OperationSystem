@@ -60,6 +60,7 @@
 
     [Parameter] public string Label { get; set; } = "";
     [Parameter] public Selection Initial { get; set; } = new(null, null);
+    [Parameter] public DateTime? InitialDate { get; set; }
     [Parameter] public StationTimeZone? Zone { get; set; }
     [Parameter] public string? Station { get; set; }
     [Parameter] public bool ShowDate { get; set; }
@@ -72,7 +73,8 @@
     protected override void OnInitialized()
     {
         suggestion = Initial.Instant;
-        SetDraft(Initial.Value ?? Local(suggestion ?? CurrentMinute()));
+        var value = Initial.Value ?? Local(suggestion ?? CurrentMinute());
+        SetDraft(InitialDate is { } date ? date.Date + value.TimeOfDay : value);
     }
 
     private void SetDraft(DateTime value)

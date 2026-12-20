@@ -58,7 +58,6 @@
                                 <PortalFieldError Validation="@validation" Field="@serialIdField" />
                             </div>
                             <div class="os-dialog-field">
-                                <span class="os-dialog-label">Calibration date</span>
                                 <PortalDateTimeInput @bind-Value="equipment.CalibrationDate" Disabled="@isSystem" ShowTime="false" Label="Calibration date" />
                             </div>
                             @if (!isSystem)

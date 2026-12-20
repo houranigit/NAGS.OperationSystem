@@ -241,28 +241,24 @@
         </div>
         <div class="opf-grid-2">
             <div class="os-operation-field">
-                <span class="os-operation-label">Period start date @RequiredFlightField()</span>
                 <PortalDateTimeInput Label="Period start date" ShowTime="false" Required="@model.IsFlight"
                                      Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
                                      @bind-Value="model.PeriodStartDate" @bind-Value:after="RefreshStepValidation"
                                      Validation="@validation" ValidationField="@nameof(model.PeriodStartDate)" />
             </div>
             <div class="os-operation-field">
-                <span class="os-operation-label">Period end date @RequiredFlightField()</span>
                 <PortalDateTimeInput Label="Period end date" ShowTime="false" Required="@model.IsFlight"
                                      Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
                                      @bind-Value="model.PeriodEndDate" @bind-Value:after="RefreshStepValidation"
                                      Validation="@validation" ValidationField="@nameof(model.PeriodEndDate)" />
             </div>
             <div class="os-operation-field">
-                <span class="os-operation-label">STA time @RequiredFlightField()</span>
                 <PortalDateTimeInput Label="STA time" ShowDate="false" Required="@model.IsFlight"
                                      Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
                                      @bind-Value="model.ScheduledArrivalTimeUtc" @bind-Value:after="RefreshStepValidation"
                                      Validation="@validation" ValidationField="@nameof(model.ScheduledArrivalTimeUtc)" />
             </div>
             <div class="os-operation-field">
-                <span class="os-operation-label">STD time @RequiredFlightField()</span>
                 <PortalDateTimeInput Label="STD time" ShowDate="false" Required="@model.IsFlight"
                                      Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
                                      @bind-Value="model.ScheduledDepartureTimeUtc" @bind-Value:after="RefreshStepValidation"

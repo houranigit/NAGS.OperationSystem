@@ -6,6 +6,56 @@
     width: 100%;
 }
 
+.date-heading, .date-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.date-heading {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.date-actions {
+    margin-inline-start: auto;
+    gap: 2px;
+}
+
+.date-actions button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 26px;
+    margin-block: -4px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--p-icon);
+    cursor: pointer;
+}
+
+.date-actions button:hover,
+.date-actions button:focus-visible,
+.date-actions button:active {
+    color: var(--p-red);
+    background: var(--p-pale);
+}
+
+.date-actions ::deep .rzi { font-size: 16px; }
+.date-actions [data-date-copy]:not([data-copied]) ::deep .rzi:last-child,
+.date-actions [data-copied] ::deep .rzi:first-child { display: none; }
+.date-actions [data-copied] { color: var(--p-good); }
+
+.date-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
 .date-keys {
     display: grid;
     align-items: center;
@@ -89,6 +139,8 @@
 }
 
 @media (max-width: 600px) {
+    .date-actions button { width: 36px; height: 32px; }
+    .date-actions ::deep .rzi { font-size: 18px; }
     .time-key { font-size: 14px; }
     .date-keys:has(.date-clear) { padding-inline-end: 32px; }
     .date-clear { width: 32px; }

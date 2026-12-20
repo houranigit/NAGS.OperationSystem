@@ -115,9 +115,9 @@
                             </PortalOperationFormField>
                             @CustomerReferenceField(record, edit)
                         }
-                        <PortalOperationDateField Label="Start" Icon="schedule" Time="@record.Start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!edit)"
+                        <PortalOperationDateField Label="Start" Icon="schedule" Time="@record.Start" ConfirmOnOk="true" Required="true" Disabled="@(!edit)"
                                                   Validation="@Validation" ValidationField="@Field(record.Id, "start")" Changed="@(() => WorkTimeChangedAsync(record, edit))" />
-                        <PortalOperationDateField Label="End" Icon="schedule" Time="@record.End" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!end || locked && record.End.HasOriginal)"
+                        <PortalOperationDateField Label="End" Icon="schedule" Time="@record.End" ConfirmOnOk="true" Disabled="@(!end || locked && record.End.HasOriginal)"
                                                   Validation="@Validation" ValidationField="@Field(record.Id, "end")" Changed="@(() => WorkTimeChangedAsync(record, edit))" />
                     </div>
                     <PortalWorkPicker Label="Performed by" Required="true" Count="@count" Action="Add employee" Icon="person_add">
@@ -454,9 +454,9 @@
                 return NotifyChangedAsync();
             }
         }
-        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!canEdit)"
+        <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" Required="true" Disabled="@(!canEdit)"
                                   Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@(() => PerformerTimeChangedAsync(editingStart: true))" />
-        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
+        <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
                                   Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@(() => PerformerTimeChangedAsync(editingStart: false))" />
     </text>;
 

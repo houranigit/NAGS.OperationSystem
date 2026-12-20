@@ -149,13 +149,11 @@
         <h3 class="os-dialog-section-title">@UiStrings.StaffMembers.EmploymentContract</h3>
         <div class="os-dialog-pair">
             <div class="os-dialog-field">
-                <label class="os-dialog-label">@UiStrings.StaffMembers.StartDate</label>
                 <PortalDateTimeInput @bind-Value="model.StartDate" @bind-Value:after="RefreshValidation"
                                      Label="@UiStrings.StaffMembers.StartDate" ShowTime="false"
                                      Validation="@validation" ValidationField="@nameof(model.StartDate)" />
             </div>
             <div class="os-dialog-field">
-                <label class="os-dialog-label">@UiStrings.StaffMembers.EndDate</label>
                 <PortalDateTimeInput @bind-Value="model.EndDate" @bind-Value:after="RefreshValidation"
                                      Label="@UiStrings.StaffMembers.EndDate" ShowTime="false"
                                      Validation="@validation" ValidationField="@nameof(model.EndDate)" />

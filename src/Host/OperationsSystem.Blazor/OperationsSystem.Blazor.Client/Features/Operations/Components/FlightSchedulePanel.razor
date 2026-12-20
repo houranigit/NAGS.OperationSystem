@@ -5,10 +5,11 @@
     </header>
     <div class="timing-grid">
         <div class="os-operation-field">
-            @Caption("Scheduled arrival", "flight_land")
             <PortalDateTimeInput Value="@Arrival" ValueChanged="@ArrivalChanged" Label="Scheduled arrival"
                                  Station="@Station" Zone="@Zone" Required="@Required" Disabled="@Disabled"
-                                 Validation="@Validation" ValidationField="@ArrivalField" />
+                                 Validation="@Validation" ValidationField="@ArrivalField">
+                @Caption("Scheduled arrival", "flight_land")
+            </PortalDateTimeInput>
         </div>
         <div class="duration">
             <span><RadzenIcon Icon="timer" aria-hidden="true" /></span>
@@ -16,10 +17,11 @@
             Ground time
         </div>
         <div class="os-operation-field">
-            @Caption("Scheduled departure", "flight_takeoff")
             <PortalDateTimeInput Value="@Departure" ValueChanged="@DepartureChanged" Label="Scheduled departure"
                                  Station="@Station" Zone="@Zone" Required="@Required" Disabled="@Disabled"
-                                 Validation="@Validation" ValidationField="@DepartureField" />
+                                 Validation="@Validation" ValidationField="@DepartureField">
+                @Caption("Scheduled departure", "flight_takeoff")
+            </PortalDateTimeInput>
         </div>
     </div>
 </section>

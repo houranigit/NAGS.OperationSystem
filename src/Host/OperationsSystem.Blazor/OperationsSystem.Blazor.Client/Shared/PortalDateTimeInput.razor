@@ -1,9 +1,45 @@
 @using System.Globalization
 @inject DialogService Dialogs
 
-<div class="os-datetime">
-    <div class="date-keys @(ShowDate && ShowTime ? "date-pair" : null)" role="group" aria-label="@Label"
-         data-period="@ClipboardText" title="@ClipboardHint">
+<div class="os-datetime" data-calendar-date="@ClipboardDate">
+    <div class="date-heading">
+        @if (ChildContent is null)
+        {
+            <span class="os-dialog-label">
+                @Label
+                @if (Required)
+                {
+                    <span class="os-dialog-required" aria-hidden="true">*</span>
+                }
+            </span>
+        }
+        else
+        {
+            @ChildContent
+        }
+        @if (ShowDate && (!Disabled || Value.HasValue))
+        {
+            <span class="date-actions">
+                @if (Value.HasValue)
+                {
+                    <button type="button" data-date-copy title="@CopyLabel" aria-label="@($"{CopyLabel} · {Label}")"
+                            data-copied-label="@(UiText.IsArabic ? "تم نسخ التاريخ" : "Date copied")">
+                        <RadzenIcon Icon="content_copy" aria-hidden="true" />
+                        <RadzenIcon Icon="check" aria-hidden="true" />
+                    </button>
+                }
+                @if (!Disabled)
+                {
+                    <button type="button" data-date-paste title="@PasteLabel" aria-label="@($"{PasteLabel} · {Label}")">
+                        <RadzenIcon Icon="content_paste" aria-hidden="true" />
+                    </button>
+                    <input type="hidden" data-date-input @oninput="@(e => PasteDateAsync(e.Value?.ToString()))" />
+                }
+                <span class="date-status" role="status"></span>
+            </span>
+        }
+    </div>
+    <div class="date-keys @(ShowDate && ShowTime ? "date-pair" : null)" role="group" aria-label="@Label">
         @if (ShowDate)
         {
             @Key(true)
@@ -12,21 +48,18 @@
         {
             @Key(false)
         }
-        @if (ClipboardText is not null && !Disabled)
-        {
-            <input type="hidden" @oninput="@(e => Paste.InvokeAsync(e.Value?.ToString()))" />
-        }
         @if (!Required && !Disabled && Value.HasValue)
         {
             <button type="button" class="date-clear" aria-label="@($"{(UiText.IsArabic ? "مسح" : "Clear")} {Label}")"
                     @onclick="ClearAsync"><RadzenIcon Icon="cancel" aria-hidden="true" /></button>
         }
     </div>
-    <PortalFieldError Validation="@Validation" Field="@ValidationField" Message="@Error" />
+    <PortalFieldError Validation="@Validation" Field="@ValidationField" Message="@pasteError" />
 </div>
 
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public DateTime? Value { get; set; }
     [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
     [Parameter] public bool ShowDate { get; set; } = true;
@@ -37,22 +70,31 @@
     [Parameter] public StationTimeZone? Zone { get; set; }
     [Parameter] public DialogValidation? Validation { get; set; }
     [Parameter] public string? ValidationField { get; set; }
-    [Parameter] public string? Error { get; set; }
-    [Parameter] public string? ClipboardText { get; set; }
-    [Parameter] public EventCallback<string?> Paste { get; set; }
     [Parameter] public Func<DateTimeOffset, DateTimeOffset?>? PickerDefault { get; set; }
     [Parameter] public EventCallback<PortalDateTimePicker.Selection> Confirm { get; set; }
 
     private bool picking;
-    private string? ClipboardHint => ClipboardText is null ? null : Disabled ? "Copy date and time" : "Copy or paste date and time (yyyy-MM-dd HH:mm)";
-    private string? Description => Error is not null && ValidationField is not null
+    private string? pasteError;
+    private (string? Field, DateTime? Value) lastInput;
+
+    protected override void OnParametersSet()
+    {
+        if (Disabled || lastInput != (ValidationField, Value))
+            pasteError = null;
+        lastInput = (ValidationField, Value);
+    }
+
+    private string? ClipboardDate => ShowDate ? Value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "" : null;
+    private static string CopyLabel => UiText.IsArabic ? "نسخ التاريخ" : "Copy date";
+    private static string PasteLabel => UiText.IsArabic ? "لصق التاريخ" : "Paste date";
+    private string? Description => pasteError is not null && ValidationField is not null
         ? DialogValidation.ErrorId(ValidationField) : Validation?.DescriptionId(ValidationField);
 
     private RenderFragment Key(bool date) => @<button type="button" class="time-key" aria-haspopup="dialog"
         aria-label="@($"{Label} {(date ? "date" : "time")}, {Display(date)}")"
-        aria-invalid="@(Error is not null ? "true" : Validation?.InvalidAttribute(ValidationField))"
-        aria-describedby="@Description" disabled="@(Disabled && ClipboardText is null)"
-        aria-disabled="@(Disabled ? "true" : null)" @onclick="OpenAsync">
+        aria-invalid="@(date && pasteError is not null ? "true" : Validation?.InvalidAttribute(ValidationField))"
+        aria-describedby="@Description" disabled="@(Disabled && !Value.HasValue)"
+        aria-disabled="@(Disabled ? "true" : null)" @onclick="@(() => OpenAsync(null))">
         <RadzenIcon Icon="@(date ? "calendar_today" : "schedule")" aria-hidden="true" />
         <span class="@(Value.HasValue ? null : "hint")">@Display(date)</span>
     </button>;
@@ -60,12 +102,42 @@
     private string Display(bool date) => Value?.ToString(date ? "d MMM yyyy" : "HH:mm", CultureInfo.InvariantCulture)
         ?? (date ? UiText.IsArabic ? "حدد التاريخ" : "Set date" : UiText.IsArabic ? "حدد الوقت" : "Set time");
 
+    internal async Task PasteDateAsync(string? text)
+    {
+        if (Disabled || !ShowDate || picking)
+            return;
+
+        // Accept an older portal timestamp as a date, never as a replacement for the destination time.
+        if (!DateTime.TryParseExact(text?.Trim(), ["yyyy-MM-dd", "d MMM yyyy", "yyyy-MM-dd HH:mm"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            pasteError = UiText.IsArabic ? "انسخ تاريخًا أو الصق تاريخًا بالصيغة yyyy-MM-dd." : "Copy a date or paste one in yyyy-MM-dd format.";
+            return;
+        }
+
+        pasteError = null;
+        if (ShowTime && Value is null)
+        {
+            await OpenAsync(date.Date);
+            return;
+        }
+
+        if (Value?.Date != date.Date)
+        {
+            var time = ShowTime && Value is { } current ? current.TimeOfDay : TimeSpan.Zero;
+            await CommitAsync(new(date.Date + time, null));
+        }
+    }
+
     private Task ClearAsync() => CommitAsync(new(null, null));
 
-    private Task CommitAsync(PortalDateTimePicker.Selection selection) => Confirm.HasDelegate
-        ? Confirm.InvokeAsync(selection) : ValueChanged.InvokeAsync(selection.Value);
+    private Task CommitAsync(PortalDateTimePicker.Selection selection)
+    {
+        pasteError = null;
+        return Confirm.HasDelegate ? Confirm.InvokeAsync(selection) : ValueChanged.InvokeAsync(selection.Value);
+    }
 
-    private async Task OpenAsync()
+    private async Task OpenAsync(DateTime? initialDate)
     {
         if (Disabled || picking)
             return;
@@ -77,6 +149,7 @@
             {
                 [nameof(PortalDateTimePicker.Label)] = Label,
                 [nameof(PortalDateTimePicker.Initial)] = new PortalDateTimePicker.Selection(Value, suggestion),
+                [nameof(PortalDateTimePicker.InitialDate)] = initialDate,
                 [nameof(PortalDateTimePicker.ShowDate)] = ShowDate,
                 [nameof(PortalDateTimePicker.ShowTime)] = ShowTime,
                 [nameof(PortalDateTimePicker.Zone)] = Zone,

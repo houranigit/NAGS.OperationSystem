@@ -20,18 +20,6 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
     internal string DisplayText => Local?.ToString(DisplayFormat, CultureInfo.InvariantCulture) ?? string.Empty;
     internal DateTimeOffset? UtcOrNull => TryReadUtc(out var time, out _) ? time : null;
 
-    internal bool TryPaste(string? text)
-    {
-        text = text?.Trim();
-        if (!DateTime.TryParseExact(text, DisplayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
-            return false;
-
-        // Re-pasting the same displayed minute must not discard an existing instant's seconds.
-        if (text != DisplayText)
-            Confirm(local, null);
-        return true;
-    }
-
     internal DateTime ToLocal(DateTimeOffset utc) => zone.ToLocalDateTime(utc);
 
     // A copied boundary can fall in the other occurrence of the same station hour.

@@ -1,25 +1,24 @@
 <div class="portal-operation-date os-operation-field">
-    <span class="portal-operation-date-heading @(LabelContent is null ? null : "portal-operation-date-heading-with-content")">
-        <span class="os-operation-label">
-            @Label
-            @if (Required)
-            {
-                <span class="os-operation-required" aria-hidden="true">*</span>
-            }
-        </span>
-        @LabelContent
-    </span>
     <PortalDateTimeInput Label="@Label" Value="@Time.Local" Zone="@Time.Zone" Required="@Required" Disabled="@Disabled"
                          PickerDefault="@(now => Time.PickerDefault(ConfirmOnOk ? ScheduledUtc : null, now))"
-                         Confirm="ConfirmAsync" ClipboardText="@(AllowPaste ? Time.DisplayText : null)"
-                         Paste="ApplyTextAsync" Error="@pasteError" Validation="@Validation" ValidationField="@ValidationField" />
+                         Confirm="ConfirmAsync" Validation="@Validation" ValidationField="@ValidationField">
+        <span class="portal-operation-date-heading @(LabelContent is null ? null : "portal-operation-date-heading-with-content")">
+            <span class="os-operation-label">
+                @Label
+                @if (Required)
+                {
+                    <span class="os-operation-required" aria-hidden="true">*</span>
+                }
+            </span>
+            @LabelContent
+        </span>
+    </PortalDateTimeInput>
 </div>
 
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
     [Parameter, EditorRequired] public PortalOperationTime Time { get; set; } = default!;
     [Parameter] public bool ConfirmOnOk { get; set; }
-    [Parameter] public bool AllowPaste { get; set; }
     [Parameter] public DateTimeOffset? ScheduledUtc { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool Required { get; set; }
@@ -29,32 +28,8 @@
     [Parameter] public DialogValidation? Validation { get; set; }
     [Parameter] public string? ValidationField { get; set; }
 
-    private string? pasteError;
-
-    private async Task ApplyTextAsync(string? text)
-    {
-        if (Disabled)
-            return;
-
-        if (string.IsNullOrEmpty(text) && !Required)
-        {
-            await ConfirmAsync(new(null, null));
-            return;
-        }
-
-        if (!Time.TryPaste(text))
-        {
-            pasteError = "Paste a date and time in yyyy-MM-dd HH:mm format.";
-            return;
-        }
-
-        pasteError = null;
-        await Changed.InvokeAsync();
-    }
-
     private async Task ConfirmAsync(PortalDateTimePicker.Selection selection)
     {
-        pasteError = null;
         Time.Confirm(selection.Value, selection.Instant);
         await Changed.InvokeAsync();
     }

@@ -714,6 +714,95 @@ public sealed class PortalFlightAccessTests
         });
     }
 
+    [Fact]
+    public async Task Copy_between_performers_uses_the_station_day_and_preserves_the_targets_clock_and_precision()
+    {
+        var zone = StationTimeZone.FromId("Asia/Riyadh");
+        var start = new DateTimeOffset(2026, 12, 1, 22, 0, 0, TimeSpan.Zero);
+        var work = new PortalWorkDraft(Guid.NewGuid(), false, zone, start);
+        var source = new PortalPerformerDraft(Guid.NewGuid(), zone, start) { StaffMemberId = Guid.NewGuid() };
+        var saved = start.AddDays(1).AddMinutes(45).AddSeconds(25);
+        var target = new PortalPerformerDraft(Guid.NewGuid(), zone, saved) { StaffMemberId = Guid.NewGuid() };
+        work.Performers.AddRange([source, target]);
+
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(Flight(false)), probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var editor = await renderer.RenderComponentAsync<PortalWorkRecordsEditor>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalWorkRecordsEditor.FlightId)] = Guid.NewGuid(),
+                    [nameof(PortalWorkRecordsEditor.Zone)] = zone,
+                    [nameof(PortalWorkRecordsEditor.Records)] = new List<PortalWorkDraft> { work },
+                    [nameof(PortalWorkRecordsEditor.Lookups)] = new PortalWorkLookups([], [], [], [], [], [], [], false)
+                }));
+            var input = probe.DateInputs.Single(item => item.ValidationField == DialogValidation.Field(target.Id, "start"));
+            editor.ToHtmlString().ShouldContain("data-calendar-date=\"2026-12-02\"");
+            await input.PasteDateAsync("2026-02-30");
+            await input.PasteDateAsync("10:00");
+            await input.PasteDateAsync("");
+            await input.PasteDateAsync("2026-12-03");
+            target.Start.HasChanged.ShouldBeFalse();
+            target.Start.UtcOrNull.ShouldBe(saved);
+
+            await input.PasteDateAsync("2026-12-02");
+            target.Start.UtcOrNull.ShouldBe(saved.AddDays(-1));
+            source.Start.UtcOrNull.ShouldBe(start);
+            work.Start.UtcOrNull.ShouldBe(start);
+        });
+    }
+
+    [Fact]
+    public async Task Pasting_into_blank_ATD_previews_the_scheduled_station_time_and_waits_for_confirmation()
+    {
+        var probe = new GridProbe();
+        await using var services = GridServices(new FlightRuntime(Flight(false)), probe);
+        var dialogs = services.GetRequiredService<Radzen.DialogService>();
+        var zone = StationTimeZone.FromId("Asia/Riyadh");
+        var time = new PortalOperationTime(zone);
+        var scheduled = new DateTimeOffset(2026, 12, 3, 21, 45, 0, TimeSpan.Zero);
+        var changes = 0;
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<PortalOperationDateField>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalOperationDateField.Label)] = "ATD",
+                    [nameof(PortalOperationDateField.Time)] = time,
+                    [nameof(PortalOperationDateField.ScheduledUtc)] = scheduled,
+                    [nameof(PortalOperationDateField.ConfirmOnOk)] = true,
+                    [nameof(PortalOperationDateField.Changed)] = EventCallback.Factory.Create(this, () => { changes++; })
+                }));
+            Dictionary<string, object?>? parameters = null;
+            dialogs.OnOpen += (_, _, values, _) => parameters = values;
+            var input = probe.DateInputs.Single();
+            var paste = input.PasteDateAsync("2 Dec 2026");
+            time.Local.ShouldBeNull();
+            changes.ShouldBe(0);
+            var picker = await renderer.RenderComponentAsync<PortalDateTimePicker>(
+                ParameterView.FromDictionary(parameters.ShouldNotBeNull()));
+            var html = picker.ToHtmlString();
+            html.ShouldContain("2 Dec 2026");
+            html.ShouldContain("value=\"00\"");
+            html.ShouldContain("value=\"45\"");
+            dialogs.Close();
+            await paste;
+            time.Local.ShouldBeNull();
+            changes.ShouldBe(0);
+
+            paste = input.PasteDateAsync("2026-12-02");
+            var confirmed = new DateTime(2026, 12, 2, 0, 50, 0);
+            dialogs.Close(new PortalDateTimePicker.Selection(confirmed, scheduled));
+            await paste;
+            time.UtcOrNull.ShouldBe(zone.ToUtc(confirmed));
+            changes.ShouldBe(1);
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -747,7 +836,7 @@ public sealed class PortalFlightAccessTests
                     [nameof(PortalWorkRecordsEditor.Lookups)] = new PortalWorkLookups([], [], staff, [], [], [], [], false)
                 }));
             var field = probe.DateFields.Single(item => item.Time == work.End);
-            field.Time.TryPaste("2026-12-01 14:00").ShouldBeTrue();
+            field.Time.Confirm(zone.ToLocalDateTime(end), null);
             await field.Changed.InvokeAsync();
 
             work.Performers[0].Start.UtcOrNull.ShouldBe(start.AddMinutes(5));
@@ -818,7 +907,7 @@ public sealed class PortalFlightAccessTests
             {
                 var field = probe.DateFields.Single(item => item.Time == time);
                 field.Disabled.ShouldBeFalse();
-                field.Time.TryPaste($"2026-12-01 {value}").ShouldBeTrue();
+                field.Time.Confirm(DateTime.ParseExact($"2026-12-01 {value}", "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), null);
                 await field.Changed.InvokeAsync();
             }
 
@@ -1252,6 +1341,7 @@ public sealed class PortalFlightAccessTests
         public List<RadzenDropDown<IEnumerable<Guid>>> MultiSelects { get; } = [];
         public RadzenSelectBar<PortalCancellationType>? CancellationType { get; private set; }
         public List<PortalOperationDateField> DateFields { get; } = [];
+        public List<PortalDateTimeInput> DateInputs { get; } = [];
         public List<DismissibleDialogMessage> Messages { get; } = [];
         // RowAction registers with its menu and renders no markup until the popup opens.
         public List<RowAction> Actions { get; } = [];
@@ -1279,6 +1369,8 @@ public sealed class PortalFlightAccessTests
                 MultiSelects.Add(select);
             if (component is RadzenSelectBar<PortalCancellationType> cancellationType)
                 CancellationType = cancellationType;
+            if (component is PortalDateTimeInput input)
+                DateInputs.Add(input);
             if (component is PortalOperationDateField field)
                 DateFields.Add(field);
             if (component is DismissibleDialogMessage message)
