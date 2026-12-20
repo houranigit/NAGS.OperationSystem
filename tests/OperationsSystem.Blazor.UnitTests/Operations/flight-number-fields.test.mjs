@@ -5,7 +5,7 @@ import { attach } from "../../../src/Host/OperationsSystem.Blazor/OperationsSyst
 globalThis.document = { activeElement: null };
 globalThis.HTMLInputElement = class {
     constructor(inputMode, maxLength, nextElementSibling = null) {
-        Object.assign(this, { inputMode, maxLength, nextElementSibling });
+        Object.assign(this, { inputMode, maxLength, nextElementSibling, value: "" });
     }
     focus() { document.activeElement = this; }
 };
@@ -14,15 +14,26 @@ function row() {
     const departure = new HTMLInputElement("numeric", 4);
     const arrival = new HTMLInputElement("numeric", 4, departure);
     const code = new HTMLInputElement("text", 2, arrival);
-    let onInput;
-    attach({ addEventListener(name, listener) { if (name === "input") onInput = listener; } });
+    const handlers = {};
+    attach({ addEventListener(name, listener) { handlers[name] = listener; } });
     code.focus();
-    return { code, arrival, departure, edit(value, options = {}) {
+    function edit(value, options = {}) {
         const target = document.activeElement;
         target.value = value;
-        onInput({ target, inputType: "insertText", ...options });
+        handlers.input({ target, inputType: "insertText", stopPropagation() {}, ...options });
         return document.activeElement;
-    } };
+    }
+    function insert(text, paste = false, start = 0, end = start) {
+        const target = document.activeElement;
+        target.selectionStart = start;
+        target.selectionEnd = end;
+        let blocked = false;
+        const event = { target, preventDefault() { blocked = true; } };
+        if (paste) handlers.paste({ ...event, clipboardData: { getData: () => text } });
+        else handlers.beforeinput({ ...event, data: text, inputType: "insertText" });
+        return !blocked;
+    }
+    return { code, arrival, departure, edit, insert, handlers };
 }
 
 test("typing or pasting advances immediately only at two code characters and four arrival digits", () => {
@@ -46,4 +57,38 @@ test("invalid or unfinished edits, deletion and disabled destinations keep focus
     assert.equal(edit("A123"), arrival);
     departure.disabled = true;
     assert.equal(edit("0123"), arrival);
+});
+
+test("both number fields reject non-digits and overlong pastes before the browser truncates them", () => {
+    const { code, arrival, departure, edit, insert } = row();
+    assert.ok(insert("R"));
+    assert.ok(insert("5y", true));
+    assert.equal(document.activeElement, code);
+    for (const field of [arrival, departure]) {
+        field.focus();
+        edit("012");
+        for (const text of ["a", " ", "/", "+", ".", "١", "４", "0A12", "1234X", "12345", "123\n"]) {
+            assert.equal(insert(text, false, 0, 3), false, text);
+            assert.equal(insert(text, true, 0, 3), false, text);
+        }
+        assert.equal(insert("34", true, 3), false);
+        assert.ok(insert("34", true, 2, 3));
+        assert.ok(insert("0001", true, 0, 3));
+        assert.equal(field.value, "012");
+        assert.equal(document.activeElement, field);
+    }
+});
+
+test("an uncancellable invalid edit restores the previous digits and does not reach Blazor", () => {
+    const { arrival, edit, handlers } = row();
+    arrival.value = "007";
+    arrival.focus();
+    handlers.focusin({ target: arrival });
+    let stopped = false;
+    assert.equal(edit("00A7", { stopPropagation() { stopped = true; } }), arrival);
+    assert.ok(stopped);
+    assert.equal(arrival.value, "007");
+    assert.equal(edit("", { inputType: "deleteContentBackward" }), arrival);
+    edit("abc");
+    assert.equal(arrival.value, "");
 });
