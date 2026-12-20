@@ -23,7 +23,9 @@ public sealed record ScheduleFlightCommand(
     Guid CustomerId,
     Guid StationId,
     Guid? OperationTypeId,
-    string? FlightNumber,
+    string? CustomerCode,
+    string? ArrivalFlightNumber,
+    string? DepartureFlightNumber,
     DateTimeOffset? ScheduledArrivalUtc,
     DateTimeOffset? ScheduledDepartureUtc,
     Guid? AircraftTypeId,
@@ -39,8 +41,7 @@ public sealed class ScheduleFlightCommandValidator : AbstractValidator<ScheduleF
         RuleFor(x => x.CustomerId).NotEmpty();
         RuleFor(x => x.StationId).NotEmpty();
         RuleFor(x => x.OperationTypeId).NotEmpty().When(x => x.IsFlight);
-        RuleFor(x => x.FlightNumber).MaximumLength(12);
-        RuleFor(x => x.FlightNumber).NotEmpty().When(x => x.IsFlight);
+        RuleFor(x => x.ArrivalFlightNumber).NotEmpty().When(x => x.IsFlight);
         RuleFor(x => x.PlannedServiceIds).NotEmpty()
             .When(x => x.IsFlight && x.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType);
     }
@@ -77,8 +78,8 @@ public sealed class ScheduleFlightCommandHandler(
             return FlightAssignmentGuard.AdHocError();
 
         var build = await FlightBuildHelpers.BuildAsync(resolver, request.CustomerId, request.StationId, request.OperationTypeId,
-            request.AircraftTypeId, request.FlightNumber, request.ScheduledArrivalUtc, request.ScheduledDepartureUtc,
-            request.PlannedServiceIds, cancellationToken, request.IsFlight);
+            request.AircraftTypeId, request.CustomerCode, request.ArrivalFlightNumber, request.DepartureFlightNumber,
+            request.ScheduledArrivalUtc, request.ScheduledDepartureUtc, request.PlannedServiceIds, cancellationToken, request.IsFlight);
         if (build.IsFailure)
             return build.Error;
 
@@ -124,7 +125,9 @@ public sealed record ScheduleFlightsCommand(
     Guid CustomerId,
     Guid StationId,
     Guid? OperationTypeId,
-    string? FlightNumber,
+    string? CustomerCode,
+    string? ArrivalFlightNumber,
+    string? DepartureFlightNumber,
     TimeOnly? ScheduledArrivalTimeUtc,
     TimeOnly? ScheduledDepartureTimeUtc,
     IReadOnlyList<DateOnly> SelectedDates,
@@ -143,8 +146,7 @@ public sealed class ScheduleFlightsCommandValidator : AbstractValidator<Schedule
         RuleFor(x => x.CustomerId).NotEmpty();
         RuleFor(x => x.StationId).NotEmpty();
         RuleFor(x => x.OperationTypeId).NotEmpty().When(x => x.IsFlight);
-        RuleFor(x => x.FlightNumber).MaximumLength(12);
-        RuleFor(x => x.FlightNumber).NotEmpty().When(x => x.IsFlight);
+        RuleFor(x => x.ArrivalFlightNumber).NotEmpty().When(x => x.IsFlight);
         RuleFor(x => x.PlannedServiceIds).NotEmpty()
             .When(x => x.IsFlight && x.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType);
         RuleFor(x => x.SelectedDates).NotEmpty().When(x => x.IsFlight ||
@@ -202,7 +204,8 @@ public sealed class ScheduleFlightsCommandHandler(
         var scheduleTimeZone = stationTimeZone.Value;
 
         var references = await FlightBuildHelpers.BuildReferencesAsync(resolver, request.CustomerId, request.StationId,
-            request.OperationTypeId, request.AircraftTypeId, request.FlightNumber, request.PlannedServiceIds, cancellationToken, request.IsFlight);
+            request.OperationTypeId, request.AircraftTypeId, request.CustomerCode, request.ArrivalFlightNumber,
+            request.DepartureFlightNumber, request.PlannedServiceIds, cancellationToken, request.IsFlight);
         if (references.IsFailure)
             return references.Error;
 
@@ -325,8 +328,11 @@ public sealed record UpdateScheduledFlightCommand(
     byte[] RowVersion,
     IReadOnlyList<Guid>? AssignedStaffMemberIds = null,
     bool? IsFlight = null,
-    string? FlightNumber = null,
-    string? ArrivalWarningConfirmation = null) : ICommand;
+    string? CustomerCode = null,
+    string? ArrivalFlightNumber = null,
+    string? DepartureFlightNumber = null,
+    string? ArrivalWarningConfirmation = null,
+    bool FlightNumbersChanged = false) : ICommand;
 
 public sealed class UpdateScheduledFlightCommandValidator : AbstractValidator<UpdateScheduledFlightCommand>
 {
@@ -404,14 +410,14 @@ public sealed class UpdateScheduledFlightCommandHandler(
             var resolvedOperation = await FlightBuildHelpers.ResolveOperationTypeAsync(resolver, request.OperationTypeId, false, cancellationToken);
             if (resolvedOperation.IsFailure) return resolvedOperation.Error;
             operationType = resolvedOperation.Value;
-            var resolvedNumber = FlightBuildHelpers.ResolveNumber(request.FlightNumber, flight.Customer.IataCode, false);
-            if (resolvedNumber.IsFailure) return resolvedNumber.Error;
-            number = resolvedNumber.Value;
         }
-        else if (request.FlightNumber is { } requestedNumber &&
-            !string.Equals(requestedNumber, flight.FlightNumber?.Value, StringComparison.OrdinalIgnoreCase))
+
+        // Omitting all three values preserves records that predate split flight numbers.
+        if (request.FlightNumbersChanged || request.CustomerCode is not null ||
+            request.ArrivalFlightNumber is not null || request.DepartureFlightNumber is not null)
         {
-            var resolvedNumber = FlightNumber.Create(requestedNumber, flight.Customer.IataCode);
+            var resolvedNumber = FlightBuildHelpers.ResolveNumber(request.CustomerCode,
+                request.ArrivalFlightNumber, request.DepartureFlightNumber, flight.IsFlight);
             if (resolvedNumber.IsFailure) return resolvedNumber.Error;
             number = resolvedNumber.Value;
         }
@@ -434,7 +440,7 @@ public sealed class UpdateScheduledFlightCommandHandler(
                 .SequenceEqual(employees.OrderBy(employee => employee.StaffMemberId)));
         if (flight.IsFlight && number != flight.FlightNumber)
         {
-            var rename = flight.ChangeFlightNumber(number!, now);
+            var rename = flight.ChangeFlightNumber(number, now);
             if (rename.IsFailure)
                 return rename.Error;
         }
@@ -488,14 +494,14 @@ public sealed class UpdateScheduledFlightCommandHandler(
 
 // --- Change flight number ---------------------------------------------------
 
-public sealed record ChangeFlightNumberCommand(Guid Id, string FlightNumber, byte[] RowVersion) : ICommand;
+public sealed record ChangeFlightNumberCommand(Guid Id, string? CustomerCode,
+    string? ArrivalFlightNumber, string? DepartureFlightNumber, byte[] RowVersion) : ICommand;
 
 public sealed class ChangeFlightNumberCommandValidator : AbstractValidator<ChangeFlightNumberCommand>
 {
     public ChangeFlightNumberCommandValidator()
     {
         RuleFor(x => x.Id).NotEmpty();
-        RuleFor(x => x.FlightNumber).NotEmpty().MaximumLength(12);
         RuleFor(x => x.RowVersion).NotEmpty();
     }
 }
@@ -524,7 +530,8 @@ public sealed class ChangeFlightNumberCommandHandler(
         if (schedulePermission.IsFailure)
             return schedulePermission.Error;
 
-        var number = FlightNumber.Create(request.FlightNumber, flight.Customer.IataCode);
+        var number = FlightBuildHelpers.ResolveNumber(request.CustomerCode, request.ArrivalFlightNumber,
+            request.DepartureFlightNumber, flight.IsFlight);
         if (number.IsFailure)
             return number.Error;
 

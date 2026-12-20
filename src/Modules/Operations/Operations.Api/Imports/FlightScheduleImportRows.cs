@@ -13,7 +13,9 @@ internal sealed record FlightScheduleImportPreviewRow(
     int Row,
     string Station,
     string Customer,
-    string FlightNumber,
+    string CustomerCode,
+    string ArrivalFlightNumber,
+    string DepartureFlightNumber,
     string OperationType,
     string AircraftType,
     string ArrivalDate,
@@ -91,20 +93,22 @@ internal static class FlightScheduleImportRows
                 rowNumber,
                 ResolveOption(values[0], stations, rowNumber, Station, issues),
                 ResolveOption(values[1], customers, rowNumber, Customer, issues),
-                ReadFlightNumber(values[2], rowNumber, issues),
-                ReadDate(values[5], rowNumber, ArrivalDate, issues),
-                ReadTime(values[6], rowNumber, ArrivalTime, issues),
-                ReadDate(values[7], rowNumber, DepartureDate, issues),
-                ReadTime(values[8], rowNumber, DepartureTime, issues),
+                ReadIdentifier(values[2], rowNumber, CustomerCode, issues),
+                ReadIdentifier(values[3], rowNumber, ArrivalFlightNumber, issues),
+                ReadIdentifier(values[4], rowNumber, DepartureFlightNumber, issues),
+                ReadDate(values[7], rowNumber, ArrivalDate, issues),
+                ReadTime(values[8], rowNumber, ArrivalTime, issues),
+                ReadDate(values[9], rowNumber, DepartureDate, issues),
+                ReadTime(values[10], rowNumber, DepartureTime, issues),
                 selectedServices,
-                ResolveOption(values[3], operationTypes, rowNumber, OperationType, issues),
-                ResolveOption(values[4], aircraftTypes, rowNumber, AircraftType, issues)));
+                ResolveOption(values[5], operationTypes, rowNumber, OperationType, issues),
+                ResolveOption(values[6], aircraftTypes, rowNumber, AircraftType, issues)));
 
             if (previewValues is not null && previewServices is not null)
             {
                 previewRows.Add(new(rowNumber, previewValues[0] ?? "", previewValues[1] ?? "", previewValues[2] ?? "",
                     previewValues[3] ?? "", previewValues[4] ?? "", previewValues[5] ?? "", previewValues[6] ?? "",
-                    previewValues[7] ?? "", previewValues[8] ?? "", previewServices));
+                    previewValues[7] ?? "", previewValues[8] ?? "", previewValues[9] ?? "", previewValues[10] ?? "", previewServices));
             }
 
             void AddPreviewValue(int index, string text)
@@ -135,7 +139,7 @@ internal static class FlightScheduleImportRows
         return null;
     }
 
-    private static string? ReadFlightNumber(XLCellValue value, int row, List<FlightScheduleImportIssue> issues)
+    private static string? ReadIdentifier(XLCellValue value, int row, string column, List<FlightScheduleImportIssue> issues)
     {
         if (value.IsBlank)
             return null;
@@ -144,7 +148,8 @@ internal static class FlightScheduleImportRows
         if (value.IsNumber && double.IsInteger(value.GetNumber()))
             return value.GetNumber().ToString("0", WorkbookCulture);
 
-        issues.Add(new(row, FlightNumber, ErrorPrefix + "FlightNumberInvalid", "Enter the flight number as text."));
+        issues.Add(new(row, column, ErrorPrefix + "IdentifierInvalid",
+            column == CustomerCode ? "Enter the customer code as text." : "Enter 1–4 digits without a customer code."));
         return null;
     }
 

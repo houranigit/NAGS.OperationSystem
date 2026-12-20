@@ -33,7 +33,7 @@
             if (OpenWorkOrder)
             {
                 var canOperate = Auth.HasPermission(OperationsPermissions.FlightsOperate);
-                await Dialogs.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.ExistingFlightNumber}", new()
+                await Dialogs.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.ExistingFlightNumber ?? UiStrings.Flights.Flight}", new()
                 {
                     [nameof(PortalFlightWorkDialog.FlightId)] = flight.ExistingFlightId,
                     [nameof(PortalFlightWorkDialog.ViewOnly)] = !canOperate,

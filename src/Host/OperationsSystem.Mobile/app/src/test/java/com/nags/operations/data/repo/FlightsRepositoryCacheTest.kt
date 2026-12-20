@@ -428,7 +428,7 @@ class FlightsRepositoryCacheTest {
 
     @Test
     fun completePagedListsAreCachedWithServerOrderAndOfflineSearchPaging() = runBlocking {
-        serverItems = (1..101).map { item(it.toString(), if (it == 101) "999" else "123") }
+        serverItems = (1..101).map { item(it.toString(), if (it == 101) "999" else "123").copy(customerCode = "XY", customerIataCode = "SV") }
         val repository = repository()
         repository.refreshCache()
         assertEquals(listOf(1 to 100, 2 to 100), pageReads)

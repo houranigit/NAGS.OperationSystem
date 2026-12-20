@@ -22,7 +22,7 @@ public sealed class OperationsDashboardRealtimeBehaviorTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             Guid.NewGuid(),
-            "RT100",
+            "RT", "100", null,
             DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow.AddHours(1),
             AircraftTypeId: null,

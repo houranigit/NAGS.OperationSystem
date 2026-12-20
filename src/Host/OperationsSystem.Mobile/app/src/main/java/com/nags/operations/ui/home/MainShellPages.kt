@@ -49,7 +49,8 @@ internal fun AdHocFlightShell(graph: com.nags.operations.AppGraph, factory: com.
                 }
                 val at = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
                 flight = graph.adHocFlights.newFlight(id, com.nags.operations.data.AdHocFlightInput(
-                    "", "", at.toString(), at.plusSeconds(3600).toString(), isFlight = initialIsFlight))
+                    customerId = "", scheduledArrivalUtc = at.toString(), scheduledDepartureUtc = at.plusSeconds(3600).toString(),
+                    isFlight = initialIsFlight))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.userMessage() }

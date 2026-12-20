@@ -863,14 +863,16 @@ private class SearchBrowseUnavailableException : IOException("Browsing station f
 private fun Exception.isDiscoveryTransient() = this is IOException || this is HttpRequestTimeoutException || this is SerializationException ||
     this is ApiException && (statusCode >= 500 || statusCode in listOf(408, 429))
 private fun instant(raw: String?) = raw?.let { runCatching { parseFlightInstant(it) }.getOrNull() } ?: Instant.MIN
-private fun FlightDetail.discoveryCard(interaction: String) = FlightListItem(id, flightNumber, customerIataCode, customerName,
+private fun FlightDetail.discoveryCard(interaction: String) = FlightListItem(id, arrivalFlightNumber, customerIataCode, customerName,
     stationIata, operationTypeName, scheduledArrivalUtc, scheduledDepartureUtc, isPerLanding, aircraftTypeModel, customerId,
     stationId = stationId, stationTimeZoneId = stationTimeZoneId, isAdHocFlight = isAdHocFlight, isFlight = isFlight, scheduledLocalDate = scheduledLocalDate,
     createdByUserId = createdByUserId, createdByDisplayName = createdByDisplayName,
     hasArrivalSubmission = arrivalSubmissions.isNotEmpty(), hasDepartureSubmission = departureSubmissions.isNotEmpty(),
     hasCancellationSubmission = hasCancellationSubmission || cancellationSubmissions.isNotEmpty(), lastInteractionAtUtc = interaction,
+    customerCode = customerCode, departureFlightNumber = departureFlightNumber,
     arrivalAircraftTypeModel = visibleArrival()?.aircraftTypeModel).withReturnToRampReports(this)
-private fun FlightListItem.withAcknowledged(detail: FlightDetail) = copy(flightNumber = detail.flightNumber,
+private fun FlightListItem.withAcknowledged(detail: FlightDetail) = copy(
+    customerCode = detail.customerCode, arrivalFlightNumber = detail.arrivalFlightNumber, departureFlightNumber = detail.departureFlightNumber,
     customerId = detail.customerId, customerName = detail.customerName, customerIataCode = detail.customerIataCode,
     scheduledArrivalUtc = detail.scheduledArrivalUtc, scheduledDepartureUtc = detail.scheduledDepartureUtc,
     arrivalAircraftTypeModel = detail.visibleArrival()?.aircraftTypeModel,
@@ -879,10 +881,9 @@ private fun FlightListItem.withAcknowledged(detail: FlightDetail) = copy(flightN
     hasCancellationSubmission = detail.hasCancellationSubmission || detail.cancellationSubmissions.isNotEmpty(),
     latestCancellationAtUtc = detail.cancellationSubmissions.maxByOrNull { instant(it.canceledAtUtc) }?.canceledAtUtc).withReturnToRampReports(detail)
 private fun FlightListItem.matchesRegularSearch(term: String) = isFlight && !isPerLanding && !isAdHocFlight && !isMyAdHocFlight &&
-    flightNumber.orEmpty().trim().uppercase(Locale.ROOT).contains(term)
+    matchesFlightNumber(term)
 private fun FlightListItem.discoveryMatches(term: String): Boolean {
     val lower = term.lowercase(Locale.ROOT); val compact = lower.replace("-", "").replace(" ", "")
-    return flightNumber.orEmpty().lowercase(Locale.ROOT).contains(lower) || customerName.lowercase(Locale.ROOT).contains(lower) ||
-        ((customerIataCode.orEmpty() + flightNumber.orEmpty()).lowercase(Locale.ROOT).replace("-", "").replace(" ", "").contains(compact)) ||
+    return matchesFlightNumber(term) || customerName.lowercase(Locale.ROOT).contains(lower) ||
         id.lowercase(Locale.ROOT).replace("-", "") == compact
 }

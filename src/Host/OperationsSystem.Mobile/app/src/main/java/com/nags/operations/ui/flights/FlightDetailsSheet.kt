@@ -241,7 +241,7 @@ private fun FlightIdentity(flight: FlightDetail, status: FlightCardReportStatus,
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 FlightNumberWithTypeBadge(flight.flightNumber?.takeIf { it.isNotBlank() }
-                    ?: flight.customerIataCode ?: stringResource(R.string.flight_non_flight),
+                    ?: if (flight.isFlight) "—" else stringResource(R.string.flight_non_flight),
                     flight.isPerLanding, flight.isAdHocFlight,
                     MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 29.sp,
                         letterSpacing = (-.7).sp, fontWeight = FontWeight.Bold),

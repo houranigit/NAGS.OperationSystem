@@ -298,7 +298,7 @@ export const manualArticles = [
       {
         "id": "details",
         "title": "Enter flight details",
-        "body": "Select the customer, station, operation type, and aircraft type. All four are required. Enter the flight number and scheduled arrival and departure using the selected station’s configured time zone. Departure must be after arrival. Ad Hoc is not available for scheduled flights."
+        "body": "Select the customer, station, operation type, and aircraft type. All four are required. Check the prefilled customer code. You can edit or clear it. Enter 1–4 digits for arrival and optionally 1–4 for departure. Leave the code out of both numbers. For example, RJ, 0012 and 34 appear as RJ 0012/34. Set the scheduled times in the station’s time zone."
       },
       {
         "id": "services",
@@ -344,7 +344,7 @@ export const manualArticles = [
       {
         "id": "common",
         "title": "Set the shared details",
-        "body": "Choose the customer, station, operation type, and aircraft type for the batch. All four are required. Enter the flight number. Select the date period, weekdays, and arrival and departure clock times."
+        "body": "Choose the customer, station, operation type, and aircraft type for the batch. All four are required. Check the customer code and enter the arrival number. The departure number is optional. Use 1–4 digits per number. Select the date period, weekdays, and arrival and departure clock times."
       },
       {
         "id": "dates",
@@ -396,7 +396,7 @@ export const manualArticles = [
       {
         "id": "save",
         "title": "Save the planned changes",
-        "body": "Review the flight number, schedule, aircraft type, planned services, and staff assignments. If the aircraft type is blank, select one before saving schedule changes. Customer, station, and operation type are fixed after creation. If another user changed the flight, reload its current version before retrying."
+        "body": "Review the customer code, arrival and departure numbers, schedule, aircraft type, planned services, and staff assignments. If the aircraft type is blank, select one before saving schedule changes. Customer, station, and operation type are fixed after creation. If another user changed the flight, reload its current version before retrying."
       }
     ],
     "callouts": [
@@ -436,7 +436,7 @@ export const manualArticles = [
       {
         "id": "search",
         "title": "Find a flight",
-        "body": "Enter a flight number, customer, or flight ID in Search. Tap Load more when more matching records are available. The list follows the same account and station visibility rules as the portal."
+        "body": "Search by arrival or departure number, customer, or flight ID. Tap Load more when more matching records are available. The list follows the same account and station visibility rules as the portal."
       },
       {
         "id": "refresh",

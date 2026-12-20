@@ -41,7 +41,7 @@ internal sealed class StationFlightReportPdfRenderer : IStationFlightReportPdfRe
         [
             new("#", 0.9, ParagraphAlignment.Center, (_, sequence) => sequence.ToString(CultureInfo.InvariantCulture)),
             new("Flight#", 2.1, ParagraphAlignment.Left, (row, _) =>
-                DisplayFlightNumber(row.Flight, row.Flight.ApprovedWorkOrder?.ActualFlightNumber ?? row.Flight.FlightNumber)),
+                row.Flight.ApprovedWorkOrder?.ActualFlightNumber ?? row.Flight.FlightNumber),
             new("Status", 3.9, ParagraphAlignment.Left, (row, _) => StatusText(row, zone)),
             new("Customer", 4.4, ParagraphAlignment.Left, (row, _) => row.Flight.CustomerName),
             new("Aircraft", 2.4, ParagraphAlignment.Left, (row, _) =>

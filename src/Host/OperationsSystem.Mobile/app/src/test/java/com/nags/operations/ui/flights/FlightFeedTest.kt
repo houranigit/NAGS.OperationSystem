@@ -8,7 +8,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlightFeedTest {
-    private val assigned = FlightListItem(id = "flight-1", flightNumber = "RJ 123", customerName = "ROYAL JORDANIAN",
+    private val assigned = FlightListItem(id = "flight-1", customerCode = "RJ", arrivalFlightNumber = "123", customerName = "ROYAL JORDANIAN",
         customerIataCode = "RJ", stationIataCode = "MED", operationTypeName = "SCHEDULE", isPerLanding = false,
         isMyFlight = true, stationTimeZoneId = "Asia/Riyadh", scheduledArrivalUtc = "2026-12-16T22:00:00Z")
 
@@ -76,5 +76,9 @@ class FlightFeedTest {
         assertTrue(assigned.matchesFeedQuery(" Royal Jordanian "))
         assertTrue(assigned.matchesFeedQuery("flight-1"))
         assertFalse(assigned.matchesFeedQuery("rj 222"))
+        val changed = assigned.copy(customerCode = "XY", departureFlightNumber = "0008")
+        assertTrue(changed.matchesFeedQuery("xy123/0008"))
+        assertTrue(changed.matchesFeedQuery("xy-0008"))
+        assertFalse(changed.matchesFeedQuery("rj123"))
     }
 }

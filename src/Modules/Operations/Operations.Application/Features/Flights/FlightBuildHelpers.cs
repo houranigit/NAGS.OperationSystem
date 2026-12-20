@@ -30,14 +30,16 @@ internal static class FlightBuildHelpers
         Guid stationId,
         Guid? operationTypeId,
         Guid? aircraftTypeId,
-        string? flightNumber,
+        string? customerCode,
+        string? arrivalFlightNumber,
+        string? departureFlightNumber,
         DateTimeOffset? scheduledArrivalUtc,
         DateTimeOffset? scheduledDepartureUtc,
         IReadOnlyList<Guid> plannedServiceIds,
         CancellationToken cancellationToken, bool isFlight = true)
     {
         var references = await BuildReferencesAsync(resolver, customerId, stationId, operationTypeId,
-            aircraftTypeId, flightNumber, plannedServiceIds, cancellationToken, isFlight);
+            aircraftTypeId, customerCode, arrivalFlightNumber, departureFlightNumber, plannedServiceIds, cancellationToken, isFlight);
         if (references.IsFailure)
             return references.Error;
 
@@ -50,7 +52,9 @@ internal static class FlightBuildHelpers
         Guid stationId,
         Guid? operationTypeId,
         Guid? aircraftTypeId,
-        string? flightNumber,
+        string? customerCode,
+        string? arrivalFlightNumber,
+        string? departureFlightNumber,
         IReadOnlyList<Guid> plannedServiceIds,
         CancellationToken cancellationToken, bool isFlight = true)
     {
@@ -70,7 +74,7 @@ internal static class FlightBuildHelpers
         if (aircraft.IsFailure)
             return aircraft.Error;
 
-        var number = ResolveNumber(flightNumber, customer.Value.IataCode, isFlight);
+        var number = ResolveNumber(customerCode, arrivalFlightNumber, departureFlightNumber, isFlight);
         if (number.IsFailure)
             return number.Error;
 
@@ -94,7 +98,7 @@ internal static class FlightBuildHelpers
             Copy(references.Customer),
             Copy(references.Station),
             references.OperationType is null ? null : Copy(references.OperationType),
-            ResolveNumber(references.FlightNumber?.Value, references.Customer.IataCode, isFlight).Value,
+            references.FlightNumber?.Copy(),
             schedule.Value,
             references.AircraftType is null ? null : Copy(references.AircraftType),
             CopyServices(references.PlannedServices));
@@ -119,10 +123,14 @@ internal static class FlightBuildHelpers
         return await resolver.AircraftTypeAsync(aircraftTypeId, ct);
     }
 
-    internal static Result<FlightNumber?> ResolveNumber(string? number, string? prefix, bool isFlight)
+    internal static Result<FlightNumber?> ResolveNumber(string? customerCode, string? arrivalFlightNumber,
+        string? departureFlightNumber, bool isFlight)
     {
-        if (!isFlight && string.IsNullOrWhiteSpace(number)) return Result.Success<FlightNumber?>(null);
-        var parsed = FlightNumber.Create(number, prefix);
+        if (!isFlight && string.IsNullOrEmpty(customerCode) &&
+            string.IsNullOrEmpty(arrivalFlightNumber) && string.IsNullOrEmpty(departureFlightNumber))
+            return Result.Success<FlightNumber?>(null);
+
+        var parsed = FlightNumber.Create(customerCode, arrivalFlightNumber, departureFlightNumber, isFlight);
         return parsed.IsFailure ? parsed.Error : parsed.Value;
     }
 

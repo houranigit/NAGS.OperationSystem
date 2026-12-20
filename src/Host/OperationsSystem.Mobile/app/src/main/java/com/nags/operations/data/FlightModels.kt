@@ -1,7 +1,20 @@
 package com.nags.operations.data
 
 import java.time.ZoneId
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonIgnoreUnknownKeys
+
+/** Derive display from the saved parts only. An older cached flightNumber is historical. */
+internal fun formatFlightNumber(code: String?, arrival: String?, departure: String?): String? {
+    val numbers = when {
+        arrival.isNullOrEmpty() -> departure?.takeIf(String::isNotEmpty)
+        departure.isNullOrEmpty() -> arrival
+        else -> "$arrival/$departure"
+    }
+    val prefix = code?.takeIf(String::isNotEmpty)?.uppercase() ?: return numbers
+    return if (numbers == null) prefix else "$prefix $numbers"
+}
 
 @Serializable
 internal data class FlightDetailsBatch(val items: List<FlightDetail>, val missingFlightIds: List<String>)
@@ -24,10 +37,13 @@ data class FlightPage(
     val searchBrowse: Boolean = false,
 )
 
+// Restored UI snapshots may contain the retired combined number.
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 @Serializable
 data class FlightListItem(
     val id: String,
-    val flightNumber: String? = null,
+    val arrivalFlightNumber: String? = null,
     val customerIataCode: String? = null,
     val customerName: String,
     val stationIataCode: String,
@@ -67,10 +83,21 @@ data class FlightListItem(
     val isFlight: Boolean = true,
     val scheduledLocalDate: String? = null,
     val arrivalAircraftTypeModel: String? = null,
+    val customerCode: String? = null,
+    val departureFlightNumber: String? = null,
 ) {
     init { ZoneId.of(stationTimeZoneId) }
 
+    val flightNumber: String? get() = formatFlightNumber(customerCode, arrivalFlightNumber, departureFlightNumber)
     val isApprovalLocked: Boolean get() = approvalLocksFlight(approvalStatus)
+
+    /** Search either leg, with or without its saved customer code and separating space. */
+    internal fun matchesFlightNumber(query: String): Boolean {
+        val compact = query.replace(" ", "").replace("-", "")
+        if (compact.isEmpty()) return query.isBlank()
+        return flightNumber?.replace(" ", "")?.contains(compact, ignoreCase = true) == true ||
+            (departureFlightNumber != null && (customerCode.orEmpty() + departureFlightNumber).contains(compact, ignoreCase = true))
+    }
 
     internal val displayAircraftTypeModel: String?
         get() = arrivalAircraftTypeModel?.takeIf { it.isNotBlank() }
@@ -91,10 +118,12 @@ data class AssignedEmployee(
     val employeeId: String,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 @Serializable
 data class FlightDetail(
     val id: String,
-    val flightNumber: String? = null,
+    val arrivalFlightNumber: String? = null,
     val customerId: String,
     val customerIataCode: String? = null,
     val customerName: String,
@@ -152,9 +181,12 @@ data class FlightDetail(
     val canSaveFlightResources: Boolean = false,
     val nonFlightWorkOrderSubmittedAtUtc: String? = null,
     val canDelete: Boolean = false,
+    val customerCode: String? = null,
+    val departureFlightNumber: String? = null,
 ) {
     init { ZoneId.of(stationTimeZoneId) }
 
+    val flightNumber: String? get() = formatFlightNumber(customerCode, arrivalFlightNumber, departureFlightNumber)
     val isApprovalLocked: Boolean get() = approvalLocksFlight(approvalStatus)
     val canEditWorkOrderResources: Boolean get() = canSaveFlightResources && !isApprovalLocked && !hasCancellationSubmission
     val hasWorkOrderResources: Boolean get() = tools.isNotEmpty() || materials.isNotEmpty() || generalSupports.isNotEmpty()

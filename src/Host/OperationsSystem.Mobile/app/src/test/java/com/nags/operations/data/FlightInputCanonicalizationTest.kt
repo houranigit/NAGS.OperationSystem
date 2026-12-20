@@ -49,6 +49,7 @@ class FlightInputCanonicalizationTest {
     @Test fun oldAdHocDetailCacheRecognizesTheFixedOperationTypeWithoutGrantingPlanningEdits() {
         val legacy = """{"id":"flight","flightNumber":"TEST1","customerId":"customer","customerName":"Airline","stationId":"station","stationIata":"AAA","stationName":"Station","operationTypeId":"30000000-0000-0000-0000-000000000001","operationTypeName":"AdHoc","scheduledArrivalUtc":"2026-11-13T10:00:00Z","scheduledDepartureUtc":"2026-11-13T12:00:00Z","isPerLanding":false,"createdAtUtc":"2026-11-13T08:00:00Z","rowVersion":"AAAAAAAAAAE=","stationTimeZoneId":"Etc/UTC"}"""
         val flight = Json.decodeFromString<FlightDetail>(legacy)
+        assertTrue(flight.flightNumber == null)
         assertTrue(flight.isAdHocFlight)
         assertFalse(flight.canEditFlightDetails)
         assertTrue(flight.assignedEmployees.isEmpty())

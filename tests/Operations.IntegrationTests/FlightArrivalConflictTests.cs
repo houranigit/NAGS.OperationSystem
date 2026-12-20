@@ -32,7 +32,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var portal = await client.PutAsJsonAsync($"{path}?portal=true", input);
         (await AssertDuplicateAsync(portal, existing, "9011")).GetProperty("existingFlightIsDiscoveryOnly").GetBoolean().ShouldBeTrue();
         using var adminCreate = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{candidate}",
-            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, "9012", sta, sta.AddHours(2)));
+            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9012", null, sta, sta.AddHours(2)));
         await AssertDuplicateAsync(adminCreate, existing, "9011");
 
         var hidden = await CreateStaffLoginAsync(admin, refs, ["operations.flights.operate"]);
@@ -77,19 +77,19 @@ public sealed partial class FlightVisibilityScopeTests
 
         var data = new
         {
-            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "9021",
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, ArrivalFlightNumber = "9021",
             ScheduledArrivalUtc = sta, ScheduledDepartureUtc = sta.AddHours(2), PlannedServiceIds = new[] { refs.ServiceId },
             ArrivalWarningConfirmation = (string?)null
         };
         using var single = await admin.PostAsJsonAsync($"{Base}/flights", data);
-        (await AssertDuplicateAsync(single, id, "FERRY1")).GetProperty("existingFlightCategory").GetString().ShouldBe("AdHoc");
+        (await AssertDuplicateAsync(single, id, "9000")).GetProperty("existingFlightCategory").GetString().ShouldBe("AdHoc");
         using var recurring = await admin.PostAsJsonAsync($"{Base}/flights/bulk", new
         {
-            data.CustomerId, data.StationId, data.OperationTypeId, data.AircraftTypeId, data.FlightNumber, data.PlannedServiceIds,
+            data.CustomerId, data.StationId, data.OperationTypeId, data.AircraftTypeId, data.ArrivalFlightNumber, data.PlannedServiceIds,
             ScheduledArrivalTimeUtc = new TimeOnly(9, 15), ScheduledDepartureTimeUtc = new TimeOnly(11, 0),
             SelectedDates = new[] { date.AddDays(-1), date }
         });
-        await AssertDuplicateAsync(recurring, id, "FERRY1");
+        await AssertDuplicateAsync(recurring, id, "9000");
         (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem().Id.ShouldBe(id);
 
         var original = await SchedulePortalFlightAtAsync(admin, refs, "9022", sta.AddHours(-1), []);
@@ -97,7 +97,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var edit = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/{original}") { Content = JsonContent.Create(data) };
         edit.Headers.TryAddWithoutValidation("If-Match", before.RowVersion);
         using var conflict = await admin.SendAsync(edit);
-        await AssertDuplicateAsync(conflict, id, "FERRY1");
+        await AssertDuplicateAsync(conflict, id, "9000");
         var after = await FlightDeletionDetailAsync(admin, original);
         after.FlightNumber.ShouldBe(before.FlightNumber);
         after.RowVersion.ShouldBe(before.RowVersion);
@@ -106,7 +106,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var nearby = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/{original}") { Content = JsonContent.Create(proposal) };
         nearby.Headers.TryAddWithoutValidation("If-Match", before.RowVersion);
         using var warning = await admin.SendAsync(nearby);
-        var confirmation = await AssertNearbyAsync(warning, id, "FERRY1");
+        var confirmation = await AssertNearbyAsync(warning, id, "9000");
         (await FlightDeletionDetailAsync(admin, original)).RowVersion.ShouldBe(before.RowVersion);
 
         using var corrected = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/{original}")
@@ -117,7 +117,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var updated = await admin.SendAsync(corrected);
         updated.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var changed = await FlightDeletionDetailAsync(admin, original);
-        changed.FlightNumber.ShouldBe(data.FlightNumber);
+        changed.FlightNumber.ShouldBe(data.ArrivalFlightNumber);
         changed.ScheduledArrivalUtc.ShouldBe(sta.AddMinutes(10));
 
         var other = await SetupMasterDataAsync(admin);
@@ -148,7 +148,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var unconfirmed = await CreateMobileAdHocAsync(client, candidate, input);
         (await AssertNearbyAsync(unconfirmed, existing, "9051")).ShouldBe(confirmation);
         using var portal = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{candidate}",
-            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, "9052", input.ScheduledArrivalUtc, input.ScheduledDepartureUtc));
+            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9052", null, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc));
         await AssertNearbyAsync(portal, existing, "9051");
         (await ImportedFlightsAsync(admin, refs.CustomerId)).ShouldHaveSingleItem().Id.ShouldBe(existing);
 
@@ -161,7 +161,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var replay = await CreateMobileAdHocAsync(client, candidate, input);
         replay.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var exact = await CreateMobileAdHocAsync(client, Guid.NewGuid(), confirmed);
-        await AssertDuplicateAsync(exact, candidate, "FERRY1");
+        await AssertDuplicateAsync(exact, candidate, "9000");
 
         var edited = confirmed with { ScheduledArrivalUtc = sta.AddMinutes(1) };
         using var editWarning = await UpdateMobileAdHocAsync(client, candidate, edited, saved.RowVersion);
@@ -193,7 +193,7 @@ public sealed partial class FlightVisibilityScopeTests
         problem.TryGetProperty("existingFlightNumber", out _).ShouldBeFalse();
 
         var path = $"{Base}/flights/adhoc/{candidate}";
-        var input = new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, "9082", sta, sta.AddHours(1));
+        var input = new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, null, "9082", null, sta, sta.AddHours(1));
         using var warning = await admin.PutAsJsonAsync(path, input);
         var confirmation = await AssertNearbyAsync(warning, existing, "9081");
         using var proceed = await admin.PutAsJsonAsync(path, input with { ArrivalWarningConfirmation = confirmation });
@@ -209,7 +209,7 @@ public sealed partial class FlightVisibilityScopeTests
         var existing = await SchedulePortalFlightAtAsync(admin, refs, "9061", sta.AddMinutes(-30), []);
         var data = new
         {
-            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "9062",
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, ArrivalFlightNumber = "9062",
             ScheduledArrivalUtc = sta, ScheduledDepartureUtc = sta.AddHours(2), PlannedServiceIds = new[] { refs.ServiceId },
             ArrivalWarningConfirmation = (string?)null
         };
@@ -238,7 +238,7 @@ public sealed partial class FlightVisibilityScopeTests
         await SchedulePortalFlightAtAsync(admin, refs, "9072", sta.AddDays(-1), []);
         var data = new
         {
-            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "9073",
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, ArrivalFlightNumber = "9073",
             ScheduledArrivalTimeUtc = new TimeOnly(9, 15), ScheduledDepartureTimeUtc = new TimeOnly(11, 0),
             PlannedServiceIds = new[] { refs.ServiceId }, SelectedDates = new[] { date.AddDays(-2), date },
             ArrivalWarningConfirmation = (string?)null
@@ -264,7 +264,7 @@ public sealed partial class FlightVisibilityScopeTests
         var results = await Task.WhenAll(CreateMobileAdHocAsync(client, scratch, input),
             admin.PostAsJsonAsync($"{Base}/flights", new
             {
-                refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, FlightNumber = "9031",
+                refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, ArrivalFlightNumber = "9031",
                 input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, PlannedServiceIds = new[] { refs.ServiceId }
             }));
         using var mobile = results[0];

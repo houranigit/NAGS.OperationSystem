@@ -24,7 +24,7 @@ public sealed partial class FlightVisibilityScopeTests
         var overdue = await SchedulePortalFlightAtAsync(admin, refs, "8803", now.AddHours(-24), []);
         var perLanding = await ScheduleFlightAsync(admin, refs.StationId, refs, "8804", perLanding: true, arrivalHours: 3);
         var scratch = Guid.NewGuid();
-        var scratchInput = AdHocDetails(refs.CustomerId) with { FlightNumber = "8805" };
+        var scratchInput = AdHocDetails(refs.CustomerId) with { ArrivalFlightNumber = "8805" };
         using (var create = await CreateMobileAdHocAsync(client, scratch, scratchInput))
             create.StatusCode.ShouldBe(HttpStatusCode.OK);
         var tooEarly = await SchedulePortalFlightAtAsync(admin, refs, "8806", now.AddHours(14), []);
@@ -36,7 +36,7 @@ public sealed partial class FlightVisibilityScopeTests
         var elsewhere = await ScheduleFlightAsync(admin, otherStation, refs, "8808");
         var scheduledAdHoc = await PostForIdAsync(admin, $"{Base}/flights", new
         {
-            refs.CustomerId, refs.StationId, OperationTypeId = WellKnownMasterDataIds.AdHocOperationType, FlightNumber = "8809",
+            refs.CustomerId, refs.StationId, OperationTypeId = WellKnownMasterDataIds.AdHocOperationType, ArrivalFlightNumber = "8809",
             ScheduledArrivalUtc = scratchInput.ScheduledArrivalUtc!.Value.AddMinutes(45), scratchInput.ScheduledDepartureUtc, refs.AircraftTypeId
         });
 

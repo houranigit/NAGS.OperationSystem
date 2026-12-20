@@ -24,7 +24,7 @@ internal static class FlightAssignmentEvents
             db.Enqueue(new global::Operations.Contracts.FlightEmployeeAssigned
             {
                 FlightId = flight.Id,
-                FlightNumber = flight.FlightNumber?.Value ?? "Non-flight",
+                FlightNumber = flight.GetDisplayNumber(),
                 StaffMemberId = staffMemberId,
                 AssignedByUserId = actor.UserId,
                 AssignedByStaffMemberId = actor.ExternalReferenceId,

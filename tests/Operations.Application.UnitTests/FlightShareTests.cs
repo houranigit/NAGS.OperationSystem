@@ -193,7 +193,7 @@ public sealed class FlightShareTests
         {
             var employee = new StaffMemberSnapshot(AuthorStaff, "Author", "E1");
             var flight = Flight.ScheduleNew(new(Guid.NewGuid(), "SV", "Airline"), new(kind == "wrong-station" ? Guid.NewGuid() : Reader.StationId, "RUH", "Riyadh"),
-                new(kind == "ad-hoc" ? WellKnownMasterDataIds.AdHocOperationType : Guid.NewGuid(), "Operation"), FlightNumber.Create("SV100", "SV").Value,
+                new(kind == "ad-hoc" ? WellKnownMasterDataIds.AdHocOperationType : Guid.NewGuid(), "Operation"), FlightNumber.Create("SV", "100", null).Value,
                 ScheduledTime.Create(Now.AddHours(kind == "too-early" ? 13 : -100), Now.AddHours(kind == "too-early" ? 14 : -99)).Value, null,
                 [new(kind == "landing" ? WellKnownMasterDataIds.AircraftPerLandingService : Reader.ServiceId, "Service")],
                 kind is "ad-hoc" or "landing" ? [] : [employee], Author, Now).Value;

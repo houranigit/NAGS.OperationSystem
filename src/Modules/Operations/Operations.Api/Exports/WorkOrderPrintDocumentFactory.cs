@@ -238,7 +238,7 @@ internal static class WorkOrderPrintDocumentFactory
         AddFactCell(
             first.Cells[1],
             "Flight No",
-            WrapOverviewValue(DisplayFlightNumber(workOrder, workOrder.ActualFlightNumber)));
+            WrapOverviewValue(DisplayFlightNumber(workOrder.ActualFlightNumber)));
         AddFactCell(
             first.Cells[2],
             "Operation Type",
@@ -1446,24 +1446,13 @@ internal static class WorkOrderPrintDocumentFactory
             : value;
     }
 
-    internal static string DisplayFlightNumber(WorkOrderDetailDto workOrder, string? number)
+    private static string DisplayFlightNumber(string? number)
     {
         var flightNumber = Clean(number);
         if (flightNumber.Length == 0)
             return "Not recorded";
 
-        var carrierCode = Clean(workOrder.CustomerIataCode).ToUpperInvariant();
-        if (carrierCode.Length == 0)
-            return flightNumber;
-
-        if (flightNumber.StartsWith(carrierCode, StringComparison.OrdinalIgnoreCase))
-        {
-            var suffix = flightNumber[carrierCode.Length..]
-                .TrimStart(' ', '-', '\u2013', '\u2014');
-            return suffix.Length == 0 ? carrierCode : $"{carrierCode}-{suffix}";
-        }
-
-        return $"{carrierCode}-{flightNumber}";
+        return flightNumber;
     }
 
     private static string JoinCodeAndName(string? code, string? name)

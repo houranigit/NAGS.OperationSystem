@@ -125,8 +125,12 @@
                                           Title="@UiStrings.OperationsDashboard.Station" Width="6rem" WhiteSpace="WhiteSpace.Wrap" />
                     <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.Customer)"
                                           Title="@UiStrings.Flights.Customer" Width="12rem" WhiteSpace="WhiteSpace.Wrap" />
-                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.FlightNumber)"
-                                          Title="@UiStrings.OperationsDashboard.FlightNumber" Width="8rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.CustomerCode)"
+                                          Title="@UiStrings.Flights.CustomerCode" Width="8rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.ArrivalFlightNumber)"
+                                          Title="@UiStrings.Flights.ArrivalFlightNumber" Width="10rem" WhiteSpace="WhiteSpace.Wrap" />
+                    <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.DepartureFlightNumber)"
+                                          Title="@UiStrings.Flights.DepartureFlightNumber" Width="10rem" WhiteSpace="WhiteSpace.Wrap" />
                     <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.OperationType)"
                                           Title="@UiStrings.OperationsDashboard.OperationType" Width="9rem" WhiteSpace="WhiteSpace.Wrap" />
                     <RadzenDataGridColumn TItem="FlightSchedulePreviewRow" Property="@nameof(FlightSchedulePreviewRow.AircraftType)"

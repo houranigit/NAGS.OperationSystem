@@ -44,7 +44,8 @@ class FlightScopeTest {
     @Test
     fun mobileContractReadsScopeAndServerMembershipWithoutInferringOperationNames() {
         val page = Json.decodeFromString<FlightPage>(
-            """{"items":[{"id":"one","flightNumber":"123","customerName":"Customer",
+            """{"items":[{"id":"one","flightNumber":"XY 0123/005","customerCode":"XY","arrivalFlightNumber":"0123",
+              "departureFlightNumber":"005","customerName":"Customer",
               "stationIataCode":"JED","stationTimeZoneId":"Asia/Riyadh","stationId":"station","operationTypeName":"Custom label",
               "scheduledArrivalUtc":"2026-11-05T12:00:00Z","scheduledDepartureUtc":"2026-11-05T13:00:00Z",
               "isPerLanding":true,"isMyFlight":false,"isMyAdHocFlight":true}],
@@ -55,6 +56,7 @@ class FlightScopeTest {
         assertNotNull(page.scopeOrNull())
         val mixed = page.items.single()
         assertEquals("station", mixed.stationId)
+        assertEquals("XY 0123/005", mixed.flightNumber)
         assertTrue(mixed.isPerLanding)
         assertTrue(mixed.matches(FlightCategory.AdHoc))
         assertFalse(mixed.matches(FlightCategory.PerLanding))

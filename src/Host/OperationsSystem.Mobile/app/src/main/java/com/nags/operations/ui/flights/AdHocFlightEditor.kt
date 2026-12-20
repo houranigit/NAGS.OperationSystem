@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -37,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -44,6 +48,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,7 +108,9 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val initialSta = operationLocalTime(initialFlight.scheduledArrivalUtc, zone)
     val initialStd = operationLocalTime(initialFlight.scheduledDepartureUtc, zone)
     var isFlight by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.isFlight) }
-    var flightNumber by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.flightNumber.orEmpty()) }
+    var customerCode by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.customerCode.orEmpty()) }
+    var arrivalNumber by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.arrivalFlightNumber.orEmpty()) }
+    var departureNumber by rememberSaveable(initialFlight.id) { mutableStateOf(initialFlight.departureFlightNumber.orEmpty()) }
     // Keep the suggested times for switching to a flight, but start a new work order unscheduled.
     val unscheduled = newFlight && !initialFlight.isFlight && initialFlight.customerId.isBlank()
     var sta by rememberSaveable(initialFlight.id) { mutableStateOf(if (unscheduled) "" else initialSta) }
@@ -114,7 +125,9 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
             repository.row(initialFlight.id)?.let { row ->
                 val input = com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<AdHocFlightInput>(row.inputJson)
                 customerId = input.customerId
-                flightNumber = input.flightNumber.orEmpty()
+                customerCode = input.customerCode.orEmpty()
+                arrivalNumber = input.arrivalFlightNumber.orEmpty()
+                departureNumber = input.departureFlightNumber.orEmpty()
                 isFlight = input.isFlight
                 sta = operationLocalTime(input.scheduledArrivalUtc, zone)
                 std = operationLocalTime(input.scheduledDepartureUtc, zone)
@@ -138,7 +151,8 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     val customer = customers.firstOrNull { it.id == customerId }
     fun planningTime(local: String, original: String?): String? =
         local.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, original, zone) }
-    val input = AdHocFlightInput(customerId, flightNumber.takeIf(String::isNotBlank), planningTime(sta, initialFlight.scheduledArrivalUtc),
+    val input = AdHocFlightInput(customerId, customerCode.ifEmpty { null }, arrivalNumber.ifEmpty { null },
+        departureNumber.ifEmpty { null }, planningTime(sta, initialFlight.scheduledArrivalUtc),
         planningTime(std, initialFlight.scheduledDepartureUtc), isFlight)
     val baseline = initialFlight.adHocPlanningInput()
     val pendingDuplicate = remember(pending) { pending?.duplicateFlight }
@@ -157,7 +171,10 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         tasks.any { it.flightId == initialFlight.id } || departures.any { it.flightId == initialFlight.id }
     val scopeValid = context?.stationId == initialFlight.stationId && initialFlight.isInFlightWindow(java.time.Instant.now()) &&
         (initialFlight.rowVersion != LOCAL_ADHOC_VERSION || context?.canCreate == true)
-    val editable = !operationalFlight && !initialFlight.isApprovalLocked && initialFlight.canEditFlightDetails && !hasOperationalIntent && scopeValid
+    val reviewNumbers = pending?.requiresNumberReview == true
+    val numbersEditable = !operationalFlight && !initialFlight.isApprovalLocked && initialFlight.canEditFlightDetails &&
+        (!hasOperationalIntent || reviewNumbers) && scopeValid
+    val editable = numbersEditable && !hasOperationalIntent
     val editorFlight = context?.takeIf { initialFlight.rowVersion == LOCAL_ADHOC_VERSION && it.stationId == initialFlight.stationId }
         ?.let { station -> initialFlight.copy(currentStaffMemberId = station.currentStaffMemberId,
             canSaveArrival = station.canSaveArrival, canSaveDeparture = station.canSaveDeparture,
@@ -166,28 +183,32 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         ?: initialFlight
     val saveBase = editorFlight.copy(customerName = customer?.name ?: initialFlight.customerName,
         customerIataCode = if (customer != null) customer.iataCode else initialFlight.customerIataCode.takeIf { customerId == initialFlight.customerId },
-        canEditFlightDetails = editable)
-    val flight = saveBase.copy(customerId = customerId, flightNumber = input.flightNumber,
+        canEditFlightDetails = numbersEditable)
+    val flight = saveBase.copy(customerId = customerId, customerCode = input.customerCode,
+        arrivalFlightNumber = input.arrivalFlightNumber, departureFlightNumber = input.departureFlightNumber,
         scheduledArrivalUtc = input.scheduledArrivalUtc?.takeIf(String::isNotBlank),
         scheduledDepartureUtc = input.scheduledDepartureUtc?.takeIf(String::isNotBlank),
         isFlight = isFlight, canSaveFlightResources = editorFlight.canSaveFlightResources && scopeValid,
         canSaveArrival = editorFlight.canSaveArrival && scopeValid, canSaveDeparture = editorFlight.canSaveDeparture && scopeValid,
         canSaveServices = editorFlight.canSaveServices && scopeValid, canSaveTasks = editorFlight.canSaveTasks && scopeValid)
     val customerError = if (!validArrivalId(customerId)) stringResource(R.string.adhoc_customer_required) else null
-    val numberError = when (input.flightNumberError(saveBase)) {
-        AdHocFlightNumberError.Required -> stringResource(R.string.adhoc_flight_number_required)
-        AdHocFlightNumberError.InvalidFormat -> stringResource(R.string.adhoc_flight_number_format)
-        AdHocFlightNumberError.TooLong -> stringResource(R.string.adhoc_flight_number_length)
+    val numberIssue = input.flightNumberError(saveBase.takeUnless { reviewNumbers })
+    val numberError = when (numberIssue) {
+        AdHocFlightNumberError.InvalidCode -> stringResource(R.string.adhoc_code_format)
+        AdHocFlightNumberError.ArrivalRequired -> stringResource(R.string.adhoc_arrival_number_required)
+        AdHocFlightNumberError.InvalidArrival -> stringResource(R.string.adhoc_arrival_number_format)
+        AdHocFlightNumberError.InvalidDeparture -> stringResource(R.string.adhoc_departure_number_format)
         null -> null
     }
     val stationValidation = stringResource(R.string.adhoc_verify_station)
     val windowValidation = stringResource(R.string.adhoc_window_error)
-    val reviewing = (fromSyncHub || initialNavigationKey == "adhoc") && pending != null && pending.status != "pending"
+    val reviewing = pending != null && pending.status != "pending" &&
+        (reviewNumbers || pending.hasCreationConflict || fromSyncHub || initialNavigationKey == "adhoc")
     val edited = reviewing && input.normalized() != rejectedInput
     val sameArrival = rejectedInput != null && rejectedInput.customerId == input.customerId &&
         rejectedInput.scheduledArrivalUtc == input.normalized().scheduledArrivalUtc
-    val uploadUnknown = pending?.attemptInputJson != null && !pending.attemptRejected
-    val readOnly = reviewing && (!editable || uploadUnknown)
+    val uploadUnknown = !reviewNumbers && pending?.attemptInputJson != null && !pending.attemptRejected
+    val readOnly = reviewing && (!numbersEditable || uploadUnknown)
     val issue = remember(pending, initialFlight, reviewing, sameArrival, current.isOnline) {
         if (reviewing) pending.savedWork().let { row ->
             row.copy(duplicate = row.duplicate?.takeIf { sameArrival }).notice(initialFlight, current.isOnline)
@@ -195,7 +216,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
     }
     val near = issue == SavedWorkNotice.Nearby
     val planning = if (!reviewing) null else PlanningReview(
-        readOnly = readOnly, edited = edited, canSave = edited || near,
+        readOnly = readOnly, edited = edited, canSave = edited || near || reviewNumbers,
         bar = FlightReviewBar(
             title = stringResource(if (isFlight) R.string.review_plan_flight else R.string.review_plan_order),
             action = stringResource(when {
@@ -208,7 +229,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
             hint = when {
                 readOnly -> null
                 issue == SavedWorkNotice.Duplicate -> stringResource(R.string.review_plan_exact)
-                !edited && !near -> stringResource(R.string.review_plan_edit)
+                !edited && !near && !reviewNumbers -> stringResource(R.string.review_plan_edit)
                 else -> null
             }))
     FlightOperationsForm(flight, aircraft, viewModel::customerLogo, onClose, catalogs = catalogs.forStation(flight.stationId),
@@ -241,7 +262,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         loadServiceAttachment = viewModel::serviceAttachment, loadPendingServiceAttachment = viewModel::pendingServiceAttachment,
         loadTaskAttachment = viewModel::taskAttachment, loadPendingTaskAttachment = viewModel::pendingTaskAttachment,
         onSaveBatch = { confirmation, saveSections ->
-            repository.save(saveBase, input.copy(arrivalWarningConfirmation = confirmation), saveSections)
+            repository.save(saveBase, input.copy(arrivalWarningConfirmation = confirmation), reviewNumbers, saveSections)
         },
         onSaveActualBatch = viewModel::saveOperationBatch,
         onFlightSaved = {
@@ -272,7 +293,7 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
                     FlightFormFieldGroup {
                         ActualValueRow(stringResource(R.string.adhoc_customer), flight.customerName)
                         FlightFormDivider()
-                        ActualValueRow(stringResource(R.string.home_search_flight_number), flightNumber.ifBlank { "—" })
+                        AdHocNumberRow(input, enabled = false)
                         FlightFormDivider()
                         ActualValueRow(stringResource(R.string.flights_card_sta), flight.scheduledArrivalUtc?.let { actualFormTime(it, zone) } ?: "—")
                         FlightFormDivider()
@@ -293,14 +314,13 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
                             FlightFormDivider()
                         }
                         AdHocCustomerRow(customerId, flight.customerName, flight.customerIataCode, viewModel::customerLogo,
-                            editable, customerError.takeIf { attempted }, onChoose = { picker = "customer" }, onClear = { customerId = "" })
+                            editable, customerError.takeIf { attempted }, onChoose = { picker = "customer" },
+                            onClear = { customerId = ""; customerCode = "" })
                         FlightFormDivider()
-                        FlightFormTextRow(stringResource(R.string.home_search_flight_number), flightNumber, { value ->
-                            // Preserve invalid input for validation instead of folding non-ASCII letters into ASCII.
-                            flightNumber = if (value.all { it.code < 128 }) value.uppercase(Locale.ROOT) else value
-                        },
-                            stringResource(if (isFlight) R.string.flight_form_required_field else R.string.arrival_optional),
-                            enabled = editable, errorMessage = numberError.takeIf { attempted })
+                        FlightFormValidation(numberError.takeIf { attempted }, registerError = numbersEditable) {
+                            AdHocNumberRow(input, numbersEditable, numberIssue, onCode = { customerCode = it },
+                                onArrival = { arrivalNumber = it }, onDeparture = { departureNumber = it })
+                        }
                     }
                     FlightFormSectionTitle(stringResource(R.string.adhoc_schedule),
                         trailing = {
@@ -335,7 +355,12 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
         })
     if (picker == "customer") FlightWorkPicker(stringResource(R.string.adhoc_customer), stringResource(R.string.adhoc_search_customers), stringResource(R.string.adhoc_customers_empty),
         customers.map { FlightWorkChoice(it.id, it.name, it.iataCode.orEmpty()) }, customerId,
-        onSelect = { customerId = it }, onDismiss = { picker = null }, loadCustomerLogo = viewModel::customerLogo)
+        onSelect = { selected ->
+            if (selected != customerId) {
+                customerId = selected
+                customerCode = customers.firstOrNull { it.id == selected }?.iataCode.orEmpty().trim().uppercase(Locale.ROOT)
+            }
+        }, onDismiss = { picker = null }, loadCustomerLogo = viewModel::customerLogo)
     if (picker == "sta" || picker == "std") {
         val arrival = picker == "sta"
         val value = if (arrival) sta else std
@@ -353,6 +378,54 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
                 else { std = ""; stdEdited = true }
             } })
     }
+}
+
+@Composable
+private fun AdHocNumberRow(input: AdHocFlightInput, enabled: Boolean, issue: AdHocFlightNumberError? = null,
+    onCode: (String) -> Unit = {}, onArrival: (String) -> Unit = {}, onDeparture: (String) -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+        NumberChip(Modifier.weight(1f), stringResource(R.string.adhoc_customer_code), input.customerCode, enabled,
+            code = true, invalid = issue == AdHocFlightNumberError.InvalidCode,
+            onChange = onCode)
+        NumberChip(Modifier.weight(1f), stringResource(R.string.adhoc_arrival_number), input.arrivalFlightNumber, enabled,
+            required = input.isFlight,
+            invalid = issue == AdHocFlightNumberError.ArrivalRequired || issue == AdHocFlightNumberError.InvalidArrival,
+            onChange = onArrival)
+        NumberChip(Modifier.weight(1f), stringResource(R.string.adhoc_departure_number), input.departureFlightNumber, enabled,
+            invalid = issue == AdHocFlightNumberError.InvalidDeparture, last = true, onChange = onDeparture)
+    }
+}
+
+@Composable
+private fun NumberChip(modifier: Modifier, label: String, value: String?, enabled: Boolean, invalid: Boolean,
+    required: Boolean = false, code: Boolean = false, last: Boolean = false, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val caption = if (enabled && required) "$label *" else label
+    BasicTextField(value.orEmpty(), { next ->
+        if (code && isCustomerCodeInput(next)) onChange(next.uppercase(Locale.ROOT))
+        if (!code && isFlightNumberInput(next)) onChange(next)
+    }, enabled = enabled, singleLine = true, modifier = modifier.heightIn(min = 48.dp)
+        .flightFormValidationFocus(enabled && invalid).flightFormEditableFocus().semantics { contentDescription = caption },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 17.sp,
+            fontWeight = FontWeight.Medium, color = colors.onSurface, textAlign = TextAlign.Center, textDirection = TextDirection.Ltr),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(capitalization = if (code) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
+            keyboardType = if (code) KeyboardType.Ascii else KeyboardType.Number,
+            imeAction = if (last) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }),
+        decorationBox = { field ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(caption, fontSize = 12.sp, lineHeight = 15.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                Box(Modifier.fillMaxWidth().background(FlightFormPillColor, RoundedCornerShape(8.dp))
+                    .heightIn(min = 30.dp).padding(horizontal = 5.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    if (value.isNullOrEmpty()) Text("—", fontSize = 13.5.sp, color = colors.onSurfaceVariant)
+                    field()
+                }
+            }
+        })
 }
 
 @Composable

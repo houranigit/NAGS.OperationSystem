@@ -158,7 +158,7 @@ public sealed class FlightInvitationTests
         var flight = withFingerprint
             ? Flight.CreateAdHoc(new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"),
                 new StationSnapshot(reader.StationId, "RUH", "Riyadh"),
-                new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "AdHoc"), FlightNumber.CreateAdHoc("AD100").Value,
+                new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "AdHoc"), FlightNumber.Create("AD", "100", null).Value,
                 ScheduledTime.Create(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1)).Value,
                 Guid.NewGuid(), DateTimeOffset.UtcNow, Guid.NewGuid(), new string('A', 64)).Value
             : FlightFor(reader.StationId, [Snapshot(original)]);
@@ -229,7 +229,7 @@ public sealed class FlightInvitationTests
     private static Flight FlightFor(Guid stationId, IReadOnlyList<StaffMemberSnapshot> staff, bool perLanding = false) =>
         Flight.ScheduleNew(new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"),
             new StationSnapshot(stationId, "RUH", "Riyadh"), new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
-            FlightNumber.Create("SV200", "SV").Value,
+            FlightNumber.Create("SV", "200", null).Value,
             ScheduledTime.Create(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1)).Value,
             null, [new ServiceSnapshot(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : Guid.NewGuid(), "Planned service")],
             staff, Guid.NewGuid(), DateTimeOffset.UtcNow).Value;

@@ -1,0 +1,36 @@
+<div class="flight-number-fields">
+    @NumberField(nameof(Numbers.CustomerCode), UiStrings.Flights.CustomerCode, UiStrings.Flights.Code,
+                 Numbers.CustomerCode, value => Numbers.CustomerCode = value, required: false, numeric: false)
+    @NumberField(nameof(Numbers.ArrivalFlightNumber), UiStrings.Flights.ArrivalFlightNumber, UiStrings.Flights.Arrival,
+                 Numbers.ArrivalFlightNumber, value => Numbers.ArrivalFlightNumber = value, ArrivalRequired)
+    @NumberField(nameof(Numbers.DepartureFlightNumber), UiStrings.Flights.DepartureFlightNumber, UiStrings.Flights.Departure,
+                 Numbers.DepartureFlightNumber, value => Numbers.DepartureFlightNumber = value, required: false)
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FlightNumberInput Numbers { get; set; } = default!;
+    [Parameter] public bool IsFlight { get; set; }
+    [Parameter] public bool AllowUnnumberedEdit { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public PortalFlightValidation? Validation { get; set; }
+
+    private bool ArrivalRequired => IsFlight && (!AllowUnnumberedEdit || !Numbers.Matches(null, null, null));
+
+    private RenderFragment NumberField(string field, string label, string compactLabel, string? value,
+        Action<string?> set, bool required, bool numeric = true) => @<label class="os-operation-field">
+        <span class="os-operation-label">
+            <span class="full-label">@label</span>
+            <span class="compact-label">@compactLabel</span>
+            @if (required)
+            {
+                <span class="os-operation-required" aria-hidden="true">*</span>
+            }
+        </span>
+        <RadzenTextBox Name="@field" Value="@value" ValueChanged="@((string next) => { set(next); Validation?.ClearField(field); })"
+                       Immediate="true" MaxLength="4" Disabled="@Disabled" class="opf-control" autocomplete="off"
+                       dir="ltr" inputmode="@(numeric ? "numeric" : "text")" autocapitalize="characters" spellcheck="false"
+                       aria-label="@label" aria-required="@(required ? "true" : null)"
+                       aria-invalid="@Validation?.InvalidAttribute(field)" aria-describedby="@Validation?.DescriptionId(field)" />
+        <PortalFieldError Validation="@Validation" Field="@field" />
+    </label>;
+}

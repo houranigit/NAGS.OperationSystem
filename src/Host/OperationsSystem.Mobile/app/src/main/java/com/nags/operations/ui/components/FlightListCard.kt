@@ -81,7 +81,7 @@ fun FlightListCard(
     val palette = MaterialTheme.colorScheme
     val color = palette.onSurfaceVariant
     val number = flight.flightNumber.orEmpty().ifBlank {
-        flight.customerIataCode?.takeIf { it.isNotBlank() } ?: if (!flight.isFlight) stringResource(R.string.flight_non_flight) else "—"
+        if (!flight.isFlight) stringResource(R.string.flight_non_flight) else "—"
     }
     val borderColor = if (reportStatus == FlightCardReportStatus.Conflict) palette.error.copy(alpha = .45f)
         else palette.outlineVariant.copy(alpha = .7f)

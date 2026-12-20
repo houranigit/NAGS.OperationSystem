@@ -48,7 +48,7 @@ public sealed class FlightDeparturePersistenceTests(FlightDeparturePersistenceTe
         reloaded.Customer.ShouldBe(flight.Customer);
         reloaded.Station.ShouldBe(flight.Station);
         reloaded.OperationType.ShouldBe(flight.OperationType);
-        reloaded.FlightNumber.ShouldBe(flight.FlightNumber);
+        reloaded.FlightNumber.ShouldBeNull();
         reloaded.Schedule.ShouldBe(flight.Schedule);
         reloaded.AircraftType.ShouldBe(flight.AircraftType);
         reloaded.CreatedByUserId.ShouldBe(flight.CreatedByUserId);
@@ -304,7 +304,7 @@ public sealed class FlightDeparturePersistenceTests(FlightDeparturePersistenceTe
             new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"),
             new StationSnapshot(Guid.NewGuid(), "RUH", "Riyadh"),
             new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
-            FlightNumber.Create("SV1020", "SV").Value,
+            FlightNumber.Create("SV", "1020", null).Value,
             ScheduledTime.Create(Now, Now.AddHours(1)).Value,
             new AircraftTypeSnapshot(Guid.NewGuid(), "Airbus", "A320"),
             [new ServiceSnapshot(Guid.NewGuid(), "Marshalling")],

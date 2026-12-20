@@ -933,9 +933,10 @@ class FlightsRepository internal constructor(
         if (page.page != 1 || category == FlightCategory.MyFlights || category == FlightCategory.PerLanding) return page
         val term = search?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotEmpty)
         val local = localAdHocFlights().filter { it.stationId == page.stationId }.map { detail ->
-            FlightListItem(detail.id, detail.flightNumber, detail.customerIataCode, detail.customerName,
+            FlightListItem(detail.id, detail.arrivalFlightNumber, detail.customerIataCode, detail.customerName,
                 detail.stationIata, detail.operationTypeName, detail.scheduledArrivalUtc, detail.scheduledDepartureUtc,
                 false, detail.aircraftTypeModel, detail.customerId, stationId = detail.stationId,
+                customerCode = detail.customerCode, departureFlightNumber = detail.departureFlightNumber,
                 isMyAdHocFlight = true, isAdHocFlight = true, isFlight = detail.isFlight, scheduledLocalDate = detail.scheduledLocalDate, stationTimeZoneId = detail.stationTimeZoneId,
                 createdByUserId = detail.createdByUserId, createdByDisplayName = detail.createdByDisplayName,
                 hasArrivalSubmission = detail.arrivalSubmissions.isNotEmpty(), hasDepartureSubmission = detail.departureSubmissions.isNotEmpty(),
@@ -1143,14 +1144,12 @@ private data class FlightCacheSession(val owner: String, val generation: Long)
 private fun Exception.isTransient(): Boolean = this is IOException || this is HttpRequestTimeoutException ||
     this is SerializationException || (this is ApiException && (statusCode in 500..599 || statusCode == 408 || statusCode == 429))
 
-/** Matches the current server's flight-number/customer/compact-IATA/flight-ID search. */
+/** Accepts a compact flight number, customer name or flight ID. */
 private fun FlightListItem.matchesSearch(term: String): Boolean {
     val compactTerm = term.replace("-", "").replace(" ", "")
     val idTerm = compactTerm.length == 32 && compactTerm.all { it in '0'..'9' || it in 'a'..'f' }
-    val iata = customerIataCode?.lowercase(Locale.ROOT)
     return (idTerm && id.replace("-", "").lowercase(Locale.ROOT) == compactTerm) ||
-        flightNumber.orEmpty().lowercase(Locale.ROOT).contains(term) || customerName.lowercase(Locale.ROOT).contains(term) ||
-        (iata != null && (iata + flightNumber.orEmpty().lowercase(Locale.ROOT)).replace("-", "").replace(" ", "").contains(compactTerm))
+        matchesFlightNumber(term) || customerName.lowercase(Locale.ROOT).contains(term)
 }
 
 /** Fresh detail metadata is authoritative for all three presence flags. */
@@ -1163,7 +1162,8 @@ private fun FlightListItem.withReportFlags(detail: FlightDetail) = copy(
 ).withReturnToRampReports(detail)
 
 private fun FlightListItem.withPlanning(detail: FlightDetail) = copy(
-    flightNumber = detail.flightNumber, customerId = detail.customerId, customerIataCode = detail.customerIataCode,
+    customerCode = detail.customerCode, arrivalFlightNumber = detail.arrivalFlightNumber, departureFlightNumber = detail.departureFlightNumber,
+    customerId = detail.customerId, customerIataCode = detail.customerIataCode,
     customerName = detail.customerName, stationIataCode = detail.stationIata, operationTypeName = detail.operationTypeName,
     scheduledArrivalUtc = detail.scheduledArrivalUtc, scheduledDepartureUtc = detail.scheduledDepartureUtc,
     aircraftTypeModel = detail.aircraftTypeModel, stationTimeZoneId = detail.stationTimeZoneId,

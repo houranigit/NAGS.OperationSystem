@@ -71,9 +71,7 @@ internal data class FlightFilters(
 internal fun FlightListItem.matchesFeedQuery(query: String): Boolean {
     val term = query.trim()
     if (term.isEmpty()) return true
-    if (id.equals(term, true) || customerName.contains(term, true) || customerIataCode?.contains(term, true) == true) return true
-    val compact = term.replace("-", "").replace(" ", "")
-    return compact.isNotBlank() && flightNumber?.replace("-", "")?.replace(" ", "")?.contains(compact, true) == true
+    return id.equals(term, true) || customerName.contains(term, true) || matchesFlightNumber(term)
 }
 
 internal class FeedPreferences(context: Context, subject: String?, station: String?, feed: FlightFeed) {

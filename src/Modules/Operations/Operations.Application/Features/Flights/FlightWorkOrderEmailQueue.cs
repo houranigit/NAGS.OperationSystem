@@ -43,6 +43,7 @@ public sealed class FlightWorkOrderEmailQueue(
             var flightNumber = flight.FlightNumber?.Value;
             var (subjectReference, bodyReference) = (flight.IsFlight, flightNumber) switch
             {
+                (true, null) => ($"Flight at {flight.Station.IataCode}", $"the flight at {flight.Station.IataCode}"),
                 (true, _) => ($"Flight {flightNumber}", $"flight {flightNumber}"),
                 (false, null) => ($"Non-flight at {flight.Station.IataCode}", $"the non-flight at {flight.Station.IataCode}"),
                 _ => ($"Non-flight {flightNumber}", $"non-flight {flightNumber}")

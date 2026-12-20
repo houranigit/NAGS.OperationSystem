@@ -456,7 +456,7 @@ class FlightsViewModelTest {
         assertNull(vm.state.value.detailError)
         assertFalse(vm.state.value.showRefreshIndicator)
 
-        refreshedDetail.complete(detail("one").copy(flightNumber = "456", rowVersion = "v2"))
+        refreshedDetail.complete(detail("one").copy(arrivalFlightNumber = "456", rowVersion = "v2"))
 
         assertEquals("456", vm.state.value.detail!!.flightNumber)
         assertEquals("v2", vm.state.value.detail!!.rowVersion)
@@ -1471,19 +1471,20 @@ class FlightsViewModelTest {
     @Test
     fun discoveryListsFlightsBeforeTypingAndReloadsTheListWhenCleared() {
         val requests = mutableListOf<String?>()
-        var flights = listOf("RJ101", "ARJ900")
+        var flights = listOf("RJ 101", "ARJ 900")
         val vm = model(discovery = true, searchDebounce = {}, list = { _, _, query ->
             requests += query
-            val numbers = if (query == null) flights else flights.filter { it.contains(query, ignoreCase = true) }
-            FlightPage(items = numbers.map { number -> row(number).copy(flightNumber = number, isMyFlight = false) },
+            val numbers = if (query == null) flights else flights.filter { it.replace(" ", "").contains(query, ignoreCase = true) }
+            FlightPage(items = numbers.map { number -> row(number).copy(customerCode = number.substringBefore(" "),
+                arrivalFlightNumber = number.substringAfter(" "), isMyFlight = false) },
                 totalCount = numbers.size.toLong())
         })
         vm.openSearch()
         vm.refresh()
-        assertEquals(listOf("RJ101", "ARJ900"), vm.state.value.items.map { it.flightNumber })
+        assertEquals(listOf("RJ 101", "ARJ 900"), vm.state.value.items.map { it.flightNumber })
         vm.setSearch(" rj9 ")
-        assertEquals(listOf("ARJ900"), vm.state.value.items.map { it.flightNumber })
-        flights = listOf("RJ101", "ARJ900", "RJ205")
+        assertEquals(listOf("ARJ 900"), vm.state.value.items.map { it.flightNumber })
+        flights = listOf("RJ 101", "ARJ 900", "RJ 205")
         vm.setSearch("")
         assertEquals(listOf(null, "rj9", null), requests)
         assertEquals(flights, vm.state.value.items.map { it.flightNumber })

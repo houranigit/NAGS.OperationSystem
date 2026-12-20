@@ -105,7 +105,7 @@ class AdHocFlightsRepositoryTest {
         val f = Fixture()
         val repo = f.repository()
         repo.refreshContext()
-        val draft = f.input.copy(flightNumber = "ab123", scheduledArrivalUtc = "2026-11-13T10:30:00Z")
+        val draft = f.input.copy(customerCode = "ab", scheduledArrivalUtc = "2026-11-13T10:30:00Z")
         val checks = mutableListOf<Pair<String, AdHocFlightInput>>()
         f.checkHandler = { id, input -> checks += id to input; throw ApiException(409, duplicateProblem) }
         val recorded = f.ack(existingId, f.input, f.v1)
@@ -119,7 +119,7 @@ class AdHocFlightsRepositoryTest {
         var saved = false
         repo.save(recorded, f.input) { saved = true }
         assertTrue(saved)
-        repo.save(recorded, f.input.copy(flightNumber = "AB123")) {}
+        repo.save(recorded, f.input.copy(customerCode = "AB")) {}
         val other = AdHocFlightInput(f.input.customerId, isFlight = false)
         repo.save(repo.newFlight(f.id, other), other) {}
         assertEquals(listOf(f.id to draft.normalized(), editId to draft.normalized()), checks)
@@ -250,6 +250,73 @@ class AdHocFlightsRepositoryTest {
         assertEquals("acknowledged", restarted.row(f.id)!!.status)
     }
 
+    @Test fun oldOfflineCreationRequiresManualCorrectionAndKeepsDependentWork() = runBlocking {
+        for (unconfirmed in listOf(false, true)) {
+            val f = Fixture()
+            val repo = f.repository()
+            repo.refreshContext()
+            val flight = repo.newFlight(f.id, f.input)
+            repo.save(flight, f.input) { f.work[f.id] = flight.rowVersion }
+            val legacy = """{"customerId":"${f.input.customerId}","flightNumber":"SV123/124",
+                "scheduledArrivalUtc":"${f.input.scheduledArrivalUtc}","scheduledDepartureUtc":"${f.input.scheduledDepartureUtc}"}"""
+            f.dao.put(repo.row(f.id)!!.copy(inputJson = legacy, attemptOperation = "create".takeIf { unconfirmed },
+                attemptInputJson = legacy.takeIf { unconfirmed }))
+
+            val restarted = f.repository()
+            assertEquals("failed", restarted.pending.first().single().status)
+            assertFalse(restarted.syncPending())
+            assertEquals(legacy, restarted.row(f.id)!!.inputJson)
+            assertTrue(f.creates.isEmpty())
+            assertTrue(f.releases.isEmpty())
+            assertTrue(runCatching { restarted.retry(f.id) }.isFailure)
+            val saved = restarted.recoveryFlight(f.id)!!
+            assertNull(saved.flightNumber)
+            assertEquals(f.input.scheduledArrivalUtc, saved.scheduledArrivalUtc)
+            assertTrue(runCatching { restarted.save(saved, f.input) {} }.isFailure)
+            assertTrue(runCatching { restarted.save(saved, saved.adHocPlanningInput(), reviewedNumbers = true) {} }.isFailure)
+            assertTrue(runCatching {
+                restarted.save(saved, f.input.copy(scheduledArrivalUtc = "2026-11-13T10:29:00Z"), reviewedNumbers = true) {}
+            }.isFailure)
+            val corrected = f.input.copy(customerCode = "XY", arrivalFlightNumber = "0001", departureFlightNumber = "1234")
+            restarted.save(saved, corrected, reviewedNumbers = true) {}
+            assertFalse(restarted.row(f.id)!!.requiresNumberReview)
+            if (unconfirmed) assertTrue(runCatching { restarted.discard(f.id) }.isFailure)
+            assertEquals("XY 0001/1234", restarted.localFlight(f.id)!!.flightNumber)
+            assertFalse(restarted.syncPending())
+            assertEquals(listOf(f.id to corrected), f.creates)
+            assertEquals(listOf(Triple(f.id, LOCAL_ADHOC_VERSION, f.v1)), f.releases)
+        }
+    }
+
+    @Test fun oldCreationAlreadyCommittedKeepsCorrectedDraftAndWorkLockedForManualReconciliation() = runBlocking {
+        val f = Fixture()
+        val repo = f.repository()
+        repo.refreshContext()
+        val flight = repo.newFlight(f.id, f.input)
+        repo.save(flight, f.input) { f.work[f.id] = flight.rowVersion }
+        val legacy = """{"customerId":"${f.input.customerId}","flightNumber":"SV123",
+            "scheduledArrivalUtc":"${f.input.scheduledArrivalUtc}","scheduledDepartureUtc":"${f.input.scheduledDepartureUtc}"}"""
+        f.dao.put(repo.row(f.id)!!.copy(inputJson = legacy, attemptOperation = "create", attemptInputJson = legacy))
+        f.createHandler = { _, _ -> throw ApiException(409, """{"code":"Operations.AdHoc.IdConflict"}""") }
+        val corrected = f.input.copy(arrivalFlightNumber = "0123")
+        repo.save(repo.recoveryFlight(f.id)!!, corrected, reviewedNumbers = true) {}
+        assertFalse(repo.syncPending())
+        val restarted = f.repository()
+        val conflict = restarted.pending.first().single()
+        assertTrue(conflict.hasCreationConflict)
+        assertFalse(conflict.attemptRejected)
+        assertNotNull(conflict.attemptInputJson)
+        assertEquals("SV 0123", restarted.recoveryFlight(f.id)!!.flightNumber)
+        assertTrue(runCatching { restarted.discard(f.id) }.isFailure)
+        assertTrue(runCatching { restarted.retry(f.id) }.isFailure)
+        assertTrue(runCatching { restarted.save(flight, f.input) {} }.isFailure)
+        assertFalse(restarted.syncPending())
+        assertEquals(listOf(f.id to corrected), f.creates)
+        assertEquals(flight.rowVersion, f.work[f.id])
+        assertTrue(f.releases.isEmpty())
+        assertTrue(f.updates.isEmpty())
+    }
+
     @Test fun nonFlightCanBeSavedWithOnlyCustomerAtTheEmployeesStation() = runBlocking {
         val f = Fixture()
         val repository = f.repository()
@@ -266,7 +333,7 @@ class AdHocFlightsRepositoryTest {
         assertNull(restored.scheduledArrivalUtc)
         assertNull(restored.scheduledDepartureUtc)
         assertNotNull(input.copy(isFlight = true).validationMessage())
-        assertNotNull(input.copy(flightNumber = "12//1").validationMessage())
+        assertNotNull(input.copy(arrivalFlightNumber = "12//1").validationMessage())
     }
 
     @Test fun invalidFlightNumbersCannotBeQueuedOfflineOrSaveDependentWork() = runBlocking {
@@ -277,36 +344,59 @@ class AdHocFlightsRepositoryTest {
         val flight = repo.newFlight(f.id, f.input).copy(customerIataCode = "SV")
         for (number in listOf("SV", "12345", "SV12345", "AB/1", "12/12345", "12//34", " 123", "123 ", "AB 12",
             "AB-12", "١٢٣", "ß", "ABCDEFGHIJK")) {
-            val result = runCatching { repo.save(flight, f.input.copy(flightNumber = number)) { fail("Saved dependent work") } }
+            val result = runCatching { repo.save(flight, f.input.copy(arrivalFlightNumber = number)) { fail("Saved dependent work") } }
             assertTrue(number, result.exceptionOrNull() is IllegalStateException)
         }
         assertNull(repo.row(f.id))
         assertEquals(0, f.scheduled)
 
-        repo.save(flight, f.input.copy(flightNumber = "ab123")) {}
-        assertEquals("AB123", repo.localFlight(f.id)!!.flightNumber)
+        repo.save(flight, f.input.copy(customerCode = "ab")) {}
+        assertEquals("AB 123", repo.localFlight(f.id)!!.flightNumber)
     }
 
-    @Test fun adHocValidationCountsTheCustomerCodeOnceAndAcceptsCompleteNumericRoutes() = runBlocking {
+    @Test fun savesOnlySeparateNumbersPreservingZeroesAndEditableCode() {
         val f = Fixture()
+        val input = f.input.copy(customerCode = "ab9z", arrivalFlightNumber = "0001", departureFlightNumber = "0000")
+        assertNull(input.validationMessage())
+        val json = com.nags.operations.data.api.HttpClientFactory.json
+        val wire = json.encodeToString(input.normalized())
+        assertFalse(wire.contains("\"flightNumber\""))
+        val decoded = json.decodeFromString<AdHocFlightInput>(wire)
+        assertEquals("AB9Z", decoded.customerCode)
+        assertEquals("0001", decoded.arrivalFlightNumber)
+        assertEquals("0000", decoded.departureFlightNumber)
+        assertEquals("AB9Z 0001/0000", decoded.flightNumber)
+        assertEquals("AB9Z 0001", decoded.copy(departureFlightNumber = null).flightNumber)
+        assertEquals("AB9Z 0000", decoded.copy(isFlight = false, arrivalFlightNumber = null).flightNumber)
+        for (bad in listOf("12345", "A", "RJ12", "1/2", " 2", "٣")) {
+            assertNotNull(bad, input.copy(arrivalFlightNumber = bad).validationMessage())
+            assertNotNull(bad, input.copy(departureFlightNumber = bad, isFlight = false).validationMessage())
+        }
+        for (bad in listOf("ABCDE", "A B", "a-1", "ß")) {
+            assertNotNull(bad, input.copy(customerCode = bad).validationMessage())
+        }
+        assertNull(input.copy(customerCode = null).validationMessage())
+        assertNotNull(input.copy(arrivalFlightNumber = null).validationMessage())
+        assertNull(input.copy(arrivalFlightNumber = null, isFlight = false).validationMessage())
+    }
+
+    @Test fun historicalNumberIsNotDisplayedAndDoesNotBlockUnrelatedWork() = runBlocking {
+        val f = Fixture()
+        val input = f.input.copy(customerCode = null, arrivalFlightNumber = null)
+        val json = com.nags.operations.data.api.HttpClientFactory.json
+        val legacy = json.encodeToString(f.ack(f.id, input, f.v1)).dropLast(1) + ""","flightNumber":"A-123"}"""
+        val existing = json.decodeFromString<FlightDetail>(legacy)
+        assertNull(existing.flightNumber)
+        assertNull(input.validationMessage(existing))
+        assertNotNull(input.copy(customerId = "55555555-5555-5555-5555-555555555555").validationMessage(existing))
+        assertNotNull(input.validationMessage(existing.copy(rowVersion = LOCAL_ADHOC_VERSION)))
         val repo = f.repository()
         repo.refreshContext()
-        val flight = repo.newFlight(f.id, f.input)
-        for ((code, number) in listOf("SV" to "1234", "SV" to "sv1234/1234", "SV" to "SVabcdefghij", "SV" to "abcdefghij",
-            "12" to "12/1", "5Y" to "5Y", null to "ABCDEFGHIJKL")) {
-            assertNull(number, f.input.copy(flightNumber = number).validationMessage(flight.copy(customerIataCode = code)))
-        }
-    }
-
-    @Test fun unchangedLegacyNumberIsAllowedOnlyForTheOriginalCustomer() {
-        val f = Fixture()
-        val input = f.input.copy(flightNumber = "A-123")
-        val existing = f.ack(f.id, input, f.v1)
-        assertNull(input.validationMessage(existing))
-        assertNull(input.copy(flightNumber = "a-123").validationMessage(existing))
-        assertNotNull(input.copy(customerId = "55555555-5555-5555-5555-555555555555").validationMessage(existing))
-        assertNotNull(input.copy(flightNumber = "A-124").validationMessage(existing))
-        assertNotNull(input.validationMessage(existing.copy(rowVersion = LOCAL_ADHOC_VERSION)))
+        val revised = input.copy(scheduledArrivalUtc = "2026-11-13T10:10:00Z", scheduledDepartureUtc = "2026-11-13T11:10:00Z")
+        repo.save(existing, revised) {}
+        assertFalse(repo.syncPending())
+        assertEquals(listOf(Triple(f.id, revised, f.v1)), f.updates)
+        assertNull(repo.localFlight(f.id)!!.flightNumber)
     }
 
     @Test fun lostCreationResponseRetriesTheExactOriginalFingerprintBeforeAnyNewPlanningDetails() = runBlocking {
@@ -318,7 +408,7 @@ class AdHocFlightsRepositoryTest {
         f.createHandler = { _, _ -> throw IOException("Lost response") }
         assertTrue(repo.syncPending())
         val frozen = repo.row(f.id)!!.attemptInputJson
-        val correction = f.input.copy(flightNumber = "edited")
+        val correction = f.input.copy(arrivalFlightNumber = "202")
         repo.save(flight, correction) {}
         assertEquals(frozen, repo.row(f.id)!!.attemptInputJson)
         f.createHandler = { id, input -> f.ack(id, input, f.v1) }
@@ -328,7 +418,7 @@ class AdHocFlightsRepositoryTest {
         assertEquals("pending", repo.row(f.id)!!.status)
         assertFalse(f.repository().syncPending())
         assertEquals(listOf(Triple(f.id, correction.normalized(), f.v1)), f.updates)
-        assertEquals("EDITED", repo.localFlight(f.id)!!.flightNumber)
+        assertEquals("SV 202", repo.localFlight(f.id)!!.flightNumber)
         assertEquals(listOf(Triple(f.id, LOCAL_ADHOC_VERSION, f.v1), Triple(f.id, f.v1, "AAAAAAAAAAI=")), f.planningAcks)
     }
 
@@ -357,7 +447,7 @@ class AdHocFlightsRepositoryTest {
         f.work[f.id] = f.v1
         f.frozenWork = true
         // The fixture rejects the same hold that the actual coordinator rejects for frozen requests.
-        assertTrue(runCatching { repo.save(recorded, f.input.copy(flightNumber = "CHANGED")) {} }.isFailure)
+        assertTrue(runCatching { repo.save(recorded, f.input.copy(arrivalFlightNumber = "201")) {} }.isFailure)
         assertNull(repo.row(f.id))
         assertEquals(f.v1, f.work[f.id])
         assertTrue(f.releases.isEmpty())
@@ -443,7 +533,7 @@ class AdHocFlightsRepositoryTest {
         val flight = repo.newFlight(f.id, f.input)
         repo.save(flight, f.input) { f.work[f.id] = flight.rowVersion }
         val before = repo.row(f.id)
-        assertTrue(runCatching { repo.save(flight, f.input.copy(flightNumber = "CHANGED")) {} }.isFailure)
+        assertTrue(runCatching { repo.save(flight, f.input.copy(arrivalFlightNumber = "201")) {} }.isFailure)
         assertEquals(before, repo.row(f.id))
     }
 
@@ -525,7 +615,7 @@ class AdHocFlightsRepositoryTest {
         val repo = f.repository()
         repo.refreshContext()
         val recorded = f.ack(f.id, f.input, f.v1)
-        repo.save(recorded, f.input.copy(flightNumber = "CORRECTED")) { f.work[f.id] = f.v1 }
+        repo.save(recorded, f.input.copy(arrivalFlightNumber = "203")) { f.work[f.id] = f.v1 }
         assertNotNull(repo.row(f.id))
         repo.discard(f.id)
         assertNull(repo.row(f.id))
@@ -539,10 +629,10 @@ class AdHocFlightsRepositoryTest {
         repo.refreshContext()
         val flight = repo.newFlight(f.id, f.input)
         repo.save(flight, f.input) { f.work[f.id] = flight.rowVersion }
-        val current = f.input.copy(flightNumber = "CURRENT", scheduledDepartureUtc = "2026-11-13T12:00:00Z")
+        val current = f.input.copy(arrivalFlightNumber = "204", scheduledDepartureUtc = "2026-11-13T12:00:00Z")
         f.createHandler = { id, _ -> f.ack(id, current, f.v1) }
         repo.syncPending()
-        assertEquals("CURRENT", repo.localFlight(f.id)!!.flightNumber)
+        assertEquals("SV 204", repo.localFlight(f.id)!!.flightNumber)
         assertEquals(current.scheduledDepartureUtc, repo.localFlight(f.id)!!.scheduledDepartureUtc)
         assertEquals(f.input, com.nags.operations.data.api.HttpClientFactory.json.decodeFromString<AdHocFlightInput>(
             checkNotNull(repo.row(f.id)!!.acknowledgedCreationInputJson)))
@@ -560,7 +650,7 @@ class AdHocFlightsRepositoryTest {
         repo.save(flight, f.input) {}
         f.createHandler = { _, _ -> throw IOException("Lost response") }
         repo.syncPending()
-        val later = f.input.copy(flightNumber = "LATER")
+        val later = f.input.copy(arrivalFlightNumber = "205")
         repo.save(flight, later) { f.work[f.id] = flight.rowVersion }
         val colleague = AssignedEmployee("66666666-6666-6666-6666-666666666666", "Colleague", "E2")
         f.createHandler = { id, original -> f.ack(id, original, f.v1).copy(canEditFlightDetails = false,
@@ -605,7 +695,7 @@ class AdHocFlightsRepositoryTest {
             assertFalse(kind, restarted.canEditFlightDetails)
             assertTrue(restarted.canSaveArrival && restarted.canSaveDeparture && restarted.canSaveServices && restarted.canSaveTasks)
             assertEquals("AAAAAAAAAAI=", restarted.rowVersion)
-            assertTrue(runCatching { f.repository().save(restarted, f.input.copy(flightNumber = "CHANGED")) {} }.isFailure)
+            assertTrue(runCatching { f.repository().save(restarted, f.input.copy(arrivalFlightNumber = "201")) {} }.isFailure)
         }
     }
 
@@ -633,7 +723,7 @@ class AdHocFlightsRepositoryTest {
         val id = "11111111-1111-1111-1111-111111111111"
         val station = "22222222-2222-2222-2222-222222222222"
         val staff = "33333333-3333-3333-3333-333333333333"
-        val input = AdHocFlightInput("44444444-4444-4444-4444-444444444444", "N123AB", "2026-11-13T10:00:00Z", "2026-11-13T11:00:00Z")
+        val input = AdHocFlightInput("44444444-4444-4444-4444-444444444444", "SV", "123", null, "2026-11-13T10:00:00Z", "2026-11-13T11:00:00Z")
         val v1 = "AAAAAAAAAAE="
         val context = AdHocFlightContext(station, "AAA", "Station", "Etc/UTC", staff, true, true, true, true, true,
             listOf("55555555-5555-5555-5555-555555555555"), "2026-11-13T10:00:00Z", "2026-11-12T22:00:00Z", "2026-11-13T22:00:00Z")
@@ -649,7 +739,8 @@ class AdHocFlightsRepositoryTest {
         val heldReviews = mutableMapOf<String, String>()
         var createHandler: suspend (String, AdHocFlightInput) -> FlightDetail = { id, input -> ack(id, input, v1) }
         var updateHandler: suspend (String, AdHocFlightInput, String) -> FlightDetail = { id, input, _ -> ack(id, input, "AAAAAAAAAAI=") }
-        fun ack(id: String, input: AdHocFlightInput, version: String) = FlightDetail(id, input.flightNumber, input.customerId,
+        fun ack(id: String, input: AdHocFlightInput, version: String) = FlightDetail(id, input.arrivalFlightNumber, input.customerId,
+            customerCode = input.customerCode, departureFlightNumber = input.departureFlightNumber, isFlight = input.isFlight,
             customerName = "Customer", stationId = station, stationIata = "AAA", stationName = "Station",
             operationTypeId = ADHOC_OPERATION_TYPE_ID, operationTypeName = "AdHoc", scheduledArrivalUtc = input.scheduledArrivalUtc,
             scheduledDepartureUtc = input.scheduledDepartureUtc, isPerLanding = false, createdAtUtc = context.asOfUtc,

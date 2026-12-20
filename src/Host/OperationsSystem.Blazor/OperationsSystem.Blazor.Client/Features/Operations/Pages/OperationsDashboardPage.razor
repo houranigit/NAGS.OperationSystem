@@ -399,7 +399,7 @@
                                 <div class="od-flight-cell">
                                     <span><RadzenIcon Icon="flight" /></span>
                                     <div>
-                                        <strong>@flight.FlightNumber</strong>
+                                        <strong>@(string.IsNullOrEmpty(flight.FlightNumber) ? UiStrings.Flights.Flight : flight.FlightNumber)</strong>
                                         <small>STA @DateTimeDisplay(flight.ScheduledArrivalUtc) @UserTimeZone.Id</small>
                                     </div>
                                 </div>

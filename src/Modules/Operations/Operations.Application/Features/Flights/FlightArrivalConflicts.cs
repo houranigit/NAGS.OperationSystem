@@ -8,6 +8,7 @@ using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
 using Operations.Domain.Authorization;
 using Operations.Domain.Flights;
+using Operations.Domain.ValueObjects;
 
 namespace Operations.Application.Features.Flights;
 
@@ -97,7 +98,10 @@ internal static class FlightArrivalConflicts
             ? MobileFlightQuery.ApplyStationVisibility(flights, stationId, now)
             : FlightSearchPolicy.ApplyPortalScope(flights, scope, now);
         var planningIds = FlightListQuery.ApplyPortalVisibility(flights, scope).Select(f => f.Id);
-        return await visible.Select(f => new Link(f.Id, f.FlightNumber!.Value, !planningIds.Contains(f.Id),
+        return await visible.Select(f => new Link(f.Id,
+            f.FlightNumber == null ? string.Empty : FlightNumber.Format(f.FlightNumber.CustomerCode,
+                f.FlightNumber.ArrivalFlightNumber, f.FlightNumber.DepartureFlightNumber),
+            !planningIds.Contains(f.Id),
             f.OperationType!.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType ? "AdHoc" :
             f.PlannedServices.Any(s => s.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService) ? "PerLanding" :
             f.AssignedEmployees.Any(e => e.Employee.StaffMemberId == scope.StaffMemberId) ? "MyFlights" : "Search"))

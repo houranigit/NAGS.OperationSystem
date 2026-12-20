@@ -34,7 +34,7 @@ public sealed partial class FlightVisibilityScopeTests
         Flight Create(string number, DateTimeOffset arrival, Guid station, bool assigned = false, bool perLanding = false) =>
             Flight.ScheduleNew(new CustomerSnapshot(refs.CustomerId, null, "Dashboard customer"),
                 new StationSnapshot(station, "TST", "Dashboard station"), new OperationTypeSnapshot(refs.OperationTypeId, "Transit"),
-                FlightNumber.Create(number).Value, ScheduledTime.Create(arrival, arrival.AddHours(2)).Value, null,
+                FlightNumber.Create(null, number, null).Value, ScheduledTime.Create(arrival, arrival.AddHours(2)).Value, null,
                 [new ServiceSnapshot(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId, "Planned service")],
                 assigned ? [Employee()] : [], actor, now).Value;
 

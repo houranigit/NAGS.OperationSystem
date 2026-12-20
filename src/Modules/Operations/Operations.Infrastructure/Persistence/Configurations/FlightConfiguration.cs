@@ -23,8 +23,15 @@ public sealed class FlightConfiguration : IEntityTypeConfiguration<Flight>
         builder.Property(f => f.ApprovedByDisplayName).HasMaxLength(Flight.MaxApproverDisplayNameLength);
         builder.Ignore(f => f.IsApprovalLocked);
 
+        // Retain historical values in place. New writes only populate the three components.
+        builder.Property<string?>("LegacyFlightNumber").HasColumnName("FlightNumber").HasMaxLength(12);
         builder.OwnsOne(f => f.FlightNumber, n =>
-            n.Property(p => p.Value).HasColumnName("FlightNumber").HasMaxLength(12).IsRequired());
+        {
+            n.Ignore(p => p.Value);
+            n.Property(p => p.CustomerCode).HasColumnName("CustomerCode").HasMaxLength(4).IsUnicode(false);
+            n.Property(p => p.ArrivalFlightNumber).HasColumnName("ArrivalFlightNumber").HasMaxLength(12).IsUnicode(false);
+            n.Property(p => p.DepartureFlightNumber).HasColumnName("DepartureFlightNumber").HasMaxLength(12).IsUnicode(false);
+        });
 
         builder.OwnsOne(f => f.Schedule, s =>
         {

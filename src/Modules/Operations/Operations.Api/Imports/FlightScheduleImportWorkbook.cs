@@ -24,7 +24,7 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
     private const string ScheduleSheetName = "Flight Schedule";
     private const string LookupSheetName = "_Lists";
     private const string IssuanceCell = "J1";
-    private const string TemplateVersion = "3";
+    private const string TemplateVersion = "4";
     private const string ErrorPrefix = "Operations.FlightScheduleImport.";
 
     public static readonly Error InvalidTemplate = Error.Validation(
@@ -42,9 +42,9 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
     [
         new(1, 1, Station, "ScheduleStations", catalog => catalog.Stations),
         new(2, 3, Customer, "ScheduleCustomers", catalog => catalog.Customers),
-        new(10, 5, ScheduledServices, "ScheduleServices", catalog => catalog.Services),
-        new(4, 7, OperationType, "ScheduleOperationTypes", catalog => catalog.OperationTypes),
-        new(5, 11, AircraftType, "ScheduleAircraftTypes", catalog => catalog.AircraftTypes)
+        new(12, 5, ScheduledServices, "ScheduleServices", catalog => catalog.Services),
+        new(6, 7, OperationType, "ScheduleOperationTypes", catalog => catalog.OperationTypes),
+        new(7, 11, AircraftType, "ScheduleAircraftTypes", catalog => catalog.AircraftTypes)
     ];
 
     private readonly IDataProtector protector = protection.CreateProtector("OperationsSystem.FlightScheduleImport.Template");
@@ -55,7 +55,7 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         var schedule = workbook.AddWorksheet(ScheduleSheetName);
         var lists = workbook.AddWorksheet(LookupSheetName);
 
-        int[] widths = [12, 34, 17, 25, 30, 19, 24, 19, 25, 40];
+        int[] widths = [12, 34, 20, 26, 29, 25, 30, 19, 24, 19, 25, 40];
         for (var index = 0; index < Headers.Count; index++)
         {
             var column = index + 1;
@@ -68,17 +68,19 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         table.Theme = XLTableTheme.TableStyleMedium2;
         table.ShowRowStripes = true;
 
-        var number = DataColumn(schedule, 3);
-        number.Style.NumberFormat.Format = "@";
-        var flightNumberRule = number.CreateDataValidation();
-        flightNumberRule.TextLength.Between(1, 12);
-        SetRuleMessage(flightNumberRule, FlightNumber,
-            "Enter the flight number as text to preserve leading zeros. The maximum is 12 characters including the customer code.");
-
-        SetDateRule(DataColumn(schedule, 6), ArrivalDate);
-        SetDateRule(DataColumn(schedule, 8), DepartureDate);
-        SetTimeRule(DataColumn(schedule, 7), ArrivalTime);
-        SetTimeRule(DataColumn(schedule, 9), DepartureTime);
+        var code = DataColumn(schedule, 3);
+        code.Style.NumberFormat.Format = "@";
+        var codeRule = code.CreateDataValidation();
+        codeRule.TextLength.Between(1, 4);
+        codeRule.IgnoreBlanks = true;
+        SetRuleMessage(codeRule, CustomerCode,
+            "Enter up to 4 letters or digits. Leave blank to use the customer's IATA code.");
+        SetNumberRule(DataColumn(schedule, 4), ArrivalFlightNumber, optional: false);
+        SetNumberRule(DataColumn(schedule, 5), DepartureFlightNumber, optional: true);
+        SetDateRule(DataColumn(schedule, 8), ArrivalDate);
+        SetDateRule(DataColumn(schedule, 10), DepartureDate);
+        SetTimeRule(DataColumn(schedule, 9), ArrivalTime);
+        SetTimeRule(DataColumn(schedule, 11), DepartureTime);
 
         var issuedLookups = new List<IReadOnlyList<FlightScheduleImportOption>>(Lookups.Length);
         foreach (var lookup in Lookups)
@@ -297,6 +299,18 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
     }
 
     private static IXLRange DataColumn(IXLWorksheet sheet, int column) => sheet.Range(FirstDataRow, column, LastDataRow, column);
+
+    private static void SetNumberRule(IXLRange range, string heading, bool optional)
+    {
+        range.Style.NumberFormat.Format = "@";
+        var cell = range.FirstCell().Address.ToStringRelative();
+        var validation = range.CreateDataValidation();
+        validation.IgnoreBlanks = optional;
+        // Compare the original text with its zero-padded numeric form to reject signs, spaces and decimals.
+        validation.Custom($"IFERROR(AND(LEN({cell})>=1,LEN({cell})<=4,TEXT(--{cell},\"0000\")=RIGHT(\"0000\"&{cell},4)),FALSE)");
+        SetRuleMessage(validation, heading, "Enter 1–4 digits without a customer code." +
+            (optional ? " Leave blank if unknown." : ""));
+    }
 
     private static void SetDateRule(IXLRange range, string heading)
     {

@@ -252,7 +252,7 @@ public sealed class FlightReminderBackgroundService(
             {
                 EventId = reminder.Id,
                 FlightId = flight.Id,
-                FlightNumber = flight.FlightNumber!.Value,
+                FlightNumber = flight.GetDisplayNumber(),
                 StaffMemberId = reminder.StaffMemberId,
                 ScheduledArrivalUtc = reminder.ScheduledArrivalUtc,
                 LeadTimeMinutes = reminder.LeadTimeMinutes,

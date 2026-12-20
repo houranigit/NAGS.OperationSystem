@@ -43,7 +43,8 @@ internal fun FlightWorkDrafts.navigationTargets(): List<FlightFormWorkTarget> =
 /** Reuse list metadata for lifecycle/RTR, while the form's work counts navigate its current entries. */
 internal fun FlightDetail.formCardSummary(listItem: FlightListItem?, targets: List<FlightFormWorkTarget>): FlightListItem =
     FlightListItem(
-        id = id, flightNumber = flightNumber, customerIataCode = customerIataCode, customerName = customerName,
+        id = id, customerCode = customerCode, arrivalFlightNumber = arrivalFlightNumber, departureFlightNumber = departureFlightNumber,
+        customerIataCode = customerIataCode, customerName = customerName,
         stationIataCode = stationIata, operationTypeName = operationTypeName,
         scheduledArrivalUtc = scheduledArrivalUtc, scheduledDepartureUtc = scheduledDepartureUtc, scheduledLocalDate = scheduledLocalDate,
         isPerLanding = isPerLanding, isFlight = isFlight, isAdHocFlight = isAdHocFlight, aircraftTypeModel = aircraftTypeModel, customerId = customerId,

@@ -1,57 +1,56 @@
-using System.Text.RegularExpressions;
 using BuildingBlocks.Domain.Results;
 using BuildingBlocks.Domain.ValueObjects;
 
 namespace Operations.Domain.ValueObjects;
 
-/// <summary>A flight identifier or numeric route, up to 12 characters including the customer code.</summary>
+/// <summary>The editable code and two independent numbers shown together on a flight.</summary>
 public sealed class FlightNumber : ValueObject
 {
     private FlightNumber() { }
 
-    private FlightNumber(string value) => Value = value;
+    public string? CustomerCode { get; private set; }
+    public string? ArrivalFlightNumber { get; private set; }
+    public string? DepartureFlightNumber { get; private set; }
+    public string Value => Format(CustomerCode, ArrivalFlightNumber, DepartureFlightNumber);
 
-    public string Value { get; private set; } = null!;
-
-    public static Result<FlightNumber> Create(string? value, string? customerIataCode = null) =>
-        Create(value, customerIataCode, addCustomerPrefix: true);
-
-    /// <summary>Validate as for scheduling, but keep the entered number without adding a missing prefix.</summary>
-    public static Result<FlightNumber> CreateAdHoc(string? value, string? customerIataCode = null) =>
-        Create(value, customerIataCode, addCustomerPrefix: false);
-
-    private static Result<FlightNumber> Create(string? value, string? customerIataCode, bool addCustomerPrefix)
+    public static Result<FlightNumber> Create(string? customerCode, string? arrivalFlightNumber,
+        string? departureFlightNumber, bool isFlight = true)
     {
-        if (string.IsNullOrWhiteSpace(value))
-            return Error.Validation("Flight number is required.", "Operations.FlightNumber.Required");
+        if (customerCode is { Length: > 4 } || customerCode?.Any(c => !char.IsAsciiLetterOrDigit(c)) == true)
+            return Error.Validation("Use up to 4 letters or digits for the customer code.", "Operations.CustomerCode.InvalidFormat");
 
-        var prefix = customerIataCode?.Trim().ToUpperInvariant() ?? string.Empty;
-        const string pattern = @"\A(?:[0-9]{1,4}(?:/[0-9]{1,4})?|[0-9]*[A-Za-z][A-Za-z0-9]*)\z";
-        var number = value;
-        if (prefix.Length > 0 && number.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        if (isFlight && string.IsNullOrEmpty(arrivalFlightNumber))
+            return Error.Validation("Arrival flight number is required.", "Operations.ArrivalFlightNumber.Required");
+        if (!ValidDigits(arrivalFlightNumber))
+            return Error.Validation("Use 1–4 digits for the arrival flight number.", "Operations.ArrivalFlightNumber.InvalidFormat");
+        if (!ValidDigits(departureFlightNumber))
+            return Error.Validation("Use 1–4 digits for the departure flight number.", "Operations.DepartureFlightNumber.InvalidFormat");
+
+        return new FlightNumber
         {
-            const string numericFlightNumber = @"\A[0-9]{1,4}(?:[A-Za-z]|/[0-9]{1,4})?\z";
-            var suffix = number[prefix.Length..];
-            // A digit-leading customer code can match a complete numeric flight number, such as 12/1 or 5Y.
-            if (Regex.IsMatch(suffix, pattern, RegexOptions.CultureInvariant) ||
-                !Regex.IsMatch(number, numericFlightNumber, RegexOptions.CultureInvariant))
-                number = suffix;
-        }
-        if (!Regex.IsMatch(number, pattern, RegexOptions.CultureInvariant))
-            return Error.Validation(
-                "Use letters with optional digits, 1–4 digits alone, or a numeric route such as 1234/1234. The customer's IATA code may be included. Spaces and other characters are not allowed.",
-                "Operations.FlightNumber.InvalidFormat");
-
-        var normalized = $"{prefix}{number.ToUpperInvariant()}";
-        if (normalized.Length > 12)
-            return Error.Validation("Flight number must be at most 12 characters.", "Operations.FlightNumber.TooLong");
-
-        return new FlightNumber(addCustomerPrefix ? normalized : value.ToUpperInvariant());
+            CustomerCode = string.IsNullOrEmpty(customerCode) ? null : customerCode.ToUpperInvariant(),
+            ArrivalFlightNumber = string.IsNullOrEmpty(arrivalFlightNumber) ? null : arrivalFlightNumber,
+            DepartureFlightNumber = string.IsNullOrEmpty(departureFlightNumber) ? null : departureFlightNumber
+        };
     }
+
+    private static bool ValidDigits(string? value) => value is null || value.Length <= 4 && value.All(char.IsAsciiDigit);
+
+    public static string Format(string? code, string? arrival, string? departure)
+    {
+        var numbers = string.IsNullOrEmpty(arrival) ? departure :
+            string.IsNullOrEmpty(departure) ? arrival : $"{arrival}/{departure}";
+        return string.IsNullOrEmpty(code) ? numbers ?? string.Empty :
+            string.IsNullOrEmpty(numbers) ? code : $"{code} {numbers}";
+    }
+
+    public FlightNumber Copy() => (FlightNumber)MemberwiseClone();
 
     protected override IEnumerable<object?> GetEqualityComponents()
     {
-        yield return Value;
+        yield return CustomerCode;
+        yield return ArrivalFlightNumber;
+        yield return DepartureFlightNumber;
     }
 
     public override string ToString() => Value;

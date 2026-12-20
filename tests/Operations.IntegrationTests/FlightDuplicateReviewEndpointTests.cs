@@ -68,7 +68,7 @@ public sealed partial class FlightVisibilityScopeTests
         Flight Seed(string? number, DateTimeOffset arrival, bool adHoc = false, Guid? station = null, Guid? customer = null) =>
             Flight.ScheduleNew(new(customer ?? refs.CustomerId, null, "Customer"), new(station ?? refs.StationId, "TST", "Station"),
                 number is null ? null : new(adHoc ? WellKnownMasterDataIds.AdHocOperationType : refs.OperationTypeId, "Operation"),
-                number is null ? null : FlightNumber.Create(number).Value, ScheduledTime.Create(arrival, arrival.AddHours(1)).Value,
+                number is null ? null : FlightNumber.Create(null, number, null).Value, ScheduledTime.Create(arrival, arrival.AddHours(1)).Value,
                 null, adHoc || number is null ? [] : [new(refs.ServiceId, "Service")], [], Guid.NewGuid(),
                 adHoc ? created.AddSeconds(1) : created, isFlight: number is not null).Value;
 

@@ -109,7 +109,7 @@ public sealed partial class FlightVisibilityScopeTests
 
         Flight Scheduled(string number, Guid id, DateTimeOffset sta) => Flight.ScheduleNew(
             new(refs.CustomerId, null, "Customer"), new(id, code, "Report station"),
-            new(refs.OperationTypeId, "Transit"), FlightNumber.Create(number).Value,
+            new(refs.OperationTypeId, "Transit"), FlightNumber.Create(null, number, null).Value,
             ScheduledTime.Create(sta, sta.AddHours(1)).Value, new(refs.AircraftTypeId, "Airbus", "A320"),
             [new(refs.ServiceId, "Marshalling")], [], Guid.NewGuid(), start.AddDays(-1)).Value;
     }
@@ -181,7 +181,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             var flight = Flight.ScheduleNew(new(Guid.NewGuid(), null, "Customer"),
                 new(station.StationId, station.IataCode, station.Name), new(Guid.NewGuid(), "Transit"),
-                FlightNumber.Create((200 + flights.Count).ToString()).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
+                FlightNumber.Create(null, (200 + flights.Count).ToString(), null).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
                 null, [new(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : Guid.NewGuid(), "Service")],
                 [], actor, now.AddDays(-4), isFlight: isFlight).Value;
             flights.Add(flight);

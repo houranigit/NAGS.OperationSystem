@@ -179,32 +179,14 @@
         }
     </text>;
 
-    private RenderFragment CustomerFlightNumberFields(string flightNumberName) => @<text>
-        <div class="opf-grid-2">
-            <div class="os-operation-field">
-                <label class="os-operation-label">Customer <span class="os-operation-required">*</span></label>
-                <div class="os-operation-input-wrap">
-                    <RadzenIcon Icon="business" class="os-operation-field-icon" />
-                    <RadzenDropDown @bind-Value="model.CustomerId" Disabled="@(FlightId is not null)" Data="@customers" TextProperty="Name" ValueProperty="Id"
-                                    AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                                    class="opf-control os-operation-control-icon" Placeholder="Select customer" />
-                </div>
-            </div>
-            <div class="os-operation-field">
-                <label class="os-operation-label" for="@flightNumberName">Flight number @RequiredFlightField()</label>
-                <div class="os-operation-input-wrap">
-                    <span class="opf-flight-prefix">
-                        <span>@CustomerIataPrefix</span>
-                        @if (ShowCustomerFlightPrefixDivider)
-                        {
-                            <span class="opf-flight-prefix-divider">-</span>
-                        }
-                    </span>
-                    <RadzenTextBox @bind-Value="model.FlightNumber" Name="@flightNumberName" Immediate="true" MaxLength="12" Disabled="@ScheduleReadOnly"
-                                   class="opf-control os-operation-control-icon opf-flight-number-control" inputmode="text" Placeholder="e.g. AB123 or 1234/1234" />
-                </div>
-            </div>
-        </div>
+    private RenderFragment CustomerFlightNumberFields() => @<text>
+        <PortalOperationFormField Label="Customer" Required="true" Icon="business">
+            <RadzenDropDown @bind-Value="model.CustomerId" @bind-Value:after="OnCustomerChanged" Disabled="@(FlightId is not null)"
+                            Data="@customers" TextProperty="Name" ValueProperty="Id" AllowFiltering="true"
+                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control" Placeholder="Select customer" />
+        </PortalOperationFormField>
+        <FlightNumberFields Numbers="@model.Numbers" IsFlight="@model.IsFlight" Disabled="@ScheduleReadOnly"
+                            AllowUnnumberedEdit="@(original is { IsFlight: true, ArrivalFlightNumber: null })" />
     </text>;
 
     private RenderFragment StationOperationFields() => @<text>
@@ -250,7 +232,7 @@
         <div class="os-operation-section-title"><RadzenIcon Icon="flight_takeoff" /><span>Flight details</span></div>
 
         @FlightTypeField()
-        @CustomerFlightNumberFields("flightNumber")
+        @CustomerFlightNumberFields()
         @StationOperationFields()
         @AircraftTypeField()
 
@@ -279,7 +261,7 @@
         <div class="os-operation-section-title"><RadzenIcon Icon="flight_takeoff" /><span>Flight details</span></div>
 
         @FlightTypeField()
-        @CustomerFlightNumberFields("bulkFlightNumber")
+        @CustomerFlightNumberFields()
         @StationOperationFields()
         @AircraftTypeField()
 
@@ -603,7 +585,7 @@
                 var zone = StationTimeZone.FromId(stations.FirstOrDefault(station => station.Id == detail.StationId)?.TimeZoneId ?? detail.StationTimeZoneId);
                 model = new FlightFormModel
                 {
-                    FlightNumber = detail.FlightNumber ?? string.Empty,
+                    Numbers = new(detail.CustomerCode, detail.ArrivalFlightNumber, detail.DepartureFlightNumber),
                     IsFlight = detail.IsFlight,
                     CustomerId = detail.CustomerId,
                     StationId = detail.StationId,
@@ -780,18 +762,7 @@
     private CustomerOption? SelectedCustomer =>
         customers.FirstOrDefault(customer => customer.Id == model.CustomerId);
 
-    private bool HasCustomerIataPrefix =>
-        !string.IsNullOrWhiteSpace(SelectedCustomer?.IataCode);
-
-    private bool ShowCustomerFlightPrefixDivider =>
-        SelectedCustomer is not null;
-
-    private string CustomerIataPrefix =>
-        SelectedCustomer is null
-            ? "-"
-            : HasCustomerIataPrefix
-                ? SelectedCustomer.IataCode!.Trim().ToUpperInvariant()
-                : "N/A";
+    private void OnCustomerChanged() => model.Numbers.CustomerCode = SelectedCustomer?.IataCode?.Trim();
 
     private void TogglePlannedService(ServiceOption service)
     {
@@ -1001,7 +972,9 @@
             model.CustomerId,
             model.StationId,
             model.OperationTypeId,
-            NumberForSave,
+            model.Numbers.CustomerCode,
+            model.Numbers.ArrivalFlightNumber,
+            model.Numbers.DepartureFlightNumber,
             ToUtc(model.ScheduledArrivalUtc),
             ToUtc(model.ScheduledDepartureUtc),
             model.AircraftTypeId,
@@ -1017,7 +990,9 @@
             model.CustomerId,
             model.StationId,
             model.OperationTypeId,
-            NumberForSave,
+            model.Numbers.CustomerCode,
+            model.Numbers.ArrivalFlightNumber,
+            model.Numbers.DepartureFlightNumber,
             model.ScheduledArrivalTimeUtc is { } arrival ? TimeOnly.FromDateTime(arrival) : null,
             model.ScheduledDepartureTimeUtc is { } departure ? TimeOnly.FromDateTime(departure) : null,
             SelectedScheduleDates,
@@ -1033,7 +1008,7 @@
 
     private async Task UpdateAsync(Guid id, string? confirmation)
     {
-        var numberUnchanged = model.IsFlight && string.Equals(original?.FlightNumber, model.FlightNumber, StringComparison.OrdinalIgnoreCase);
+        var changed = FlightNumbersChanged;
         await Operations.UpdateFlightAsync(id, new UpdateScheduledFlightRequestModel(
             model.CustomerId,
             model.StationId,
@@ -1044,13 +1019,15 @@
             model.PlannedServiceIds.ToList(),
             CanAssignStaff ? AssignmentIdsForSave() : null,
             model.IsFlight,
-            numberUnchanged ? null : NumberForSave,
-            confirmation), rowVersion!);
+            changed ? model.Numbers.CustomerCode : null,
+            changed ? model.Numbers.ArrivalFlightNumber : null,
+            changed ? model.Numbers.DepartureFlightNumber : null,
+            confirmation,
+            FlightNumbersChanged: changed), rowVersion!);
     }
 
-    private string? NumberForSave => model.IsFlight || !string.IsNullOrWhiteSpace(model.FlightNumber)
-        ? model.FlightNumber
-        : null;
+    private bool FlightNumbersChanged => original is null || original.IsFlight != model.IsFlight ||
+        !model.Numbers.Matches(original.CustomerCode, original.ArrivalFlightNumber, original.DepartureFlightNumber);
 
     private IReadOnlyList<Guid> AssignmentIdsForSave() =>
         !CanAssignStaff || model.IsFlight && IsPerLandingSelected ? [] : model.AssignedStaffMemberIds.ToList();
@@ -1064,11 +1041,10 @@
 
     private string? ValidateDetails()
     {
-        var customerCode = original is null ? SelectedCustomer?.IataCode : original.CustomerIataCode;
-        if (FlightNumberValidation.Validate(model.FlightNumber, customerCode, model.IsFlight, original?.FlightNumber) is { } numberError)
-            return numberError;
         if (model.CustomerId == Guid.Empty)
             return "Customer is required.";
+        if (FlightNumbersChanged && model.Numbers.Errors(model.IsFlight).FirstOrDefault().Message is { } numberError)
+            return numberError;
         if (model.StationId == Guid.Empty)
             return "Station is required.";
         if (model.IsFlight && (model.OperationTypeId is null || model.OperationTypeId == Guid.Empty))
@@ -1147,7 +1123,7 @@
 
     private sealed class FlightFormModel
     {
-        public string FlightNumber { get; set; } = string.Empty;
+        public FlightNumberInput Numbers { get; set; } = new();
         public Guid CustomerId { get; set; }
         public Guid StationId { get; set; }
         public Guid? OperationTypeId { get; set; }

@@ -19,7 +19,7 @@ public sealed class FlightTests
         var flight = Flight.ScheduleNew(TestData.Customer(), TestData.Station(), TestData.OperationType(), TestData.FlightNo(),
             TestData.Schedule(), TestData.AircraftType(), [service, service], [employee, employee], Guid.NewGuid(), TestData.Now).Value;
 
-        flight.FlightNumber?.Value.ShouldBe("SV1020");
+        flight.FlightNumber?.Value.ShouldBe("SV 1020");
         flight.PlannedServices.ShouldHaveSingleItem().Service.ShouldBe(service);
         flight.AssignedEmployees.ShouldHaveSingleItem().Employee.ShouldBe(employee);
         flight.AircraftType.ShouldNotBeNull();
@@ -42,58 +42,37 @@ public sealed class FlightTests
         var flight = ScheduleFlight(TestData.Service());
         var schedule = ScheduledTime.Create(TestData.Now.AddHours(2), TestData.Now.AddHours(3)).Value;
 
-        flight.ChangeFlightNumber(TestData.FlightNo("SV999"), TestData.Now.AddMinutes(1)).IsSuccess.ShouldBeTrue();
+        flight.ChangeFlightNumber(TestData.FlightNo("999"), TestData.Now.AddMinutes(1)).IsSuccess.ShouldBeTrue();
         flight.UpdatePlanning(schedule, null, flight.PlannedServices.Select(service => service.Service).ToList(), null, TestData.Now.AddMinutes(2)).IsSuccess.ShouldBeTrue();
 
-        flight.FlightNumber?.Value.ShouldBe("SV999");
+        flight.FlightNumber?.Value.ShouldBe("SV 999");
         flight.Schedule.ShouldBe(schedule);
         flight.UpdatedAtUtc.ShouldBe(TestData.Now.AddMinutes(2));
     }
 
     [Theory]
-    [InlineData(null, "123", "Operations.FlightNumber.CustomerPrefixRequired")]
-    [InlineData("XY", "XY123", "Operations.FlightNumber.CustomerPrefixRequired")]
-    [InlineData("5Y", "5Y123/12", "Operations.FlightNumber.InvalidFormat")]
-    public void ScheduleNew_RequiresTheFlightCustomersCode(string? numberCustomerCode, string number, string errorCode)
+    [InlineData(null, "123/004")]
+    [InlineData("5y", "5Y 123/004")]
+    public void ScheduleAndChangeAllowAnIndependentCode(string? code, string expected)
     {
-        var flightNumber = FlightNumber.Create(number, numberCustomerCode).Value;
-        var result = Flight.ScheduleNew(TestData.Customer(), TestData.Station(), TestData.OperationType(), flightNumber,
-            TestData.Schedule(), null, [TestData.Service()], [], Guid.NewGuid(), TestData.Now);
-
-        result.IsFailure.ShouldBeTrue();
-        result.Error.Code.ShouldBe(errorCode);
+        var number = FlightNumber.Create(code, "123", "004").Value;
+        var flight = Flight.ScheduleNew(TestData.Customer(), TestData.Station(), TestData.OperationType(), number,
+            TestData.Schedule(), null, [TestData.Service()], [], Guid.NewGuid(), TestData.Now).Value;
+        flight.FlightNumber?.Value.ShouldBe(expected);
+        flight.ChangeFlightNumber(FlightNumber.Create("xy", "1", null).Value, TestData.Now).IsSuccess.ShouldBeTrue();
+        flight.FlightNumber?.Value.ShouldBe("XY 1");
+        flight.Customer.IataCode.ShouldBe("SV");
     }
 
-    [Theory]
-    [InlineData(" sv ", "sv123", "SV123")]
-    [InlineData("5Y", "5y123/12", "5Y123/12")]
-    [InlineData(null, "123/1", "123/1")]
-    [InlineData("", "123", "123")]
-    [InlineData("  ", "123", "123")]
-    public void ScheduleNew_AcceptsNumbersForItsCustomer(string? iataCode, string number, string expected)
+    [Fact]
+    public void CannotUseDepartureOnlyNonFlightNumberOnAFlight()
     {
-        var result = Flight.ScheduleNew(new CustomerSnapshot(Guid.NewGuid(), iataCode, "Customer"),
-            TestData.Station(), TestData.OperationType(), FlightNumber.Create(number, iataCode).Value,
-            TestData.Schedule(), null, [TestData.Service()], [], Guid.NewGuid(), TestData.Now);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.FlightNumber?.Value.ShouldBe(expected);
-    }
-
-    [Theory]
-    [InlineData(null, "123", "Operations.FlightNumber.CustomerPrefixRequired")]
-    [InlineData("XY", "XY123", "Operations.FlightNumber.CustomerPrefixRequired")]
-    public void ChangeFlightNumber_RejectsAnotherCustomersNumber_WithoutMutation(string? numberCustomerCode, string number, string errorCode)
-    {
+        var number = FlightNumber.Create("XY", null, "123", false).Value;
         var flight = ScheduleFlight(TestData.Service());
-        var newNumber = FlightNumber.Create(number, numberCustomerCode).Value;
-
-        var result = flight.ChangeFlightNumber(newNumber, TestData.Now.AddMinutes(1));
-
-        result.IsFailure.ShouldBeTrue();
-        result.Error.Code.ShouldBe(errorCode);
-        flight.FlightNumber?.Value.ShouldBe("SV1020");
-        flight.UpdatedAtUtc.ShouldBeNull();
+        flight.ChangeFlightNumber(number, TestData.Now).IsFailure.ShouldBeTrue();
+        flight.FlightNumber?.Value.ShouldBe("SV 1020");
+        Flight.ScheduleNew(TestData.Customer(), TestData.Station(), TestData.OperationType(), number,
+            TestData.Schedule(), null, [TestData.Service()], [], Guid.NewGuid(), TestData.Now).IsFailure.ShouldBeTrue();
     }
 
     [Theory]
@@ -103,10 +82,10 @@ public sealed class FlightTests
     public void ChangeFlightNumber_WithoutCustomerIataCode_DoesNotRequirePrefix(string? iataCode)
     {
         var flight = Flight.ScheduleNew(new CustomerSnapshot(Guid.NewGuid(), iataCode, "Customer"),
-            TestData.Station(), TestData.OperationType(), FlightNumber.Create("123").Value,
+            TestData.Station(), TestData.OperationType(), FlightNumber.Create(null, "123", null).Value,
             TestData.Schedule(), null, [TestData.Service()], [], Guid.NewGuid(), TestData.Now).Value;
 
-        var result = flight.ChangeFlightNumber(FlightNumber.Create("456").Value, TestData.Now.AddMinutes(1));
+        var result = flight.ChangeFlightNumber(FlightNumber.Create(null, "456", null).Value, TestData.Now.AddMinutes(1));
 
         result.IsSuccess.ShouldBeTrue();
         flight.FlightNumber?.Value.ShouldBe("456");

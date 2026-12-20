@@ -371,7 +371,7 @@ public sealed class FlightActualServiceBoundsTests
                 new StationSnapshot(inner.StationId, "RUH", "Riyadh"), isAdHoc
                     ? new OperationTypeSnapshot(WellKnownMasterDataIds.AdHocOperationType, "Ad Hoc")
                     : new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
-                FlightNumber.Create("SV100", "SV").Value, ScheduledTime.Create(Now.AddHours(-1), Now.AddHours(1)).Value,
+                FlightNumber.Create("SV", "100", null).Value, ScheduledTime.Create(Now.AddHours(-1), Now.AddHours(1)).Value,
                 null, plans, isAdHoc ? [] : [employee], userId, Now).Value;
             if (existingArrival || work == Work.Rtr)
                 flight.SubmitArrival(employee, ArrivalDetails.Create("REF-ARR", initialArrival,

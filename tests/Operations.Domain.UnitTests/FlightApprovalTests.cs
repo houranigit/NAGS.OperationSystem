@@ -27,7 +27,7 @@ public sealed class FlightApprovalTests
         flight.ApprovedByDisplayName.ShouldBe("Flight reviewer");
         flight.ApprovalSequence.ShouldBe(1);
         flight.ApprovalNumber.ShouldBe("RUH-0001");
-        flight.ChangeFlightNumber(TestData.FlightNo("SV1021"), Now).Error.Code.ShouldBe("Operations.FlightApproval.Locked");
+        flight.ChangeFlightNumber(TestData.FlightNo("1021"), Now).Error.Code.ShouldBe("Operations.FlightApproval.Locked");
         var assignee = TestData.Staff();
         flight.ReplaceAssignedEmployees([assignee], Now).Error.Code.ShouldBe("Operations.FlightApproval.Locked");
         flight.AssignedEmployees.ShouldHaveSingleItem().Employee.ShouldBe(_staff);
@@ -44,7 +44,7 @@ public sealed class FlightApprovalTests
         flight.ApprovalNumber.ShouldBeNull();
         flight.ReplaceAssignedEmployees([assignee], Now.AddMinutes(2)).IsSuccess.ShouldBeTrue();
         flight.AssignedEmployees.ShouldHaveSingleItem().Employee.ShouldBe(assignee);
-        flight.ChangeFlightNumber(TestData.FlightNo("SV1021"), Now.AddMinutes(2)).Error.Code.ShouldBe("Operations.Flight.ScheduleReadOnly");
+        flight.ChangeFlightNumber(TestData.FlightNo("1021"), Now.AddMinutes(2)).Error.Code.ShouldBe("Operations.Flight.ScheduleReadOnly");
         flight.ApprovedByUserId.ShouldBe(reviewer);
 
         flight.Approve(reviewer, "Flight reviewer", Now.AddMinutes(3), 10_000).IsSuccess.ShouldBeTrue();

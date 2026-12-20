@@ -3,6 +3,7 @@ package com.nags.operations.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
@@ -61,7 +62,8 @@ internal fun FlightNumberWithTypeBadge(number: String, isPerLanding: Boolean, is
     Layout(modifier = modifier, content = {
         Text(number, Modifier.onGloballyPositioned {
             onNumberPositioned?.invoke(it.positionInWindow().y, it.size.height)
-        }, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            autoSize = if (number.length > 8 && style.fontSize.value > 11) TextAutoSize.StepBased(11.sp, style.fontSize, 0.5.sp) else null)
         if (isFlight) FlightTypeBadge(isPerLanding, isAdHoc)
         if (showApprovalLock) Icon(Icons.Outlined.Lock, stringResource(R.string.flight_approval_locked),
             Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

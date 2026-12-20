@@ -126,6 +126,11 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.Property<int>("LastReturnToRampSequence")
                         .HasColumnType("int");
 
+                    b.Property<string>("LegacyFlightNumber")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)")
+                        .HasColumnName("FlightNumber");
+
                     b.Property<DateTimeOffset?>("NonFlightWorkOrderSubmittedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -949,11 +954,23 @@ namespace Operations.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("FlightId")
                                 .HasColumnType("uniqueidentifier");
 
-                            b1.Property<string>("Value")
-                                .IsRequired()
+                            b1.Property<string>("ArrivalFlightNumber")
                                 .HasMaxLength(12)
-                                .HasColumnType("nvarchar(12)")
-                                .HasColumnName("FlightNumber");
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(12)")
+                                .HasColumnName("ArrivalFlightNumber");
+
+                            b1.Property<string>("CustomerCode")
+                                .HasMaxLength(4)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(4)")
+                                .HasColumnName("CustomerCode");
+
+                            b1.Property<string>("DepartureFlightNumber")
+                                .HasMaxLength(12)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(12)")
+                                .HasColumnName("DepartureFlightNumber");
 
                             b1.HasKey("FlightId");
 

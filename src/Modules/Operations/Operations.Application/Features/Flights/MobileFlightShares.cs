@@ -63,7 +63,7 @@ public sealed class PublishFlightShareCommandHandler(IOperationsDbContext db, IM
             {
                 ShareId = created.Value.Id,
                 FlightId = flight.Id,
-                FlightNumber = flight.FlightNumber!.Value,
+                FlightNumber = flight.GetDisplayNumber(),
                 StationId = actor.StationId,
                 StaffMemberId = staffId,
                 SharedByUserId = actor.UserId,

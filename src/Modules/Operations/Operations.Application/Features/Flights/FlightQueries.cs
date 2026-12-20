@@ -139,7 +139,9 @@ internal sealed class FlightListRows(ICustomerLogoReader logos, IMasterDataReade
                 flight.CreatedByUserId,
                 flight.CreatedAtUtc,
                 flight.HasBeenEditedByAnotherUser,
-                FlightNumber = flight.FlightNumber!.Value,
+                CustomerCode = flight.FlightNumber == null ? null : flight.FlightNumber.CustomerCode,
+                ArrivalFlightNumber = flight.FlightNumber == null ? null : flight.FlightNumber.ArrivalFlightNumber,
+                DepartureFlightNumber = flight.FlightNumber == null ? null : flight.FlightNumber.DepartureFlightNumber,
                 CustomerIataCode = flight.Customer.IataCode,
                 CustomerName = flight.Customer.Name,
                 flight.Customer.CustomerId,
@@ -205,7 +207,9 @@ internal sealed class FlightListRows(ICustomerLogoReader logos, IMasterDataReade
             return Error.Failure("Flight data could not be loaded. Please try again.", "Operations.Flight.StationDataUnavailable");
 
         return items.Select(item => new FlightListItemDto(
-            item.Id, item.FlightNumber, item.CustomerIataCode, item.CustomerName, item.StationIataCode,
+            item.Id, item.CustomerCode == null && item.ArrivalFlightNumber == null && item.DepartureFlightNumber == null
+                ? null : FlightNumber.Format(item.CustomerCode, item.ArrivalFlightNumber, item.DepartureFlightNumber),
+            item.CustomerIataCode, item.CustomerName, item.StationIataCode,
             item.OperationTypeName, item.ScheduledArrivalUtc, item.ScheduledDepartureUtc, item.IsPerLanding,
             stationTimeZones[item.StationId], item.AircraftTypeModel, item.CustomerId,
             versions.TryGetValue(item.CustomerId, out var version) ? version : CustomerLogoVersions.None,
@@ -223,7 +227,9 @@ internal sealed class FlightListRows(ICustomerLogoReader logos, IMasterDataReade
             ScheduledLocalDate: item.ScheduledLocalDate,
             CreatedByDisplayName: creatorNames?.GetValueOrDefault(item.CreatedByUserId),
             CreatedAtUtc: workOrdersOnly ? null : item.CreatedAtUtc,
-            RowVersion: workOrdersOnly ? null : Convert.ToBase64String(item.RowVersion))).ToList();
+            RowVersion: workOrdersOnly ? null : Convert.ToBase64String(item.RowVersion),
+            CustomerCode: item.CustomerCode, ArrivalFlightNumber: item.ArrivalFlightNumber,
+            DepartureFlightNumber: item.DepartureFlightNumber)).ToList();
     }
 }
 
@@ -369,7 +375,8 @@ internal static class FlightDetails
             GeneralSupports: FlightResources.MapGeneralSupports(flight),
             CanSaveFlightResources: canSaveTasks && flight.CancellationSubmissions.Count == 0,
             NonFlightWorkOrderSubmittedAtUtc: flight.NonFlightWorkOrderSubmittedAtUtc, ScheduledLocalDate: flight.Schedule.LocalDate,
-            CanDelete: canDelete);
+            CanDelete: canDelete, CustomerCode: flight.FlightNumber?.CustomerCode,
+            ArrivalFlightNumber: flight.FlightNumber?.ArrivalFlightNumber, DepartureFlightNumber: flight.FlightNumber?.DepartureFlightNumber);
     }
 }
 
@@ -577,11 +584,13 @@ internal static class FlightListQuery
             query = query.Where(f =>
                 (hasFlightIdTerm && f.Id == flightId) ||
                 (searchWorkOrderNumber && f.ApprovalNumber != null && f.ApprovalNumber.ToLower().Contains(term)) ||
-                (f.FlightNumber != null && f.FlightNumber.Value.ToLower().Contains(term)) ||
                 f.Customer.Name.ToLower().Contains(term) ||
-                (f.FlightNumber != null && f.Customer.IataCode != null &&
-                 ((f.Customer.IataCode.ToLower() + "-" + f.FlightNumber!.Value.ToLower()).Contains(term) ||
-                  (f.Customer.IataCode.ToLower() + f.FlightNumber!.Value.ToLower()).Contains(compactFlightTerm))));
+                (compactFlightTerm != "" && f.FlightNumber != null &&
+                    (((f.FlightNumber.CustomerCode ?? "") + f.FlightNumber.ArrivalFlightNumber +
+                        (f.FlightNumber.DepartureFlightNumber == null ? "" : "/" + f.FlightNumber.DepartureFlightNumber))
+                        .ToLower().Contains(compactFlightTerm) ||
+                    ((f.FlightNumber.CustomerCode ?? "") + f.FlightNumber.DepartureFlightNumber)
+                        .ToLower().Contains(compactFlightTerm))));
         }
 
         return query;
@@ -595,8 +604,12 @@ internal static class FlightListQuery
         return spec.Field switch
         {
             "flightnumber" => spec.Descending
-                ? query.OrderByDescending(f => f.FlightNumber!.Value).ThenByDescending(f => f.Id)
-                : query.OrderBy(f => f.FlightNumber!.Value).ThenBy(f => f.Id),
+                ? query.OrderByDescending(f => f.FlightNumber!.CustomerCode)
+                    .ThenByDescending(f => f.FlightNumber!.ArrivalFlightNumber)
+                    .ThenByDescending(f => f.FlightNumber!.DepartureFlightNumber).ThenByDescending(f => f.Id)
+                : query.OrderBy(f => f.FlightNumber!.CustomerCode)
+                    .ThenBy(f => f.FlightNumber!.ArrivalFlightNumber)
+                    .ThenBy(f => f.FlightNumber!.DepartureFlightNumber).ThenBy(f => f.Id),
             "customername" => spec.Descending
                 ? query.OrderByDescending(f => f.Customer.Name).ThenByDescending(f => f.Id)
                 : query.OrderBy(f => f.Customer.Name).ThenBy(f => f.Id),

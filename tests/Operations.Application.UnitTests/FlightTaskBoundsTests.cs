@@ -70,7 +70,7 @@ public sealed class FlightTaskBoundsTests
     }
 
     private static Flight NewFlight() => Flight.ScheduleNew(new(Guid.NewGuid(), "SV", "Customer"), new(Guid.NewGuid(), "RUH", "Riyadh"),
-        new(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV100", "SV").Value, ScheduledTime.Create(Now.AddHours(2), Now.AddHours(4)).Value,
+        new(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV", "100", null).Value, ScheduledTime.Create(Now.AddHours(2), Now.AddHours(4)).Value,
         null, [new(Guid.NewGuid(), "Planned")], [], Guid.NewGuid(), Now).Value;
     private static StaffMemberSnapshot Staff() => new(Guid.NewGuid(), "Employee", "E1");
     private static SaveFlightTaskRequest Input(StaffMemberSnapshot actor, DateTimeOffset start, DateTimeOffset? end) =>

@@ -22,7 +22,7 @@ public sealed class ImportFlightScheduleCommandHandler(
     IOperationsDbContext db,
     TimeProvider clock,
     IMobileSyncBroadcaster mobileSync) : ICommandHandler<ImportFlightScheduleCommand, FlightScheduleImportResult>,
-    IQueryHandler<PreviewFlightScheduleQuery, FlightScheduleImportResult>,
+    IQueryHandler<PreviewFlightScheduleQuery, FlightSchedulePreviewResult>,
     ICommandHandler<ImportReadyFlightScheduleCommand, FlightScheduleReadyImportResult>
 {
     public async Task<Result<FlightScheduleImportResult>> Handle(
@@ -30,10 +30,15 @@ public sealed class ImportFlightScheduleCommandHandler(
         CancellationToken cancellationToken) =>
         ToImportResult(await ProcessAsync(request, save: true, readyImport: null, cancellationToken));
 
-    public async Task<Result<FlightScheduleImportResult>> Handle(
+    public async Task<Result<FlightSchedulePreviewResult>> Handle(
         PreviewFlightScheduleQuery request,
-        CancellationToken cancellationToken) =>
-        ToImportResult(await ProcessAsync(request.Import, save: false, readyImport: null, cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        var codes = new Dictionary<int, string>();
+        var result = await ProcessAsync(request.Import, save: false, readyImport: null, cancellationToken, codes);
+        return result.IsFailure ? result.Error :
+            new FlightSchedulePreviewResult(result.Value.Issues, result.Value.ArrivalWarningConfirmation, codes);
+    }
 
     public Task<Result<FlightScheduleReadyImportResult>> Handle(
         ImportReadyFlightScheduleCommand request,
@@ -43,7 +48,8 @@ public sealed class ImportFlightScheduleCommandHandler(
         ImportFlightScheduleCommand request,
         bool save,
         ImportReadyFlightScheduleCommand? readyImport,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Dictionary<int, string>? previewCodes = null)
     {
         var catalog = await FlightScheduleImportCatalogHandler.ReadCatalogAsync(user, scope, masterData, cancellationToken);
         if (catalog.IsFailure)
@@ -71,7 +77,7 @@ public sealed class ImportFlightScheduleCommandHandler(
             cancellationToken.ThrowIfCancellationRequested();
             var flightId = attemptFlightIds is not null && attemptFlightIds.TryGetValue(row.RowNumber, out var id) ? id : (Guid?)null;
             var (key, flight) = BuildRow(row, references, parserIssueColumns[row.RowNumber], serviceColumns,
-                issues, user.UserId ?? Guid.Empty, now, flightId);
+                issues, user.UserId ?? Guid.Empty, now, flightId, previewCodes);
             if (key is not null)
                 keysByRow.Add((row.RowNumber, key));
             if (key is not null && flight is not null && (attemptFlightIds is null || flightId.HasValue))
@@ -178,7 +184,8 @@ public sealed class ImportFlightScheduleCommandHandler(
         List<FlightScheduleImportIssue> issues,
         Guid userId,
         DateTimeOffset now,
-        Guid? flightId)
+        Guid? flightId,
+        Dictionary<int, string>? previewCodes)
     {
         var invalidColumns = parserIssueColumns.ToHashSet(StringComparer.Ordinal);
         var station = RequiredOption(row.StationId, references.Stations, Columns.Station);
@@ -194,16 +201,20 @@ public sealed class ImportFlightScheduleCommandHandler(
                 OptionUnavailable(Columns.AircraftType);
         }
 
-        FlightNumber? number = null;
-        if (string.IsNullOrWhiteSpace(row.FlightNumber))
-            Required(Columns.FlightNumber);
-        else if (customer is not null)
+        var customerCode = row.CustomerCode ?? customer?.IataCode;
+        if (previewCodes is not null && customerCode is { Length: <= 4 } && !invalidColumns.Contains(Columns.CustomerCode))
+            previewCodes[row.RowNumber] = customerCode.ToUpperInvariant();
+
+        var parsedNumber = FlightNumber.Create(customerCode, row.ArrivalFlightNumber, row.DepartureFlightNumber);
+        if (parsedNumber.IsFailure)
         {
-            var parsedNumber = FlightNumber.Create(row.FlightNumber, customer.IataCode);
-            if (parsedNumber.IsSuccess)
-                number = parsedNumber.Value;
-            else
-                AddIssue(Columns.FlightNumber, parsedNumber.Error.Code, parsedNumber.Error.Description);
+            var column = parsedNumber.Error.Code switch
+            {
+                "Operations.CustomerCode.InvalidFormat" => Columns.CustomerCode,
+                "Operations.DepartureFlightNumber.InvalidFormat" => Columns.DepartureFlightNumber,
+                _ => Columns.ArrivalFlightNumber
+            };
+            AddIssue(column, parsedNumber.Error.Code, parsedNumber.Error.Description);
         }
 
         TimeZoneInfo? timeZone = null;
@@ -245,7 +256,7 @@ public sealed class ImportFlightScheduleCommandHandler(
                 AddIssue(Columns.ScheduledServices, serviceCheck.Error.Code, serviceCheck.Error.Description);
         }
 
-        if (station is null || customer is null || number is null || schedule is null)
+        if (station is null || customer is null || parsedNumber.IsFailure || schedule is null)
             return (null, null);
 
         var key = new FlightScheduleImportKey(station.Id, customer.Id, arrivalUtc!.Value);
@@ -254,11 +265,11 @@ public sealed class ImportFlightScheduleCommandHandler(
 
         var flight = Flight.ScheduleNew(new CustomerSnapshot(customer.Id, customer.IataCode, customer.Name),
             new StationSnapshot(station.Id, station.IataCode, station.Name), new OperationTypeSnapshot(operationType.Id, operationType.Name),
-            number, schedule, aircraftType, services, assignedEmployees: [], createdByUserId: userId, now: now, id: flightId);
+            parsedNumber.Value, schedule, aircraftType, services, assignedEmployees: [], createdByUserId: userId, now: now, id: flightId);
         if (flight.IsSuccess)
             return (key, flight.Value);
 
-        AddIssue(Columns.FlightNumber, flight.Error.Code, flight.Error.Description);
+        AddIssue(Columns.ArrivalFlightNumber, flight.Error.Code, flight.Error.Description);
         return (key, null);
 
         DateTimeOffset? ScheduledInstant(DateOnly? date, TimeOnly? time, string dateColumn, string timeColumn)

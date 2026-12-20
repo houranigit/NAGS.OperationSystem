@@ -32,7 +32,7 @@ public sealed partial class FlightVisibilityScopeTests
                 new CustomerSnapshot(customerId, null, "Calendar customer"),
                 new StationSnapshot(stationId, "TST", "Calendar station"),
                 new OperationTypeSnapshot(refs.OperationTypeId, "Transit"),
-                FlightNumber.Create(number).Value, ScheduledTime.Create(arrival, arrival.AddHours(2)).Value, null,
+                FlightNumber.Create(null, number, null).Value, ScheduledTime.Create(arrival, arrival.AddHours(2)).Value, null,
                 [new ServiceSnapshot(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId, "Service")],
                 assigned ? [new StaffMemberSnapshot(regular.StaffId, "Assigned reader", "CAL1")] : [],
                 actor, now).Value;

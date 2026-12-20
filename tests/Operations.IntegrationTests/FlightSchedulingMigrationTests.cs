@@ -127,7 +127,12 @@ public sealed class FlightSchedulingMigrationTests : IAsyncLifetime
             .SingleAsync();
         flight.Id.ShouldBe(flightId);
         flight.IsFlight.ShouldBeTrue();
-        flight.FlightNumber.ShouldNotBeNull().Value.ShouldBe("BASE100");
+        flight.FlightNumber.ShouldBeNull();
+        (await ScalarIntAsync(db, """
+            SELECT COUNT(*) FROM [operations].[flights]
+            WHERE [FlightNumber] = N'BASE100' AND [CustomerCode] IS NULL
+                AND [ArrivalFlightNumber] IS NULL AND [DepartureFlightNumber] IS NULL
+            """)).ShouldBe(1);
         flight.Customer.CustomerId.ShouldBe(customerId);
         flight.Customer.Name.ShouldBe("Baseline Airline");
         flight.Station.StationId.ShouldBe(stationId);

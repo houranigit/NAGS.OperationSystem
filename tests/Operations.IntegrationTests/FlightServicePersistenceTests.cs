@@ -52,7 +52,7 @@ public sealed class FlightServicePersistenceTests(FlightServicePersistenceTests.
         operational.Customer.ShouldBe(operationalFlight.Customer);
         operational.Station.ShouldBe(operationalFlight.Station);
         operational.OperationType.ShouldBe(operationalFlight.OperationType);
-        operational.FlightNumber.ShouldBe(operationalFlight.FlightNumber);
+        operational.FlightNumber.ShouldBeNull();
         operational.Schedule.ShouldBe(operationalFlight.Schedule);
         operational.AircraftType.ShouldBe(operationalFlight.AircraftType);
         operational.CreatedByUserId.ShouldBe(operationalFlight.CreatedByUserId);
@@ -645,7 +645,7 @@ public sealed class FlightServicePersistenceTests(FlightServicePersistenceTests.
             new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"),
             new StationSnapshot(Guid.NewGuid(), "RUH", "Riyadh"),
             new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
-            FlightNumber.Create("SV1020", "SV").Value,
+            FlightNumber.Create("SV", "1020", null).Value,
             ScheduledTime.Create(Now, Now.AddHours(1)).Value,
             new AircraftTypeSnapshot(Guid.NewGuid(), "Airbus", "A320"),
             [new ServiceSnapshot(Guid.NewGuid(), "Marshalling")],

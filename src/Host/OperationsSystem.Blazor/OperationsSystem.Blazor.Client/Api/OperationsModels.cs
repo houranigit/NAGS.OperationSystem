@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OperationsSystem.Blazor.Client.Localization;
 
 namespace OperationsSystem.Blazor.Client.Api;
 
@@ -114,12 +115,16 @@ public sealed record FlightListItem(
     DateOnly? ScheduledLocalDate = null,
     string? CreatedByDisplayName = null,
     DateTimeOffset? CreatedAtUtc = null,
-    string? RowVersion = null)
+    string? RowVersion = null,
+    string? CustomerCode = null,
+    string? ArrivalFlightNumber = null,
+    string? DepartureFlightNumber = null)
 {
     internal const string AutoClosedStatus = "AutoClosed";
 
     internal bool IsApprovalLocked => FlightApprovalStatuses.IsLocked(ApprovalStatus);
     internal bool IsAutoClosed => Status == AutoClosedStatus;
+    internal string DisplayName => FlightNumber ?? (IsFlight ? UiStrings.Flights.Flight : UiStrings.Flights.NonFlight);
 }
 
 public sealed record CalendarFlight(
@@ -181,11 +186,14 @@ public sealed record FlightDetail(
     bool CanEditSchedule = false,
     string ApprovalStatus = FlightApprovalStatuses.NotApproved,
     bool IsFlight = true,
-    DateOnly? ScheduledLocalDate = null);
+    DateOnly? ScheduledLocalDate = null,
+    string? CustomerCode = null,
+    string? ArrivalFlightNumber = null,
+    string? DepartureFlightNumber = null);
 
 internal sealed record AdHocFlightCreationContext(string StationIata, string StationName, string StationTimeZoneId, bool CanCreate);
 
-internal sealed record AdHocFlightDetails(Guid CustomerId, string? FlightNumber,
+internal sealed record AdHocFlightDetails(Guid CustomerId, string? CustomerCode, string? ArrivalFlightNumber, string? DepartureFlightNumber,
     DateTimeOffset? ScheduledArrivalUtc, DateTimeOffset? ScheduledDepartureUtc, bool IsFlight = true,
     string? ArrivalWarningConfirmation = null);
 
@@ -195,7 +203,9 @@ public sealed record ScheduleFlightRequestModel(
     Guid CustomerId,
     Guid StationId,
     Guid? OperationTypeId,
-    string? FlightNumber,
+    string? CustomerCode,
+    string? ArrivalFlightNumber,
+    string? DepartureFlightNumber,
     DateTimeOffset? ScheduledArrivalUtc,
     DateTimeOffset? ScheduledDepartureUtc,
     Guid? AircraftTypeId,
@@ -208,7 +218,9 @@ public sealed record ScheduleFlightsRequestModel(
     Guid CustomerId,
     Guid StationId,
     Guid? OperationTypeId,
-    string? FlightNumber,
+    string? CustomerCode,
+    string? ArrivalFlightNumber,
+    string? DepartureFlightNumber,
     TimeOnly? ScheduledArrivalTimeUtc,
     TimeOnly? ScheduledDepartureTimeUtc,
     IReadOnlyList<DateOnly> SelectedDates,
@@ -269,7 +281,8 @@ internal sealed record FlightScheduleReadyImportResult(
     string? ArrivalWarningConfirmation = null);
 
 internal sealed record FlightSchedulePreviewRow(
-    int Row, string Station, string Customer, string FlightNumber, string OperationType, string AircraftType,
+    int Row, string Station, string Customer, string CustomerCode, string ArrivalFlightNumber, string DepartureFlightNumber,
+    string OperationType, string AircraftType,
     string ArrivalDate, string ArrivalTime, string DepartureDate, string DepartureTime, IReadOnlyList<string> Services,
     IReadOnlyList<FlightScheduleImportIssue> Issues)
 {
@@ -286,9 +299,12 @@ public sealed record UpdateScheduledFlightRequestModel(
     IReadOnlyList<Guid> PlannedServiceIds,
     IReadOnlyList<Guid>? AssignedStaffMemberIds = null,
     bool IsFlight = true,
-    string? FlightNumber = null,
-    string? ArrivalWarningConfirmation = null);
+    string? CustomerCode = null,
+    string? ArrivalFlightNumber = null,
+    string? DepartureFlightNumber = null,
+    string? ArrivalWarningConfirmation = null,
+    bool FlightNumbersChanged = false);
 
-public sealed record ChangeFlightNumberRequestModel(string FlightNumber);
+public sealed record ChangeFlightNumberRequestModel(string? CustomerCode, string? ArrivalFlightNumber, string? DepartureFlightNumber);
 
 public sealed record AssignFlightEmployeesRequestModel(IReadOnlyList<Guid> StaffMemberIds);

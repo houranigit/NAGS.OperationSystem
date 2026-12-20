@@ -56,9 +56,9 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
         var adHoc = Flight.CreateAdHoc(new(flight.Customer.CustomerId, flight.Customer.IataCode, flight.Customer.Name),
             new(flight.Station.StationId, flight.Station.IataCode, flight.Station.Name),
             new(MasterData.Contracts.Seeding.WellKnownMasterDataIds.AdHocOperationType, "AdHoc"),
-            FlightNumber.CreateAdHoc("FERRY").Value, ScheduledTime.Create(flight.Schedule.Sta, flight.Schedule.Std).Value,
+            FlightNumber.Create(null, "001", null).Value, ScheduledTime.Create(flight.Schedule.Sta, flight.Schedule.Std).Value,
             adHocCreator, Now.AddHours(-1), Guid.NewGuid(), new string('A', 64)).Value;
-        adHoc.UpdateAdHocDetails(adHoc.Customer, FlightNumber.CreateAdHoc("LATER").Value, adHoc.Schedule, adHocCreator, Now.AddHours(1)).IsSuccess.ShouldBeTrue();
+        adHoc.UpdateAdHocDetails(adHoc.Customer, FlightNumber.Create(null, "002", null).Value, adHoc.Schedule, adHocCreator, Now.AddHours(1)).IsSuccess.ShouldBeTrue();
         var planningOnly = FlightFor(planningCreator);
         foreach (var item in new[] { flight, canceled, adHoc, planningOnly })
             await PreRtrMigrationSeed.InsertFlightOwnerAsync(db, item, includesReturnToRampSequence: true);
@@ -110,7 +110,7 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
         await FlightActivityRecorder.TouchAsync(first, firstFlight, actor, Now.AddMinutes(2), CancellationToken.None);
         await FlightActivityRecorder.TouchAsync(loser, losingFlight, actor, Now.AddMinutes(1), CancellationToken.None);
         await first.SaveChangesAsync();
-        losingFlight.ChangeFlightNumber(FlightNumber.Create("999", "SV").Value, Now.AddMinutes(1)).IsSuccess.ShouldBeTrue();
+        losingFlight.ChangeFlightNumber(FlightNumber.Create("SV", "999", null).Value, Now.AddMinutes(1)).IsSuccess.ShouldBeTrue();
         loser.OutboxMessages.Add(OutboxMessage.Create(Assignment(losingFlight, actor.StaffMemberId)));
 
         var rejected = synchronous ? Should.Throw<DbUpdateConcurrencyException>(() => loser.SaveChanges()) :
@@ -138,17 +138,17 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
         await FlightActivityRecorder.TouchAsync(stale, losing, actor, Now.AddMinutes(1), CancellationToken.None);
         await using (var winner = fixture.CreateContext(database))
         {
-            var current = await winner.Flights.SingleAsync(); current.ChangeFlightNumber(FlightNumber.Create("222", "SV").Value, Now).IsSuccess.ShouldBeTrue();
+            var current = await winner.Flights.SingleAsync(); current.ChangeFlightNumber(FlightNumber.Create("SV", "222", null).Value, Now).IsSuccess.ShouldBeTrue();
             await winner.SaveChangesAsync();
         }
-        losing.ChangeFlightNumber(FlightNumber.Create("333", "SV").Value, Now).IsSuccess.ShouldBeTrue();
+        losing.ChangeFlightNumber(FlightNumber.Create("SV", "333", null).Value, Now).IsSuccess.ShouldBeTrue();
         stale.OutboxMessages.Add(OutboxMessage.Create(Assignment(losing, actor.StaffMemberId)));
         if (synchronous) Should.Throw<DbUpdateConcurrencyException>(() => stale.SaveChanges());
         else await Should.ThrowAsync<DbUpdateConcurrencyException>(() => stale.SaveChangesAsync());
         await using var verification = fixture.CreateContext(database);
         (await verification.FlightUserActivities.AsNoTracking().SingleAsync()).LastInteractionAtUtc.ShouldBe(Now);
         (await verification.OutboxMessages.CountAsync()).ShouldBe(0);
-        (await verification.Flights.AsNoTracking().SingleAsync()).FlightNumber.ShouldNotBeNull().Value.ShouldBe("SV222");
+        (await verification.Flights.AsNoTracking().SingleAsync()).FlightNumber.ShouldNotBeNull().Value.ShouldBe("SV 222");
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
 
     private static Flight FlightFor(Guid creator, IReadOnlyList<StaffMemberSnapshot>? assigned = null, Guid? id = null) =>
         Flight.ScheduleNew(new(Guid.NewGuid(), "SV", "Customer"), new(Guid.NewGuid(), "RUH", "Station"), new(Guid.NewGuid(), "Transit"),
-            FlightNumber.Create("100", "SV").Value, ScheduledTime.Create(Now.AddHours(-10), Now.AddHours(1)).Value,
+            FlightNumber.Create("SV", "100", null).Value, ScheduledTime.Create(Now.AddHours(-10), Now.AddHours(1)).Value,
             null, [new(Guid.NewGuid(), "Service")], assigned ?? [], creator, Now.AddHours(-11), id).Value;
     private static StaffMemberSnapshot Employee() => new(Guid.NewGuid(), "Employee", "E1");
     private static FlightEmployeeAssigned Assignment(Flight flight, Guid staffId) => new()

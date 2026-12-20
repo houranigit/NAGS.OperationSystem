@@ -105,7 +105,7 @@ public sealed class FlightReturnToRampPersistenceTests(FlightReturnToRampPersist
         reloaded.UpdatedAtUtc.ShouldBe(flight.UpdatedAtUtc);
         reloaded.Customer.ShouldBe(flight.Customer);
         reloaded.Station.ShouldBe(flight.Station);
-        reloaded.FlightNumber.ShouldBe(flight.FlightNumber);
+        reloaded.FlightNumber.ShouldBeNull();
         reloaded.Schedule.ShouldBe(flight.Schedule);
         reloaded.AircraftType.ShouldBe(flight.AircraftType);
         reloaded.PlannedServices.ShouldHaveSingleItem().Id.ShouldBe(flight.PlannedServices.Single().Id);
@@ -928,7 +928,7 @@ public sealed class FlightReturnToRampPersistenceTests(FlightReturnToRampPersist
 
     private static Flight ScheduleFlight(StationSnapshot? station = null, Guid? id = null) => Flight.ScheduleNew(
         new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"), station ?? new StationSnapshot(Guid.NewGuid(), "RUH", "Riyadh"),
-        new OperationTypeSnapshot(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV1020", "SV").Value,
+        new OperationTypeSnapshot(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV", "1020", null).Value,
         ScheduledTime.Create(Now.AddHours(-1), Now).Value, new AircraftTypeSnapshot(Guid.NewGuid(), "Airbus", "A320"),
         [new ServiceSnapshot(Guid.NewGuid(), "Marshalling")], [Employee()], Guid.NewGuid(), Now.AddHours(-2), id).Value;
 

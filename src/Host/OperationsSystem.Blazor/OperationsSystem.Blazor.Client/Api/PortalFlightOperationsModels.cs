@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using OperationsSystem.Blazor.Client.Localization;
 
 namespace OperationsSystem.Blazor.Client.Api;
 
@@ -24,11 +25,12 @@ public sealed record PortalFlightOperations(
     string? WorkOrderNumber = null, bool IsAutoClosed = false, bool CanEditFlightDetails = false, string? StationName = null,
     bool IsFlight = true, bool CanSaveFlightResources = false,
     IReadOnlyList<PortalFlightResource>? Tools = null, IReadOnlyList<PortalFlightResource>? Materials = null,
-    IReadOnlyList<PortalFlightResource>? GeneralSupports = null, DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc = null)
+    IReadOnlyList<PortalFlightResource>? GeneralSupports = null, DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc = null,
+    string? CustomerCode = null, string? ArrivalFlightNumber = null, string? DepartureFlightNumber = null)
 {
     internal bool IsApprovalLocked => FlightApprovalStatuses.IsLocked(ApprovalStatus);
 
-    internal string DisplayName => FlightNumber ?? "Non-flight";
+    internal string DisplayName => FlightNumber ?? (IsFlight ? UiStrings.Flights.Flight : UiStrings.Flights.NonFlight);
 
     internal bool HasFlightResources => Tools?.Count > 0 || Materials?.Count > 0 || GeneralSupports?.Count > 0;
 

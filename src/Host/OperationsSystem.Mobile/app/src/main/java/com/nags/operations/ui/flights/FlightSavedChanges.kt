@@ -3,7 +3,9 @@ package com.nags.operations.ui.flights
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nags.operations.R
 import com.nags.operations.data.FlightDetail
 import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.FlightResourceCollections
@@ -15,6 +17,8 @@ import com.nags.operations.data.cancellationAtUtcForCard
 import com.nags.operations.data.db.entities.FlightArrivalPendingEntity
 import com.nags.operations.data.db.entities.FlightCancellationPendingEntity
 import com.nags.operations.data.db.entities.FlightDeparturePendingEntity
+import com.nags.operations.data.hasCreationConflict
+import com.nags.operations.data.requiresNumberReview
 import com.nags.operations.data.taskCalculationType
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.Json
@@ -73,7 +77,9 @@ internal fun rememberSavedChanges(viewModel: FlightsViewModel): Map<String, Save
     val returns by (viewModel.returnsToRamp?.changes ?: flowOf(emptyList())).collectAsStateWithLifecycle(emptyList())
     val adHoc by (viewModel.adHocRepository?.pending ?: flowOf(emptyList())).collectAsStateWithLifecycle(emptyList())
     val resources by viewModel.pendingFlightResources.collectAsStateWithLifecycle(emptyList())
-    return remember(arrivals, departures, cancellations, services, tasks, returns, adHoc, resources) {
+    val reviewNumbers = stringResource(R.string.adhoc_review_numbers_hint)
+    val creationConflict = stringResource(R.string.adhoc_creation_conflict_hint)
+    return remember(arrivals, departures, cancellations, services, tasks, returns, adHoc, resources, reviewNumbers, creationConflict) {
         val selected = mutableMapOf<String, SavedChange>()
         fun select(id: String, raw: String, target: String, error: String?, revert: Boolean = false) {
             val status = when {
@@ -93,7 +99,13 @@ internal fun rememberSavedChanges(viewModel: FlightsViewModel): Map<String, Save
             .sortedBy { it.second?.sequence ?: Int.MAX_VALUE }
         occurrences.forEach { (row, _) -> select(row.flightId, row.status, "returns-to-ramp:" + row.occurrenceId, row.error) }
         cancellations.forEach { select(it.flightId, it.status, "cancellation", it.error, it.operation == "revert") }
-        adHoc.forEach { select(it.flightId, it.status, "adhoc", it.error) }
+        adHoc.forEach { row ->
+            select(row.flightId, row.status, "adhoc", when {
+                row.hasCreationConflict -> creationConflict
+                row.requiresNumberReview -> reviewNumbers
+                else -> row.error
+            })
+        }
         resources.forEach { select(it.flightId, it.status, "resources", it.error) }
         val arrivalsById = arrivals.associateBy { it.flightId }
         val departuresById = departures.associateBy { it.flightId }

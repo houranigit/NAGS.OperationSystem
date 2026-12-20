@@ -32,9 +32,19 @@ public sealed class GetMobileFlightSearchQueryHandler(IOperationsDbContext db, I
         if (request.UnassignedIndex)
             query = query.Where(flight => !flight.AssignedEmployees.Any(item => item.Employee.StaffMemberId == actor.StaffMemberId));
         else if (number.Length > 0)
-            query = request.Browse
-                ? query.Where(flight => flight.FlightNumber!.Value.ToUpper().Contains(number))
-                : query.Where(flight => flight.FlightNumber!.Value.Trim().ToUpper() == number);
+        {
+            var term = FlightListQuery.CompactFlightSearchTerm(number);
+            query = query.Where(f => f.FlightNumber != null && term != "" && (request.Browse
+                ? ((f.FlightNumber.CustomerCode ?? "") + f.FlightNumber.ArrivalFlightNumber +
+                    (f.FlightNumber.DepartureFlightNumber == null ? "" : "/" + f.FlightNumber.DepartureFlightNumber)).Contains(term) ||
+                  ((f.FlightNumber.CustomerCode ?? "") + f.FlightNumber.DepartureFlightNumber).Contains(term)
+                : f.FlightNumber.ArrivalFlightNumber == term || f.FlightNumber.DepartureFlightNumber == term ||
+                  f.FlightNumber.CustomerCode + f.FlightNumber.ArrivalFlightNumber == term ||
+                  (f.FlightNumber.DepartureFlightNumber != null &&
+                    (f.FlightNumber.CustomerCode + f.FlightNumber.DepartureFlightNumber == term ||
+                     f.FlightNumber.ArrivalFlightNumber + "/" + f.FlightNumber.DepartureFlightNumber == term ||
+                     f.FlightNumber.CustomerCode + f.FlightNumber.ArrivalFlightNumber + "/" + f.FlightNumber.DepartureFlightNumber == term))));
+        }
         var total = await query.LongCountAsync(ct);
         List<MobileFlightListItemDto> items = [];
         if (!paging.IsOutOfRange(total))

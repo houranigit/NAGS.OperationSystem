@@ -818,6 +818,17 @@
   <data name="Flights.WorkOrdersPage" xml:space="preserve"><value>Work Orders</value></data>
   <data name="Flights.SearchFlights" xml:space="preserve"><value>Search flights</value></data>
   <data name="Flights.SearchWorkOrders" xml:space="preserve"><value>Search work orders</value></data>
+  <data name="Flights.Flight" xml:space="preserve"><value>Flight</value></data>
+  <data name="Flights.CustomerCode" xml:space="preserve"><value>Customer code</value></data>
+  <data name="Flights.ArrivalFlightNumber" xml:space="preserve"><value>Arrival flight number</value></data>
+  <data name="Flights.DepartureFlightNumber" xml:space="preserve"><value>Departure flight number</value></data>
+  <data name="Flights.Code" xml:space="preserve"><value>Code</value></data>
+  <data name="Flights.Arrival" xml:space="preserve"><value>Arrival</value></data>
+  <data name="Flights.Departure" xml:space="preserve"><value>Departure</value></data>
+  <data name="Flights.InvalidCustomerCode" xml:space="preserve"><value>Use up to 4 letters or digits for the customer code.</value></data>
+  <data name="Flights.ArrivalNumberRequired" xml:space="preserve"><value>Arrival flight number is required.</value></data>
+  <data name="Flights.InvalidArrivalNumber" xml:space="preserve"><value>Use 1–4 digits for the arrival flight number.</value></data>
+  <data name="Flights.InvalidDepartureNumber" xml:space="preserve"><value>Use 1–4 digits for the departure flight number.</value></data>
   <data name="Flights.NonFlight" xml:space="preserve"><value>Non-flight</value></data>
   <data name="Flights.StationLocalTime" xml:space="preserve"><value>Station local time</value></data>
   <data name="Flights.CreateWorkOrder" xml:space="preserve"><value>Create Work Order</value></data>
@@ -924,7 +935,7 @@
   <data name="FlightScheduleImport.MenuLabel" xml:space="preserve"><value>More scheduling options</value></data>
   <data name="FlightScheduleImport.Description" xml:space="preserve"><value>Schedule flights for multiple customers and stations in one Excel workbook.</value></data>
   <data name="FlightScheduleImport.TemplateHeading" xml:space="preserve"><value>Prepare the workbook</value></data>
-  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>Use the system template and enter station-local times in 24-hour format. Choose one service per Scheduled Services column. Copy the column to the right for each additional service.</value></data>
+  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>Use the latest template. Enter the customer code separately from the flight numbers. Use 1–4 digits for arrival and, if known, departure. Enter station-local times in 24-hour format. Choose one service per Scheduled Services column. Copy the column to the right for each additional service.</value></data>
   <data name="FlightScheduleImport.DownloadTemplate" xml:space="preserve"><value>Download template</value></data>
   <data name="FlightScheduleImport.Downloading" xml:space="preserve"><value>Downloading…</value></data>
   <data name="FlightScheduleImport.DownloadFailed" xml:space="preserve"><value>The template could not be downloaded. Try again.</value></data>

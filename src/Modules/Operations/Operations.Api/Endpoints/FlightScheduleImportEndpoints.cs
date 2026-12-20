@@ -152,38 +152,44 @@ internal static class FlightScheduleImportEndpoints
             return DownloadFailedRows(workbook, stream, failedSelection.Rows.ToHashSet(), cancellationToken);
         }
 
-        var result = action == UploadAction.Import
-            ? await sender.Send(command, cancellationToken)
-            : await sender.Send(new PreviewFlightScheduleQuery(command), cancellationToken);
+        if (action == UploadAction.Import)
+        {
+            var imported = await sender.Send(command, cancellationToken);
+            if (imported.IsFailure)
+                return ApiResults.Problem(imported.Error);
+
+            return imported.Value.Issues.Count == 0
+                ? Results.Ok(imported.Value)
+                : Results.UnprocessableEntity(imported.Value);
+        }
+
+        var result = await sender.Send(new PreviewFlightScheduleQuery(command), cancellationToken);
         if (result.IsFailure)
             return ApiResults.Problem(result.Error);
 
         if (action == UploadAction.Preview)
         {
             var issues = result.Value.Issues.ToLookup(issue => issue.Row);
-            var rows = read.Value.PreviewRows.Select(row => row with { Issues = issues[row.Row].ToArray() }).ToArray();
+            var rows = read.Value.PreviewRows.Select(row => row with
+            {
+                CustomerCode = result.Value.CustomerCodes.GetValueOrDefault(row.Row, row.CustomerCode),
+                Issues = issues[row.Row].ToArray()
+            }).ToArray();
             var readyRows = rows.Where(row => row.Issues.All(issue => issue.Code == FlightArrivalWarning.Code))
                 .Select(row => row.Row).ToArray();
             var readyToken = readyRows.Length > 0 ? tokens.IssueReady(userId, stream, readyRows) : null;
             return Results.Ok(new { Rows = rows, ReadyToken = readyToken, result.Value.ArrivalWarningConfirmation });
         }
 
-        if (action == UploadAction.FailedRows)
+        var failedRowNumbers = result.Value.Issues.Where(issue => issue.Code != FlightArrivalWarning.Code)
+            .Select(issue => issue.Row).ToHashSet();
+        if (failedRowNumbers.Count == 0)
         {
-            var failedRows = result.Value.Issues.Where(issue => issue.Code != FlightArrivalWarning.Code)
-                .Select(issue => issue.Row).ToHashSet();
-            if (failedRows.Count == 0)
-            {
-                return ApiResults.Problem(Error.Validation("This workbook has no failed rows to download.",
-                    "Operations.FlightScheduleImport.NoFailedRows"));
-            }
-
-            return DownloadFailedRows(workbook, stream, failedRows, cancellationToken);
+            return ApiResults.Problem(Error.Validation("This workbook has no failed rows to download.",
+                "Operations.FlightScheduleImport.NoFailedRows"));
         }
 
-        return result.Value.Issues.Count == 0
-            ? Results.Ok(result.Value)
-            : Results.UnprocessableEntity(result.Value);
+        return DownloadFailedRows(workbook, stream, failedRowNumbers, cancellationToken);
     }
 
     private static string? ReadToken(IFormCollection form, string field) =>

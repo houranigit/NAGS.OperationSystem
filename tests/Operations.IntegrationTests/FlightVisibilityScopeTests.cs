@@ -225,7 +225,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         Flight CreateFlight(string number, Guid stationId) => Flight.ScheduleNew(
             new CustomerSnapshot(refs.CustomerId, null, "Report flags customer"),
             new StationSnapshot(stationId, "TST", "Report flags station"),
-            new OperationTypeSnapshot(refs.OperationTypeId, "Transit"), FlightNumber.Create(number).Value,
+            new OperationTypeSnapshot(refs.OperationTypeId, "Transit"), FlightNumber.Create(null, number, null).Value,
             ScheduledTime.Create(now.AddHours(1), now.AddHours(2)).Value,
             new AircraftTypeSnapshot(Guid.NewGuid(), "Airbus", plannedAircraftModel),
             [new ServiceSnapshot(refs.ServiceId, "Service")],
@@ -313,7 +313,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
         {
             var flight = Flight.ScheduleNew(new(refs.CustomerId, null, "Flight type customer"),
                 new(refs.StationId, "TST", "Station"), new(refs.OperationTypeId, "Transit"),
-                FlightNumber.Create(number).Value, ScheduledTime.Create(now.AddHours(-1), now).Value, null,
+                FlightNumber.Create(null, number, null).Value, ScheduledTime.Create(now.AddHours(-1), now).Value, null,
                 [perLanding ? new(WellKnownMasterDataIds.AircraftPerLandingService, "Aircraft Per Landing") : service],
                 [], userId, now).Value;
             flight.SubmitArrival(employee, ArrivalDetails.Create(null, now.AddMinutes(-50),
@@ -394,7 +394,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             var sta = now.AddMinutes(minutesUntilSta);
             var flight = Flight.ScheduleNew(new(refs.CustomerId, null, "Flight status customer"),
                 new(refs.StationId, "TST", "Station"), new(refs.OperationTypeId, "Transit"),
-                FlightNumber.Create(number).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
+                FlightNumber.Create(null, number, null).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
                 null, [new(refs.ServiceId, "Service")], [], userId, now).Value;
             if (status is "OnGround" or "Departed" or "ReturnedToRamp" or "Conflict")
                 flight.SubmitArrival(employee, ArrivalDetails.Create(null, actualArrival,
@@ -579,7 +579,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             Flight.ScheduleNew(new CustomerSnapshot(refs.CustomerId, null, "Mobile customer"),
                 new StationSnapshot(stationId ?? refs.StationId, "TST", "Mobile station"),
                 new OperationTypeSnapshot(adHoc ? WellKnownMasterDataIds.AdHocOperationType : refs.OperationTypeId,
-                    adHoc ? "Ad Hoc" : "Transit"), FlightNumber.Create(number).Value,
+                    adHoc ? "Ad Hoc" : "Transit"), FlightNumber.Create(null, number, null).Value,
                 ScheduledTime.Create(now.AddHours(arrivalHours), now.AddHours(departureHours)).Value,
                 null, [new ServiceSnapshot(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId, "Service")],
                 !perLanding && !adHoc ? [new StaffMemberSnapshot(staff.StaffId, "Staff", "E1")] : [],
@@ -1158,7 +1158,7 @@ public sealed partial class FlightVisibilityScopeTests(OperationsApiFactory fact
             customerId = refs.CustomerId,
             stationId,
             operationTypeId = refs.OperationTypeId,
-            flightNumber,
+            arrivalFlightNumber = flightNumber,
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours + 2),
             aircraftTypeId = refs.AircraftTypeId,

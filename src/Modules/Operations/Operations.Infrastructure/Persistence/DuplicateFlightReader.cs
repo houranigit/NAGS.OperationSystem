@@ -22,11 +22,11 @@ internal sealed class DuplicateFlightReader(OperationsDbContext db) : IDuplicate
             WITH Arrivals AS (
                 SELECT Id, RowVersion, StationId, CustomerId, ScheduledArrivalUtc AS Sta, CreatedAtUtc,
                     CASE WHEN {filter.Term} IS NULL OR Id = {filter.FlightId}
-                        OR CHARINDEX({filter.Term}, LOWER(FlightNumber)) > 0
                         OR CHARINDEX({filter.Term}, LOWER(CustomerName)) > 0
                         OR CHARINDEX({filter.Term}, LOWER(StationIataCode)) > 0
-                        OR CHARINDEX({filter.Term}, LOWER(CustomerIataCode + N'-' + FlightNumber)) > 0
-                        OR CHARINDEX(NULLIF({filter.CompactTerm}, N''), LOWER(CustomerIataCode + FlightNumber)) > 0
+                        OR CHARINDEX(NULLIF({filter.CompactTerm}, N''), LOWER(CONCAT(CustomerCode, ArrivalFlightNumber,
+                            CASE WHEN DepartureFlightNumber IS NOT NULL THEN '/' + DepartureFlightNumber END))) > 0
+                        OR CHARINDEX(NULLIF({filter.CompactTerm}, N''), LOWER(CONCAT(CustomerCode, DepartureFlightNumber))) > 0
                         THEN 1 ELSE 0 END AS SearchMatch,
                     LAG(ScheduledArrivalUtc) OVER (
                         PARTITION BY StationId, CustomerId ORDER BY ScheduledArrivalUtc, CreatedAtUtc, Id

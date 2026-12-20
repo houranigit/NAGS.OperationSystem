@@ -25,6 +25,23 @@ internal static class FlightEndpoints
     public static void Map(IEndpointRouteBuilder group)
     {
         var flights = group.MapGroup("/flights").WithTags("Operations.Flights");
+        // Ignoring an old payload could silently clear a non-flight's optional numbers.
+        flights.AddEndpointFilterFactory((context, next) =>
+        {
+            var index = Array.FindIndex(context.MethodInfo.GetParameters(),
+                p => p.ParameterType.IsAssignableTo(typeof(FlightNumberWriteRequest)));
+            if (index < 0) return next;
+
+            return invocation =>
+            {
+                var request = invocation.GetArgument<FlightNumberWriteRequest>(index);
+                if (request?.ExtraFields?.Keys.Contains("flightNumber", StringComparer.OrdinalIgnoreCase) == true)
+                    return ValueTask.FromResult<object?>(ApiResults.Problem(Error.Validation(
+                        "Update the app or refresh the portal to enter arrival and departure flight numbers separately.",
+                        "Operations.Flight.SplitNumbersRequired")));
+                return next(invocation);
+            };
+        });
         PortalFlightOperationEndpoints.Map(flights);
         FlightScheduleImportEndpoints.Map(flights);
 
@@ -361,7 +378,8 @@ internal static class FlightEndpoints
         flights.MapPost("/", async (ScheduleFlightRequest request, ISender sender, CancellationToken ct) =>
         {
             var result = await sender.Send(new ScheduleFlightCommand(
-                request.CustomerId, request.StationId, request.OperationTypeId, request.FlightNumber,
+                request.CustomerId, request.StationId, request.OperationTypeId,
+                request.CustomerCode, request.ArrivalFlightNumber, request.DepartureFlightNumber,
                 request.ScheduledArrivalUtc, request.ScheduledDepartureUtc, request.AircraftTypeId,
                 request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? [], request.IsFlight,
                 request.ArrivalWarningConfirmation), ct);
@@ -371,7 +389,8 @@ internal static class FlightEndpoints
         flights.MapPost("/bulk", async (ScheduleFlightsRequest request, ISender sender, CancellationToken ct) =>
         {
             var result = await sender.Send(new ScheduleFlightsCommand(
-                request.CustomerId, request.StationId, request.OperationTypeId, request.FlightNumber,
+                request.CustomerId, request.StationId, request.OperationTypeId,
+                request.CustomerCode, request.ArrivalFlightNumber, request.DepartureFlightNumber,
                 request.ScheduledArrivalTimeUtc, request.ScheduledDepartureTimeUtc, request.SelectedDates ?? [],
                 request.AircraftTypeId, request.PlannedServiceIds ?? [], request.AssignedStaffMemberIds ?? [],
                 request.TimeZoneId, request.IsFlight, request.ArrivalWarningConfirmation), ct);
@@ -386,7 +405,9 @@ internal static class FlightEndpoints
             var result = await sender.Send(new UpdateScheduledFlightCommand(
                 id, request.CustomerId, request.StationId, request.OperationTypeId, request.ScheduledArrivalUtc,
                 request.ScheduledDepartureUtc, request.AircraftTypeId, request.PlannedServiceIds ?? [], rowVersion,
-                request.AssignedStaffMemberIds, request.IsFlight, request.FlightNumber, request.ArrivalWarningConfirmation), ct);
+                request.AssignedStaffMemberIds, request.IsFlight,
+                request.CustomerCode, request.ArrivalFlightNumber, request.DepartureFlightNumber,
+                request.ArrivalWarningConfirmation, request.FlightNumbersChanged), ct);
             return result.ToNoContent();
         }).RequirePermission(OperationsPermissions.Flights.Update);
 
@@ -410,7 +431,8 @@ internal static class FlightEndpoints
             if (http.GetIfMatch() is not { } rowVersion)
                 return ApiResults.Problem(ConcurrencyErrors.PreconditionRequired);
 
-            var result = await sender.Send(new ChangeFlightNumberCommand(id, request.FlightNumber, rowVersion), ct);
+            var result = await sender.Send(new ChangeFlightNumberCommand(id, request.CustomerCode,
+                request.ArrivalFlightNumber, request.DepartureFlightNumber, rowVersion), ct);
             return result.ToNoContent();
         }).RequirePermission(OperationsPermissions.Flights.Update);
 

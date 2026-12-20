@@ -443,7 +443,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
                 if (creator == actorUserId) return;
                 db.Enqueue(new global::Operations.Contracts.FlightSubmissionUpdated
                 {
-                    FlightId = flight.Id, FlightNumber = flight.FlightNumber?.Value ?? "Non-flight", SubmissionId = id,
+                    FlightId = flight.Id, FlightNumber = flight.GetDisplayNumber(), SubmissionId = id,
                     SubmissionKind = kind, Action = deleted ? global::Operations.Contracts.FlightSubmissionAction.Deleted : global::Operations.Contracts.FlightSubmissionAction.Updated,
                     SubmittedByStaffMemberId = submittedStaffId, SubmittedByUserId = creator,
                     UpdatedByStaffMemberId = staffId, UpdatedByUserId = actorUserId,

@@ -45,39 +45,104 @@ public sealed class PortalFlightAccessTests
     }
 
     [Theory]
-    [InlineData("SV", "1234/1234", true, true)]
-    [InlineData("SV", "sv123/4", true, true)]
-    [InlineData("12", "12/1", true, true)]
-    [InlineData(null, "AB123", true, true)]
-    [InlineData("SV", "SV", true, false)]
-    [InlineData("SV", "SV12345", true, false)]
-    [InlineData("SV", " 123 ", true, false)]
-    [InlineData("SV", "AB123456789", true, false)]
-    [InlineData("SV", "123/AB", true, false)]
-    [InlineData("SV", "", true, false)]
-    [InlineData("SV", "", false, true)]
-    [InlineData("SV", "12-3", false, false)]
-    public async Task Ad_hoc_creation_checks_the_selected_customer_number_format_without_adding_a_prefix(
-        string? code, string number, bool isFlight, bool valid)
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public async Task Flight_inputs_show_only_the_arrival_as_required_for_new_flights(bool flight, bool legacy, bool required)
+    {
+        var html = await RenderAsync<FlightNumberFields>(Flight(false), new()
+        {
+            [nameof(FlightNumberFields.IsFlight)] = flight,
+            [nameof(FlightNumberFields.AllowUnnumberedEdit)] = legacy,
+            [nameof(FlightNumberFields.Numbers)] = legacy ? new FlightNumberInput() : new FlightNumberInput("rj", "012", "0034")
+        });
+
+        var inputs = html.Split("<input").Skip(1).Select(part => part.Split('>')[0]).ToArray();
+        inputs.Length.ShouldBe(3);
+        inputs[0].ShouldNotContain("aria-required");
+        inputs[1].Contains("aria-required=\"true\"").ShouldBe(required);
+        inputs[2].ShouldNotContain("aria-required");
+        foreach (var input in inputs.Skip(1))
+            input.ShouldContain("inputmode=\"numeric\"");
+        if (!legacy)
+        {
+            inputs[0].ShouldContain("value=\"RJ\"");
+            inputs[1].ShouldContain("value=\"012\"");
+            inputs[2].ShouldContain("value=\"0034\"");
+        }
+    }
+
+    [Theory]
+    [InlineData("sv", "0001", "0023", true, true)]
+    [InlineData(null, "0123", null, true, true)]
+    [InlineData("12", "12", null, true, true)]
+    [InlineData("SV", "SV11", null, true, false)]
+    [InlineData("SV", "12/1", null, true, false)]
+    [InlineData("SV", "12345", null, true, false)]
+    [InlineData("SV", "1", "SV1", true, false)]
+    [InlineData("SV", "1", "12345", true, false)]
+    [InlineData("SV", "", null, true, false)]
+    [InlineData("SV", "", null, false, true)]
+    [InlineData(null, "", "0001", false, true)]
+    [InlineData("SV", "12-3", null, false, false)]
+    public async Task Ad_hoc_creation_uses_the_customer_code_and_validates_each_number(
+        string? code, string arrival, string? departure, bool isFlight, bool valid)
     {
         var customer = new CustomerOption(Guid.NewGuid(), code, "Customer");
-        var request = await ReadAdHocRequestAsync(customer, number, isFlight);
+        var request = await ReadAdHocRequestAsync(customer, arrival, isFlight, departure: departure);
 
         if (valid)
-            request.ShouldNotBeNull().FlightNumber.ShouldBe(number.Length == 0 ? null : number);
+        {
+            request.ShouldNotBeNull().CustomerCode.ShouldBe(code?.ToUpperInvariant());
+            request.ArrivalFlightNumber.ShouldBe(arrival.Length == 0 ? null : arrival);
+            request.DepartureFlightNumber.ShouldBe(departure);
+        }
         else
             request.ShouldBeNull();
     }
 
-    [Fact]
-    public async Task Ad_hoc_edits_only_preserve_a_legacy_number_for_the_original_customer()
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData("5Y", "0012", "0004")]
+    [InlineData(null, "0012", null)]
+    public async Task Ad_hoc_time_only_edits_preserve_blank_or_custom_numbers_even_when_the_customer_has_an_Iata_code(
+        string? code, string? arrival, string? departure)
     {
-        var saved = Flight(unassigned: false) with { IsAdHocFlight = true, CanEditFlightDetails = true, FlightNumber = "OLD-123" };
-        var customer = new CustomerOption(saved.CustomerId, "SV", "Customer");
+        var sta = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var saved = Flight(false) with
+        {
+            IsAdHocFlight = true, CanEditFlightDetails = true, CustomerIataCode = "RJ",
+            FlightNumber = null, CustomerCode = code, ArrivalFlightNumber = arrival, DepartureFlightNumber = departure,
+            ScheduledArrivalUtc = sta, ScheduledDepartureUtc = sta.AddHours(1)
+        };
+        await using var services = new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(new FlightRuntime(saved)).AddPortalClientServices().BuildServiceProvider();
+        await using var dialog = new AdHocFlightDetailsDialog();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(AdHocFlightDetailsDialog);
+        type.GetProperty(nameof(AdHocFlightDetailsDialog.EditingFlight))!.SetValue(dialog, saved);
+        type.GetProperty("MasterData", flags)!.SetValue(dialog, services.GetRequiredService<MasterDataApiClient>());
 
-        (await ReadAdHocRequestAsync(customer, "OLD-123", true, saved)).ShouldNotBeNull();
-        (await ReadAdHocRequestAsync(customer with { Id = Guid.NewGuid() }, "OLD-123", true, saved)).ShouldBeNull();
-        (await ReadAdHocRequestAsync(customer, "NEW-123", true, saved)).ShouldBeNull();
+        await (Task)type.GetMethod("LoadAsync", flags)!.Invoke(dialog, null)!;
+        var time = (PortalOperationTime)type.GetField("arrivalTime", flags)!.GetValue(dialog)!;
+        time.Local = time.Local!.Value.AddMinutes(5);
+        var request = (AdHocFlightDetails?)type.GetMethod("ReadRequest", flags)!.Invoke(dialog, null);
+
+        request.ShouldNotBeNull().ScheduledArrivalUtc.ShouldBe(sta.AddMinutes(5));
+        request.CustomerCode.ShouldBe(code);
+        request.ArrivalFlightNumber.ShouldBe(arrival);
+        request.DepartureFlightNumber.ShouldBe(departure);
+    }
+
+    [Fact]
+    public async Task Ad_hoc_edits_leave_a_legacy_flight_untouched_only_when_the_customer_and_fields_are_unchanged()
+    {
+        var saved = Flight(unassigned: false) with { IsAdHocFlight = true, CanEditFlightDetails = true, FlightNumber = null };
+        var customer = new CustomerOption(saved.CustomerId, null, "Customer");
+
+        (await ReadAdHocRequestAsync(customer, "", true, saved)).ShouldNotBeNull();
+        (await ReadAdHocRequestAsync(customer with { Id = Guid.NewGuid() }, "", true, saved)).ShouldBeNull();
+        (await ReadAdHocRequestAsync(customer, "OLD-123", true, saved)).ShouldBeNull();
     }
 
     [Theory]
@@ -92,7 +157,7 @@ public sealed class PortalFlightAccessTests
         await using var services = new ServiceCollection().AddLogging()
             .AddSingleton<IJSRuntime>(runtime).AddPortalClientServices().BuildServiceProvider();
         await using var dialog = new AdHocFlightDetailsDialog();
-        ConfigureAdHoc(dialog, new CustomerOption(details.CustomerId, "SV", "Customer"), "SV120", true, edit ? details : null);
+        ConfigureAdHoc(dialog, new CustomerOption(details.CustomerId, "sv", "Customer"), "0120", true, edit ? details : null, "0021");
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var type = typeof(AdHocFlightDetailsDialog);
         type.GetProperty("Operations", flags)!.SetValue(dialog, services.GetRequiredService<OperationsApiClient>());
@@ -103,6 +168,10 @@ public sealed class PortalFlightAccessTests
         await Invoke("SaveAsync");
         runtime.AdHocRequests.Count.ShouldBe(1);
         var first = runtime.AdHocRequests[0];
+        first.Request.GetProperty("customerCode").GetString().ShouldBe("SV");
+        first.Request.GetProperty("arrivalFlightNumber").GetString().ShouldBe("0120");
+        first.Request.GetProperty("departureFlightNumber").GetString().ShouldBe("0021");
+        first.Request.TryGetProperty("flightNumber", out _).ShouldBeFalse();
         first.Request.GetProperty("arrivalWarningConfirmation").ValueKind.ShouldBe(JsonValueKind.Null);
         type.GetField("existingFlight", flags)!.GetValue(dialog).ShouldBeNull();
         await Invoke("ProceedAsync");
@@ -117,16 +186,16 @@ public sealed class PortalFlightAccessTests
     }
 
     private static async Task<AdHocFlightDetails?> ReadAdHocRequestAsync(CustomerOption customer, string number, bool isFlight,
-        PortalFlightOperations? editing = null)
+        PortalFlightOperations? editing = null, string? departure = null)
     {
         await using var dialog = new AdHocFlightDetailsDialog();
-        ConfigureAdHoc(dialog, customer, number, isFlight, editing);
+        ConfigureAdHoc(dialog, customer, number, isFlight, editing, departure);
         return (AdHocFlightDetails?)typeof(AdHocFlightDetailsDialog)
             .GetMethod("ReadRequest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(dialog, null);
     }
 
     private static void ConfigureAdHoc(AdHocFlightDetailsDialog dialog, CustomerOption customer, string number, bool isFlight,
-        PortalFlightOperations? editing)
+        PortalFlightOperations? editing, string? departure)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var type = typeof(AdHocFlightDetailsDialog);
@@ -135,7 +204,10 @@ public sealed class PortalFlightAccessTests
         type.GetProperty(nameof(AdHocFlightDetailsDialog.EditingFlight))!.SetValue(dialog, editing);
         type.GetField("customers", flags)!.SetValue(dialog, new[] { customer });
         type.GetField("customerId", flags)!.SetValue(dialog, customer.Id);
-        type.GetField("flightNumber", flags)!.SetValue(dialog, number);
+        type.GetMethod("ChangeCustomer", flags)!.Invoke(dialog, null);
+        var numbers = (FlightNumberInput)type.GetField("numbers", flags)!.GetValue(dialog)!;
+        numbers.ArrivalFlightNumber = number;
+        numbers.DepartureFlightNumber = departure;
         type.GetField("isFlight", flags)!.SetValue(dialog, isFlight);
         type.GetField("arrivalTime", flags)!.SetValue(dialog, new PortalOperationTime(zone, arrival));
         type.GetField("departureTime", flags)!.SetValue(dialog, new PortalOperationTime(zone, arrival.AddHours(1)));
@@ -1080,6 +1152,10 @@ public sealed class PortalFlightAccessTests
                 "/identity/me" => JsonSerializer.Serialize(user ?? new AuthenticatedUser(Guid.NewGuid(), "staff@example.test", "Operator",
                     Guid.NewGuid(), "Operations", UserTypes.StationStaff, details.CurrentStaffMemberId, "Direct", false, false,
                     [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate])),
+                "/masterdata/customers/options" => JsonSerializer.Serialize(new[]
+                {
+                    new CustomerOption(details.CustomerId, details.CustomerIataCode, details.CustomerName)
+                }),
                 "/masterdata/aircraft-types/options" or "/masterdata/tools/options" or
                 "/masterdata/materials/options" or "/masterdata/general-supports/options" or "/masterdata/ata-chapters/options" => "[]",
                 "/masterdata/services/performed-options" => JsonSerializer.Serialize(details.PlannedServices

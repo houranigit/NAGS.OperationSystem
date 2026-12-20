@@ -53,7 +53,9 @@ public sealed class CheckMobileAdHocArrivalQueryHandler(IOperationsDbContext db,
     public async Task<Result<bool>> Handle(CheckMobileAdHocArrivalQuery request, CancellationToken ct)
     {
         if (request.FlightId == Guid.Empty) return MobileAdHocFlights.Invalid();
-        var parsed = MobileAdHocFlights.Parse(request.Input);
+        // This endpoint checks times for both new and existing flights, including unnumbered history.
+        // The create and update handlers enforce the arrival number when writing.
+        var parsed = MobileAdHocFlights.Parse(request.Input, allowMissingArrivalNumber: true);
         if (parsed.IsFailure) return parsed.Error;
         var resolved = await scope.ResolveAsync(ct);
         if (resolved.IsFailure) return resolved.Error;
@@ -100,12 +102,16 @@ public sealed class CreateAdHocFlightCommandHandler(IOperationsDbContext db, IMo
         if (input.StationId == Guid.Empty)
             return Error.Validation("Select a station.", "Operations.AdHoc.StationRequired");
 
-        var parsed = MobileAdHocFlights.Parse(input.CustomerId, input.FlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, input.IsFlight);
+        var parsed = MobileAdHocFlights.Parse(input.CustomerId, input.CustomerCode, input.ArrivalFlightNumber,
+            input.DepartureFlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, input.IsFlight);
         if (parsed.IsFailure) return parsed.Error;
         var windowEndUtc = clock.GetUtcNow().AddHours(MobileFlightScopeContext.UnrecordedFlightLookaheadHours);
         var flight = await CreateAsync(request.FlightId, parsed.Value, input.StationId, userId, windowEndUtc,
             new OperationsScopeContext(UserType.SystemAdministrator, null, null), mobile: false, input.ArrivalWarningConfirmation, ct);
-        return flight.IsFailure ? flight.Error : new CreatedAdHocFlightDto(flight.Value.Id, flight.Value.FlightNumber?.Value, flight.Value.IsFlight);
+        if (flight.IsFailure) return flight.Error;
+        var number = flight.Value.FlightNumber;
+        return new CreatedAdHocFlightDto(flight.Value.Id, number?.Value, flight.Value.IsFlight,
+            number?.CustomerCode, number?.ArrivalFlightNumber, number?.DepartureFlightNumber);
     }
 
     private async Task<Result<Flight>> CreateAsync(Guid flightId, MobileAdHocFlights.ParsedDetails input,
@@ -192,7 +198,7 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
         SaveMobileAdHocFlightDetailsRequest input, byte[] rowVersion, bool portalOnly, CancellationToken ct)
     {
         if (flightId == Guid.Empty || rowVersion is not { Length: 8 }) return MobileAdHocFlights.Invalid();
-        var parsed = MobileAdHocFlights.Parse(input);
+        var parsed = MobileAdHocFlights.Parse(input, allowMissingArrivalNumber: true);
         if (parsed.IsFailure) return parsed.Error;
         var resolved = await FlightOperationAccess.ResolveCorrectionAsync(scope, portalScope, portalOnly, ct);
         if (resolved.IsFailure) return resolved.Error;
@@ -208,6 +214,8 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
         var details = parsed.Value;
         if (flight.IsFlight != details.IsFlight)
             return Error.Validation("The flight type is set when the record is created.", "Operations.Flight.TypeReadOnly");
+        if (flight.IsFlight && details.Number?.ArrivalFlightNumber is null && !details.KeepsCustomerAndNumber(flight))
+            return Error.Validation("Arrival flight number is required.", "Operations.ArrivalFlightNumber.Required");
         if (details.KeepsCustomerAndNumber(flight) && flight.Schedule == details.Schedule)
             return (flight, access);
         if (flight.HasOperationalRecords())
@@ -243,19 +251,21 @@ public sealed class UpdateAdHocFlightDetailsCommandHandler(IOperationsDbContext 
 
 internal static class MobileAdHocFlights
 {
-    internal sealed record ParsedDetails(Guid CustomerId, string? Number, ScheduledTime Schedule, bool IsFlight)
+    internal sealed record ParsedDetails(Guid CustomerId, FlightNumber? Number, ScheduledTime Schedule, bool IsFlight)
     {
         internal bool KeepsCustomerAndNumber(Flight flight) => flight.Customer.CustomerId == CustomerId &&
-            string.Equals(flight.FlightNumber?.Value, Number, StringComparison.OrdinalIgnoreCase);
+            flight.FlightNumber == Number;
     }
 
     internal sealed record References(CustomerSnapshot Customer, StationSnapshot Station, OperationTypeSnapshot OperationType, FlightNumber? Number);
 
-    internal static Result<ParsedDetails> Parse(SaveMobileAdHocFlightDetailsRequest? input) =>
-        input is null ? Invalid() : Parse(input.CustomerId, input.FlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, input.IsFlight);
+    internal static Result<ParsedDetails> Parse(SaveMobileAdHocFlightDetailsRequest? input, bool allowMissingArrivalNumber = false) =>
+        input is null ? Invalid() : Parse(input.CustomerId, input.CustomerCode, input.ArrivalFlightNumber,
+            input.DepartureFlightNumber, input.ScheduledArrivalUtc, input.ScheduledDepartureUtc, input.IsFlight, allowMissingArrivalNumber);
 
-    internal static Result<ParsedDetails> Parse(Guid customerId, string? flightNumber, DateTimeOffset? arrivalUtc,
-        DateTimeOffset? departureUtc, bool isFlight)
+    internal static Result<ParsedDetails> Parse(Guid customerId, string? customerCode, string? arrivalFlightNumber,
+        string? departureFlightNumber, DateTimeOffset? arrivalUtc,
+        DateTimeOffset? departureUtc, bool isFlight, bool allowMissingArrivalNumber = false)
     {
         if (customerId == Guid.Empty)
             return isFlight ? Invalid() : Error.Validation("Select a customer.", "Operations.AdHoc.CustomerRequired");
@@ -263,10 +273,12 @@ internal static class MobileAdHocFlights
             departureUtc is null || departureUtc == DateTimeOffset.MinValue))
             return Invalid();
 
-        // Keep the raw input until the customer's IATA code is available for validation.
-        if (!isFlight && string.IsNullOrWhiteSpace(flightNumber)) flightNumber = null;
+        // An unnumbered historical flight can still have its times corrected.
+        var number = FlightBuildHelpers.ResolveNumber(customerCode, arrivalFlightNumber, departureFlightNumber,
+            isFlight && !allowMissingArrivalNumber);
+        if (number.IsFailure) return number.Error;
         var schedule = ScheduledTime.Create(arrivalUtc, departureUtc, isFlight);
-        return schedule.IsFailure ? schedule.Error : new ParsedDetails(customerId, flightNumber, schedule.Value, isFlight);
+        return schedule.IsFailure ? schedule.Error : new ParsedDetails(customerId, number.Value, schedule.Value, isFlight);
     }
 
     internal static Result InWindow(ScheduledTime schedule, DateTimeOffset windowEndUtc, bool isFlight) =>
@@ -275,9 +287,8 @@ internal static class MobileAdHocFlights
 
     internal static string Fingerprint(Guid stationId, ParsedDetails input)
     {
-        // Keep the byte-for-byte fingerprint that existing AdHoc requests already use.
-        object?[] fields = [stationId, input.CustomerId, input.Number?.Trim().ToUpperInvariant(), input.Schedule.Sta, input.Schedule.Std];
-        if (!input.IsFlight) fields = [.. fields, false];
+        object?[] fields = [stationId, input.CustomerId, input.Number?.CustomerCode, input.Number?.ArrivalFlightNumber,
+            input.Number?.DepartureFlightNumber, input.Schedule.Sta, input.Schedule.Std, input.IsFlight];
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(fields))));
     }
 
@@ -286,15 +297,7 @@ internal static class MobileAdHocFlights
     {
         var customer = await resolver.CustomerAsync(input.CustomerId, ct);
         if (customer.IsFailure) return customer.Error;
-        FlightNumber? number = null;
-        if (existing is not null && input.KeepsCustomerAndNumber(existing))
-            number = existing.FlightNumber;
-        else if (input.IsFlight || input.Number is not null)
-        {
-            var parsed = FlightNumber.CreateAdHoc(input.Number, customer.Value.IataCode);
-            if (parsed.IsFailure) return parsed.Error;
-            number = parsed.Value;
-        }
+        var number = existing is not null && input.KeepsCustomerAndNumber(existing) ? existing.FlightNumber : input.Number;
 
         var station = await resolver.StationAsync(stationId, ct);
         if (station.IsFailure) return station.Error;
@@ -337,5 +340,5 @@ internal static class MobileAdHocFlights
             canDelete: FlightDeletionAccess.CanDelete(actor.OperationsScope, user, flight));
     }
 
-    internal static Error Invalid() => Error.Validation("Customer, flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
+    internal static Error Invalid() => Error.Validation("Customer, arrival flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
 }

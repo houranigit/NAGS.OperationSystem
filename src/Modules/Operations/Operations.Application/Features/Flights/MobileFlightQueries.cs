@@ -12,6 +12,7 @@ using Operations.Application.Common;
 using Operations.Application.Contracts;
 using Operations.Domain.Authorization;
 using Operations.Domain.Flights;
+using Operations.Domain.ValueObjects;
 
 namespace Operations.Application.Features.Flights;
 
@@ -226,7 +227,9 @@ internal static class MobileFlightQuery
                 .ThenBy(arrival => arrival.Id.ToString())
                 .Select(arrival => arrival.Details.AircraftType.Model).FirstOrDefault()
         }).Select(row => new MobileFlightListItemDto(
-            row.Flight.Id, row.Flight.FlightNumber!.Value, row.Flight.Customer.IataCode,
+            row.Flight.Id, row.Flight.FlightNumber == null ? null : FlightNumber.Format(row.Flight.FlightNumber.CustomerCode,
+                    row.Flight.FlightNumber.ArrivalFlightNumber, row.Flight.FlightNumber.DepartureFlightNumber),
+            row.Flight.Customer.IataCode,
             row.Flight.Customer.Name, row.Flight.Station.IataCode, row.Flight.OperationType!.Name,
             row.Flight.Schedule.Sta, row.Flight.Schedule.Std,
             row.Flight.PlannedServices.Any(p => p.Service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService),
@@ -253,7 +256,10 @@ internal static class MobileFlightQuery
             row.Flight.ReturnToRamps.Where(r => r.DepartureDetails != null)
                 .Select(r => (DateTimeOffset?)r.DepartureDetails!.DepartedAtUtc).Max(), 1,
             row.Flight.ApprovalStatus, row.Flight.ApprovedByDisplayName, row.Flight.ApprovedAtUtc, row.Flight.ApprovedReturnToRampSequence,
-            row.Flight.IsFlight, row.Flight.Schedule.LocalDate, row.ArrivalAircraftTypeModel));
+            row.Flight.IsFlight, row.Flight.Schedule.LocalDate, row.ArrivalAircraftTypeModel,
+            row.Flight.FlightNumber == null ? null : row.Flight.FlightNumber.CustomerCode,
+            row.Flight.FlightNumber == null ? null : row.Flight.FlightNumber.ArrivalFlightNumber,
+            row.Flight.FlightNumber == null ? null : row.Flight.FlightNumber.DepartureFlightNumber));
 
     public static IQueryable<Flight> ApplyReadScope(IQueryable<Flight> query, MobileFlightScopeContext scope,
         MobileFlightCategory? category = null) => category.HasValue ? ApplyScope(query, scope, category) : ApplyVisibility(query, scope);

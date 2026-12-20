@@ -78,7 +78,10 @@ public sealed record FlightListItemDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     DateTimeOffset? CreatedAtUtc = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? RowVersion = null);
+    string? RowVersion = null,
+    string? CustomerCode = null,
+    string? ArrivalFlightNumber = null,
+    string? DepartureFlightNumber = null);
 
 public sealed record CalendarFlightDto(
     Guid Id,
@@ -174,4 +177,7 @@ public sealed record FlightDetailDto(
     bool CanSaveFlightResources = false,
     DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc = null,
     DateOnly? ScheduledLocalDate = null,
-    bool CanDelete = false);
+    bool CanDelete = false,
+    string? CustomerCode = null,
+    string? ArrivalFlightNumber = null,
+    string? DepartureFlightNumber = null);

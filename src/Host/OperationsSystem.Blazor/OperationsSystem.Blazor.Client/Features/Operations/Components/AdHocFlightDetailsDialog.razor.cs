@@ -14,7 +14,6 @@ public partial class AdHocFlightDetailsDialog
 
     private const string StationField = "ad-hoc-station";
     private const string CustomerField = "ad-hoc-customer";
-    private const string NumberField = "ad-hoc-number";
     private const string ArrivalField = "ad-hoc-scheduled-arrival";
     private const string DepartureField = "ad-hoc-scheduled-departure";
     private const string LoadFailed = "Could not load the flight details form. Try again.";
@@ -32,7 +31,7 @@ public partial class AdHocFlightDetailsDialog
     private AdHocFlightDetails? pendingRequest;
     private Guid? stationId;
     private Guid? customerId;
-    private string? flightNumber;
+    private FlightNumberInput numbers = new();
     private string? error;
     private DuplicateFlight? existingFlight;
     private string? arrivalWarningConfirmation;
@@ -88,7 +87,7 @@ public partial class AdHocFlightDetailsDialog
                     ? flight.StationIata
                     : $"{flight.StationIata} · {flight.StationName}";
                 customerId = flight.CustomerId;
-                flightNumber = flight.FlightNumber;
+                numbers = new(flight.CustomerCode, flight.ArrivalFlightNumber, flight.DepartureFlightNumber);
                 isFlight = flight.IsFlight;
             }
             else if (CanChooseStation)
@@ -157,13 +156,14 @@ public partial class AdHocFlightDetailsDialog
     private void ChangeCustomer()
     {
         ClearMessage();
+        numbers.CustomerCode = customers.FirstOrDefault(option => option.Id == customerId)?.IataCode?.Trim();
         validation.ClearField(CustomerField);
-        validation.ClearField(NumberField);
+        validation.ClearField(nameof(numbers.CustomerCode));
     }
 
     private void ChangeFlightType()
     {
-        validation.ClearField(NumberField);
+        validation.ClearField(nameof(numbers.ArrivalFlightNumber));
         ClearScheduledTimeErrors();
     }
 
@@ -246,17 +246,22 @@ public partial class AdHocFlightDetailsDialog
             validation.Add(StationField, "Select a station.");
         if (customerId is null)
             validation.Add(CustomerField, "Select a customer.");
-        var customerCode = customers.FirstOrDefault(option => option.Id == customerId)?.IataCode;
-        var originalNumber = EditingFlight is { } original && original.CustomerId == customerId ? original.FlightNumber : null;
-        if (FlightNumberValidation.Validate(flightNumber, customerCode, isFlight, originalNumber) is { } numberError)
-            validation.Add(NumberField, numberError);
+        if (EditingFlight is not { } original || original.CustomerId != customerId ||
+            !numbers.Matches(original.CustomerCode, original.ArrivalFlightNumber, original.DepartureFlightNumber))
+        {
+            foreach (var (field, message) in numbers.Errors(isFlight))
+                validation.Add(field, message);
+        }
 
         var arrival = arrivalTime?.Read("Scheduled arrival", validation, ArrivalField, required: isFlight);
         var departure = departureTime?.Read("Scheduled departure", validation, DepartureField, required: isFlight);
         if (departure < arrival)
             validation.Add(DepartureField, "Scheduled departure must be at or after scheduled arrival.");
 
-        return validation.Count == 0 ? new AdHocFlightDetails(customerId!.Value, PortalWorkDraft.Trim(flightNumber), arrival, departure, isFlight) : null;
+        return validation.Count == 0
+            ? new AdHocFlightDetails(customerId!.Value, numbers.CustomerCode, numbers.ArrivalFlightNumber, numbers.DepartureFlightNumber,
+                arrival, departure, isFlight)
+            : null;
     }
 
     public async ValueTask DisposeAsync()

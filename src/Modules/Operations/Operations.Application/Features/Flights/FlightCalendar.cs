@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
 using Operations.Application.Authorization;
 using Operations.Application.Contracts;
+using Operations.Domain.ValueObjects;
 
 namespace Operations.Application.Features.Flights;
 
@@ -38,7 +39,8 @@ public sealed class GetFlightCalendarQueryHandler(
             .Select(item => new
             {
                 item.Flight.Id,
-                FlightNumber = item.Flight.FlightNumber!.Value,
+                FlightNumber = item.Flight.FlightNumber == null ? string.Empty : FlightNumber.Format(item.Flight.FlightNumber.CustomerCode,
+                    item.Flight.FlightNumber.ArrivalFlightNumber, item.Flight.FlightNumber.DepartureFlightNumber),
                 CustomerName = item.Flight.Customer.Name,
                 StationIata = item.Flight.Station.IataCode,
                 StationName = item.Flight.Station.Name,

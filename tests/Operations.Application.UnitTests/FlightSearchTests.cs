@@ -269,7 +269,7 @@ public sealed class FlightSearchTests
         }
         public Flight NewFlight(string number = "100", bool perLanding = false, bool adHoc = false, Guid? station = null, DateTimeOffset? sta = null, DateTimeOffset? std = null) =>
             Flight.ScheduleNew(new(Guid.NewGuid(), "SV", "Customer"), new(station ?? Reader.StationId, "RUH", "Riyadh"),
-                new(adHoc ? WellKnownMasterDataIds.AdHocOperationType : Guid.NewGuid(), "Operation"), FlightNumber.Create(number, "SV").Value,
+                new(adHoc ? WellKnownMasterDataIds.AdHocOperationType : Guid.NewGuid(), "Operation"), FlightNumber.Create("SV", number, null).Value,
                 ScheduledTime.Create(sta ?? Now, std ?? Now.AddHours(1)).Value, null,
                 [new(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : Reader.ServiceId, "Service")], [], AuthorUserId, Now).Value;
         public async Task<Flight> PersistAsync(Flight flight)

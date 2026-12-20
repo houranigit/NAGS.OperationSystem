@@ -143,7 +143,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         {
             var concurrent = concurrentScope.ServiceProvider.GetRequiredService<OperationsDbContext>();
             var winner = await concurrent.Flights.SingleAsync();
-            winner.ChangeFlightNumber(FlightNumber.Create("721", "SV").Value, Now).IsSuccess.ShouldBeTrue();
+            winner.ChangeFlightNumber(FlightNumber.Create("SV", "721", null).Value, Now).IsSuccess.ShouldBeTrue();
             await concurrent.SaveChangesAsync();
         }
 
@@ -155,7 +155,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         db.ChangeTracker.Clear();
         (await db.OutboxMessages.CountAsync()).ShouldBe(0);
         var saved = await db.Flights.Include(item => item.AssignedEmployees).SingleAsync();
-        saved.FlightNumber.ShouldNotBeNull().Value.ShouldBe("SV721");
+        saved.FlightNumber.ShouldNotBeNull().Value.ShouldBe("SV 721");
         saved.AssignedEmployees.Single().Employee.StaffMemberId.ShouldBe(originalStaffId);
     }
 
@@ -190,7 +190,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
             await using var competingScope = services.CreateAsyncScope();
             var competing = competingScope.ServiceProvider.GetRequiredService<OperationsDbContext>();
             var winner = await competing.Flights.SingleAsync();
-            winner.ChangeFlightNumber(FlightNumber.Create("721", "SV").Value, Now).IsSuccess.ShouldBeTrue();
+            winner.ChangeFlightNumber(FlightNumber.Create("SV", "721", null).Value, Now).IsSuccess.ShouldBeTrue();
             await competing.SaveChangesAsync();
         }
 
@@ -265,7 +265,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
             await using var otherScope = services.CreateAsyncScope();
             var other = otherScope.ServiceProvider.GetRequiredService<OperationsDbContext>();
             var winner = await other.Flights.SingleAsync();
-            winner.ChangeFlightNumber(FlightNumber.Create("721", "SV").Value, Now).IsSuccess.ShouldBeTrue(); await other.SaveChangesAsync();
+            winner.ChangeFlightNumber(FlightNumber.Create("SV", "721", null).Value, Now).IsSuccess.ShouldBeTrue(); await other.SaveChangesAsync();
         }
         // Equal timestamps must still force the owned graph's aggregate concurrency check.
         if (delete)
@@ -314,7 +314,7 @@ public sealed class FlightNotificationPersistenceTests(FlightNotificationPersist
         new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"),
         new StationSnapshot(Guid.NewGuid(), "RUH", "Riyadh"),
         new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
-        FlightNumber.Create("720", "SV").Value,
+        FlightNumber.Create("SV", "720", null).Value,
         ScheduledTime.Create(Now.AddHours(hoursUntilArrival), Now.AddHours(hoursUntilArrival + 2)).Value,
         null, [new ServiceSnapshot(Guid.NewGuid(), "Marshalling")],
         [new StaffMemberSnapshot(Guid.NewGuid(), "Assigned employee", "E1")], Guid.NewGuid(), Now).Value;

@@ -46,50 +46,62 @@ internal val AdHocFlightPendingEntity.duplicateFlight: DuplicateFlight?
         runCatching { Json.decodeFromString<DuplicateFlight>(it) }.getOrElse { DuplicateFlight(DUPLICATE_FLIGHT_MESSAGE) }
     }
 
-private val flightIdentifier = Regex("[0-9]{1,4}(?:/[0-9]{1,4})?|[0-9]*[A-Za-z][A-Za-z0-9]*")
-private val numericFlightNumber = Regex("[0-9]{1,4}(?:[A-Za-z]|/[0-9]{1,4})?")
+/** Old intent was serialized with defaults, including the single number even when null.
+ * Never infer the new legs from that value or retry the old request automatically. */
+internal val AdHocFlightPendingEntity.requiresNumberReview: Boolean
+    get() = status != "acknowledged" && "\"flightNumber\"" in inputJson
+
+// Keep the stable server code on the queue row. A conflict does not prove the prior upload failed.
+internal const val ADHOC_ID_CONFLICT = "Operations.AdHoc.IdConflict"
+internal val AdHocFlightPendingEntity.hasCreationConflict: Boolean
+    get() = status == "failed" && error == ADHOC_ID_CONFLICT
+
+internal fun ApiException.isCreationIdConflict(): Boolean = statusCode == 409 &&
+    runCatching { (Json.parseToJsonElement(body).jsonObject["code"] as? JsonPrimitive)?.content }.getOrNull() == ADHOC_ID_CONFLICT
 
 internal enum class AdHocFlightNumberError(val message: String) {
-    Required("Enter a flight number."),
-    InvalidFormat("Use letters with optional digits, 1–4 digits, or a route such as 1234/1234. Spaces are not allowed."),
-    TooLong("Flight number must be at most 12 characters including the customer code.")
+    InvalidCode("Use up to 4 letters or digits for the customer code."),
+    ArrivalRequired("Enter the arrival flight number."),
+    InvalidArrival("Use 1–4 digits for the arrival flight number."),
+    InvalidDeparture("Use 1–4 digits for the departure flight number.")
 }
+
+internal fun isFlightNumberInput(value: String) = value.length <= 4 && value.all { it in '0'..'9' }
+internal fun isCustomerCodeInput(value: String) = value.length <= 4 && value.all { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' }
 
 @Serializable
 data class AdHocFlightInput(
     val customerId: String,
-    val flightNumber: String? = null,
+    val customerCode: String? = null,
+    val arrivalFlightNumber: String? = null,
+    val departureFlightNumber: String? = null,
     val scheduledArrivalUtc: String? = null,
     val scheduledDepartureUtc: String? = null,
     val isFlight: Boolean = true,
     val arrivalWarningConfirmation: String? = null,
 ) {
+    val flightNumber: String? get() = formatFlightNumber(customerCode, arrivalFlightNumber, departureFlightNumber)
+
     // Confirmation travels with a queued request, but is never part of the flight's identity.
     internal fun planningOnly() = copy(arrivalWarningConfirmation = null)
 
     fun normalized() = copy(
-        flightNumber = flightNumber?.trim()?.uppercase(Locale.ROOT)?.takeIf(String::isNotEmpty),
+        customerCode = customerCode?.uppercase(Locale.ROOT)?.takeIf(String::isNotEmpty),
+        arrivalFlightNumber = arrivalFlightNumber?.takeIf(String::isNotEmpty),
+        departureFlightNumber = departureFlightNumber?.takeIf(String::isNotEmpty),
         scheduledArrivalUtc = normalizedPlanningTime(scheduledArrivalUtc),
         scheduledDepartureUtc = normalizedPlanningTime(scheduledDepartureUtc),
     )
 
     internal fun flightNumberError(flight: FlightDetail?): AdHocFlightNumberError? {
-        if (flightNumber.isNullOrBlank()) return if (isFlight) AdHocFlightNumberError.Required else null
-        // An existing number may predate the scheduling rules. Keep unrelated work editable.
-        if (flight != null && flight.rowVersion != LOCAL_ADHOC_VERSION && customerId.equals(flight.customerId, ignoreCase = true) &&
-            flightNumber.equals(flight.flightNumber, ignoreCase = true)) return null
-        if (flightNumber.length > 12) return AdHocFlightNumberError.TooLong
-        if (flightNumber.any { it.code > 127 }) return AdHocFlightNumberError.InvalidFormat
-
-        val prefix = flight?.customerIataCode.orEmpty().trim()
-        val identifier = if (prefix.isNotEmpty() && flightNumber.startsWith(prefix, ignoreCase = true)) {
-            val suffix = flightNumber.drop(prefix.length)
-            // A code such as 12 can also be the first leg of the complete route 12/1.
-            if (flightIdentifier.matches(suffix) || !numericFlightNumber.matches(flightNumber)) suffix else flightNumber
-        } else flightNumber
+        val unchanged = flight != null && flight.rowVersion != LOCAL_ADHOC_VERSION && customerId == flight.customerId &&
+            isFlight == flight.isFlight && customerCode == flight.customerCode &&
+            arrivalFlightNumber == flight.arrivalFlightNumber && departureFlightNumber == flight.departureFlightNumber
         return when {
-            !flightIdentifier.matches(identifier) -> AdHocFlightNumberError.InvalidFormat
-            prefix.length + identifier.length > 12 -> AdHocFlightNumberError.TooLong
+            !isCustomerCodeInput(customerCode.orEmpty()) -> AdHocFlightNumberError.InvalidCode
+            isFlight && !unchanged && arrivalFlightNumber.isNullOrEmpty() -> AdHocFlightNumberError.ArrivalRequired
+            !isFlightNumberInput(arrivalFlightNumber.orEmpty()) -> AdHocFlightNumberError.InvalidArrival
+            !isFlightNumberInput(departureFlightNumber.orEmpty()) -> AdHocFlightNumberError.InvalidDeparture
             else -> null
         }
     }
@@ -114,7 +126,8 @@ data class AdHocFlightInput(
 }
 
 internal fun FlightDetail.adHocPlanningInput() =
-    AdHocFlightInput(customerId, flightNumber, scheduledArrivalUtc, scheduledDepartureUtc, isFlight).normalized()
+    AdHocFlightInput(customerId, customerCode, arrivalFlightNumber, departureFlightNumber,
+        scheduledArrivalUtc, scheduledDepartureUtc, isFlight).normalized()
 
 /** Explicit Operations grants for a new flight; never inferred from another flight's assignment. */
 @Serializable

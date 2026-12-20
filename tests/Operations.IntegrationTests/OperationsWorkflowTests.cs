@@ -40,7 +40,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         var arrival = DateTimeOffset.UtcNow.AddHours(2);
         var details = new
         {
-            refs.CustomerId, refs.StationId, refs.OperationTypeId, FlightNumber = "1103",
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, ArrivalFlightNumber = "1103",
             ScheduledArrivalUtc = arrival, ScheduledDepartureUtc = arrival.AddHours(1),
             PlannedServiceIds = new[] { refs.ServiceId }
         };
@@ -48,7 +48,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         using var single = await admin.PostAsJsonAsync($"{Base}/flights", details);
         using var bulk = await admin.PostAsJsonAsync($"{Base}/flights/bulk", new
         {
-            refs.CustomerId, refs.StationId, refs.OperationTypeId, details.FlightNumber, details.PlannedServiceIds,
+            refs.CustomerId, refs.StationId, refs.OperationTypeId, details.ArrivalFlightNumber, details.PlannedServiceIds,
             ScheduledArrivalTimeUtc = new TimeOnly(10, 0), ScheduledDepartureTimeUtc = new TimeOnly(11, 0),
             SelectedDates = new[] { DateOnly.FromDateTime(arrival.UtcDateTime) }, AircraftTypeId = Guid.Empty
         });
@@ -76,7 +76,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             customerId = refs.CustomerId,
             stationId = refs.StationId,
             operationTypeId = refs.OperationTypeId,
-            flightNumber = "1100",
+            arrivalFlightNumber = "1100",
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
             aircraftTypeId = refs.AircraftTypeId,
@@ -98,7 +98,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             customerId = refs.CustomerId,
             stationId = refs.StationId,
             operationTypeId = refs.OperationTypeId,
-            flightNumber = "1101",
+            arrivalFlightNumber = "1101",
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
             aircraftTypeId = refs.AircraftTypeId,
@@ -120,7 +120,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             customerId = refs.CustomerId,
             stationId = refs.StationId,
             operationTypeId = refs.OperationTypeId,
-            flightNumber = "1102",
+            arrivalFlightNumber = "1102",
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4),
             aircraftTypeId = refs.AircraftTypeId,
@@ -149,7 +149,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             customerId = refs.CustomerId,
             stationId = refs.StationId,
             operationTypeId = refs.OperationTypeId,
-            flightNumber = "1150",
+            customerCode = "ab1", arrivalFlightNumber = "1150", departureFlightNumber = "0015",
             scheduledArrivalTimeUtc = new TimeOnly(23, 30),
             scheduledDepartureTimeUtc = new TimeOnly(1, 15),
             selectedDates,
@@ -169,7 +169,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             var expectedArrival = new DateTimeOffset(selectedDates[i].ToDateTime(new TimeOnly(23, 30), DateTimeKind.Utc));
             var expectedDeparture = new DateTimeOffset(selectedDates[i].AddDays(1).ToDateTime(new TimeOnly(1, 15), DateTimeKind.Utc));
 
-            flight.FlightNumber.ShouldBe("1150");
+            flight.FlightNumber.ShouldBe("AB1 1150/0015");
             flight.ScheduledArrivalUtc.ShouldBe(expectedArrival);
             flight.ScheduledDepartureUtc.ShouldBe(expectedDeparture);
             flight.PlannedServices.ShouldContain(service => service.ServiceId == refs.ServiceId);
@@ -187,18 +187,18 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
 
         using var first = new HttpRequestMessage(HttpMethod.Post, $"{Base}/flights/{flightId}/change-number")
         {
-            Content = JsonContent.Create(new { flightNumber = "1161" })
+            Content = JsonContent.Create(new { customerCode = "xy", arrivalFlightNumber = "1161", departureFlightNumber = "007" })
         };
         first.Headers.TryAddWithoutValidation("If-Match", flight.RowVersion);
         (await admin.SendAsync(first)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         using var stale = new HttpRequestMessage(HttpMethod.Post, $"{Base}/flights/{flightId}/change-number")
         {
-            Content = JsonContent.Create(new { flightNumber = "1162" })
+            Content = JsonContent.Create(new { arrivalFlightNumber = "1162" })
         };
         stale.Headers.TryAddWithoutValidation("If-Match", flight.RowVersion);
         (await admin.SendAsync(stale)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await GetFlightAsync(admin, flightId)).FlightNumber.ShouldBe("1161");
+        (await GetFlightAsync(admin, flightId)).FlightNumber.ShouldBe("XY 1161/007");
     }
 
     [Fact]
@@ -501,7 +501,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         var invalid = await admin.PostAsJsonAsync($"{Base}/flights", new
         {
             customerId = refs.CustomerId, stationId = refs.StationId, operationTypeId = refs.OperationTypeId,
-            flightNumber = "3902", scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
+            arrivalFlightNumber = "3902", scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(2),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(4), aircraftTypeId = refs.AircraftTypeId,
             plannedServiceIds = Array.Empty<Guid>(), assignedStaffMemberIds = Array.Empty<Guid>()
         });
@@ -512,7 +512,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         var bulk = await admin.PostAsJsonAsync($"{Base}/flights/bulk", new
         {
             customerId = refs.CustomerId, stationId = refs.StationId, operationTypeId = refs.OperationTypeId,
-            flightNumber = "3903", scheduledArrivalTimeUtc = new TimeOnly(10, 0),
+            arrivalFlightNumber = "3903", scheduledArrivalTimeUtc = new TimeOnly(10, 0),
             scheduledDepartureTimeUtc = new TimeOnly(12, 0), selectedDates = dates,
             aircraftTypeId = refs.AircraftTypeId, plannedServiceIds = new[] { refs.ServiceId },
             assignedStaffMemberIds = new[] { ownStaffId }
@@ -573,15 +573,15 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
         await ExpectNone();
 
         changed = await GetFlightAsync(admin, id);
-        (await FlightMutationAsync(admin, HttpMethod.Post, id, "change-number", new { flightNumber = "3911" }, changed.RowVersion))
+        (await FlightMutationAsync(admin, HttpMethod.Post, id, "change-number", new { arrivalFlightNumber = "3911" }, changed.RowVersion))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ExpectFlight();
         changed = await GetFlightAsync(admin, id);
         changed.FlightNumber.ShouldBe("3911");
-        (await FlightMutationAsync(admin, HttpMethod.Post, id, "change-number", new { flightNumber = "3911" }, changed.RowVersion))
+        (await FlightMutationAsync(admin, HttpMethod.Post, id, "change-number", new { arrivalFlightNumber = "3911" }, changed.RowVersion))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ExpectNone();
-        (await FlightMutationAsync(admin, HttpMethod.Post, id, "change-number", new { flightNumber = "3912" }, original.RowVersion))
+        (await FlightMutationAsync(admin, HttpMethod.Post, id, "change-number", new { arrivalFlightNumber = "3912" }, original.RowVersion))
             .StatusCode.ShouldBe(HttpStatusCode.Conflict);
         await ExpectNone();
 
@@ -1408,7 +1408,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             customerId = refs.CustomerId,
             stationId = refs.StationId,
             operationTypeId = refs.OperationTypeId,
-            flightNumber,
+            arrivalFlightNumber = flightNumber,
             scheduledArrivalUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours),
             scheduledDepartureUtc = DateTimeOffset.UtcNow.AddHours(arrivalHours + 2),
             aircraftTypeId = refs.AircraftTypeId,

@@ -112,7 +112,7 @@ public sealed partial class FlightVisibilityScopeTests
 
         var scratch = AdHocDetails(refs.CustomerId);
         using var createScratch = await admin.PutAsJsonAsync($"{Base}/flights/adhoc/{Guid.NewGuid()}",
-            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, scratch.FlightNumber,
+            new CreatePortalAdHocFlightRequest(refs.StationId, refs.CustomerId, scratch.CustomerCode, scratch.ArrivalFlightNumber, scratch.DepartureFlightNumber,
                 scratch.ScheduledArrivalUtc, scratch.ScheduledDepartureUtc));
         createScratch.StatusCode.ShouldBe(HttpStatusCode.OK);
 

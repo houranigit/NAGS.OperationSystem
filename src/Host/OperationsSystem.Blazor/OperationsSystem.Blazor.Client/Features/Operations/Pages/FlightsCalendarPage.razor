@@ -401,7 +401,7 @@
         <span class="ofc-flight-icon" aria-hidden="true"><RadzenIcon Icon="flight" /></span>
         <div class="ofc-flight-main">
             <div class="ofc-flight-heading">
-                <strong>@item.Flight.FlightNumber</strong>
+                <strong>@item.DisplayName</strong>
                 @if (FlightTypeLabel(item.Flight) is { } flightType)
                 {
                     <span class="ofc-heading-sep" aria-hidden="true">•</span>
@@ -452,7 +452,8 @@
     {
         public DateTime Start { get; } = Zone.ToLocalDateTime(Flight.ScheduledArrivalUtc);
         private DateTime End { get; } = Zone.ToLocalDateTime(Flight.ScheduledDepartureUtc);
-        public string Text => $"{Flight.FlightNumber} · {Flight.StationIata} · {Flight.CustomerName}";
+        public string DisplayName => string.IsNullOrEmpty(Flight.FlightNumber) ? UiStrings.Flights.Flight : Flight.FlightNumber;
+        public string Text => $"{DisplayName} · {Flight.StationIata} · {Flight.CustomerName}";
         public DateTime CalendarEnd => End > Start ? End : Start.AddMinutes(1);
     }
 

@@ -36,7 +36,7 @@ public sealed partial class FlightVisibilityScopeTests
             var number = $"7{Array.FindIndex(scenarios, item => item.Kind == kind):000}";
             var sta = kind switch { "lookahead" => now.AddHours(11), "too-early" => now.AddHours(13), "early-arrived" => now.AddHours(30), _ => now.AddDays(-30) };
             var flight = Flight.ScheduleNew(new(refs.CustomerId, null, "Lifecycle customer"), new(refs.StationId, "TST", "Station"),
-                new(refs.OperationTypeId, "Transit"), FlightNumber.Create(number).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
+                new(refs.OperationTypeId, "Transit"), FlightNumber.Create(null, number, null).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
                 null, [new(refs.ServiceId, "Service")], assigned ? [new(employee.StaffMemberId, employee.FullName, employee.EmployeeId)] : [], userId, now).Value;
             if (kind is "ground" or "early-arrived" or "ground-canceled" || kind.StartsWith("departed") || kind.StartsWith("rtr"))
                 flight.SubmitArrival(employee, ArrivalDetails.Create(null, sta.AddHours(-1), new(Guid.NewGuid(), "Airbus", "A320"), "HZ-TEST", employee, null).Value,

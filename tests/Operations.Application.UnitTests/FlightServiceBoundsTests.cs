@@ -159,7 +159,7 @@ public sealed class FlightServiceBoundsTests
 
     private static Flight Flight() => Operations.Domain.Flights.Flight.ScheduleNew(
         new CustomerSnapshot(Guid.NewGuid(), "SV", "Customer"), new StationSnapshot(Guid.NewGuid(), "RUH", "Riyadh"),
-        new OperationTypeSnapshot(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV100", "SV").Value,
+        new OperationTypeSnapshot(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV", "100", null).Value,
         ScheduledTime.Create(Now.AddHours(2), Now.AddHours(4)).Value, null,
         [new ServiceSnapshot(Guid.NewGuid(), "Service")], [], Guid.NewGuid(), Now).Value;
 

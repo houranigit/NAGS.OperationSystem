@@ -47,7 +47,7 @@ public sealed class BrowserApiClientTests
         var operations = new OperationsApiClient(NewClient(runtime));
         var id = Guid.NewGuid();
 
-        await operations.CreateAdHocFlightAsync(id, new AdHocFlightDetails(Guid.NewGuid(), "123", null, null), CancellationToken.None);
+        await operations.CreateAdHocFlightAsync(id, new AdHocFlightDetails(Guid.NewGuid(), "RJ", "123", null, null, null), CancellationToken.None);
 
         runtime.Arguments![1].ShouldBe($"/operations/flights/mobile/adhoc/{id}?portal=true");
     }
@@ -59,7 +59,8 @@ public sealed class BrowserApiClientTests
         {
             Response = """
                 {"readyToken":"selection","arrivalWarningConfirmation":"reviewed","rows":[
-                    {"row":2,"issues":[{"code":"Operations.Flight.NearbyArrival"}]},
+                    {"row":2,"customerCode":"5Y","arrivalFlightNumber":"0012","departureFlightNumber":"0034",
+                     "issues":[{"code":"Operations.Flight.NearbyArrival"}]},
                     {"row":3,"issues":[{"code":"Operations.FlightImport.DuplicateExisting"}]}
                 ]}
                 """
@@ -68,6 +69,9 @@ public sealed class BrowserApiClientTests
         byte[] workbook = [1, 2, 3];
         var preview = await operations.PreviewFlightScheduleAsync(workbook, "test.xlsx", CancellationToken.None);
         runtime.Arguments![7].ShouldBeNull();
+        preview.Rows[0].CustomerCode.ShouldBe("5Y");
+        preview.Rows[0].ArrivalFlightNumber.ShouldBe("0012");
+        preview.Rows[0].DepartureFlightNumber.ShouldBe("0034");
         preview.Rows[0].NeedsCorrection.ShouldBeFalse();
         preview.Rows[1].NeedsCorrection.ShouldBeTrue();
 

@@ -300,7 +300,7 @@ public sealed class FlightReminderBackgroundServiceTests
             new CustomerSnapshot(Guid.NewGuid(), "SV", "Saudia"),
             new StationSnapshot(Guid.NewGuid(), "RUH", "Riyadh"),
             new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
-            FlightNumber.Create("SV720", "SV").Value,
+            FlightNumber.Create("SV", "720", null).Value,
             ScheduledTime.Create(sta, sta.AddHours(2)).Value,
             aircraftType: null,
             plannedServices: [new ServiceSnapshot(Guid.NewGuid(), "Marshalling")],

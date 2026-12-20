@@ -230,7 +230,7 @@ else
             return;
 
         ContextMenu.Close();
-        var result = await Dialogs.OpenAsync<AdHocFlightDetailsDialog>($"Edit flight details · {flight.FlightNumber}",
+        var result = await Dialogs.OpenAsync<AdHocFlightDetailsDialog>($"Edit flight details · {flight.DisplayName}",
             new() { [nameof(AdHocFlightDetailsDialog.EditingFlight)] = flight }, AdHocFlightDetailsDialog.CreateOptions());
         if (result is true)
         {
@@ -348,9 +348,9 @@ else
         ContextMenu.Close();
         var title = review switch
         {
-            PortalFlightWorkDialog.ApprovalAction.Approve => $"Approve cancellation order · {Flight.FlightNumber}",
-            PortalFlightWorkDialog.ApprovalAction.Unlock => $"Unlock cancellation order · {Flight.FlightNumber}",
-            _ => viewReports ? $"Cancellation order · {Flight.FlightNumber}" : "Cancel flight"
+            PortalFlightWorkDialog.ApprovalAction.Approve => $"Approve cancellation order · {Flight.DisplayName}",
+            PortalFlightWorkDialog.ApprovalAction.Unlock => $"Unlock cancellation order · {Flight.DisplayName}",
+            _ => viewReports ? $"Cancellation order · {Flight.DisplayName}" : "Cancel flight"
         };
         var result = await Dialogs.OpenAsync<PortalFlightCancellationDialog>(
             title,

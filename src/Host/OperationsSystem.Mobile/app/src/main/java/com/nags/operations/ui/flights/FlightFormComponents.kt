@@ -331,7 +331,7 @@ internal fun FlightRecordingFormScaffold(
                             FlightFormHeaderButton(if (review != null) Icons.AutoMirrored.Filled.ArrowBack else navigationIcon,
                                 if (review != null) stringResource(R.string.account_back) else navigationDescription ?: stringResource(R.string.flights_cancel),
                                 onClick = { focus.clearFocus(); keyboard?.hide(); onRequestClose() })
-                            val number = flight.flightNumber?.trim()?.takeIf { showNumber && it.length in 1..12 }
+                            val number = flight.flightNumber?.trim()?.takeIf { showNumber && it.isNotEmpty() }
                             Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Crossfade(review?.title ?: headerTitle ?: number ?: title, animationSpec = tween(180), label = "Form title") { text ->
                                     Text(text, Modifier.fillMaxWidth().semantics { heading() }, fontSize = if (narrow) 16.sp else 17.sp,
@@ -442,7 +442,7 @@ private fun FlightRecordingIdentity(flight: FlightDetail, loadCustomerLogo: (Str
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(stringResource(R.string.flight_form_flt), style = labelStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(flight.flightNumber ?: stringResource(R.string.flight_non_flight), Modifier.onGloballyPositioned {
+                                Text(flight.flightNumber ?: if (flight.isFlight) "—" else stringResource(R.string.flight_non_flight), Modifier.onGloballyPositioned {
                                     onTitlePositioned(it.positionInWindow().y, it.size.height)
                                 }.semantics { heading() }, style = valueStyle,
                                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)

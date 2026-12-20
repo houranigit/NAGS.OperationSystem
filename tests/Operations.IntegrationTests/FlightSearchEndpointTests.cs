@@ -29,7 +29,7 @@ public sealed partial class FlightVisibilityScopeTests
         var now = DateTimeOffset.UtcNow;
         Flight Seed(string number, Guid station, int hours) => Flight.ScheduleNew(
             new(refs.CustomerId, null, "Batch customer"), new(station, "TST", "Batch station"),
-            new(refs.OperationTypeId, "Operation"), FlightNumber.Create(number).Value,
+            new(refs.OperationTypeId, "Operation"), FlightNumber.Create(null, number, null).Value,
             ScheduledTime.Create(now.AddHours(hours), now.AddHours(hours + 1)).Value,
             null, [new(refs.ServiceId, "Service")], [], Guid.NewGuid(), now).Value;
         var otherStation = Seed("8873", Guid.NewGuid(), 0);
@@ -108,7 +108,7 @@ public sealed partial class FlightVisibilityScopeTests
         Flight Seed(string number, Guid station, bool adHoc = false, int hours = 0) => Flight.ScheduleNew(
             new(refs.CustomerId, null, "Index customer"), new(station, "TST", "Index station"),
             new(adHoc ? WellKnownMasterDataIds.AdHocOperationType : refs.OperationTypeId, "Operation"),
-            FlightNumber.Create(number).Value, ScheduledTime.Create(now.AddHours(hours), now.AddHours(hours + 1)).Value,
+            FlightNumber.Create(null, number, null).Value, ScheduledTime.Create(now.AddHours(hours), now.AddHours(hours + 1)).Value,
             null, [new(refs.ServiceId, "Service")], [], Guid.NewGuid(), now).Value;
         var overdue = Seed("8888", refs.StationId, hours: -14);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -236,7 +236,7 @@ public sealed partial class FlightVisibilityScopeTests
         var now = DateTimeOffset.UtcNow;
         var otherStation = await CreateStationAsync(admin, refs.CountryId);
         var employee = new StaffMemberSnapshot(staff.StaffId, "Search employee", "SEARCH");
-        var assigned = Seed("205", now.AddHours(2), refs.StationId, assigned: true);
+        var assigned = Seed("205", now.AddHours(2), refs.StationId, assigned: true, departure: "0008");
         var unmatched = Seed("305", now.AddHours(-1), refs.StationId);
         var overdue = Seed("217", now.AddHours(-14), refs.StationId);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -269,6 +269,9 @@ public sealed partial class FlightVisibilityScopeTests
         var legacy = await SearchAsync("?flightNumber=rj205");
         legacy.Items.ShouldHaveSingleItem().Id.ShouldBe(assigned.Id);
         legacy.SearchBrowse.ShouldBeFalse();
+        legacy.Items[0].FlightNumber.ShouldBe("RJ 205/0008");
+        foreach (var search in new[] { "0008", "RJ0008", "RJ-205", "RJ 205/0008" })
+            (await SearchAsync($"?flightNumber={Uri.EscapeDataString(search)}")).Items.ShouldHaveSingleItem().Id.ShouldBe(assigned.Id);
         (await SearchAsync("?flightNumber=j2")).Items.ShouldBeEmpty();
         (await SearchAsync("?browse=false")).Items.ShouldBeEmpty();
         (await SearchAsync("/offline")).Items.Select(item => item.Id).ShouldBe([unmatched.Id, overdue.Id]);
@@ -279,10 +282,10 @@ public sealed partial class FlightVisibilityScopeTests
             (await client.GetFromJsonAsync<MobileFlightPageDto>(path + suffix))!;
 
         Flight Seed(string localNumber, DateTimeOffset sta, Guid stationId, bool assigned = false,
-            bool perLanding = false, bool adHoc = false) =>
+            bool perLanding = false, bool adHoc = false, string? departure = null) =>
             Flight.ScheduleNew(new(refs.CustomerId, "RJ", "Search customer"), new(stationId, "TST", "Search station"),
                 new(adHoc ? WellKnownMasterDataIds.AdHocOperationType : refs.OperationTypeId, "Operation"),
-                FlightNumber.Create(localNumber, "RJ").Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
+                FlightNumber.Create("RJ", localNumber, departure).Value, ScheduledTime.Create(sta, sta.AddHours(1)).Value,
                 null, [new(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : refs.ServiceId, "Service")],
                 assigned ? [employee] : [], Guid.NewGuid(), now).Value;
     }

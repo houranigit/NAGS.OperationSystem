@@ -150,7 +150,7 @@
                                             @FlightCheckbox(flight)
                                         }
                                         <h2>
-                                            @(flight.FlightNumber ?? UiStrings.Flights.NonFlight)
+                                            @flight.DisplayName
                                             <span class="ofl-phone-station">@flight.StationIataCode</span>
                                         </h2>
                                         @if (!WorkOrdersOnly || IsConflict(flight))
@@ -254,7 +254,7 @@
                     </RadzenDataGridColumn>
                 }
                 <RadzenDataGridColumn TItem="FlightListItem" Property="FlightNumber" UniqueID="flight-number" Title="Flight #"
-                                      Reorderable="@(!WorkOrdersOnly)" MinWidth="@(WorkOrdersOnly ? "200px" : "120px")">
+                                      Reorderable="@(!WorkOrdersOnly)" Width="236px" MinWidth="180px">
                     <Template Context="flight">
                         @{
                             var type = FlightTypeBadge(flight);
@@ -266,7 +266,7 @@
                             }
                             <div class="os-role-cell-text">
                                 <div class="os-role-cell-title">
-                                    <strong>@(flight.FlightNumber ?? "Non-flight")</strong>
+                                    <strong title="@flight.DisplayName">@flight.DisplayName</strong>
                                     <span class="ofl-flight-type-badges">
                                         @if (flight.IsFlight || flight.FlightNumber is not null)
                                         {
@@ -1239,7 +1239,7 @@
         Notifications.Notify(NotificationSeverity.Success,
             flight.IsFlight ? "Ad hoc flight created" : "Non-flight created", flight.FlightNumber ?? string.Empty);
         await RefreshCurrentPageAsync();
-        var changed = await DialogService.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.FlightNumber ?? "Non-flight"}",
+        var changed = await DialogService.OpenAsync<PortalFlightWorkDialog>($"Work order · {flight.FlightNumber ?? (flight.IsFlight ? UiStrings.Flights.Flight : UiStrings.Flights.NonFlight)}",
             new()
             {
                 [nameof(PortalFlightWorkDialog.FlightId)] = flight.Id,
@@ -1319,7 +1319,7 @@
                 : null;
             if (await DialogService.Confirm(
                     detail.IsFlight
-                        ? UiStrings.Flights.ConfirmDeleteFlight(detail.FlightNumber!, detail.StationIata, arrival!)
+                        ? UiStrings.Flights.ConfirmDeleteFlight(detail.FlightNumber ?? detail.CustomerName, detail.StationIata, arrival!)
                         : $"Delete the non-flight for {detail.CustomerName} at {detail.StationIata}?",
                     UiStrings.Flights.DeleteFlight,
                     new ConfirmOptions { OkButtonText = UiStrings.Flights.DeleteFlight, CancelButtonText = UiStrings.Common.Cancel }) != true)

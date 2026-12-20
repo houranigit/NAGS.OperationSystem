@@ -43,7 +43,10 @@ public sealed record MobileFlightListItemDto(
     int ApprovedReturnToRampSequence = 0,
     bool IsFlight = true,
     DateOnly? ScheduledLocalDate = null,
-    string? ArrivalAircraftTypeModel = null);
+    string? ArrivalAircraftTypeModel = null,
+    string? CustomerCode = null,
+    string? ArrivalFlightNumber = null,
+    string? DepartureFlightNumber = null);
 
 public sealed record MobileFlightDetailsBatchRequest(IReadOnlyList<Guid>? FlightIds);
 

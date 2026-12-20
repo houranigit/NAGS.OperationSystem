@@ -25,7 +25,7 @@ class SavedWorkTest {
     private val staff = "00000000-0000-0000-0000-000000000001"
     private val start = "2026-12-01T10:00:00Z"
     private val cachedFlight = FlightDetail(
-        id = "flight", flightNumber = "AZ120", customerId = "customer", customerName = "Customer",
+        id = "flight", customerCode = "AZ", arrivalFlightNumber = "120", customerId = "customer", customerName = "Customer",
         stationId = "station", stationIata = "JED", stationName = "Jeddah", stationTimeZoneId = "Asia/Riyadh",
         scheduledArrivalUtc = start, scheduledDepartureUtc = "2026-12-01T11:00:00Z", isPerLanding = false,
         createdAtUtc = start, rowVersion = "AAAAAAAAAAE=", currentStaffMemberId = staff, fromCache = true,
@@ -180,8 +180,37 @@ class SavedWorkTest {
     }
 
     @Test
+    fun oldNonFlightDraftCanBeReviewedButCannotBeRetriedAsAnEmptyRequest() {
+        val legacy = """{"customerId":"customer","flightNumber":null,"isFlight":false}"""
+        val row = AdHocFlightPendingEntity(
+            ownerSubject = "employee", flightId = "flight", stationId = "station",
+            inputJson = legacy, localDetailJson = "{}", operationsBaseVersion = "1", savedAtUtc = "2026-12-01T00:00:00Z",
+            attemptInputJson = legacy,
+        ).savedWork()
+        assertTrue(row.canReview)
+        assertFalse(row.canDiscard)
+        assertFalse(row.canRetry(online = true))
+        assertFalse(row.showRetry)
+        assertEquals(SavedWorkNotice.FlightNumbers, row.notice(null, online = true))
+    }
+
+    @Test
+    fun conflictingCreationShowsManualReviewInsteadOfRetry() {
+        val payload = Json.encodeToString(AdHocFlightInput("customer", arrivalFlightNumber = "0123"))
+        val row = AdHocFlightPendingEntity(
+            ownerSubject = "employee", flightId = "flight", stationId = "station",
+            inputJson = payload, localDetailJson = "{}", operationsBaseVersion = "1", savedAtUtc = "2026-12-01T00:00:00Z",
+            attemptInputJson = payload, status = "failed", error = "Operations.AdHoc.IdConflict",
+        ).savedWork()
+        assertTrue(row.canReview)
+        assertFalse(row.canDiscard)
+        assertFalse(row.showRetry)
+        assertEquals(SavedWorkNotice.CreationConflict, row.notice(null, online = true))
+    }
+
+    @Test
     fun nearbyArrivalConfirmationOnlyAppearsForTheExactRejectedInput() {
-        val input = AdHocFlightInput("customer", flightNumber = "AZ120")
+        val input = AdHocFlightInput("customer", customerCode = "AZ", arrivalFlightNumber = "120")
         val warning = DuplicateFlight("Nearby arrival", arrivalWarningConfirmation = "confirmation")
         val request = AdHocFlightPendingEntity(
             ownerSubject = "employee", flightId = "flight", stationId = "station",
@@ -191,10 +220,10 @@ class SavedWorkTest {
         )
         val matching = request.savedWork()
         assertEquals(SavedWorkNotice.Nearby, matching.notice(null, online = true))
-        assertEquals("AZ120", matching.number)
+        assertEquals("AZ 120", matching.number)
         assertEquals(warning, matching.duplicate)
         assertNull(request.copy(attemptRejected = false).savedWork().duplicate)
-        val changed = request.copy(inputJson = Json.encodeToString(input.copy(flightNumber = "AZ121"))).savedWork()
+        val changed = request.copy(inputJson = Json.encodeToString(input.copy(arrivalFlightNumber = "121"))).savedWork()
         assertNull(changed.duplicate)
         assertEquals(warning.message, changed.error)
     }

@@ -136,7 +136,7 @@ public sealed partial class FlightVisibilityScopeTests
 
         Flight MakeFlight(string number, DateTimeOffset std, bool perLanding = true) => Flight.ScheduleNew(
             new(refs.CustomerId, null, "Auto-close customer"), new(refs.StationId, "TST", "Station"),
-            new(refs.OperationTypeId, "Transit"), FlightNumber.Create(number).Value,
+            new(refs.OperationTypeId, "Transit"), FlightNumber.Create(null, number, null).Value,
             ScheduledTime.Create(std.AddHours(-1), std).Value, null,
             [perLanding ? new(WellKnownMasterDataIds.AircraftPerLandingService, "Aircraft Per Landing") : new(refs.ServiceId, "Service")],
             [], userId, now).Value;

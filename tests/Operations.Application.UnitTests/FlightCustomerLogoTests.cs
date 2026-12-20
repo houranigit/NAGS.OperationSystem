@@ -155,7 +155,7 @@ public sealed class FlightCustomerLogoTests
         var now = DateTimeOffset.UtcNow;
         return Flight.ScheduleNew(new CustomerSnapshot(customerId, "SV", "Saudia"),
             new StationSnapshot(stationId, "RUH", "Station"), new OperationTypeSnapshot(Guid.NewGuid(), "Transit"),
-            FlightNumber.Create("SV123", "SV").Value,
+            FlightNumber.Create("SV", "123", null).Value,
             ScheduledTime.Create(now, now.AddHours(2)).Value,
             null, [new ServiceSnapshot(perLanding ? WellKnownMasterDataIds.AircraftPerLandingService : Guid.NewGuid(), "Service")],
             assignedStaffId is { } staffId ? [new StaffMemberSnapshot(staffId, "Assigned staff", "E1")] : [],

@@ -306,8 +306,8 @@ internal static class FlightExportDocumentFactory
         var approved = row.ApprovedWorkOrder;
         sheet.Cell(rowNumber, 1).SetValue(sequence);
         sheet.Cell(rowNumber, 2).SetValue(SpreadsheetSafeText(approved?.ApprovalNumber ?? "-"));
-        sheet.Cell(rowNumber, 3).SetValue(SpreadsheetSafeText(DisplayFlightNumber(row, row.FlightNumber)));
-        SetOptionalText(sheet.Cell(rowNumber, 4), approved is null ? null : DisplayFlightNumber(row, approved.ActualFlightNumber));
+        sheet.Cell(rowNumber, 3).SetValue(SpreadsheetSafeText(row.FlightNumber));
+        SetOptionalText(sheet.Cell(rowNumber, 4), approved is null ? null : approved.ActualFlightNumber);
         SetOptionalDate(sheet.Cell(rowNumber, 5), row.ScheduledArrivalUtc, timeZone);
         SetOptionalDate(sheet.Cell(rowNumber, 6), row.ScheduledDepartureUtc, timeZone);
         SetOptionalDate(sheet.Cell(rowNumber, 7), approved?.ActualArrivalUtc, timeZone);
@@ -915,8 +915,8 @@ internal static class FlightExportDocumentFactory
         SetWorkbookText(
             sheet.Cell(rowNumber, 3),
             string.IsNullOrWhiteSpace(workOrder.WorkOrderStatus) ? "-" : workOrder.WorkOrderStatus);
-        SetWorkbookText(sheet.Cell(rowNumber, 4), DisplayFlightNumber(flight, flight.FlightNumber));
-        SetWorkbookText(sheet.Cell(rowNumber, 5), DisplayFlightNumber(flight, workOrder.ActualFlightNumber));
+        SetWorkbookText(sheet.Cell(rowNumber, 4), flight.FlightNumber);
+        SetWorkbookText(sheet.Cell(rowNumber, 5), workOrder.ActualFlightNumber);
         SetWorkbookText(sheet.Cell(rowNumber, 6), StatusLabel(flight.Status));
         SetOptionalText(sheet.Cell(rowNumber, 7), flight.CustomerIataCode);
         SetWorkbookText(sheet.Cell(rowNumber, 8), flight.CustomerName);
@@ -1054,8 +1054,8 @@ internal static class FlightExportDocumentFactory
                 [
                     (index + 1).ToString(CultureInfo.InvariantCulture),
                     SpreadsheetSafeText(approved?.ApprovalNumber ?? "-"),
-                    SpreadsheetSafeText(DisplayFlightNumber(row, row.FlightNumber)),
-                    SpreadsheetSafeText(approved is null ? string.Empty : DisplayFlightNumber(row, approved.ActualFlightNumber)),
+                    SpreadsheetSafeText(row.FlightNumber),
+                    SpreadsheetSafeText(approved is null ? string.Empty : approved.ActualFlightNumber),
                     FormatCsvTimestamp(row.ScheduledArrivalUtc, timeZone), FormatCsvTimestamp(row.ScheduledDepartureUtc, timeZone),
                     FormatCsvTimestamp(approved?.ActualArrivalUtc, timeZone), FormatCsvTimestamp(approved?.ActualDepartureUtc, timeZone),
                     FormatCsvDuration(ArrivalDelay(row)), FormatCsvDuration(DepartureDelay(row)),
@@ -1314,7 +1314,7 @@ internal static class FlightExportDocumentFactory
         {
             new("#", 0.8, ParagraphAlignment.Center, (_, sequence) => sequence.ToString(CultureInfo.InvariantCulture)),
             new("WO#", 2.2, ParagraphAlignment.Center, (row, _) => row.ApprovedWorkOrder?.ApprovalNumber ?? "-"),
-            new("Flight#", 2.1, ParagraphAlignment.Left, (row, _) => DisplayFlightNumber(row, row.ApprovedWorkOrder?.ActualFlightNumber ?? row.FlightNumber))
+            new("Flight#", 2.1, ParagraphAlignment.Left, (row, _) => row.ApprovedWorkOrder?.ActualFlightNumber ?? row.FlightNumber)
         };
         if (criteria.CustomerIds.Count != 1)
             columns.Add(new("Customer", 5.0, ParagraphAlignment.Left, (row, _) => row.CustomerName));
@@ -1440,19 +1440,6 @@ internal static class FlightExportDocumentFactory
         }
 
         return builder.ToString();
-    }
-
-    internal static string DisplayFlightNumber(FlightExportRowDto row, string flightNumber)
-    {
-        if (string.IsNullOrWhiteSpace(flightNumber) || string.IsNullOrWhiteSpace(row.CustomerIataCode))
-            return flightNumber;
-
-        var prefix = row.CustomerIataCode.Trim().ToUpperInvariant();
-        if (flightNumber.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase))
-            return flightNumber;
-        if (flightNumber.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && flightNumber.Length > prefix.Length)
-            return $"{prefix}-{flightNumber[prefix.Length..]}";
-        return $"{prefix}-{flightNumber}";
     }
 
     private static string CustomerDisplay(FlightExportRowDto row) =>

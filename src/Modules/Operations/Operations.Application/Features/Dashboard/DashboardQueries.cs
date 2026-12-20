@@ -9,6 +9,7 @@ using Operations.Application.Authorization;
 using Operations.Application.Contracts;
 using Operations.Application.Features.Flights;
 using Operations.Domain.Flights;
+using Operations.Domain.ValueObjects;
 
 namespace Operations.Application.Features.Dashboard;
 
@@ -188,7 +189,8 @@ public sealed class GetDashboardFlightsQueryHandler(IOperationsDbContext db, IOp
             .Select(item => new
             {
                 item.Flight.Id,
-                FlightNumber = item.Flight.FlightNumber!.Value,
+                FlightNumber = item.Flight.FlightNumber == null ? string.Empty : FlightNumber.Format(item.Flight.FlightNumber.CustomerCode,
+                    item.Flight.FlightNumber.ArrivalFlightNumber, item.Flight.FlightNumber.DepartureFlightNumber),
                 CustomerIataCode = item.Flight.Customer.IataCode,
                 CustomerName = item.Flight.Customer.Name,
                 item.Flight.Station.StationId,

@@ -28,6 +28,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     public OperationTypeSnapshot? OperationType { get; private set; }
     public FlightNumber? FlightNumber { get; private set; }
     public bool IsFlight { get; private set; } = true;
+    public string GetDisplayNumber() => FlightNumber?.Value ?? (IsFlight ? "—" : "Non-flight");
     public bool IsAdHoc => AdHocCreationFingerprint is not null || IsFlight && OperationType?.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType;
     public DateTimeOffset? NonFlightWorkOrderSubmittedAtUtc { get; private set; }
     public ScheduledTime Schedule { get; private set; } = null!;
@@ -66,14 +67,8 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         DateTimeOffset now,
         Guid? id = null, bool isFlight = true)
     {
-        if (isFlight && (operationType is null || flightNumber is null || schedule.Sta is null || schedule.Std is null))
-            return Error.Validation("Operation type, flight number, scheduled arrival and departure are required.", "Operations.Flight.ScheduleRequired");
-        if (flightNumber is not null)
-        {
-            var numberCheck = ValidateCustomerFlightNumber(customer, flightNumber);
-            if (numberCheck.IsFailure)
-                return numberCheck.Error;
-        }
+        if (isFlight && (operationType is null || flightNumber?.ArrivalFlightNumber is null || schedule.Sta is null || schedule.Std is null))
+            return Error.Validation("Operation type, arrival flight number, scheduled arrival and departure are required.", "Operations.Flight.ScheduleRequired");
 
         var isAdHoc = isFlight && operationType?.OperationTypeId == WellKnownMasterDataIds.AdHocOperationType;
         var servicesCheck = PerLandingPolicy.ValidatePlannedServices(plannedServices, allowEmpty: isAdHoc || !isFlight);
@@ -111,15 +106,9 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             return Error.Validation("An identified AdHoc creation is required.", "Operations.AdHoc.RequestInvalid");
         if (operationType.OperationTypeId != WellKnownMasterDataIds.AdHocOperationType)
             return Error.Validation("The AdHoc operation type is required.", "Operations.AdHoc.OperationTypeRequired");
-        if (isFlight && (flightNumber is null || schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
+        if (isFlight && (flightNumber?.ArrivalFlightNumber is null || schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
             schedule.Std is null || schedule.Std == DateTimeOffset.MinValue))
-            return Error.Validation("Scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
-        if (flightNumber is not null)
-        {
-            var canonical = FlightNumber.CreateAdHoc(flightNumber.Value, customer.IataCode);
-            if (canonical.IsFailure) return canonical.Error;
-            flightNumber = canonical.Value;
-        }
+            return Error.Validation("Arrival flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
         return new Flight
         {
             Id = id, IsFlight = isFlight, Customer = customer, Station = station, OperationType = operationType,
@@ -198,15 +187,11 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         if (Customer == customer && FlightNumber == number && Schedule == schedule) return Result.Success();
         if (HasOperationalRecords())
             return Error.Conflict("Flight details are locked after operational work is saved.", "Operations.AdHoc.DetailsLocked");
-        if (IsFlight && (number is null || schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
+        var identityChanged = number != FlightNumber || customer.CustomerId != Customer.CustomerId;
+        if (IsFlight && ((identityChanged && number?.ArrivalFlightNumber is null) ||
+            schedule.Sta is null || schedule.Sta == DateTimeOffset.MinValue ||
             schedule.Std is null || schedule.Std == DateTimeOffset.MinValue))
-            return Error.Validation("Flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
-        if (number is not null && (number != FlightNumber || customer.CustomerId != Customer.CustomerId))
-        {
-            var canonical = FlightNumber.CreateAdHoc(number.Value, customer.IataCode);
-            if (canonical.IsFailure) return canonical.Error;
-            number = canonical.Value;
-        }
+            return Error.Validation("Arrival flight number, scheduled arrival and departure are required.", "Operations.AdHoc.RequestInvalid");
         Customer = customer; FlightNumber = number; Schedule = schedule; UpdatedAtUtc = now.ToUniversalTime();
         return Result.Success();
     }
@@ -222,13 +207,12 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
             : Result.Success();
     }
 
-    public Result ChangeFlightNumber(FlightNumber newNumber, DateTimeOffset now)
+    public Result ChangeFlightNumber(FlightNumber? newNumber, DateTimeOffset now)
     {
         var schedule = EnsureScheduleAllowsEdit();
         if (schedule.IsFailure) return schedule;
-        var numberCheck = ValidateCustomerFlightNumber(Customer, newNumber);
-        if (numberCheck.IsFailure)
-            return numberCheck.Error;
+        if (IsFlight && newNumber?.ArrivalFlightNumber is null)
+            return Error.Validation("Arrival flight number is required.", "Operations.Flight.ScheduleRequired");
 
         if (FlightNumber == newNumber)
             return Result.Success();
@@ -1246,21 +1230,6 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         _assignedEmployees.Clear();
         foreach (var employee in employees.DistinctBy(employee => employee.StaffMemberId))
             _assignedEmployees.Add(new FlightAssignedEmployee(Guid.NewGuid(), Id, employee));
-    }
-
-    private static Result ValidateCustomerFlightNumber(CustomerSnapshot customer, FlightNumber number)
-    {
-        var validated = FlightNumber.Create(number.Value, customer.IataCode);
-        if (validated.IsFailure)
-            return validated.Error;
-
-        var prefix = customer.IataCode?.Trim().ToUpperInvariant();
-        if (number != validated.Value)
-            return Error.Validation(
-                $"Flight number must start with customer IATA code '{prefix}' followed by the flight number.",
-                "Operations.FlightNumber.CustomerPrefixRequired");
-
-        return Result.Success();
     }
 
     private static Error AdHocAssignmentError() => Error.Validation(

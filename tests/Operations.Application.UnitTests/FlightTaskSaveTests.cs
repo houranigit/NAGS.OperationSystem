@@ -431,7 +431,7 @@ public sealed class FlightTaskSaveTests
             reader.StaffMembers[other.StaffMemberId] = new(other.StaffMemberId, "Other operator", "E2", reader.StationId, other.UserId, true);
             var flight = Flight.ScheduleNew(new CustomerSnapshot(Guid.NewGuid(), "SV", "Customer"),
                 new StationSnapshot(reader.StationId, "RUH", "Riyadh"),
-                new OperationTypeSnapshot(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV100", "SV").Value,
+                new OperationTypeSnapshot(Guid.NewGuid(), "Transit"), FlightNumber.Create("SV", "100", null).Value,
                 ScheduledTime.Create(Now.AddHours(-1), Now.AddHours(1)).Value, null,
                 [new ServiceSnapshot(reader.ServiceId, "Planned service")],
                 assigned ? [new StaffMemberSnapshot(owner.StaffMemberId, "Task creator", "E1"),

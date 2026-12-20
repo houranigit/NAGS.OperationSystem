@@ -11,7 +11,7 @@
         {
             <li>
                 <div>
-                    <strong>@(flight.FlightNumber ?? UiStrings.Flights.NonFlight) · @flight.StationIataCode</strong>
+                    <strong>@flight.DisplayName · @flight.StationIataCode</strong>
                     <span>@flight.CustomerName</span>
                 </div>
                 @if (flight.ScheduledArrivalUtc is { } arrival)

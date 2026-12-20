@@ -45,11 +45,11 @@ class DiscoveryFlightsRepositoryTest {
 
     @Test fun blankBrowseProvidesAssignedAndUnassignedFlightsToOnlineAndOfflineSearch() = runBlocking {
         val f = Fixture()
-        val assigned = f.row("assigned").copy(flightNumber = "ARJ205", isMyFlight = true)
-        val unassigned = f.row("unassigned").copy(flightNumber = "RJ205")
-        val other = f.row("other").copy(flightNumber = "SV101")
+        val assigned = f.row("assigned").copy(customerCode = "ARJ", arrivalFlightNumber = "205", isMyFlight = true)
+        val unassigned = f.row("unassigned").copy(customerCode = "RJ", arrivalFlightNumber = "205")
+        val other = f.row("other").copy(customerCode = "SV", arrivalFlightNumber = "101")
         val stationList = listOf(assigned, unassigned, other)
-        f.fetch = { _, term, number, size -> f.page(stationList.filter { term in requireNotNull(it.flightNumber) }, number, size) }
+        f.fetch = { _, term, number, size -> f.page(stationList.filter { it.matchesFlightNumber(term) }, number, size) }
         val repo = f.repository()
 
         assertEquals(stationList, repo.page(FlightDiscoverySource.Search).items)
@@ -186,7 +186,7 @@ class DiscoveryFlightsRepositoryTest {
         val request = async { runCatching { repo.page(FlightDiscoverySource.Search, "SV456") } }
         started.await()
         repo.confirmStation("other-station")
-        response.complete(f.page(listOf(f.row("old-station").copy(flightNumber = "SV456"))))
+        response.complete(f.page(listOf(f.row("old-station").copy(customerCode = "SV", arrivalFlightNumber = "456"))))
         assertTrue(request.await().isFailure)
         assertNull(repo.cachedFlight("one"))
         assertEquals("other-station", f.dao.station(f.firstOwner)!!.stationId)
@@ -331,11 +331,12 @@ class DiscoveryFlightsRepositoryTest {
 
     @Test fun fullStationIndexFindsNeverSearchedFlightsOfflineWithoutAddingThemToHistory() = runBlocking {
         val f = Fixture()
-        val rows = listOf(f.row("never-searched").copy(flightNumber = "NX999"),
-            f.row("first-date").copy(flightNumber = "SV123"), f.row("second-date").copy(flightNumber = "SV123"))
+        val rows = listOf(f.row("never-searched").copy(customerCode = "NX", arrivalFlightNumber = "999"),
+            f.row("first-date").copy(customerCode = "SV", arrivalFlightNumber = "123"), f.row("second-date").copy(customerCode = "SV", arrivalFlightNumber = "123"))
         f.offlineFetch = { number, size -> f.page(rows, number, size) }
         f.fetch = { source, _, number, size -> f.page(if (source == FlightDiscoverySource.Search) rows else emptyList(), number, size) }
-        f.readDetail = { id -> f.detail(id).copy(flightNumber = rows.first { it.id == id }.flightNumber,
+        f.readDetail = { id -> f.detail(id).copy(customerCode = rows.first { it.id == id }.customerCode,
+            arrivalFlightNumber = rows.first { it.id == id }.arrivalFlightNumber,
             isUnassignedSearchFlight = true, canAddServices = true, canAddTasks = true) }
         val repo = f.repository()
         repo.refreshKnownAndPrepare()
@@ -361,11 +362,12 @@ class DiscoveryFlightsRepositoryTest {
 
     @Test fun offlineHistoryFiltersItsCompleteDefaultRegisterWithoutCreatingSearchMembership() = runBlocking {
         val f = Fixture()
-        val rows = listOf(f.row("newer").copy(flightNumber = "NX999", lastInteractionAtUtc = f.time),
-            f.row("older").copy(flightNumber = "NX999", lastInteractionAtUtc = "2026-11-13T09:00:00Z"),
-            f.row("other").copy(flightNumber = "ZZ123", customerName = "Different customer"))
+        val rows = listOf(f.row("newer").copy(customerCode = "NX", arrivalFlightNumber = "999", lastInteractionAtUtc = f.time),
+            f.row("older").copy(customerCode = "NX", arrivalFlightNumber = "999", lastInteractionAtUtc = "2026-11-13T09:00:00Z"),
+            f.row("other").copy(customerCode = "ZZ", arrivalFlightNumber = "123", customerName = "Different customer"))
         f.fetch = { source, _, number, size -> f.page(if (source == FlightDiscoverySource.History) rows else emptyList(), number, size) }
-        f.readDetail = { id -> f.detail(id).copy(flightNumber = rows.first { it.id == id }.flightNumber) }
+        f.readDetail = { id -> f.detail(id).copy(customerCode = rows.first { it.id == id }.customerCode,
+            arrivalFlightNumber = rows.first { it.id == id }.arrivalFlightNumber) }
         val repo = f.repository()
         repo.refreshKnownAndPrepare()
         f.online = false
@@ -491,8 +493,8 @@ class DiscoveryFlightsRepositoryTest {
     @Test fun fullIndexAccessDenialDoesNotGrantOfflineSearchOrDestroySeparateHistoryAndSavedInput() = runBlocking {
         val f = Fixture()
         f.fetch = { source, _, number, size -> f.page(if (source == FlightDiscoverySource.History) listOf(f.row("history")) else emptyList(), number, size) }
-        f.offlineFetch = { number, size -> f.page(listOf(f.row("search-only").copy(flightNumber = "NX999")), number, size) }
-        f.readDetail = { id -> f.detail(id).copy(flightNumber = if (id == "search-only") "NX999" else "SV123") }
+        f.offlineFetch = { number, size -> f.page(listOf(f.row("search-only").copy(customerCode = "NX", arrivalFlightNumber = "999")), number, size) }
+        f.readDetail = { id -> if (id == "search-only") f.detail(id).copy(customerCode = "NX", arrivalFlightNumber = "999") else f.detail(id) }
         val repo = f.repository()
         repo.refreshKnownAndPrepare()
         f.pending = true
@@ -603,13 +605,13 @@ class DiscoveryFlightsRepositoryTest {
 
     @Test fun stationIndexStressKeepsPreparationManifestReadsBoundedAndWarmContainsSearchesLocal() = runBlocking {
         val f = Fixture()
-        val rows = (1..2500).map { id -> f.row("index-$id").copy(flightNumber = "NX$id") }
+        val rows = (1..2500).map { id -> f.row("index-$id").copy(customerCode = "NX", arrivalFlightNumber = id.toString()) }
         f.offlineFetch = { number, size -> f.page(rows.drop((number - 1) * size).take(size), number, size,
             total = rows.size.toLong(), hasNext = number * size < rows.size) }
         f.fetch = { source, _, number, size ->
             if (source == FlightDiscoverySource.Search) checkNotNull(f.offlineFetch)(number, size) else f.page(emptyList(), number, size)
         }
-        f.readDetail = { id -> f.detail(id).copy(flightNumber = "NX" + id.removePrefix("index-"), isUnassignedSearchFlight = true) }
+        f.readDetail = { id -> f.detail(id).copy(customerCode = "NX", arrivalFlightNumber = id.removePrefix("index-"), isUnassignedSearchFlight = true) }
         val repo = f.repository()
         val started = System.nanoTime()
         repo.refreshKnownAndPrepare()
@@ -700,10 +702,10 @@ class DiscoveryFlightsRepositoryTest {
         var batchFetch: (suspend (List<String>) -> FlightDetailsBatch?)? = null
         var prepare: suspend (FlightDetail) -> Unit = {}
         var offlineFetch: (suspend (Int, Int) -> FlightPage)? = null
-        fun row(id: String) = FlightListItem(id, "SV123", customerName = "Airline", stationIataCode = "AAA",
+        fun row(id: String) = FlightListItem(id, "123", customerCode = "SV", customerName = "Airline", stationIataCode = "AAA",
             operationTypeName = "Transit", scheduledArrivalUtc = "2026-11-13T09:00:00Z", scheduledDepartureUtc = "2026-11-13T11:00:00Z",
             isPerLanding = false, stationId = station, stationTimeZoneId = "Etc/UTC")
-        fun detail(id: String) = FlightDetail(id, "SV123", "customer", customerName = "Airline", stationId = station,
+        fun detail(id: String) = FlightDetail(id, "123", "customer", customerCode = "SV", customerName = "Airline", stationId = station,
             stationIata = "AAA", stationName = "Station", operationTypeId = "scheduled", operationTypeName = "Transit",
             scheduledArrivalUtc = "2026-11-13T09:00:00Z", scheduledDepartureUtc = "2026-11-13T11:00:00Z", isPerLanding = false,
             createdAtUtc = "2026-11-13T08:00:00Z", rowVersion = "old-version", stationTimeZoneId = "Etc/UTC")

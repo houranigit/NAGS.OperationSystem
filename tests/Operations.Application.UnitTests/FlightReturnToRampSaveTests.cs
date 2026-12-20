@@ -287,7 +287,7 @@ public sealed class FlightReturnToRampSaveTests
             f.Reader.StaffMembers[f.OtherStaff] = new(f.OtherStaff, "Colleague", "E2", f.Reader.StationId, f.Other, true);
             var owner = new StaffMemberSnapshot(f.OwnerStaff, "Original", "E1"); var other = new StaffMemberSnapshot(f.OtherStaff, "Colleague", "E2");
             var flight = Flight.ScheduleNew(new(Guid.NewGuid(), "SV", "Customer"), new(f.Reader.StationId, "RUH", "Riyadh"), new(Guid.NewGuid(), "Transit"),
-                FlightNumber.Create("SV100", "SV").Value, ScheduledTime.Create(Now.AddHours(-2), Now.AddHours(2)).Value, null, [new(f.Reader.ServiceId, "Planned service")], assigned ? [owner, other] : [other], f.Owner, Now).Value;
+                FlightNumber.Create("SV", "100", null).Value, ScheduledTime.Create(Now.AddHours(-2), Now.AddHours(2)).Value, null, [new(f.Reader.ServiceId, "Planned service")], assigned ? [owner, other] : [other], f.Owner, Now).Value;
             flight.SubmitArrival(owner, ArrivalDetails.Create(null, Now.AddHours(-1), new(Guid.NewGuid(), "Airbus", "A320"), "HZ-TEST", owner, null).Value, f.Owner, Now);
             if (departure)
             {

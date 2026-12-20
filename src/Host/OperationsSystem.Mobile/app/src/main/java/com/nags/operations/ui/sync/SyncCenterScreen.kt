@@ -248,8 +248,9 @@ private fun SavedRow(
         viewModel.cachedDetail(row.flightId)
     }.collectAsStateWithLifecycle(initialValue = null)
     val customer = customerDisplayName(flight?.customerName.orEmpty())
-    val number = row.number?.takeIf { it.isNotBlank() } ?: flight?.flightNumber?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.flight_non_flight)
+    // Old work rows can retain a pre-upgrade label. Only an Ad Hoc draft has its own structured identity.
+    val number = row.number?.takeIf { row.section == SavedSection.AdHoc } ?: flight?.flightNumber
+        ?: if (flight?.isFlight ?: row.isFlight) "—" else stringResource(R.string.flight_non_flight)
     val section = sectionLabel(row, flight)
     val extra = entryLabel(row, flight, viewModel)
     val time = savedStart(row, flight)

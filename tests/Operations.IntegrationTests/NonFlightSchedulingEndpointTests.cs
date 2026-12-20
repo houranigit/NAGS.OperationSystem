@@ -9,6 +9,48 @@ namespace Operations.IntegrationTests;
 public sealed partial class FlightVisibilityScopeTests
 {
     [Fact]
+    public async Task Legacy_payloads_cannot_silently_clear_a_non_flights_new_numbers()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var old = new { refs.CustomerId, refs.StationId, IsFlight = false, FlightNumber = "RJ0012" };
+        using var oldBatch = await admin.PostAsJsonAsync($"{Base}/flights/bulk", old);
+        oldBatch.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await oldBatch.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("code").GetString()
+            .ShouldBe("Operations.Flight.SplitNumbersRequired");
+
+        using var created = await admin.PostAsJsonAsync($"{Base}/flights", new
+        {
+            refs.CustomerId, refs.StationId, IsFlight = false, CustomerCode = "5y", ArrivalFlightNumber = "0012"
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var id = await created.Content.ReadFromJsonAsync<Guid>();
+        var saved = (await admin.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/{id}"))!;
+        using var rename = new HttpRequestMessage(HttpMethod.Post, $"{Base}/flights/{id}/change-number")
+        {
+            Content = JsonContent.Create(new { old.FlightNumber })
+        };
+        rename.Headers.TryAddWithoutValidation("If-Match", saved.RowVersion);
+        (await admin.SendAsync(rename)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await admin.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/{id}"))!.FlightNumber.ShouldBe("5Y 0012");
+
+        var actor = await CreateStaffLoginAsync(admin, refs, ["operations.flights.view", "operations.flights.operate"]);
+        using var mobile = actor.Client;
+        var adHocId = Guid.NewGuid();
+        using var response = await mobile.PutAsJsonAsync($"{Base}/flights/mobile/adhoc/{adHocId}",
+            new { refs.CustomerId, IsFlight = false, DepartureFlightNumber = "007" });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var adHoc = (await response.Content.ReadFromJsonAsync<FlightDetailDto>())!;
+        using var edit = new HttpRequestMessage(HttpMethod.Put, $"{Base}/flights/mobile/adhoc/{adHocId}/details")
+        {
+            Content = JsonContent.Create(new { old.CustomerId, old.IsFlight, old.FlightNumber })
+        };
+        edit.Headers.TryAddWithoutValidation("If-Match", adHoc.RowVersion);
+        (await mobile.SendAsync(edit)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await mobile.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/mobile/{adHocId}"))!.DepartureFlightNumber.ShouldBe("007");
+    }
+
+    [Fact]
     public async Task Non_flight_bulk_supports_unscheduled_and_date_only_entries_and_keeps_per_landing_exclusive()
     {
         using var admin = await factory.CreateAuthenticatedAdminClientAsync();
@@ -26,6 +68,7 @@ public sealed partial class FlightVisibilityScopeTests
         using var scheduled = await admin.PostAsJsonAsync($"{Base}/flights/bulk", new
         {
             refs.CustomerId, refs.StationId, IsFlight = false,
+            CustomerCode = "qx", DepartureFlightNumber = "007",
             SelectedDates = new[] { date, date.AddDays(1) }
         });
         scheduled.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -33,6 +76,9 @@ public sealed partial class FlightVisibilityScopeTests
         ids.Length.ShouldBe(2);
         var first = (await admin.GetFromJsonAsync<FlightDetailDto>($"{Base}/flights/{ids[0]}"))!;
         first.ScheduledLocalDate.ShouldBe(date);
+        first.FlightNumber.ShouldBe("QX 007");
+        first.ArrivalFlightNumber.ShouldBeNull();
+        first.DepartureFlightNumber.ShouldBe("007");
         first.ScheduledArrivalUtc.ShouldBeNull();
         first.ScheduledDepartureUtc.ShouldBeNull();
 

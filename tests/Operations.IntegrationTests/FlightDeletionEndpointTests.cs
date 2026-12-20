@@ -116,7 +116,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             await barrier.DeleteReady.WaitAsync(TimeSpan.FromSeconds(30));
             await WriteFlightPlanningForDeletionAsync(admin, before, HttpMethod.Post, "change-number",
-                new { flightNumber = "8968" });
+                new { arrivalFlightNumber = "8968" });
         }
         finally
         {
@@ -169,7 +169,7 @@ public sealed partial class FlightVisibilityScopeTests
             new { assignedStaffMemberIds = Array.Empty<Guid>() });
         var afterIdenticalAssignment = await FlightDeletionDetailAsync(creator, id);
         await WriteFlightPlanningForDeletionAsync(creator, afterIdenticalAssignment, HttpMethod.Post, "change-number",
-            new { flightNumber = "8941" });
+            new { arrivalFlightNumber = "8941" });
         var updated = await FlightDeletionDetailAsync(creator, id);
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeTrue();
 
@@ -200,10 +200,10 @@ public sealed partial class FlightVisibilityScopeTests
         var id = await ScheduleFlightAsync(creator, refs.StationId, refs, "8942", [delegatedLogin.StaffId, deleteOnlyLogin.StaffId]);
         var initial = await FlightDeletionDetailAsync(creator, id);
         await WriteFlightPlanningForDeletionAsync(editor, initial, HttpMethod.Post, "change-number",
-            new { flightNumber = "8943" });
+            new { arrivalFlightNumber = "8943" });
         var afterEditor = await FlightDeletionDetailAsync(creator, id);
         await WriteFlightPlanningForDeletionAsync(creator, afterEditor, HttpMethod.Post, "change-number",
-            new { flightNumber = "8942" });
+            new { arrivalFlightNumber = "8942" });
         var current = await FlightDeletionDetailAsync(creator, id);
         current.FlightNumber.ShouldBe(initial.FlightNumber);
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeFalse();
@@ -305,7 +305,7 @@ public sealed partial class FlightVisibilityScopeTests
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeFalse();
         await AssertFlightDeleteStatusAsync(creator, id, legacy.RowVersion, HttpStatusCode.Forbidden);
         await WriteFlightPlanningForDeletionAsync(creator, legacy, HttpMethod.Post, "change-number",
-            new { flightNumber = "8954" });
+            new { arrivalFlightNumber = "8954" });
         var latest = await FlightDeletionDetailAsync(creator, id);
         (await FlightDeletionItemAsync(creator, refs, id)).CanDelete.ShouldBeFalse();
         await AssertFlightDeleteStatusAsync(creator, id, latest.RowVersion, HttpStatusCode.Forbidden);
@@ -322,7 +322,7 @@ public sealed partial class FlightVisibilityScopeTests
         var now = DateTimeOffset.UtcNow;
         var id = await PostForIdAsync(creator, $"{Base}/flights", new
         {
-            customerId = refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, flightNumber = "8948",
+            customerId = refs.CustomerId, refs.StationId, refs.OperationTypeId, refs.AircraftTypeId, arrivalFlightNumber = "8948",
             scheduledArrivalUtc = now.AddHours(-4), scheduledDepartureUtc = now.AddHours(-3),
             plannedServiceIds = new[] { WellKnownMasterDataIds.AircraftPerLandingService },
             assignedStaffMemberIds = Array.Empty<Guid>()
@@ -360,7 +360,7 @@ public sealed partial class FlightVisibilityScopeTests
         {
             await barrier.DeleteReady.WaitAsync(TimeSpan.FromSeconds(30));
             await WriteFlightPlanningForDeletionAsync(editor, initial, HttpMethod.Post, "change-number",
-                new { flightNumber = "8950" });
+                new { arrivalFlightNumber = "8950" });
         }
         finally
         {

@@ -6,7 +6,9 @@ public static class FlightScheduleImportColumns
 {
     public const string Station = "Station";
     public const string Customer = "Customer";
-    public const string FlightNumber = "Flight Number";
+    public const string CustomerCode = "Customer Code";
+    public const string ArrivalFlightNumber = "Arrival Flight Number";
+    public const string DepartureFlightNumber = "Departure Flight Number";
     public const string OperationType = "Operation Type";
     public const string AircraftType = "Aircraft Type";
     public const string ArrivalDate = "Arrival Date";
@@ -17,7 +19,8 @@ public static class FlightScheduleImportColumns
 
     public static IReadOnlyList<string> Headers { get; } = Array.AsReadOnly(new[]
     {
-        Station, Customer, FlightNumber, OperationType, AircraftType, ArrivalDate, ArrivalTime, DepartureDate, DepartureTime, ScheduledServices
+        Station, Customer, CustomerCode, ArrivalFlightNumber, DepartureFlightNumber, OperationType, AircraftType,
+        ArrivalDate, ArrivalTime, DepartureDate, DepartureTime, ScheduledServices
     });
 }
 
@@ -40,7 +43,9 @@ public sealed record FlightScheduleImportRow(
     int RowNumber,
     Guid? StationId,
     Guid? CustomerId,
-    string? FlightNumber,
+    string? CustomerCode,
+    string? ArrivalFlightNumber,
+    string? DepartureFlightNumber,
     DateOnly? ArrivalDate,
     TimeOnly? ArrivalTime,
     DateOnly? DepartureDate,
@@ -61,7 +66,12 @@ public sealed record ImportFlightScheduleCommand(
     IReadOnlyList<string> AdditionalServiceColumns,
     string? ArrivalWarningConfirmation = null) : ICommand<FlightScheduleImportResult>;
 
-public sealed record PreviewFlightScheduleQuery(ImportFlightScheduleCommand Import) : IQuery<FlightScheduleImportResult>;
+public sealed record PreviewFlightScheduleQuery(ImportFlightScheduleCommand Import) : IQuery<FlightSchedulePreviewResult>;
+
+public sealed record FlightSchedulePreviewResult(
+    IReadOnlyList<FlightScheduleImportIssue> Issues,
+    string? ArrivalWarningConfirmation,
+    IReadOnlyDictionary<int, string> CustomerCodes);
 
 public sealed record FlightScheduleReadyImportResult(
     int CreatedCount,

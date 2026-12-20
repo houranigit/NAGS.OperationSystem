@@ -119,7 +119,7 @@ fun FlightCard(
                             verticalAlignment = Alignment.CenterVertically) {
                             FlightNumberWithTypeBadge(
                                 number = flight.flightNumber.orEmpty().ifBlank {
-                                    flight.customerIataCode?.takeIf { it.isNotBlank() } ?: if (!flight.isFlight) stringResource(R.string.flight_non_flight) else "—"
+                                    if (!flight.isFlight) stringResource(R.string.flight_non_flight) else "—"
                                 },
                                 isPerLanding = flight.isPerLanding,
                                 isAdHoc = flight.isAdHocFlight || flight.isMyAdHocFlight,
