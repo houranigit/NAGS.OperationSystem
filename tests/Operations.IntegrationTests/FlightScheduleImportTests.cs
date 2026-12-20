@@ -51,6 +51,10 @@ public sealed partial class FlightVisibilityScopeTests
             sheet.Cell(2, column).GetDataValidation().AllowedValues.ShouldBe(XLAllowedValues.List);
         foreach (var cell in sheet.Range("C2:E2").Cells())
             cell.Style.NumberFormat.Format.ShouldBe("@");
+        var codeRule = sheet.Cell("C2").GetDataValidation();
+        codeRule.AllowedValues.ShouldBe(XLAllowedValues.TextLength);
+        codeRule.MaxValue.ShouldBe("2");
+        codeRule.IgnoreBlanks.ShouldBeTrue();
         var serviceRule = sheet.Cell("L2").GetDataValidation();
         var stationRule = sheet.Cell("A2").GetDataValidation();
         serviceRule.ShowErrorMessage.ShouldBeTrue();
@@ -58,7 +62,7 @@ public sealed partial class FlightVisibilityScopeTests
         workbook.Worksheet("_Lists").CellsUsed().Select(cell => cell.GetString()).ShouldContain(aircraftLabel);
 
         SetImportRow(sheet, 2, firstChoices with { AircraftType = aircraftLabel }, "0011");
-        sheet.Cell("C2").Value = "ab12";
+        sheet.Cell("C2").Value = "a1";
         sheet.Cell("E2").Value = "0034";
         sheet.Cell(2, 9).Value = TimeSpan.Zero;
         sheet.Cell("M1").Value = "Scheduled Services";
@@ -77,7 +81,7 @@ public sealed partial class FlightVisibilityScopeTests
         var bytes = SaveWorkbook(workbook);
         using var previewResponse = await UploadImportWorkbookAsync(admin, bytes, $"{ImportPath}/preview");
         var preview = await ReadPreviewAsync(previewResponse);
-        preview.Rows.Select(row => row.CustomerCode).ShouldBe(["AB12", "YQ"]);
+        preview.Rows.Select(row => row.CustomerCode).ShouldBe(["A1", "YQ"]);
         preview.Rows.Select(row => row.ArrivalFlightNumber).ShouldBe(["0011", "0012"]);
         preview.Rows.Select(row => row.DepartureFlightNumber).ShouldBe(["0034", ""]);
 
@@ -87,8 +91,8 @@ public sealed partial class FlightVisibilityScopeTests
         result.Issues.ShouldBeEmpty();
 
         var firstFlight = (await ImportedFlightsAsync(admin, first.CustomerId)).ShouldHaveSingleItem();
-        firstFlight.FlightNumber.ShouldBe("AB12 0011/0034");
-        firstFlight.CustomerCode.ShouldBe("AB12");
+        firstFlight.FlightNumber.ShouldBe("A1 0011/0034");
+        firstFlight.CustomerCode.ShouldBe("A1");
         firstFlight.ArrivalFlightNumber.ShouldBe("0011");
         firstFlight.DepartureFlightNumber.ShouldBe("0034");
         firstFlight.StationId.ShouldBe(first.StationId);
@@ -145,7 +149,7 @@ public sealed partial class FlightVisibilityScopeTests
         SetImportRow(sheet, 7, choices, "AB12");
         SetImportRow(sheet, 8, choices, "");
         SetImportRow(sheet, 9, choices, "3145");
-        sheet.Cell("C9").Value = "ABCDE";
+        sheet.Cell("C9").Value = "ABC";
         SetImportRow(sheet, 10, choices, "3146");
         sheet.Cell("E10").Value = "12345";
         SetImportRow(sheet, 11, choices, "3147");
@@ -158,7 +162,8 @@ public sealed partial class FlightVisibilityScopeTests
         result.Issues.Select(issue => issue.Row).Distinct().ShouldBe([2, 3, 4, 6, 7, 8, 9, 10]);
         result.Issues.ShouldContain(issue => issue.Row == 7 && issue.Column == "Arrival Flight Number");
         result.Issues.ShouldContain(issue => issue.Row == 8 && issue.Column == "Arrival Flight Number");
-        result.Issues.ShouldContain(issue => issue.Row == 9 && issue.Column == "Customer Code");
+        result.Issues.ShouldContain(issue => issue.Row == 9 && issue.Column == "Customer Code" &&
+            issue.Code == "Operations.CustomerCode.InvalidFormat");
         result.Issues.ShouldContain(issue => issue.Row == 10 && issue.Column == "Departure Flight Number");
         result.Issues.ShouldContain(issue => issue.Row == 4 && issue.Column == "Arrival Time (24 format)");
         result.Issues.ShouldContain(issue => issue.Row == 4 && issue.Column == "Departure Time (24 format)");
@@ -247,7 +252,8 @@ public sealed partial class FlightVisibilityScopeTests
         using var workbook = new XLWorkbook(template);
         var sheet = workbook.Worksheet(ScheduleSheet);
         SetImportRow(sheet, 2, choices, "0011");
-        SetImportRow(sheet, 4, choices, "BAD%");
+        SetImportRow(sheet, 4, choices, "0014");
+        sheet.Cell("C4").Value = "ab12";
         sheet.Cell("I2").Value = TimeSpan.FromHours(8);
         SetImportRow(sheet, 6, choices, "0016");
         var original = SaveWorkbook(workbook);
@@ -255,6 +261,9 @@ public sealed partial class FlightVisibilityScopeTests
         using var previewResponse = await UploadImportWorkbookAsync(admin, original, $"{ImportPath}/preview");
         var preview = await ReadPreviewAsync(previewResponse);
         preview.Rows.Where(row => row.Issues.Count == 0).Select(row => row.Row).ShouldBe([2, 6]);
+        var failed = preview.Rows.Single(row => row.Row == 4);
+        failed.CustomerCode.ShouldBe("ab12");
+        failed.Issues.ShouldContain(issue => issue.Column == "Customer Code" && issue.Code == "Operations.CustomerCode.InvalidFormat");
         preview.ReadyToken.ShouldNotBeNullOrWhiteSpace();
         var readyForm = new Dictionary<string, string> { ["readyToken"] = preview.ReadyToken! };
 
@@ -300,10 +309,10 @@ public sealed partial class FlightVisibilityScopeTests
         using var failedWorkbook = new XLWorkbook(exportStream);
         var failedSheet = failedWorkbook.Worksheet(ScheduleSheet);
         failedSheet.Cell("D2").IsEmpty().ShouldBeTrue();
-        failedSheet.Cell("D4").GetString().ShouldBe("BAD%");
+        failedSheet.Cell("C4").GetString().ShouldBe("ab12");
         failedSheet.Cell("D6").GetString().ShouldBe("0016");
 
-        failedSheet.Cell("D4").Value = "0014";
+        failedSheet.Cell("C4").Value = "a";
         failedSheet.Cell("D6").Value = "0017";
         failedSheet.Cell("I4").Value = TimeSpan.FromHours(9);
         failedSheet.Cell("I6").Value = TimeSpan.FromHours(11);

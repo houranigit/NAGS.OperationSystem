@@ -149,7 +149,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             customerId = refs.CustomerId,
             stationId = refs.StationId,
             operationTypeId = refs.OperationTypeId,
-            customerCode = "ab1", arrivalFlightNumber = "1150", departureFlightNumber = "0015",
+            customerCode = "a1", arrivalFlightNumber = "1150", departureFlightNumber = "0015",
             scheduledArrivalTimeUtc = new TimeOnly(23, 30),
             scheduledDepartureTimeUtc = new TimeOnly(1, 15),
             selectedDates,
@@ -169,7 +169,7 @@ public sealed class OperationsWorkflowTests(OperationsApiFactory factory) : ICla
             var expectedArrival = new DateTimeOffset(selectedDates[i].ToDateTime(new TimeOnly(23, 30), DateTimeKind.Utc));
             var expectedDeparture = new DateTimeOffset(selectedDates[i].AddDays(1).ToDateTime(new TimeOnly(1, 15), DateTimeKind.Utc));
 
-            flight.FlightNumber.ShouldBe("AB1 1150/0015");
+            flight.FlightNumber.ShouldBe("A1 1150/0015");
             flight.ScheduledArrivalUtc.ShouldBe(expectedArrival);
             flight.ScheduledDepartureUtc.ShouldBe(expectedDeparture);
             flight.PlannedServices.ShouldContain(service => service.ServiceId == refs.ServiceId);

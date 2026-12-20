@@ -71,10 +71,10 @@ internal sealed class FlightScheduleImportWorkbook(IDataProtectionProvider prote
         var code = DataColumn(schedule, 3);
         code.Style.NumberFormat.Format = "@";
         var codeRule = code.CreateDataValidation();
-        codeRule.TextLength.Between(1, 4);
+        codeRule.TextLength.Between(1, 2);
         codeRule.IgnoreBlanks = true;
         SetRuleMessage(codeRule, CustomerCode,
-            "Enter up to 4 letters or digits. Leave blank to use the customer's IATA code.");
+            "Enter up to 2 letters or digits. Leave blank to use the customer's IATA code.");
         SetNumberRule(DataColumn(schedule, 4), ArrivalFlightNumber, optional: false);
         SetNumberRule(DataColumn(schedule, 5), DepartureFlightNumber, optional: true);
         SetDateRule(DataColumn(schedule, 8), ArrivalDate);

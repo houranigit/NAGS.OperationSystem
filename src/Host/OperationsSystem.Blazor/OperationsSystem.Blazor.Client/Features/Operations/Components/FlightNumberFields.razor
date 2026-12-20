@@ -27,7 +27,8 @@
             }
         </span>
         <RadzenTextBox Name="@field" Value="@value" ValueChanged="@((string next) => { set(next); Validation?.ClearField(field); })"
-                       Immediate="true" MaxLength="4" Disabled="@Disabled" class="opf-control" autocomplete="off"
+                       MaxLength="@(numeric ? FlightNumberInput.FlightNumberMaxLength : FlightNumberInput.CustomerCodeMaxLength)"
+                       Immediate="true" Disabled="@Disabled" class="opf-control" autocomplete="off"
                        dir="ltr" inputmode="@(numeric ? "numeric" : "text")" autocapitalize="characters" spellcheck="false"
                        aria-label="@label" aria-required="@(required ? "true" : null)"
                        aria-invalid="@Validation?.InvalidAttribute(field)" aria-describedby="@Validation?.DescriptionId(field)" />

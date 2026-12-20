@@ -19,12 +19,12 @@ public sealed class FlightNumberDialogTests
         var (dialog, runtime) = CreateDialog("xy", "0001", bulk);
         var numbers = Numbers(dialog);
         numbers.CustomerCode.ShouldBe("XY");
-        numbers.CustomerCode = "rj1";
+        numbers.CustomerCode = "5y";
         numbers.DepartureFlightNumber = "002";
 
         await InvokeAsync(dialog, bulk ? "CreateBulkAsync" : "CreateAsync", [null]);
 
-        runtime.LastRequest.GetProperty("customerCode").GetString().ShouldBe("RJ1");
+        runtime.LastRequest.GetProperty("customerCode").GetString().ShouldBe("5Y");
         runtime.LastRequest.GetProperty("arrivalFlightNumber").GetString().ShouldBe("0001");
         runtime.LastRequest.GetProperty("departureFlightNumber").GetString().ShouldBe("002");
         runtime.LastRequest.TryGetProperty("flightNumber", out _).ShouldBeFalse();
@@ -168,8 +168,9 @@ public sealed class FlightNumberDialogTests
 
     [Theory]
     [InlineData("XY", "", null)]
-    [InlineData("ABCDE", "123", null)]
-    [InlineData("X-Y", "123", null)]
+    [InlineData("RJ1", "123", null)]
+    [InlineData("X-", "123", null)]
+    [InlineData("５Y", "123", null)]
     [InlineData("XY", "12345", null)]
     [InlineData("XY", "XY12", null)]
     [InlineData("XY", "123A", null)]
@@ -196,6 +197,7 @@ public sealed class FlightNumberDialogTests
     [Theory]
     [InlineData(false, null, "1", null)]
     [InlineData(false, "XY", "1", null)]
+    [InlineData(true, "0", "0012", "0034")]
     [InlineData(true, "XY", "1234", "0123")]
     [InlineData(false, "5Y", "0000", "0")]
     [InlineData(true, "12", "12", "12")]

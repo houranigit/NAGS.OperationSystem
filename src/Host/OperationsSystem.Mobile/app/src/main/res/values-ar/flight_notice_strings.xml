@@ -36,6 +36,10 @@
     <string name="adhoc_customer">العميل</string>
     <string name="adhoc_choose_customer">اختر العميل</string>
     <string name="adhoc_customer_required">اختر عميلًا.</string>
+    <string name="adhoc_flight_no">رقم الرحلة</string>
+    <string name="adhoc_code_hint">رمز</string>
+    <string name="adhoc_arrival_hint">وصول</string>
+    <string name="adhoc_departure_hint">مغادرة</string>
     <string name="adhoc_customer_code">رمز العميل</string>
     <string name="adhoc_arrival_number">رقم الوصول</string>
     <string name="adhoc_departure_number">رقم المغادرة</string>
@@ -43,7 +47,7 @@
     <string name="adhoc_creation_conflict_hint">قد تكون هذه الرحلة مسجّلة بالفعل. عملك محفوظ على هذا الجهاز. اطلب من المشرف مقارنة السجلين قبل المتابعة.</string>
     <string name="adhoc_review_numbers">راجع أرقام الرحلات</string>
     <string name="adhoc_review_numbers_hint">تحقق من رمز العميل وأدخل أرقام الرحلات بشكل منفصل. احفظ لاستئناف المزامنة.</string>
-    <string name="adhoc_code_format">استخدم حتى 4 أحرف إنجليزية أو أرقام لرمز العميل.</string>
+    <string name="adhoc_code_format">استخدم حرفين أو رقمين كحد أقصى لرمز العميل (A–Z، 0–9).</string>
     <string name="adhoc_arrival_number_required">أدخل رقم رحلة الوصول.</string>
     <string name="adhoc_arrival_number_format">استخدم من رقم إلى 4 أرقام لرقم رحلة الوصول.</string>
     <string name="adhoc_departure_number_format">استخدم من رقم إلى 4 أرقام لرقم رحلة المغادرة.</string>

@@ -36,6 +36,10 @@
     <string name="adhoc_customer">Customer</string>
     <string name="adhoc_choose_customer">Choose customer</string>
     <string name="adhoc_customer_required">Select a customer.</string>
+    <string name="adhoc_flight_no">Flight No</string>
+    <string name="adhoc_code_hint">Code</string>
+    <string name="adhoc_arrival_hint">Arr</string>
+    <string name="adhoc_departure_hint">Dep</string>
     <string name="adhoc_customer_code">Customer code</string>
     <string name="adhoc_arrival_number">Arrival no.</string>
     <string name="adhoc_departure_number">Departure no.</string>
@@ -43,7 +47,7 @@
     <string name="adhoc_creation_conflict_hint">This flight may already be online. Your work is safe on this device. Ask a supervisor to compare both records before continuing.</string>
     <string name="adhoc_review_numbers">Review flight numbers</string>
     <string name="adhoc_review_numbers_hint">Check the customer code and enter the flight numbers separately. Save to resume sync.</string>
-    <string name="adhoc_code_format">Use up to 4 letters or digits for the customer code.</string>
+    <string name="adhoc_code_format">Use up to 2 letters or digits for the customer code.</string>
     <string name="adhoc_arrival_number_required">Enter the arrival flight number.</string>
     <string name="adhoc_arrival_number_format">Use 1–4 digits for the arrival flight number.</string>
     <string name="adhoc_departure_number_format">Use 1–4 digits for the departure flight number.</string>

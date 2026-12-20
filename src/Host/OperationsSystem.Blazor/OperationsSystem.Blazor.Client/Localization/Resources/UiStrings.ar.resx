@@ -829,7 +829,7 @@
   <data name="Flights.Code" xml:space="preserve"><value>الرمز</value></data>
   <data name="Flights.Arrival" xml:space="preserve"><value>الوصول</value></data>
   <data name="Flights.Departure" xml:space="preserve"><value>المغادرة</value></data>
-  <data name="Flights.InvalidCustomerCode" xml:space="preserve"><value>استخدم ٤ أحرف أو أرقام كحد أقصى لرمز العميل.</value></data>
+  <data name="Flights.InvalidCustomerCode" xml:space="preserve"><value>استخدم خانتين على الأكثر لرمز العميل، من الأحرف الإنجليزية (A–Z) أو الأرقام (0–9).</value></data>
   <data name="Flights.ArrivalNumberRequired" xml:space="preserve"><value>رقم رحلة الوصول مطلوب.</value></data>
   <data name="Flights.InvalidArrivalNumber" xml:space="preserve"><value>أدخل من رقم واحد إلى ٤ أرقام لرحلة الوصول.</value></data>
   <data name="Flights.InvalidDepartureNumber" xml:space="preserve"><value>أدخل من رقم واحد إلى ٤ أرقام لرحلة المغادرة.</value></data>
@@ -935,7 +935,7 @@
   <data name="FlightScheduleImport.MenuLabel" xml:space="preserve"><value>المزيد من خيارات الجدولة</value></data>
   <data name="FlightScheduleImport.Description" xml:space="preserve"><value>جدوِل رحلات لعدة عملاء ومحطات في ملف Excel واحد.</value></data>
   <data name="FlightScheduleImport.TemplateHeading" xml:space="preserve"><value>إعداد ملف الرحلات</value></data>
-  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>استخدم القالب الجديد. أدخل رمز العميل ورقم رحلة الوصول ورقم رحلة المغادرة في أعمدة منفصلة. رقم الوصول مطلوب ورقم المغادرة اختياري. استخدم من رقم واحد إلى ٤ أرقام لكل رحلة. أدخل المواعيد بالتوقيت المحلي للمحطة بنظام 24 ساعة. اختر خدمة واحدة في كل عمود «Scheduled Services»، وانسخ العمود إلى اليمين لكل خدمة إضافية.</value></data>
+  <data name="FlightScheduleImport.TemplateDescription" xml:space="preserve"><value>استخدم القالب الجديد. رمز العميل اختياري ويتكوّن من خانة أو خانتين من الأحرف الإنجليزية أو الأرقام، مثل 5Y. أدخل الرمز ورقمي رحلتي الوصول والمغادرة في أعمدة منفصلة. رقم الوصول مطلوب ورقم المغادرة اختياري. استخدم من رقم واحد إلى ٤ أرقام لكل رحلة. أدخل المواعيد بالتوقيت المحلي للمحطة بنظام 24 ساعة. اختر خدمة واحدة في كل عمود «Scheduled Services»، وانسخ العمود إلى اليمين لكل خدمة إضافية.</value></data>
   <data name="FlightScheduleImport.DownloadTemplate" xml:space="preserve"><value>تنزيل القالب</value></data>
   <data name="FlightScheduleImport.Downloading" xml:space="preserve"><value>جارٍ التنزيل…</value></data>
   <data name="FlightScheduleImport.DownloadFailed" xml:space="preserve"><value>تعذر تنزيل القالب. حاول مرة أخرى.</value></data>

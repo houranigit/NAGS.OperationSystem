@@ -4,6 +4,9 @@ namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
 
 public sealed class FlightNumberInput
 {
+    internal const int CustomerCodeMaxLength = 2;
+    internal const int FlightNumberMaxLength = 4;
+
     public FlightNumberInput(string? code = null, string? arrival = null, string? departure = null)
     {
         CustomerCode = code;
@@ -36,15 +39,15 @@ public sealed class FlightNumberInput
 
     internal IEnumerable<(string Field, string Message)> Errors(bool isFlight)
     {
-        if (CustomerCode is { } code && (code.Length > 4 || !code.All(char.IsAsciiLetterOrDigit)))
+        if (CustomerCode is { } code && (code.Length > CustomerCodeMaxLength || !code.All(char.IsAsciiLetterOrDigit)))
             yield return (nameof(CustomerCode), UiStrings.Flights.InvalidCustomerCode);
 
         if (isFlight && ArrivalFlightNumber is null)
             yield return (nameof(ArrivalFlightNumber), UiStrings.Flights.ArrivalNumberRequired);
-        else if (ArrivalFlightNumber is { } arrival && (arrival.Length > 4 || !arrival.All(char.IsAsciiDigit)))
+        else if (ArrivalFlightNumber is { } arrival && (arrival.Length > FlightNumberMaxLength || !arrival.All(char.IsAsciiDigit)))
             yield return (nameof(ArrivalFlightNumber), UiStrings.Flights.InvalidArrivalNumber);
 
-        if (DepartureFlightNumber is { } departure && (departure.Length > 4 || !departure.All(char.IsAsciiDigit)))
+        if (DepartureFlightNumber is { } departure && (departure.Length > FlightNumberMaxLength || !departure.All(char.IsAsciiDigit)))
             yield return (nameof(DepartureFlightNumber), UiStrings.Flights.InvalidDepartureNumber);
     }
 }

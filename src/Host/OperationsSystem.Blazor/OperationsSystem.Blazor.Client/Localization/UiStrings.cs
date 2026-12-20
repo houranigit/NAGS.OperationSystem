@@ -65,7 +65,7 @@ public static class UiStrings
         public static string Code => UiText.Get("Flights.Code", "Code");
         public static string Arrival => UiText.Get("Flights.Arrival", "Arrival");
         public static string Departure => UiText.Get("Flights.Departure", "Departure");
-        public static string InvalidCustomerCode => UiText.Get("Flights.InvalidCustomerCode", "Use up to 4 letters or digits for the customer code.");
+        public static string InvalidCustomerCode => UiText.Get("Flights.InvalidCustomerCode", "Use up to 2 letters (A–Z) or digits (0–9) for the customer code.");
         public static string ArrivalNumberRequired => UiText.Get("Flights.ArrivalNumberRequired", "Arrival flight number is required.");
         public static string InvalidArrivalNumber => UiText.Get("Flights.InvalidArrivalNumber", "Use 1–4 digits for the arrival flight number.");
         public static string InvalidDepartureNumber => UiText.Get("Flights.InvalidDepartureNumber", "Use 1–4 digits for the departure flight number.");
@@ -189,7 +189,7 @@ public static class UiStrings
         public static string MenuLabel => UiText.Get("FlightScheduleImport.MenuLabel", "More scheduling options");
         public static string Description => UiText.Get("FlightScheduleImport.Description", "Schedule flights for multiple customers and stations in one Excel workbook.");
         public static string TemplateHeading => UiText.Get("FlightScheduleImport.TemplateHeading", "Prepare the workbook");
-        public static string TemplateDescription => UiText.Get("FlightScheduleImport.TemplateDescription", "Use the latest template. Enter the customer code separately from the flight numbers. Use 1–4 digits for arrival and, if known, departure. Enter station-local times in 24-hour format. Choose one service per Scheduled Services column. Copy the column to the right for each additional service.");
+        public static string TemplateDescription => UiText.Get("FlightScheduleImport.TemplateDescription", "Use the latest template. The optional customer code takes 1–2 letters or digits, such as 5Y. Enter flight numbers separately. Use 1–4 digits for arrival and, if known, departure. Enter station-local times in 24-hour format. Choose one service per Scheduled Services column. Copy the column to the right for each additional service.");
         public static string DownloadTemplate => UiText.Get("FlightScheduleImport.DownloadTemplate", "Download template");
         public static string Downloading => UiText.Get("FlightScheduleImport.Downloading", "Downloading…");
         public static string DownloadFailed => UiText.Get("FlightScheduleImport.DownloadFailed", "The template could not be downloaded. Try again.");

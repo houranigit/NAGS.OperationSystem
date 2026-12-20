@@ -86,7 +86,7 @@ public sealed partial class FlightVisibilityScopeTests
         foreach (var invalid in new[]
         {
             valid with { CustomerId = Guid.Empty }, valid with { ArrivalFlightNumber = " " }, valid with { ArrivalFlightNumber = null },
-            valid with { CustomerCode = "ABCDE" }, valid with { CustomerCode = "A-B" },
+            valid with { CustomerCode = "ABC" }, valid with { CustomerCode = "A-" },
             valid with { DepartureFlightNumber = "12345" }, valid with { DepartureFlightNumber = "SV1" },
             valid with { ArrivalFlightNumber = "12345" }, valid with { ArrivalFlightNumber = "1234/12345" },
             valid with { ArrivalFlightNumber = "FERRY/X" }, valid with { ArrivalFlightNumber = " 123" },

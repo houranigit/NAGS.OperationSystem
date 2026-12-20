@@ -60,14 +60,17 @@ internal fun ApiException.isCreationIdConflict(): Boolean = statusCode == 409 &&
     runCatching { (Json.parseToJsonElement(body).jsonObject["code"] as? JsonPrimitive)?.content }.getOrNull() == ADHOC_ID_CONFLICT
 
 internal enum class AdHocFlightNumberError(val message: String) {
-    InvalidCode("Use up to 4 letters or digits for the customer code."),
+    InvalidCode("Use up to 2 letters or digits for the customer code."),
     ArrivalRequired("Enter the arrival flight number."),
     InvalidArrival("Use 1–4 digits for the arrival flight number."),
     InvalidDeparture("Use 1–4 digits for the departure flight number.")
 }
 
-internal fun isFlightNumberInput(value: String) = value.length <= 4 && value.all { it in '0'..'9' }
-internal fun isCustomerCodeInput(value: String) = value.length <= 4 && value.all { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' }
+internal const val CUSTOMER_CODE_MAX_LENGTH = 2
+internal const val FLIGHT_NUMBER_MAX_LENGTH = 4
+
+internal fun isFlightNumberInput(value: String) = value.length <= FLIGHT_NUMBER_MAX_LENGTH && value.all { it in '0'..'9' }
+internal fun isCustomerCodeInput(value: String) = value.length <= CUSTOMER_CODE_MAX_LENGTH && value.all { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' }
 
 @Serializable
 data class AdHocFlightInput(

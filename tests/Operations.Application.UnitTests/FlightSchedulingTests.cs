@@ -108,7 +108,7 @@ public sealed class FlightSchedulingTests
         { "5y", "0001", "0123", "5Y 0001/0123" },
         { null, "456", "1", "456/1" },
         { null, "0", null, "0" },
-        { "AB12", "1234", "1234", "AB12 1234/1234" }
+        { "A", "1234", "1234", "A 1234/1234" }
     };
 
     public static TheoryData<string?, string, string?, string> InvalidFlightNumbers => new()
@@ -119,7 +119,8 @@ public sealed class FlightSchedulingTests
         { "SV", "12345", null, "Operations.ArrivalFlightNumber.InvalidFormat" },
         { "5Y", "123", "5Y1", "Operations.DepartureFlightNumber.InvalidFormat" },
         { null, "123", "12345", "Operations.DepartureFlightNumber.InvalidFormat" },
-        { "AB-1", "123", null, "Operations.CustomerCode.InvalidFormat" }
+        { "AB1", "123", null, "Operations.CustomerCode.InvalidFormat" },
+        { "A-", "123", null, "Operations.CustomerCode.InvalidFormat" }
     };
 
     [Theory]

@@ -356,25 +356,26 @@ class AdHocFlightsRepositoryTest {
 
     @Test fun savesOnlySeparateNumbersPreservingZeroesAndEditableCode() {
         val f = Fixture()
-        val input = f.input.copy(customerCode = "ab9z", arrivalFlightNumber = "0001", departureFlightNumber = "0000")
+        val input = f.input.copy(customerCode = "5y", arrivalFlightNumber = "0001", departureFlightNumber = "0000")
         assertNull(input.validationMessage())
         val json = com.nags.operations.data.api.HttpClientFactory.json
         val wire = json.encodeToString(input.normalized())
         assertFalse(wire.contains("\"flightNumber\""))
         val decoded = json.decodeFromString<AdHocFlightInput>(wire)
-        assertEquals("AB9Z", decoded.customerCode)
+        assertEquals("5Y", decoded.customerCode)
         assertEquals("0001", decoded.arrivalFlightNumber)
         assertEquals("0000", decoded.departureFlightNumber)
-        assertEquals("AB9Z 0001/0000", decoded.flightNumber)
-        assertEquals("AB9Z 0001", decoded.copy(departureFlightNumber = null).flightNumber)
-        assertEquals("AB9Z 0000", decoded.copy(isFlight = false, arrivalFlightNumber = null).flightNumber)
+        assertEquals("5Y 0001/0000", decoded.flightNumber)
+        assertEquals("5Y 0001", decoded.copy(departureFlightNumber = null).flightNumber)
+        assertEquals("5Y 0000", decoded.copy(isFlight = false, arrivalFlightNumber = null).flightNumber)
         for (bad in listOf("12345", "A", "RJ12", "1/2", " 2", "٣")) {
             assertNotNull(bad, input.copy(arrivalFlightNumber = bad).validationMessage())
             assertNotNull(bad, input.copy(departureFlightNumber = bad, isFlight = false).validationMessage())
         }
-        for (bad in listOf("ABCDE", "A B", "a-1", "ß")) {
+        for (bad in listOf("ABC", "AB9Z", "A ", "a-", "ß")) {
             assertNotNull(bad, input.copy(customerCode = bad).validationMessage())
         }
+        assertNull(input.copy(customerCode = "A").validationMessage())
         assertNull(input.copy(customerCode = null).validationMessage())
         assertNotNull(input.copy(arrivalFlightNumber = null).validationMessage())
         assertNull(input.copy(arrivalFlightNumber = null, isFlight = false).validationMessage())

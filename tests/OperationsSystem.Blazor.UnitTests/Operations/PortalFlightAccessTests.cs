@@ -60,10 +60,14 @@ public sealed class PortalFlightAccessTests
         var inputs = html.Split("<input").Skip(1).Select(part => part.Split('>')[0]).ToArray();
         inputs.Length.ShouldBe(3);
         inputs[0].ShouldNotContain("aria-required");
+        inputs[0].ShouldContain("maxlength=\"2\"");
         inputs[1].Contains("aria-required=\"true\"").ShouldBe(required);
         inputs[2].ShouldNotContain("aria-required");
         foreach (var input in inputs.Skip(1))
+        {
             input.ShouldContain("inputmode=\"numeric\"");
+            input.ShouldContain("maxlength=\"4\"");
+        }
         if (!legacy)
         {
             inputs[0].ShouldContain("value=\"RJ\"");
@@ -76,6 +80,7 @@ public sealed class PortalFlightAccessTests
     [InlineData("sv", "0001", "0023", true, true)]
     [InlineData(null, "0123", null, true, true)]
     [InlineData("12", "12", null, true, true)]
+    [InlineData("5Y1", "0001", "0023", true, false)]
     [InlineData("SV", "SV11", null, true, false)]
     [InlineData("SV", "12/1", null, true, false)]
     [InlineData("SV", "12345", null, true, false)]

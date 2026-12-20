@@ -16,8 +16,8 @@ public sealed class FlightNumber : ValueObject
     public static Result<FlightNumber> Create(string? customerCode, string? arrivalFlightNumber,
         string? departureFlightNumber, bool isFlight = true)
     {
-        if (customerCode is { Length: > 4 } || customerCode?.Any(c => !char.IsAsciiLetterOrDigit(c)) == true)
-            return Error.Validation("Use up to 4 letters or digits for the customer code.", "Operations.CustomerCode.InvalidFormat");
+        if (customerCode is { Length: > 2 } || customerCode?.Any(c => !char.IsAsciiLetterOrDigit(c)) == true)
+            return Error.Validation("Use up to 2 letters or digits for the customer code.", "Operations.CustomerCode.InvalidFormat");
 
         if (isFlight && string.IsNullOrEmpty(arrivalFlightNumber))
             return Error.Validation("Arrival flight number is required.", "Operations.ArrivalFlightNumber.Required");

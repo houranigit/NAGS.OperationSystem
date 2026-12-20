@@ -202,9 +202,6 @@ public sealed class ImportFlightScheduleCommandHandler(
         }
 
         var customerCode = row.CustomerCode ?? customer?.IataCode;
-        if (previewCodes is not null && customerCode is { Length: <= 4 } && !invalidColumns.Contains(Columns.CustomerCode))
-            previewCodes[row.RowNumber] = customerCode.ToUpperInvariant();
-
         var parsedNumber = FlightNumber.Create(customerCode, row.ArrivalFlightNumber, row.DepartureFlightNumber);
         if (parsedNumber.IsFailure)
         {
@@ -216,6 +213,9 @@ public sealed class ImportFlightScheduleCommandHandler(
             };
             AddIssue(column, parsedNumber.Error.Code, parsedNumber.Error.Description);
         }
+
+        if (previewCodes is not null && customerCode is not null && !invalidColumns.Contains(Columns.CustomerCode))
+            previewCodes[row.RowNumber] = customerCode.ToUpperInvariant();
 
         TimeZoneInfo? timeZone = null;
         if (station is not null &&

@@ -10,7 +10,7 @@ public sealed class FlightNumberTests
     [InlineData("", "1", "02", "1/02")]
     [InlineData("5y", "0", "0000", "5Y 0/0000")]
     [InlineData("rj", "1234", "1234", "RJ 1234/1234")]
-    [InlineData("a123", "7", "", "A123 7")]
+    [InlineData("a", "7", "", "A 7")]
     public void FormatsIndependentPartsWithoutLosingZeros(string? code, string arrival, string? departure, string expected)
     {
         var number = FlightNumber.Create(code, arrival, departure).Value;
@@ -32,7 +32,8 @@ public sealed class FlightNumberTests
     }
 
     [Theory]
-    [InlineData("XYZ12")]
+    [InlineData("ABC")]
+    [InlineData("A123")]
     [InlineData("R-J")]
     [InlineData(" RJ")]
     [InlineData("Ä")]

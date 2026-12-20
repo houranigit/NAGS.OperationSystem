@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,8 +40,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -383,30 +387,48 @@ internal fun AdHocFlightEditor(viewModel: FlightsViewModel, initialFlight: Fligh
 @Composable
 private fun AdHocNumberRow(input: AdHocFlightInput, enabled: Boolean, issue: AdHocFlightNumberError? = null,
     onCode: (String) -> Unit = {}, onArrival: (String) -> Unit = {}, onDeparture: (String) -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-        NumberChip(Modifier.weight(1f), stringResource(R.string.adhoc_customer_code), input.customerCode, enabled,
+    val arrivalFocus = remember { FocusRequester() }
+    val departureFocus = remember { FocusRequester() }
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val numberWidth = 52.dp * scale
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.adhoc_flight_no), Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NumberChip(Modifier.width(48.dp * scale), stringResource(R.string.adhoc_customer_code),
+            stringResource(R.string.adhoc_code_hint), input.customerCode, enabled,
             code = true, invalid = issue == AdHocFlightNumberError.InvalidCode,
-            onChange = onCode)
-        NumberChip(Modifier.weight(1f), stringResource(R.string.adhoc_arrival_number), input.arrivalFlightNumber, enabled,
-            required = input.isFlight,
+            nextFocus = arrivalFocus, onChange = onCode)
+        NumberChip(Modifier.width(numberWidth).focusRequester(arrivalFocus), stringResource(R.string.adhoc_arrival_number),
+            stringResource(R.string.adhoc_arrival_hint), input.arrivalFlightNumber, enabled, required = input.isFlight,
             invalid = issue == AdHocFlightNumberError.ArrivalRequired || issue == AdHocFlightNumberError.InvalidArrival,
-            onChange = onArrival)
-        NumberChip(Modifier.weight(1f), stringResource(R.string.adhoc_departure_number), input.departureFlightNumber, enabled,
-            invalid = issue == AdHocFlightNumberError.InvalidDeparture, last = true, onChange = onDeparture)
+            nextFocus = departureFocus, onChange = onArrival)
+        NumberChip(Modifier.width(numberWidth).focusRequester(departureFocus), stringResource(R.string.adhoc_departure_number),
+            stringResource(R.string.adhoc_departure_hint), input.departureFlightNumber, enabled,
+            invalid = issue == AdHocFlightNumberError.InvalidDeparture, onChange = onDeparture)
     }
 }
 
 @Composable
-private fun NumberChip(modifier: Modifier, label: String, value: String?, enabled: Boolean, invalid: Boolean,
-    required: Boolean = false, code: Boolean = false, last: Boolean = false, onChange: (String) -> Unit) {
+private fun NumberChip(modifier: Modifier, label: String, hint: String, value: String?, enabled: Boolean, invalid: Boolean,
+    required: Boolean = false, code: Boolean = false, nextFocus: FocusRequester? = null, onChange: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val caption = if (enabled && required) "$label *" else label
+    val limit = if (code) CUSTOMER_CODE_MAX_LENGTH else FLIGHT_NUMBER_MAX_LENGTH
+    var advance by remember { mutableStateOf(false) }
+    // Wait for recomposition so losing focus cannot undo a just-typed or pasted value.
+    LaunchedEffect(advance) {
+        if (advance && enabled && value?.length == limit) nextFocus?.requestFocus()
+        advance = false
+    }
     BasicTextField(value.orEmpty(), { next ->
-        if (code && isCustomerCodeInput(next)) onChange(next.uppercase(Locale.ROOT))
-        if (!code && isFlightNumberInput(next)) onChange(next)
+        val valid = if (code) isCustomerCodeInput(next) else isFlightNumberInput(next)
+        if (valid) {
+            onChange(if (code) next.uppercase(Locale.ROOT) else next)
+            advance = nextFocus != null && next.length == limit && value.orEmpty().length < limit
+        }
     }, enabled = enabled, singleLine = true, modifier = modifier.heightIn(min = 48.dp)
         .flightFormValidationFocus(enabled && invalid).flightFormEditableFocus().semantics { contentDescription = caption },
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 17.sp,
@@ -414,14 +436,18 @@ private fun NumberChip(modifier: Modifier, label: String, value: String?, enable
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(capitalization = if (code) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
             keyboardType = if (code) KeyboardType.Ascii else KeyboardType.Number,
-            imeAction = if (last) ImeAction.Done else ImeAction.Next),
-        keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }),
+            imeAction = if (nextFocus == null) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { nextFocus?.requestFocus() },
+            onDone = { focus.clearFocus(); keyboard?.hide() }),
         decorationBox = { field ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(caption, fontSize = 12.sp, lineHeight = 15.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-                Box(Modifier.fillMaxWidth().background(FlightFormPillColor, RoundedCornerShape(8.dp))
-                    .heightIn(min = 30.dp).padding(horizontal = 5.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    if (value.isNullOrEmpty()) Text("—", fontSize = 13.5.sp, color = colors.onSurfaceVariant)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().padding(start = if (code) 8.dp else 0.dp)
+                    .background(FlightFormPillColor, RoundedCornerShape(8.dp))
+                    .heightIn(min = 30.dp).padding(horizontal = 4.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    if (value.isNullOrEmpty()) {
+                        Text(if (!enabled) "—" else if (required) "$hint *" else hint,
+                            fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, color = colors.onSurfaceVariant)
+                    }
                     field()
                 }
             }
