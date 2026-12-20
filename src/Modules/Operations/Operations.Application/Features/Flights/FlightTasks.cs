@@ -100,7 +100,7 @@ public sealed class SaveFlightTaskCommandHandler(IOperationsDbContext db, IMobil
         if (details.IsFailure) return details.Error;
         var value = details.Value;
         var saved = flight.SaveTask(request.RecordId, (FlightTaskType)input.TaskType, value.AtaChapter, input.CustomerReferenceNumber,
-            value.Window, input.Notes, value.Performers, value.Tools, value.Materials, value.GeneralSupports, actor.UserId, clock.GetUtcNow());
+            value.Window, input.Notes, value.Performers, value.Tools, value.Materials, value.GeneralSupports, actor.UserId, clock.GetUtcNow(), tlb: input.Tlb ?? existing?.Tlb);
         if (saved.IsFailure) return saved.Error;
         var record = saved.Value;
         var createdKeys = new List<string>();

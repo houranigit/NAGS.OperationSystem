@@ -20,6 +20,8 @@ public sealed partial class FlightVisibilityScopeTests
 {
     [Theory]
     [InlineData("task-notes")]
+    [InlineData("task-tlb")]
+    [InlineData("service-tlb")]
     [InlineData("task-attachment")]
     [InlineData("service-attachment")]
     public async Task Operations_batch_invalid_later_section_keeps_all_records_media_and_outbox_unchanged(string invalid)
@@ -47,16 +49,18 @@ public sealed partial class FlightVisibilityScopeTests
         var before = await OperationsBatchSnapshotAsync(client, id);
         var replacement = new SaveFlightServiceAttachmentRequest(Guid.NewGuid(), (int)AttachmentKind.Document,
             "replacement.pdf", "application/pdf", Encoding.ASCII.GetBytes("%PDF-replacement"));
-        var changes = new List<FlightServiceBatchChange>
+        var correction = originalInput with
         {
-            new(recordId, originalInput with
-            {
-                CustomerReferenceNumber = "UNCOMMITTED", Notes = "Colleague correction must roll back", Attachments = [replacement]
-            })
+            CustomerReferenceNumber = "UNCOMMITTED", Notes = "Colleague correction must roll back", Attachments = [replacement]
         };
+        var changes = new List<FlightServiceBatchChange> { new(recordId, correction) };
         var task = TaskInput(editor.StaffId);
         if (invalid == "task-notes")
             task = task with { Notes = new string('x', 2001) };
+        else if (invalid == "task-tlb")
+            task = task with { Tlb = new string('x', 201) };
+        else if (invalid == "service-tlb")
+            changes[0] = new(recordId, correction with { Tlb = new string('x', 201) });
         else if (invalid == "task-attachment")
             task = task with { Attachments = [replacement with { Id = Guid.NewGuid(), Content = Encoding.ASCII.GetBytes("not a PDF") }] };
         else
@@ -74,6 +78,9 @@ public sealed partial class FlightVisibilityScopeTests
 
         using var rejected = await SendOperationsBatchAsync(client, id, batch, before.Detail.RowVersion);
         rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        if (invalid is "task-tlb" or "service-tlb")
+            (await rejected.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+                .ShouldBe("Operations.WorkOrder.TlbTooLong");
 
         await AssertOperationsBatchUnchangedAsync(client, id, before);
         await using var scope = factory.Services.CreateAsyncScope();
@@ -211,6 +218,61 @@ public sealed partial class FlightVisibilityScopeTests
         var rootAudit = newAuditContent.Select(content => JsonSerializer.Deserialize<AuditEntryRecorded>(content)!)
             .Where(entry => entry.EntityId == id).ShouldHaveSingleItem();
         rootAudit.Action.ShouldBe(AuditActions.Updated);
+    }
+
+    [Fact]
+    public async Task Operations_batch_service_and_task_tlb_survive_legacy_reference_edits_until_explicitly_cleared()
+    {
+        using var admin = await factory.CreateAuthenticatedAdminClientAsync();
+        var refs = await SetupMasterDataAsync(admin);
+        var actor = await CreateStaffLoginAsync(admin, refs, PortalOperatorPermissions);
+        using var client = actor.Client;
+        var id = await ScheduleFlightAsync(admin, refs.StationId, refs, "8725", [actor.StaffId]);
+        await SeedWorkArrivalAsync(admin, client, id);
+        var before = await OperationsBatchDetailAsync(client, id);
+        var serviceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var service = ServiceInput(refs.ServiceId, actor.StaffId) with { CustomerReferenceNumber = "svc-1" };
+        var task = TaskInput(actor.StaffId);
+        var batch = OperationsBatchInput(
+            services: [new(serviceId, service with { Tlb = " book-01 " })],
+            tasks: [new(taskId, task with { Tlb = new string('t', 200) })]);
+        using var created = await SendOperationsBatchAsync(client, id, batch, before.RowVersion);
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var saved = await PortalOperationsDetailAsync(client, id);
+        saved.Services!.ShouldHaveSingleItem().CustomerReferenceNumber.ShouldBe("SVC-1");
+        saved.Services!.Single().Tlb.ShouldBe("BOOK-01");
+        saved.Tasks!.ShouldHaveSingleItem().CustomerReferenceNumber.ShouldBeNull();
+        saved.Tasks!.Single().Tlb.ShouldBe(new string('T', 200));
+
+        // Stale writes changing only TLB must still conflict.
+        using var staleService = await SendServiceAsync(client, id, serviceId, service with { Tlb = "other" }, before.RowVersion);
+        using var staleTask = await SendTaskAsync(client, id, taskId, task with { Tlb = "other" }, before.RowVersion);
+        staleService.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        staleTask.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        var legacyEdit = OperationsBatchInput(
+            services: [new(serviceId, service with { CustomerReferenceNumber = "svc-2" })],
+            tasks: [new(taskId, task with { CustomerReferenceNumber = "tsk-2" })]);
+        using var edited = await SendOperationsBatchAsync(client, id, legacyEdit, saved.RowVersion);
+        edited.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var retained = await OperationsBatchDetailAsync(client, id);
+        retained.Services!.ShouldHaveSingleItem().Tlb.ShouldBe("BOOK-01");
+        retained.Services!.Single().CustomerReferenceNumber.ShouldBe("SVC-2");
+        retained.Tasks!.ShouldHaveSingleItem().Tlb.ShouldBe(new string('T', 200));
+        retained.Tasks!.Single().CustomerReferenceNumber.ShouldBe("TSK-2");
+
+        var clear = JsonSerializer.SerializeToNode(legacyEdit, JsonSerializerOptions.Web)!;
+        clear["serviceChanges"]![0]!["input"]!["tlb"] = null;
+        clear["taskChanges"]![0]!["input"]!["tlb"] = "  ";
+        using var cleared = await WritePortalOperationsAsync(client, id, HttpMethod.Put, "batch", clear, retained.RowVersion);
+        cleared.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var reloaded = await OperationsBatchDetailAsync(client, id);
+        reloaded.Services!.ShouldHaveSingleItem().Tlb.ShouldBeNull();
+        reloaded.Services!.Single().CustomerReferenceNumber.ShouldBe("SVC-2");
+        reloaded.Tasks!.ShouldHaveSingleItem().Tlb.ShouldBeNull();
+        reloaded.Tasks!.Single().CustomerReferenceNumber.ShouldBe("TSK-2");
     }
 
     [Fact]

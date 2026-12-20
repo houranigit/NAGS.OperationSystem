@@ -169,8 +169,11 @@
     gap: 14px 16px;
 }
 
-.portal-task-fields ::deep .os-operation-field:last-child {
-    grid-column: 1 / -1;
+.portal-work-references {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(100px, 2fr);
+    align-items: start;
+    gap: 14px 12px;
 }
 
 .portal-task-type {
@@ -283,6 +286,12 @@
     .portal-work-toggle {
         padding-inline: 10px;
         gap: 7px;
+    }
+}
+
+@container portal-work (max-width: 260px) {
+    .portal-work-references {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 

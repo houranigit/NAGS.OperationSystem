@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Operations.Domain.Flights;
 
 namespace Operations.Application.Contracts;
@@ -9,7 +10,12 @@ public sealed record SaveFlightServiceAttachmentRequest(Guid Id, int Kind, strin
 
 public sealed record SaveFlightServiceRequest(Guid ServiceId, DateTimeOffset StartUtc, DateTimeOffset? EndUtc,
     string? CustomerReferenceNumber, string? Notes, IReadOnlyList<SaveFlightServicePerformerRequest> Performers,
-    IReadOnlyList<SaveFlightServiceAttachmentRequest>? Attachments = null);
+    IReadOnlyList<SaveFlightServiceAttachmentRequest>? Attachments = null)
+{
+    // Older clients omit TLB. Preserve it on omission, but let an explicit null clear it like blank text.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tlb { get; init => field = value ?? string.Empty; }
+}
 
 public sealed record FlightServicePerformerDto(Guid Id, Guid StaffMemberId, string FullName, string EmployeeId,
     DateTimeOffset StartUtc, DateTimeOffset? EndUtc);
@@ -26,7 +32,8 @@ public sealed record FlightServiceDto(Guid Id, Guid ServiceId, string ServiceNam
     string? CustomerReferenceNumber, string? Notes, IReadOnlyList<FlightServicePerformerDto> Performers,
     Guid CreatedByUserId, Guid? EndedByUserId, DateTimeOffset CreatedAtUtc, Guid? UpdatedByUserId, DateTimeOffset? UpdatedAtUtc,
     bool CanEdit, bool CanSetEnd, IReadOnlyList<FlightServiceAttachmentDto> Attachments,
-    bool CanChangeService = false, bool CanDelete = false, string? CreatedByDisplayName = null, string? EndedByDisplayName = null, string? UpdatedByDisplayName = null, bool CanCloseOnly = false)
+    bool CanChangeService = false, bool CanDelete = false, string? CreatedByDisplayName = null, string? EndedByDisplayName = null, string? UpdatedByDisplayName = null, bool CanCloseOnly = false,
+    string? Tlb = null)
 {
     public static FlightServiceDto Map(FlightService service, Guid? userId = null, bool canOperate = false,
         string? createdByDisplayName = null, string? endedByDisplayName = null, string? updatedByDisplayName = null,
@@ -39,7 +46,7 @@ public sealed record FlightServiceDto(Guid Id, Guid ServiceId, string ServiceNam
         canOperate, canOperate,
         service.Attachments.OrderBy(a => a.UploadedAtUtc).ThenBy(a => a.Id).Select(FlightServiceAttachmentDto.Map).ToList(),
         canOperate, canOperate && (!creatorOnlyDelete || userId == service.CreatedByUserId),
-        createdByDisplayName, endedByDisplayName, updatedByDisplayName);
+        createdByDisplayName, endedByDisplayName, updatedByDisplayName, Tlb: service.Tlb);
 }
 
 public sealed record FlightServiceSavedDto(FlightServiceDto Service, string RowVersion, int ActiveWorkCount, int CompletedWorkCount);

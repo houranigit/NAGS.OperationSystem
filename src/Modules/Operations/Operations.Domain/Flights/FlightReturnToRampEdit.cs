@@ -5,11 +5,11 @@ using Operations.Domain.ValueObjects;
 namespace Operations.Domain.Flights;
 
 public sealed record ReturnToRampServiceInput(Guid Id, ServiceSnapshot Service, string? CustomerReferenceNumber,
-    TimeWindow Window, string? Notes, IReadOnlyList<FlightServicePerformerInput> Performers);
+    TimeWindow Window, string? Notes, IReadOnlyList<FlightServicePerformerInput> Performers, string? Tlb = null);
 public sealed record ReturnToRampTaskInput(Guid Id, FlightTaskType TaskType, AtaChapterSnapshot? AtaChapter,
     string? CustomerReferenceNumber, TimeWindow Window, string? Notes, IReadOnlyList<FlightTaskPerformerInput> Performers,
     IReadOnlyList<FlightTaskToolInput> Tools, IReadOnlyList<FlightTaskMaterialInput> Materials,
-    IReadOnlyList<FlightTaskGeneralSupportInput> GeneralSupports);
+    IReadOnlyList<FlightTaskGeneralSupportInput> GeneralSupports, string? Tlb = null);
 
 public sealed partial class Flight
 {
@@ -88,7 +88,7 @@ public sealed partial class Flight
         var candidate = new FlightReturnToRamp(id, Id, existing?.Sequence ?? LastReturnToRampSequence + 1, arrival, userId, now);
         foreach (var input in services)
         {
-            var result = FlightService.Create(Id, input.Service, input.CustomerReferenceNumber, input.Window, input.Notes, userId, now, id, input.Id);
+            var result = FlightService.Create(Id, input.Service, input.CustomerReferenceNumber, input.Window, input.Notes, userId, now, id, input.Id, input.Tlb);
             if (result.IsFailure) return result.Error;
             foreach (var performer in input.Performers)
             {
@@ -101,7 +101,7 @@ public sealed partial class Flight
         }
         foreach (var input in tasks)
         {
-            var result = FlightTask.Create(Id, input.TaskType, input.AtaChapter, input.CustomerReferenceNumber, input.Window, input.Notes, userId, now, id, input.Id);
+            var result = FlightTask.Create(Id, input.TaskType, input.AtaChapter, input.CustomerReferenceNumber, input.Window, input.Notes, userId, now, id, input.Id, input.Tlb);
             if (result.IsFailure) return result.Error;
             foreach (var person in input.Performers) { var added = result.Value.AddPerformer(person.Employee, person.Window, person.Notes, person.Id); if (added.IsFailure) return added.Error; }
             foreach (var tool in input.Tools) { var added = result.Value.AddTool(tool.Tool, tool.Usage, tool.Notes, tool.Id); if (added.IsFailure) return added.Error; }

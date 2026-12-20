@@ -1,6 +1,12 @@
 package com.nags.operations.data
 
+import com.nags.operations.data.api.HttpClientFactory
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,6 +35,29 @@ class FlightInputCanonicalizationTest {
         assertEquals("REF-I", task.customerReferenceNumber)
         assertEquals("Mixed Case", service.notes)
         assertEquals("Mixed Case", task.notes)
+    }
+
+    @Test fun batchKeepsTheWorkOrderRefWhenClearingOnlyTheTlb() {
+        val json = HttpClientFactory.json
+        val service = json.decodeFromString<SaveFlightServiceRequest>(
+            """{"serviceId":"one","startUtc":"2026-11-13T10:00:00Z","customerReferenceNumber":"WO-1"}""")
+        val task = json.decodeFromString<SaveFlightTaskRequest>(
+            """{"taskType":0,"startUtc":"2026-11-13T10:00:00Z","customerReferenceNumber":"WO-2"}""")
+        assertEquals(null, service.tlb)
+        assertEquals(null, task.tlb)
+        fun batch(tlb: String) = json.encodeToJsonElement(SaveFlightOperationsBatchRequest(
+            serviceChanges = listOf(FlightServiceBatchChange("one", service.copy(tlb = tlb).normalized())),
+            taskChanges = listOf(FlightTaskBatchChange("two", task.copy(tlb = tlb).normalized())),
+        )).jsonObject
+        val filled = batch(" log-i ")
+        val cleared = batch("  ")
+        for ((collection, ref) in listOf("serviceChanges" to "WO-1", "taskChanges" to "WO-2")) {
+            val saved = filled.getValue(collection).jsonArray.single().jsonObject.getValue("input").jsonObject
+            val edited = cleared.getValue(collection).jsonArray.single().jsonObject.getValue("input").jsonObject
+            assertEquals(JsonPrimitive("LOG-I"), saved["tlb"])
+            assertEquals(JsonNull, edited["tlb"])
+            assertEquals(JsonPrimitive(ref), edited["customerReferenceNumber"])
+        }
     }
 
     @Test fun decodingFrozenInputDoesNotRewriteItsBusinessValues() {

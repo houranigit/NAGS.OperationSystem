@@ -40,6 +40,21 @@ class FlightTaskFormStateTest {
         recordId, requireNotNull(flight.flightNumber), "change", operation, input?.let { Json.encodeToString(it) }, flight.rowVersion,
         Json.encodeToString(record), start)
 
+    @Test fun pendingTaskReopensWithIndependentTlbAndWorkOrderRef() {
+        val saved = record.copy(customerReferenceNumber = "WO-2", tlb = "LOG-2")
+        val draft = draft(saved)
+        assertEquals("LOG-2", draft.tlb)
+        val edited = draft.copy(tlb = " log-3 ")
+        val input = edited.taskInput(zone)
+        assertEquals(saved.input().copy(tlb = "LOG-3"), input)
+        val queued = initialTaskEditorDraft(flight, catalogs, listOf(pending(input)), null, zone).single()
+        assertEquals("LOG-3", queued.tlb)
+        assertEquals("WO-2", queued.reference)
+        val tooLong = queued.copy(tlb = "t".repeat(201))
+        assertEquals(mapOf("tlb" to R.string.work_validation_tlb), taskEditorValidation(tooLong,
+            tooLong.taskInput(zone), flight, catalogs, flight.rowVersion, actualArrival, null))
+    }
+
     @Test fun actualCorrectionsUseTheQueuedTaskHoursAndRespectQueuedDeletions() {
         val completed = record.copy(endUtc = end, performers = record.performers.map { it.copy(endUtc = end) })
         fun plan(arrival: Boolean, time: String, pending: List<FlightTaskPendingEntity>) =

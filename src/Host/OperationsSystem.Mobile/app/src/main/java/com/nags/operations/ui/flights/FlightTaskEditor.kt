@@ -97,9 +97,9 @@ internal fun FlightTaskSection(
                         )
                     }
                     FlightFormDivider()
-                    FlightWorkReferenceRow(task.reference,
-                        onChange = { value -> updateTask(task.id) { it.copy(reference = value) } },
-                        enabled = editable, errorMessage = fields["customerReferenceNumber"]?.let { stringResource(it) })
+                    FlightWorkReferenceFields(task.reference, task.tlb, editable, fields,
+                        onReferenceChange = { value -> updateTask(task.id) { it.copy(reference = value) } },
+                        onTlbChange = { value -> updateTask(task.id) { it.copy(tlb = value) } })
                     FlightFormDivider()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

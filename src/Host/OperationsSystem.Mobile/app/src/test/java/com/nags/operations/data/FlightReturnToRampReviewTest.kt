@@ -42,6 +42,18 @@ class FlightReturnToRampReviewTest {
         assertEquals(later, result.performers.first { it.id == person.id }.endUtc)
     }
 
+    @Test fun workOrderRefAndTlbMergeIndependentlyOnEachReturnEntry() {
+        val before = baseline.copy(tasks = listOf(task.copy(tlb = "LOG-2")))
+        val desired = before.copy(services = listOf(service.copy(tlb = "LOG-1")), tasks = listOf(task)).input()
+        val online = before.copy(services = listOf(service.copy(customerReferenceNumber = "WO-1")),
+            tasks = listOf(task.copy(tlb = "LOG-2", customerReferenceNumber = "WO-2")))
+        val result = mergeReturnToRampReview(online, desired, before)
+        assertEquals("WO-1", result.services.single().input.customerReferenceNumber)
+        assertEquals("LOG-1", result.services.single().input.tlb)
+        assertEquals("WO-2", result.tasks.single().input.customerReferenceNumber)
+        assertNull(result.tasks.single().input.tlb)
+    }
+
     @Test fun deliberateWorkAndResourceRemovalsDoNotRemoveNewOnlineOccurrences() {
         val closedTask = task.copy(endUtc = later, notes = "Before", tools = listOf(resource.copy(endUtc = later)))
         val before = baseline.copy(tasks = listOf(closedTask))

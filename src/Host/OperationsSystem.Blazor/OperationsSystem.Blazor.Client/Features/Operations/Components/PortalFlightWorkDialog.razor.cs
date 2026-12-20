@@ -478,7 +478,7 @@ public partial class PortalFlightWorkDialog
         if (aircraftTypeId is null || aircraftTypeId == Guid.Empty)
             errors.Add(AircraftField, "Aircraft type is required.");
         if (string.IsNullOrWhiteSpace(tailNumber))
-            errors.Add(TailField, "Tail number is required.");
+            errors.Add(TailField, "REG. No is required.");
         if (AdministratorEntry && (receivedByStaffMemberId is null || receivedByStaffMemberId == Guid.Empty))
             errors.Add(ReceiverField, "Receiving employee is required.");
         if (RequiresArrivalRemarks && string.IsNullOrWhiteSpace(arrivalRemarks))

@@ -304,14 +304,26 @@ class FlightServiceFormStateTest {
         assertEquals("", fold.copy(period = fold.period.copy(start = "2026-11-01T01:45")).serviceInput(ZoneId.of("America/New_York")).startUtc)
     }
 
+    @Test fun editedServiceRetainsItsWorkOrderRefWhenTlbChangesOrClears() {
+        val saved = record.copy(customerReferenceNumber = "WO-4", tlb = "LOG-1", canEdit = true)
+        val draft = initialServiceEditorDraft(flight.copy(services = listOf(saved)), catalog, emptyList(), null, zone)
+            .services.single()
+        assertEquals("LOG-1", draft.tlb)
+        val changed = draft.copy(tlb = " log-2 ")
+        assertNotEquals(serviceEditorFingerprint(listOf(draft)), serviceEditorFingerprint(listOf(changed)))
+        assertEquals(saved.input().copy(tlb = "LOG-2"), changed.serviceInput(zone))
+        assertEquals(saved.input().copy(tlb = null), draft.copy(tlb = "").serviceInput(zone))
+    }
+
     @Test fun actualBoundsAndPerformerProblemsAreAttachedToTheAffectedFields() {
         val item = FlightServiceDraft(recordId, serviceId, "Service", period = FlightWorkPeriod("2026-11-11T11:00", "2026-11-11T14:00"),
-            reference = "x".repeat(201), employees = listOf(FlightEmployeeDraft(performerId, staffId, period = FlightWorkPeriod("2026-11-11T10:00", "2026-11-11T15:00"))))
+            reference = "x".repeat(201), tlb = "y".repeat(201), employees = listOf(FlightEmployeeDraft(performerId, staffId, period = FlightWorkPeriod("2026-11-11T10:00", "2026-11-11T15:00"))))
         val errors = serviceEditorValidation(item, item.serviceInput(zone), flight, catalog, flight.rowVersion,
             "2026-11-11T12:00:00Z", "2026-11-11T13:00:00Z")
         assertEquals(R.string.service_validation_before_ata, errors["startUtc"])
         assertEquals(R.string.service_validation_after_atd, errors["endUtc"])
         assertEquals(R.string.service_validation_reference, errors["customerReferenceNumber"])
+        assertEquals(R.string.work_validation_tlb, errors["tlb"])
         assertEquals(R.string.service_validation_before_ata, errors["performers.$performerId.startUtc"])
         assertEquals(R.string.service_validation_after_atd, errors["performers.$performerId.endUtc"])
     }

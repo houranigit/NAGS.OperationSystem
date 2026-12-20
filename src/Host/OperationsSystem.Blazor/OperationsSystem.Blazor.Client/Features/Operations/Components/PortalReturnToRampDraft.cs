@@ -20,7 +20,7 @@ public sealed record PortalReturnToRampDraft(Guid Id, int Sequence, PortalReturn
 
             var work = new PortalWorkDraft(change.RecordId, false, zone, value.StartUtc, value.EndUtc)
             {
-                ServiceId = value.ServiceId, Reference = value.CustomerReferenceNumber, Notes = value.Notes
+                ServiceId = value.ServiceId, Reference = value.CustomerReferenceNumber, Tlb = value.Tlb, Notes = value.Notes
             };
             ReadWork(work, value.Performers, value.Attachments);
             services.Add(work);
@@ -34,7 +34,8 @@ public sealed record PortalReturnToRampDraft(Guid Id, int Sequence, PortalReturn
 
             var work = new PortalWorkDraft(change.RecordId, true, zone, value.StartUtc, value.EndUtc)
             {
-                TaskType = value.TaskType, AtaChapterId = value.AtaChapterId, Reference = value.CustomerReferenceNumber, Notes = value.Notes
+                TaskType = value.TaskType, AtaChapterId = value.AtaChapterId,
+                Reference = value.CustomerReferenceNumber, Tlb = value.Tlb, Notes = value.Notes
             };
             ReadWork(work, value.Performers, value.Attachments);
             work.Tools.AddRange(ReadResources(value.Tools, lookups.Tools));

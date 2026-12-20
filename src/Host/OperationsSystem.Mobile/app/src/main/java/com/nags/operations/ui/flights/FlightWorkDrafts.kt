@@ -41,6 +41,7 @@ internal data class FlightServiceDraft(
     val attachments: List<FlightAttachmentDraft> = emptyList(),
     // Identifies rows automatically inserted by older app versions.
     val plannedServiceId: String? = null,
+    val tlb: String = "",
 )
 
 @Serializable
@@ -58,6 +59,7 @@ internal data class FlightTaskDraft(
     val materials: List<FlightResourceDraft> = emptyList(),
     val generalSupports: List<FlightResourceDraft> = emptyList(),
     val attachments: List<FlightAttachmentDraft> = emptyList(),
+    val tlb: String = "",
 )
 
 @Serializable

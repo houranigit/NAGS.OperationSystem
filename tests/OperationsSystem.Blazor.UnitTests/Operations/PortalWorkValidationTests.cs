@@ -268,6 +268,28 @@ public sealed class PortalWorkValidationTests
     }
 
     [Fact]
+    public void Reopening_an_RTR_draft_keeps_separate_task_and_service_references_and_TLBs()
+    {
+        var service = Service(Hour, null);
+        service.Reference = "WO-1";
+        service.Tlb = " A-1 ";
+        service.Performers.Add(Performer(Guid.NewGuid(), Hour, null));
+        var task = new PortalWorkDraft(Guid.NewGuid(), true, Zone, Hour) { Reference = "WO-2", Tlb = " B-2 " };
+        task.Performers.Add(Performer(Guid.NewGuid(), Hour, null));
+        var errors = new DialogValidation();
+        var draft = new PortalReturnToRampDraft(Guid.NewGuid(), 1, new(new(Hour, null), null,
+            [service.ToServiceChange(1, errors)], [task.ToTaskChange(1, errors)]), null);
+
+        var records = draft.ReadWorkRecords(Zone, new([], [], [], [], [], [], [], false));
+
+        errors.Count.ShouldBe(0);
+        records.Services.Single().Reference.ShouldBe("WO-1");
+        records.Services.Single().Tlb.ShouldBe("A-1");
+        records.Tasks.Single().Reference.ShouldBe("WO-2");
+        records.Tasks.Single().Tlb.ShouldBe("B-2");
+    }
+
+    [Fact]
     public void Departure_highlights_each_incomplete_recorded_period_on_its_own_field()
     {
         var service = PortalWorkDraft.From(RecordedService(Hour, Hour.AddHours(1)), Zone);

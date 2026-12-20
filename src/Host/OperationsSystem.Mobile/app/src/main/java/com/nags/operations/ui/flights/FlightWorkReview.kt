@@ -112,6 +112,7 @@ internal fun workReviewDifferences(
     times(label(R.string.work_start), before.start, after.start)
     times(label(R.string.work_end), before.end, after.end)
     field(label(R.string.work_customer_reference), a?.reference ?: first?.reference, b?.reference ?: second?.reference)
+    field(label(R.string.work_tlb), a?.tlb ?: first?.tlb, b?.tlb ?: second?.tlb)
 
     fun name(person: FlightEmployeeDraft) =
         if (person.employeeId.isNotBlank() && person.employeeId.equals(currentStaffId, true)) label(R.string.flight_actuals_you)

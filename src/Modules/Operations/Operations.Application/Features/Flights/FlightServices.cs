@@ -120,7 +120,7 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
         }
         var serviceSnapshot = existing is not null && existing.CreatedByUserId != actor.UserId && existing.Service.ServiceId == input.ServiceId ? existing.Service : services.Value.Single();
         var saved = flight.SaveService(request.RecordId, serviceSnapshot, input.CustomerReferenceNumber, window.Value, input.Notes,
-            performers, actor.UserId, clock.GetUtcNow(), actor.StaffMemberId);
+            performers, actor.UserId, clock.GetUtcNow(), actor.StaffMemberId, tlb: input.Tlb ?? existing?.Tlb);
         if (saved.IsFailure) return saved.Error;
         var record = saved.Value;
         var createdKeys = new List<string>();
@@ -233,7 +233,8 @@ public sealed class SaveFlightServiceCommandHandler(IOperationsDbContext db, IMo
 
     internal static bool CoreMatches(FlightService service, SaveFlightServiceRequest input) =>
         service.Service.ServiceId == input.ServiceId && service.Window.FromUtc == input.StartUtc &&
-        Normalize(service.CustomerReferenceNumber)?.ToUpperInvariant() == Normalize(input.CustomerReferenceNumber)?.ToUpperInvariant() && service.Notes == Normalize(input.Notes) &&
+        Normalize(service.CustomerReferenceNumber)?.ToUpperInvariant() == Normalize(input.CustomerReferenceNumber)?.ToUpperInvariant() &&
+        service.Tlb == Normalize(input.Tlb ?? service.Tlb)?.ToUpperInvariant() && service.Notes == Normalize(input.Notes) &&
         service.Performers.Count == input.Performers.Count && service.Performers.All(p => input.Performers.Any(i =>
             i.Id == p.Id && i.StaffMemberId == p.Employee.StaffMemberId && i.StartUtc == p.Window.FromUtc && i.EndUtc == p.Window.ToUtc));
 

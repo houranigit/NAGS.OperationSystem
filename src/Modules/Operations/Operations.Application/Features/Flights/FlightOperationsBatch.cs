@@ -322,7 +322,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             {
                 var saved = flight.SaveService(edit.Change.RecordId, edit.Snapshot, service.CustomerReferenceNumber, edit.Window,
                     service.Notes, edit.Performers!, actorUserId, now, staffId,
-                    administrator: administrator);
+                    administrator: administrator, tlb: service.Tlb ?? edit.Existing?.Tlb);
                 if (saved.IsFailure) return saved.Error;
             }
         }
@@ -339,7 +339,7 @@ public sealed class SaveFlightOperationsBatchCommandHandler(
             {
                 var value = edit.Resolved!;
                 var saved = flight.SaveTask(edit.Change.RecordId, (FlightTaskType)task.TaskType, value.AtaChapter, task.CustomerReferenceNumber,
-                    value.Window, task.Notes, value.Performers, value.Tools, value.Materials, value.GeneralSupports, actorUserId, now);
+                    value.Window, task.Notes, value.Performers, value.Tools, value.Materials, value.GeneralSupports, actorUserId, now, tlb: task.Tlb ?? edit.Existing?.Tlb);
                 if (saved.IsFailure) return saved.Error;
             }
         }

@@ -1029,11 +1029,13 @@ public sealed partial class FlightVisibilityScopeTests
         var rtrArrival = ata.AddHours(2);
         var rtrDeparture = rtrArrival.AddHours(1);
         var rtrServiceId = Guid.NewGuid();
-        var rtrService = OperationsBatchClosedService(refs.ServiceId, actor.StaffId, rtrArrival.AddMinutes(15), rtrArrival.AddMinutes(30));
+        var rtrService = OperationsBatchClosedService(refs.ServiceId, actor.StaffId, rtrArrival.AddMinutes(15), rtrArrival.AddMinutes(30))
+            with { CustomerReferenceNumber = "package-s", Tlb = " rtr-s " };
         var taskId = Guid.NewGuid();
         var taskAttachment = attachment with { Id = Guid.NewGuid(), FileName = "rtr-task.png" };
         var task = OperationsBatchClosedTask(actor.StaffId, rtrArrival.AddMinutes(10), rtrArrival.AddMinutes(30)) with
         {
+            CustomerReferenceNumber = "package-t", Tlb = " rtr-t ",
             Notes = "RTR inspection notes",
             Performers =
             [
@@ -1064,10 +1066,14 @@ public sealed partial class FlightVisibilityScopeTests
         adminRtr.Id.ShouldBe(occurrenceId);
         adminRtr.CanEdit.ShouldBeTrue();
         var adminRtrService = adminRtr.Services.ShouldHaveSingleItem();
+        adminRtrService.Tlb.ShouldBe("RTR-S");
+        adminRtrService.CustomerReferenceNumber.ShouldBe("PACKAGE-S");
         adminRtrService.CanEdit.ShouldBeTrue();
         adminRtrService.CanSetEnd.ShouldBeTrue();
         adminRtrService.CanDelete.ShouldBeFalse();
         var adminRtrTask = adminRtr.Tasks.ShouldHaveSingleItem();
+        adminRtrTask.Tlb.ShouldBe("RTR-T");
+        adminRtrTask.CustomerReferenceNumber.ShouldBe("PACKAGE-T");
         adminRtrTask.Id.ShouldBe(taskId);
         adminRtrTask.CanEdit.ShouldBeTrue();
         adminRtrTask.CanSetEnd.ShouldBeTrue();
@@ -1081,8 +1087,8 @@ public sealed partial class FlightVisibilityScopeTests
                 Remarks = "Corrected return departure", SignatureContent = null, SignatureFileName = null,
                 SignatureContentType = null, SignatureSignedAtUtc = null
             },
-            Services = [new(rtrServiceId, rtrService with { Notes = "Corrected return service" })],
-            Tasks = [new(taskId, task with { Notes = "Corrected return task", Attachments = [taskAttachment with { Content = null }] })]
+            Services = [new(rtrServiceId, rtrService with { Tlb = "rtr-s2", Notes = "Corrected return service" })],
+            Tasks = [new(taskId, task with { Tlb = "rtr-t2", Notes = "Corrected return task", Attachments = [taskAttachment with { Content = null }] })]
         };
         using var adminRtrCreate = await WritePortalOperationsAsync(admin, id, HttpMethod.Put,
             $"returns-to-ramp/{Guid.NewGuid()}", returning, returned.RowVersion);
@@ -1126,7 +1132,10 @@ public sealed partial class FlightVisibilityScopeTests
         editedReturnTask.UpdatedByUserId.ShouldBe(adminUserId);
 
         var reloaded = await PortalOperationsDetailAsync(client, id);
-        var storedTask = reloaded.ReturnToRamps!.ShouldHaveSingleItem().Tasks.ShouldHaveSingleItem();
+        var storedReturn = reloaded.ReturnToRamps!.ShouldHaveSingleItem();
+        storedReturn.Services.ShouldHaveSingleItem().Tlb.ShouldBe("RTR-S2");
+        var storedTask = storedReturn.Tasks.ShouldHaveSingleItem();
+        storedTask.Tlb.ShouldBe("RTR-T2");
         storedTask.Id.ShouldBe(taskId);
         storedTask.Notes.ShouldBe(rtrCorrection.Tasks!.Single().Input.Notes);
         storedTask.Performers.OrderBy(period => period.StartUtc)

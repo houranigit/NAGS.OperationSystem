@@ -177,14 +177,14 @@ public sealed class SaveFlightReturnToRampCommandHandler(IOperationsDbContext db
                 var retained = old?.Performers.SingleOrDefault(p => p.Id == person.Id && p.Employee.StaffMemberId == person.StaffMemberId);
                 people.Add(new(retained?.Employee ?? staff.Value.Single(s => s.StaffMemberId == person.StaffMemberId), period.Value, person.Id));
             }
-            serviceInputs.Add(new(change.RecordId, snapshots.Value.Single(), value.CustomerReferenceNumber, window.Value, value.Notes, people));
+            serviceInputs.Add(new(change.RecordId, snapshots.Value.Single(), value.CustomerReferenceNumber, window.Value, value.Notes, people, value.Tlb ?? old?.Tlb));
         }
         var taskInputs = new List<ReturnToRampTaskInput>();
         foreach (var change in input.Tasks)
         {
             var value = change.Input; var old = priorTasks.SingleOrDefault(t => t.Id == change.RecordId);
             var data = await FlightTaskInputs.ResolveAsync(value, old, flight.Station.StationId, masterData, resolver, ct); if (data.IsFailure) return data.Error;
-            taskInputs.Add(new(change.RecordId, (FlightTaskType)value.TaskType, data.Value.AtaChapter, value.CustomerReferenceNumber, data.Value.Window, value.Notes, data.Value.Performers, data.Value.Tools, data.Value.Materials, data.Value.GeneralSupports));
+            taskInputs.Add(new(change.RecordId, (FlightTaskType)value.TaskType, data.Value.AtaChapter, value.CustomerReferenceNumber, data.Value.Window, value.Notes, data.Value.Performers, data.Value.Tools, data.Value.Materials, data.Value.GeneralSupports, value.Tlb ?? old?.Tlb));
         }
         var createdKeys = new List<string>();
         var oldKeys = priorServices.SelectMany(s => s.Attachments.Select(a => a.Details.StorageKey)).Concat(priorTasks.SelectMany(t => t.Attachments.Select(a => a.Details.StorageKey))).ToList();

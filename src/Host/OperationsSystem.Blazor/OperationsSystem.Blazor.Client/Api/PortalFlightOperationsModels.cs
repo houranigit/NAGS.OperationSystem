@@ -78,7 +78,7 @@ public sealed record PortalFlightService(Guid Id, Guid ServiceId, string Service
     DateTimeOffset? EndUtc, string? CustomerReferenceNumber, string? Notes, IReadOnlyList<PortalFlightPerformer> Performers,
     IReadOnlyList<PortalFlightAttachment> Attachments, bool CanEdit, bool CanSetEnd, bool CanDelete,
     bool CanChangeService, string? CreatedByDisplayName, string? UpdatedByDisplayName, Guid CreatedByUserId,
-    bool CanCloseOnly, DateTimeOffset? CreatedAtUtc = null, DateTimeOffset? UpdatedAtUtc = null);
+    bool CanCloseOnly, DateTimeOffset? CreatedAtUtc = null, DateTimeOffset? UpdatedAtUtc = null, string? Tlb = null);
 
 public sealed record PortalFlightTask(Guid Id, int TaskType, Guid? AtaChapterId, string? AtaChapterCode,
     string? AtaChapterTitle, DateTimeOffset StartUtc, DateTimeOffset? EndUtc, string? CustomerReferenceNumber, string? Notes,
@@ -86,7 +86,7 @@ public sealed record PortalFlightTask(Guid Id, int TaskType, Guid? AtaChapterId,
     IReadOnlyList<PortalFlightResource> Materials, IReadOnlyList<PortalFlightResource> GeneralSupports,
     IReadOnlyList<PortalFlightAttachment> Attachments, bool CanEdit, bool CanSetEnd, bool CanDelete, bool CanChangeType,
     string? CreatedByDisplayName, string? UpdatedByDisplayName, Guid CreatedByUserId, bool CanCloseOnly,
-    DateTimeOffset? CreatedAtUtc = null, DateTimeOffset? UpdatedAtUtc = null);
+    DateTimeOffset? CreatedAtUtc = null, DateTimeOffset? UpdatedAtUtc = null, string? Tlb = null);
 
 public sealed record PortalFlightReturnToRamp(Guid Id, int Sequence, DateTimeOffset ArrivedAtUtc, string? ArrivalRemarks,
     string ReceivedByFullName, DateTimeOffset? DepartedAtUtc, string? DepartureRemarks, string? HandledByFullName,
@@ -114,12 +114,13 @@ public sealed record PortalTaskChange(Guid RecordId, PortalFlightTaskRequest? In
 
 public sealed record PortalFlightServiceRequest(Guid ServiceId, DateTimeOffset StartUtc, DateTimeOffset? EndUtc,
     string? CustomerReferenceNumber, string? Notes, IReadOnlyList<PortalFlightPerformerRequest> Performers,
-    IReadOnlyList<PortalFlightAttachmentRequest> Attachments);
+    IReadOnlyList<PortalFlightAttachmentRequest> Attachments, string? Tlb = null);
 
 public sealed record PortalFlightTaskRequest(int TaskType, Guid? AtaChapterId, DateTimeOffset StartUtc,
     DateTimeOffset? EndUtc, string? CustomerReferenceNumber, string? Notes, IReadOnlyList<PortalFlightPerformerRequest> Performers,
     IReadOnlyList<PortalFlightResourceRequest> Tools, IReadOnlyList<PortalFlightResourceRequest> Materials,
-    IReadOnlyList<PortalFlightResourceRequest> GeneralSupports, IReadOnlyList<PortalFlightAttachmentRequest> Attachments);
+    IReadOnlyList<PortalFlightResourceRequest> GeneralSupports, IReadOnlyList<PortalFlightAttachmentRequest> Attachments,
+    string? Tlb = null);
 
 public sealed record PortalFlightPerformerRequest(Guid Id, Guid StaffMemberId, DateTimeOffset StartUtc,
     DateTimeOffset? EndUtc, string? Notes = null);

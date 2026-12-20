@@ -614,7 +614,7 @@ internal fun FlightFormTextRow(label: String, value: String, onChange: (String) 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.widthIn(max = labelMaxWidth), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FlightFormTextInput(value, onChange, placeholder.ifBlank { stringResource(R.string.arrival_optional) }, label, Modifier.weight(1f), keyboardOptions = keyboardOptions, enabled = enabled)
             }
         }

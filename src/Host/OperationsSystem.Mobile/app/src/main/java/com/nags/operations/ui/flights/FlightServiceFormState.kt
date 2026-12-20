@@ -59,7 +59,7 @@ internal fun FlightDetail.scheduledServiceDrafts(items: List<FlightServiceDraft>
 // have no legacy marker, so even an explicitly added, unstarted row survives reopening.
 private fun FlightServiceDraft.isUntouchedPrefill(currentStaffId: String?): Boolean =
     plannedServiceId.equals(serviceId, true) && period == FlightWorkPeriod() &&
-        reference.isEmpty() && remarks.isEmpty() && attachments.isEmpty() && employees.size <= 1 &&
+        reference.isEmpty() && tlb.isEmpty() && remarks.isEmpty() && attachments.isEmpty() && employees.size <= 1 &&
         employees.all { it.employeeId.equals(currentStaffId, true) && it.period == FlightWorkPeriod() &&
             it.remarks.isEmpty() && it.periodBeforeReset == null }
 
@@ -123,7 +123,7 @@ internal fun SaveFlightServiceRequest.toEditorDraft(id: String, name: String, ba
     }).orEmpty().map { attachment ->
         val uploaded = baseline?.attachments?.firstOrNull { it.id == attachment.id }
         FlightAttachmentDraft(attachment.id, attachment.contentUri.orEmpty(), attachment.fileName, attachment.contentType, uploadedAtUtc = uploaded?.uploadedAtUtc)
-    })
+    }, tlb = tlb.orEmpty())
 
 internal fun FlightServiceDraft.serviceInput(zone: ZoneId, storedAttachmentIds: Set<String> = emptySet()): SaveFlightServiceRequest =
     SaveFlightServiceRequest(serviceId, arrivalInputTime(period.start, period.originalStartUtc, zone),
@@ -131,7 +131,7 @@ internal fun FlightServiceDraft.serviceInput(zone: ZoneId, storedAttachmentIds: 
         employees.map { employee -> SaveFlightServicePerformerRequest(employee.id, employee.employeeId,
             arrivalInputTime(employee.period.start, employee.period.originalStartUtc, zone),
             employee.period.end.takeIf { it.isNotBlank() }?.let { arrivalInputTime(it, employee.period.originalEndUtc, zone) }) },
-        attachments.map { it.serviceAttachmentInput(it.uploadedAtUtc != null || it.id in storedAttachmentIds) }).normalized()
+        attachments.map { it.serviceAttachmentInput(it.uploadedAtUtc != null || it.id in storedAttachmentIds) }, tlb = tlb).normalized()
 
 internal fun FlightAttachmentDraft.serviceAttachmentInput(retained: Boolean) = FlightServiceAttachmentInput(id,
     when { mimeType.startsWith("image/", true) -> 0; mimeType.startsWith("audio/", true) -> 1; else -> 2 },
@@ -145,7 +145,7 @@ internal fun serviceEditorFingerprint(services: List<FlightServiceDraft>, tasks:
     fun employees(items: List<FlightEmployeeDraft>) = items.map {
         it.copy(employeeName = "", employeeCode = "", period = period(it.period), periodBeforeReset = null)
     }
-    val value = FlightServiceEditorDraft("", services.map { it.copy(serviceName = "", reference = it.reference.trim(), remarks = it.remarks.trim(),
+    val value = FlightServiceEditorDraft("", services.map { it.copy(serviceName = "", reference = it.reference.trim(), tlb = it.tlb.trim(), remarks = it.remarks.trim(),
         period = period(it.period), employees = employees(it.employees), attachments = media(it.attachments)) },
         tasks.map { it.copy(period = period(it.period), employees = employees(it.employees), attachments = media(it.attachments),
             tools = it.tools.map { item -> item.copy(period = period(item.period)) },
@@ -170,6 +170,7 @@ internal fun serviceEditorValidation(item: FlightServiceDraft, request: SaveFlig
     if ("startUtc" in errors) put("startUtc", R.string.service_validation_start)
     if ("endUtc" in errors) put("endUtc", R.string.service_validation_end)
     if ("customerReferenceNumber" in errors) put("customerReferenceNumber", R.string.service_validation_reference)
+    if ("tlb" in errors) put("tlb", R.string.work_validation_tlb)
     if ("notes" in errors) put("notes", R.string.service_validation_notes)
     if (request.serviceId.equals("40000000-0000-0000-0000-000000000003", true) && request.notes.isNullOrBlank()) put("notes", R.string.service_validation_unknown_notes)
     if ("performers" in errors) put("performers", R.string.service_validation_performers)

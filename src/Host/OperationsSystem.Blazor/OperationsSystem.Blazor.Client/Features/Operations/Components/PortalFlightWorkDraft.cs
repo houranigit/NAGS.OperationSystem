@@ -111,6 +111,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
     public PortalOperationTime Start { get; } = new(zone, start);
     public PortalOperationTime End { get; } = new(zone, end);
     public string? Reference { get; set; }
+    public string? Tlb { get; set; }
     public string? Notes { get; set; }
     public List<PortalPerformerDraft> Performers { get; private init; } = [];
     public List<PortalResourceDraft> Tools { get; private init; } = [];
@@ -120,7 +121,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
 
     private string CurrentState() => JsonSerializer.Serialize(new
     {
-        ServiceId, TaskType, AtaChapterId, Start = Start.Local, End = End.Local, Reference, Notes,
+        ServiceId, TaskType, AtaChapterId, Start = Start.Local, End = End.Local, Reference, Tlb, Notes,
         Performers, Tools, Materials, GeneralSupports, Attachments = Attachments.Select(file => file.Id)
     });
 
@@ -152,6 +153,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         ServiceId = source.ServiceId,
         ServiceName = source.ServiceName,
         Reference = source.CustomerReferenceNumber,
+        Tlb = source.Tlb,
         Notes = source.Notes,
         CanEdit = source.CanEdit,
         CanSetEnd = source.CanSetEnd,
@@ -173,6 +175,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         AtaChapterId = source.AtaChapterId,
         AtaChapterLabel = source.AtaChapterId is null ? null : $"{source.AtaChapterCode} · {source.AtaChapterTitle}",
         Reference = source.CustomerReferenceNumber,
+        Tlb = source.Tlb,
         Notes = source.Notes,
         CanEdit = source.CanEdit,
         CanSetEnd = source.CanSetEnd,
@@ -252,7 +255,8 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         var (from, to, performers, attachments) = ReadWork(label, errors, closing);
         if (ServiceId is null || ServiceId == Guid.Empty)
             errors.Add(Field("service"), $"{label} needs a service.");
-        return new(Id, new(ServiceId.GetValueOrDefault(), from.GetValueOrDefault(), to, Trim(Reference), Trim(Notes), performers, attachments));
+        return new(Id, new(ServiceId.GetValueOrDefault(), from.GetValueOrDefault(), to, Trim(Reference), Trim(Notes),
+            performers, attachments, Trim(Tlb)));
     }
 
     public PortalTaskChange ToTaskChange(int index, DialogValidation errors, bool closing = false)
@@ -268,7 +272,7 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
             errors.Add(Field("end"), $"Close every duration resource period before closing {label}.");
         return new(Id, new(TaskType, AtaChapterId, from.GetValueOrDefault(), to, Trim(Reference), Trim(Notes), performers,
             ReadResources(Tools, "tool"), ReadResources(Materials, "material"),
-            ReadResources(GeneralSupports, "general support"), attachments));
+            ReadResources(GeneralSupports, "general support"), attachments, Trim(Tlb)));
 
         PortalFlightResourceRequest[] ReadResources(List<PortalResourceDraft> resources, string kind)
         {
@@ -296,7 +300,9 @@ public sealed partial class PortalWorkDraft(Guid id, bool isTask, StationTimeZon
         if (Performers.Count == 0)
             errors.Add(Field("performers"), $"{label} needs at least one performer.");
         if (Trim(Reference)?.Length > 200)
-            errors.Add(Field("reference"), $"Work Package Reference - TLB for {label} must be at most 200 characters.");
+            errors.Add(Field("reference"), $"Work Order Ref for {label} must be at most 200 characters.");
+        if (Trim(Tlb)?.Length > 200)
+            errors.Add(Field("tlb"), $"TLB for {label} must be at most 200 characters.");
         if (Trim(Notes)?.Length > 2000)
             errors.Add(Field("notes"), $"{label} remarks must be at most 2,000 characters.");
         if (Attachments.Count > MaxAttachments)

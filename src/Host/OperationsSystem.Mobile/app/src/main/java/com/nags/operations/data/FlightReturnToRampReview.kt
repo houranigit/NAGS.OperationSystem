@@ -66,6 +66,7 @@ private fun mergeRtrService(online: SaveFlightServiceRequest, local: SaveFlightS
     serviceId = reviewValue(online.serviceId, local.serviceId, baseline.serviceId),
     startUtc = reviewValue(online.startUtc, local.startUtc, baseline.startUtc),
     endUtc = reviewValue(online.endUtc, local.endUtc, baseline.endUtc),
+    tlb = reviewValue(online.tlb, local.tlb, baseline.tlb),
     customerReferenceNumber = reviewValue(online.customerReferenceNumber, local.customerReferenceNumber, baseline.customerReferenceNumber),
     notes = reviewValue(online.notes, local.notes, baseline.notes),
     performers = reviewRows(online.performers, local.performers, baseline.performers, { it.id }) { recorded, edited, original ->
@@ -96,6 +97,7 @@ private fun mergeRtrTask(online: SaveFlightTaskRequest, local: SaveFlightTaskReq
         startUtc = reviewValue(online.startUtc, local.startUtc, baseline.startUtc),
         endUtc = reviewValue(online.endUtc, local.endUtc, baseline.endUtc),
         ataChapterId = reviewValue(online.ataChapterId, local.ataChapterId, baseline.ataChapterId),
+        tlb = reviewValue(online.tlb, local.tlb, baseline.tlb),
         customerReferenceNumber = reviewValue(online.customerReferenceNumber, local.customerReferenceNumber, baseline.customerReferenceNumber),
         notes = reviewValue(online.notes, local.notes, baseline.notes),
         performers = reviewRows(online.performers, local.performers, baseline.performers, { it.id }) { recorded, edited, original ->

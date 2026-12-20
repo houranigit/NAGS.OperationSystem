@@ -23,6 +23,7 @@ public sealed class FlightTask : Entity<Guid>
     public FlightTaskType TaskType { get; private set; }
     public AtaChapterSnapshot? AtaChapter { get; private set; }
     public string? CustomerReferenceNumber { get; private set; }
+    public string? Tlb { get; private set; }
     public TimeWindow Window { get; private set; } = null!;
     public Guid? EndedByUserId { get; private set; }
     public string? Notes { get; private set; }
@@ -39,11 +40,11 @@ public sealed class FlightTask : Entity<Guid>
     public bool HasOtherUserEnd => Window.ToUtc is not null && EndedByUserId is { } closer && closer != CreatedByUserId;
 
     internal static Result<FlightTask> Create(Guid flightId, FlightTaskType taskType, AtaChapterSnapshot? ataChapter,
-        string? customerReferenceNumber, TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null, Guid? id = null)
+        string? customerReferenceNumber, TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null, Guid? id = null, string? tlb = null)
     {
         if (id == Guid.Empty)
             return Error.Validation("Task record ID is required.", "Operations.FlightTask.IdRequired");
-        var check = ValidateDetails(taskType, ataChapter, customerReferenceNumber, window, notes);
+        var check = ValidateDetails(taskType, ataChapter, customerReferenceNumber, window, notes, tlb);
         if (check.IsFailure)
             return check.Error;
 
@@ -55,6 +56,7 @@ public sealed class FlightTask : Entity<Guid>
             TaskType = taskType,
             AtaChapter = CopyAtaChapter(ataChapter),
             CustomerReferenceNumber = NormalizeOptional(customerReferenceNumber)?.ToUpperInvariant(),
+            Tlb = NormalizeOptional(tlb)?.ToUpperInvariant(),
             Window = window!.Copy(),
             EndedByUserId = window.ToUtc.HasValue ? userId : null,
             Notes = NormalizeOptional(notes),
@@ -64,9 +66,9 @@ public sealed class FlightTask : Entity<Guid>
     }
 
     internal Result<bool> UpdateDetails(FlightTaskType taskType, AtaChapterSnapshot? ataChapter,
-        string? customerReferenceNumber, TimeWindow? window, string? notes, Guid userId)
+        string? customerReferenceNumber, TimeWindow? window, string? notes, Guid userId, string? tlb)
     {
-        var check = ValidateDetails(taskType, ataChapter, customerReferenceNumber, window, notes);
+        var check = ValidateDetails(taskType, ataChapter, customerReferenceNumber, window, notes, tlb);
         if (check.IsFailure)
             return check.Error;
 
@@ -102,9 +104,10 @@ public sealed class FlightTask : Entity<Guid>
                 _generalSupports.Any(item => IsOpenDuration(item.Usage))) return OpenResourcePeriods();
         }
         var reference = NormalizeOptional(customerReferenceNumber)?.ToUpperInvariant();
+        var normalizedTlb = NormalizeOptional(tlb)?.ToUpperInvariant();
         var normalizedNotes = NormalizeOptional(notes);
         if (TaskType == taskType && AtaChapter == ataChapter && Window == window
-            && CustomerReferenceNumber == reference && Notes == normalizedNotes)
+            && CustomerReferenceNumber == reference && Tlb == normalizedTlb && Notes == normalizedNotes)
             return false;
 
         if (Window.ToUtc != window!.ToUtc)
@@ -113,6 +116,7 @@ public sealed class FlightTask : Entity<Guid>
         TaskType = taskType;
         AtaChapter = CopyAtaChapter(ataChapter);
         CustomerReferenceNumber = reference;
+        Tlb = normalizedTlb;
         Window = window.Copy();
         Notes = normalizedNotes;
         return true;
@@ -388,13 +392,14 @@ public sealed class FlightTask : Entity<Guid>
     internal bool ReplaceDetailsAndChildren(FlightTask replacement, Guid userId)
     {
         var changed = TaskType != replacement.TaskType || AtaChapter != replacement.AtaChapter || Window != replacement.Window ||
-            CustomerReferenceNumber != replacement.CustomerReferenceNumber || Notes != replacement.Notes;
+            CustomerReferenceNumber != replacement.CustomerReferenceNumber || Tlb != replacement.Tlb || Notes != replacement.Notes;
         if (Window.ToUtc != replacement.Window.ToUtc)
             EndedByUserId = replacement.Window.ToUtc.HasValue ? userId : null;
         TaskType = replacement.TaskType;
         AtaChapter = replacement.AtaChapter;
         Window = replacement.Window;
         CustomerReferenceNumber = replacement.CustomerReferenceNumber;
+        Tlb = replacement.Tlb;
         Notes = replacement.Notes;
         changed |= _performers.RemoveAll(old => replacement._performers.All(item => item.Id != old.Id)) > 0;
         foreach (var item in replacement._performers)
@@ -450,7 +455,7 @@ public sealed class FlightTask : Entity<Guid>
     }
 
     private static Result ValidateDetails(FlightTaskType taskType, AtaChapterSnapshot? ataChapter, string? customerReferenceNumber,
-        TimeWindow? window, string? notes)
+        TimeWindow? window, string? notes, string? tlb)
     {
         if (taskType is not (FlightTaskType.Major or FlightTaskType.Minor))
             return Error.Validation("Task type must be Major or Minor.", "Operations.FlightTask.TaskTypeInvalid");
@@ -458,7 +463,7 @@ public sealed class FlightTask : Entity<Guid>
             return Error.Validation("ATA chapter is invalid.", "Operations.FlightTask.AtaChapterInvalid");
         if (window is null)
             return Error.Validation("Task time window is required.", "Operations.FlightTask.WindowRequired");
-        var reference = OperationalWorkValidation.ReferenceNumber(customerReferenceNumber);
+        var reference = OperationalWorkValidation.References(customerReferenceNumber, tlb);
         if (reference.IsFailure)
             return reference;
         return OperationalWorkValidation.Notes(notes);

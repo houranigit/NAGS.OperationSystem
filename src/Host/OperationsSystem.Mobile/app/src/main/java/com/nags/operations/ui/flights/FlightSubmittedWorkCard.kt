@@ -76,7 +76,7 @@ internal fun FlightSubmittedServiceCard(
     initiallyExpanded: Boolean = false,
 ) {
     SubmittedWorkCard("service:${service.id}", customerDisplayName(service.serviceName).ifBlank { "—" },
-        stringResource(R.string.sheet_work_service), service.period, service.reference, metadata, zone,
+        stringResource(R.string.sheet_work_service), service.period, service.reference, service.tlb, metadata, zone,
         isTask = false, onUpdate = onUpdate, modifier = modifier,
         readOnlyReview = readOnlyReview, initiallyExpanded = initiallyExpanded) {
         SubmittedWorkDetails(service.employees, staff, currentStaffId, service.period,
@@ -107,7 +107,7 @@ internal fun FlightSubmittedTaskCard(
     val taskLabel = stringResource(R.string.work_task_number, taskNumber)
     val name = listOf(task.ataChapterCode, customerDisplayName(task.ataChapterTitle))
         .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { taskLabel }
-    SubmittedWorkCard("task:${task.id}", name, type, task.period, task.reference, metadata, zone,
+    SubmittedWorkCard("task:${task.id}", name, type, task.period, task.reference, task.tlb, metadata, zone,
         isTask = true, onUpdate = onUpdate, modifier = modifier,
         readOnlyReview = readOnlyReview, initiallyExpanded = initiallyExpanded) {
         SubmittedWorkDetails(task.employees, staff, currentStaffId, task.period,
@@ -133,6 +133,7 @@ private fun SubmittedWorkCard(
     type: String,
     period: FlightWorkPeriod,
     reference: String,
+    tlb: String,
     metadata: FlightWorkRecordMetadata,
     zone: ZoneId,
     isTask: Boolean,
@@ -166,6 +167,10 @@ private fun SubmittedWorkCard(
         if (reference.isNotBlank()) {
             FlightFormDivider()
             ActualValueRow(stringResource(R.string.work_customer_reference), reference)
+        }
+        if (tlb.isNotBlank()) {
+            FlightFormDivider()
+            ActualValueRow(stringResource(R.string.work_tlb), tlb)
         }
         SubmittedPeriod(period)
         details()

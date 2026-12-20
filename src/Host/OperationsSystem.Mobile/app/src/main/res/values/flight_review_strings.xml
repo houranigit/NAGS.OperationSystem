@@ -46,7 +46,7 @@
     <string name="review_departure_changed">Departure changed online</string>
     <string name="review_actual_canceled">Flight reported canceled</string>
     <string name="review_actual_check">Another employee reported a cancellation. Check the details before saving.</string>
-    <string name="review_tail">Tail no.</string>
+    <string name="review_tail">REG. No</string>
     <string name="review_remarks">Remarks</string>
     <string name="review_approval">Locked for approval</string>
     <string name="review_approval_hint">The flight can’t be edited while approval is locked.</string>

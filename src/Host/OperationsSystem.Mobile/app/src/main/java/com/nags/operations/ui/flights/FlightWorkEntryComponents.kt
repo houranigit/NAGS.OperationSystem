@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,7 @@ import com.nags.operations.ui.components.CompactDeleteButton
 import com.nags.operations.ui.theme.AccentRed
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 @Composable
 private fun workAddGreen() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF5ACD99) else Color(0xFF16965E)
@@ -243,9 +246,25 @@ internal fun FlightWorkNotes(
 }
 
 @Composable
-internal fun FlightWorkReferenceRow(reference: String, onChange: (String) -> Unit,
-    enabled: Boolean = true, errorMessage: String? = null) {
-    FlightFormTextRow(stringResource(R.string.work_customer_reference), reference.uppercase(java.util.Locale.ROOT),
-        { onChange(it.uppercase(java.util.Locale.ROOT)) },
-        stringResource(R.string.arrival_optional), enabled = enabled, errorMessage = errorMessage)
+internal fun FlightWorkReferenceFields(reference: String, tlb: String, enabled: Boolean, errors: Map<String, Int>,
+    onReferenceChange: (String) -> Unit, onTlbChange: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth()) {
+        WorkReferenceField(stringResource(R.string.work_customer_reference), reference, onReferenceChange,
+            enabled, errors["customerReferenceNumber"], Modifier.weight(0.6f))
+        VerticalDivider(Modifier.padding(top = 12.dp).height(48.dp))
+        WorkReferenceField(stringResource(R.string.work_tlb), tlb, onTlbChange,
+            enabled, errors["tlb"], Modifier.weight(0.4f))
+    }
+}
+
+@Composable
+private fun WorkReferenceField(label: String, value: String, onChange: (String) -> Unit,
+    enabled: Boolean, error: Int?, modifier: Modifier) {
+    FlightFormValidation(error?.let { stringResource(it) }, modifier, registerError = enabled) {
+        Column(Modifier.alpha(if (enabled) 1f else 0.45f).padding(start = 14.dp, end = 14.dp, top = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlightFormTextInput(value.uppercase(Locale.ROOT), { onChange(it.uppercase(Locale.ROOT)) },
+                stringResource(R.string.arrival_optional), label, enabled = enabled)
+        }
+    }
 }

@@ -6,10 +6,14 @@ namespace Operations.Domain.Flights;
 
 internal static class OperationalWorkValidation
 {
-    internal static Result ReferenceNumber(string? value) =>
-        value?.Trim().Length > 200
-            ? Error.Validation("Customer reference number must be at most 200 characters.", "Operations.WorkOrder.CustomerReferenceNumberTooLong")
-            : Result.Success();
+    internal static Result References(string? reference, string? tlb)
+    {
+        if (reference?.Trim().Length > 200)
+            return Error.Validation("Work Order Ref must be at most 200 characters.", "Operations.WorkOrder.CustomerReferenceNumberTooLong");
+        if (tlb?.Trim().Length > 200)
+            return Error.Validation("TLB must be at most 200 characters.", "Operations.WorkOrder.TlbTooLong");
+        return Result.Success();
+    }
 
     internal static Result Notes(string? value) =>
         value?.Trim().Length > 2000

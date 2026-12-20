@@ -18,6 +18,7 @@ public sealed class FlightTaskConfiguration : IEntityTypeConfiguration<FlightTas
         builder.Property(t => t.TaskType).IsRequired();
         builder.Property(t => t.EndedByUserId);
         builder.Property(t => t.CustomerReferenceNumber).HasMaxLength(200);
+        builder.Property(t => t.Tlb).HasMaxLength(200);
         builder.Property(t => t.Notes).HasMaxLength(2000);
 
         builder.OwnsOne(t => t.AtaChapter, chapter =>

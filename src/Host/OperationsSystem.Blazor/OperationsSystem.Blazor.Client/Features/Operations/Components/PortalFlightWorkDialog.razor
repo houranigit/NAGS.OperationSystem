@@ -106,11 +106,11 @@
                                                     Disabled="@(!CanEditArrivalFields)" aria-required="true" aria-invalid="@validation.InvalidAttribute(AircraftField)"
                                                     aria-describedby="@validation.DescriptionId(AircraftField)" />
                                 </PortalOperationFormField>
-                                <PortalOperationFormField Label="Tail number" Required="true" Icon="tag" Validation="@validation" Field="@TailField">
+                                <PortalOperationFormField Label="REG. No" Required="true" Icon="tag" Validation="@validation" Field="@TailField">
                                     <RadzenTextBox Placeholder="Registration" @bind-Value="tailNumber" @bind-Value:after="RefreshValidation" Immediate="true" Disabled="@(!CanEditArrivalFields)"
                                                    aria-required="true" aria-invalid="@validation.InvalidAttribute(TailField)" aria-describedby="@validation.DescriptionId(TailField)" />
                                 </PortalOperationFormField>
-                                <PortalOperationFormField Label="Work Package Reference - TLB" Icon="description" Class="portal-editor-full">
+                                <PortalOperationFormField Label="Work Package Reference" Icon="description" Class="portal-editor-full">
                                     <RadzenTextBox Placeholder="Optional" @bind-Value="arrivalReference" @bind-Value:after="RefreshValidation" Immediate="true" Disabled="@(!CanEditArrivalFields)" />
                                 </PortalOperationFormField>
                                 <PortalOperationFormField Label="Arrival remarks" Required="@RequiresArrivalRemarks" Class="portal-editor-full"

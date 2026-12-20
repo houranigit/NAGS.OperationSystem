@@ -597,7 +597,7 @@ internal fun FlightRtrDraft.preview(flight: FlightDetail, catalogs: FlightOperat
             old?.createdAtUtc ?: now, now, actorId, value.performers.map { person ->
                 val staff = draft.employees.first { it.id == person.id }
                 FlightServicePerformerRecord(person.id, person.staffMemberId, staff.employeeName, staff.employeeCode, person.startUtc, person.endUtc)
-            }, true, true, attachments(value.attachments), true, true, old?.createdByDisplayName ?: actor?.fullName)
+            }, true, true, attachments(value.attachments), true, true, old?.createdByDisplayName ?: actor?.fullName, tlb = value.tlb)
     }
     fun resources(values: List<SaveFlightTaskResourceRequest>, drafts: List<FlightResourceDraft>) = values.map { item ->
         val resource = drafts.first { it.id == item.id }
@@ -613,7 +613,7 @@ internal fun FlightRtrDraft.preview(flight: FlightDetail, catalogs: FlightOperat
                 FlightTaskPerformerRecord(person.id, person.staffMemberId, staff.employeeName, staff.employeeCode, person.startUtc, person.endUtc, person.notes) },
             resources(value.tools, draft.tools), resources(value.materials, draft.materials), resources(value.generalSupports, draft.generalSupports),
             attachments(value.attachments), old?.createdByUserId ?: actorId, old?.endedByUserId, old?.createdAtUtc ?: now,
-            actorId, now, true, true, true, true, old?.createdByDisplayName ?: actor?.fullName)
+            actorId, now, true, true, true, true, old?.createdByDisplayName ?: actor?.fullName, tlb = value.tlb)
     }
     return FlightReturnToRampRecord(id, sequence, input.arrival.arrivedAtUtc,
         baseline?.receivedByStaffMemberId ?: flight.currentStaffMemberId.orEmpty(), baseline?.receivedByFullName ?: actor?.fullName.orEmpty(),

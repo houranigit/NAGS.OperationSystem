@@ -498,7 +498,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     /// <summary>Records a performed service. Existing services and cancellation submissions must be loaded.</summary>
     public Result<FlightService> AddService(ServiceSnapshot? service, string? customerReferenceNumber,
         TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null,
-        IReadOnlyList<FlightServicePerformerInput>? initialPerformers = null, Guid? id = null)
+        IReadOnlyList<FlightServicePerformerInput>? initialPerformers = null, Guid? id = null, string? tlb = null)
     {
         if (id == Guid.Empty)
             return Error.Validation("Service record ID is required.", "Operations.FlightService.IdRequired");
@@ -507,7 +507,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         var check = ValidateServiceWrite(userId, returnToRampId);
         if (check.IsFailure)
             return check.Error;
-        var created = FlightService.Create(Id, service, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), returnToRampId, id);
+        var created = FlightService.Create(Id, service, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), returnToRampId, id, tlb);
         if (created.IsFailure)
             return created.Error;
 
@@ -537,7 +537,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     /// <summary>Atomically saves one normal service and its complete performer list under stable client IDs.</summary>
     public Result<FlightService> SaveService(Guid recordId, ServiceSnapshot? service, string? customerReferenceNumber,
         TimeWindow? window, string? notes, IReadOnlyList<FlightServicePerformerInput> performers, Guid userId, DateTimeOffset now,
-        Guid? editorStaffMemberId = null, bool administrator = false)
+        Guid? editorStaffMemberId = null, bool administrator = false, string? tlb = null)
     {
         var check = ValidateServiceWrite(userId, null);
         if (check.IsFailure) return check.Error;
@@ -547,7 +547,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         if (existing is not null && service is not null && existing.Service.ServiceId != service.ServiceId && existing.HasOtherUserEnd &&
             !administrator && !HasStaffEditor(editorStaffMemberId))
             return FlightService.SelectionReadOnly();
-        var created = FlightService.Create(Id, service, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), id: recordId);
+        var created = FlightService.Create(Id, service, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), id: recordId, tlb: tlb);
         if (created.IsFailure) return created.Error;
         var replacement = created.Value;
         foreach (var performer in performers)
@@ -568,7 +568,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     }
 
     public Result<FlightService> UpdateService(Guid serviceId, ServiceSnapshot? service, string? customerReferenceNumber,
-        TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null)
+        TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null, string? tlb = null)
     {
         var found = FindServiceForWrite(serviceId, userId, returnToRampId);
         if (found.IsFailure)
@@ -576,7 +576,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         var occurrenceCheck = ValidateReturnToRampService(returnToRampId, window, found.Value.Performers.Select(item => item.Window));
         if (occurrenceCheck.IsFailure)
             return occurrenceCheck.Error;
-        var changed = found.Value.UpdateDetails(service, customerReferenceNumber, window, notes, userId);
+        var changed = found.Value.UpdateDetails(service, customerReferenceNumber, window, notes, userId, tlb);
         if (changed.IsFailure)
             return changed.Error;
         if (changed.Value)
@@ -699,14 +699,14 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     /// <summary>Records a task. Existing tasks and cancellation submissions must be loaded.</summary>
     public Result<FlightTask> AddTask(FlightTaskType taskType, AtaChapterSnapshot? ataChapter,
         string? customerReferenceNumber, TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null,
-        IReadOnlyList<FlightTaskPerformerInput>? initialPerformers = null, Guid? id = null)
+        IReadOnlyList<FlightTaskPerformerInput>? initialPerformers = null, Guid? id = null, string? tlb = null)
     {
         if (id.HasValue && _tasks.Any(item => item.Id == id.Value))
             return Error.Conflict("Task record ID is already in use.", "Operations.FlightTask.IdConflict");
         var check = ValidateTaskWrite(userId, returnToRampId);
         if (check.IsFailure)
             return check.Error;
-        var created = FlightTask.Create(Id, taskType, ataChapter, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), returnToRampId, id);
+        var created = FlightTask.Create(Id, taskType, ataChapter, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), returnToRampId, id, tlb);
         if (created.IsFailure)
             return created.Error;
 
@@ -737,14 +737,14 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     public Result<FlightTask> SaveTask(Guid recordId, FlightTaskType taskType, AtaChapterSnapshot? ataChapter,
         string? customerReferenceNumber, TimeWindow? window, string? notes, IReadOnlyList<FlightTaskPerformerInput> performers,
         IReadOnlyList<FlightTaskToolInput> tools, IReadOnlyList<FlightTaskMaterialInput> materials,
-        IReadOnlyList<FlightTaskGeneralSupportInput> generalSupports, Guid userId, DateTimeOffset now)
+        IReadOnlyList<FlightTaskGeneralSupportInput> generalSupports, Guid userId, DateTimeOffset now, string? tlb = null)
     {
         var check = ValidateTaskWrite(userId, null);
         if (check.IsFailure) return check.Error;
         var existing = _tasks.SingleOrDefault(item => item.Id == recordId);
         if (existing?.ReturnToRampId is not null)
             return Error.NotFound("Task was not found on this flight.", "Operations.FlightTask.NotFound");
-        var created = FlightTask.Create(Id, taskType, ataChapter, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), id: recordId);
+        var created = FlightTask.Create(Id, taskType, ataChapter, customerReferenceNumber, window, notes, userId, now.ToUniversalTime(), id: recordId, tlb: tlb);
         if (created.IsFailure) return created.Error;
         var replacement = created.Value;
         foreach (var item in performers)
@@ -786,7 +786,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
     }
 
     public Result<FlightTask> UpdateTask(Guid taskId, FlightTaskType taskType, AtaChapterSnapshot? ataChapter,
-        string? customerReferenceNumber, TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null)
+        string? customerReferenceNumber, TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null, string? tlb = null)
     {
         var found = FindTaskForWrite(taskId, userId, returnToRampId);
         if (found.IsFailure)
@@ -794,7 +794,7 @@ public sealed partial class Flight : AggregateRoot<Guid>, IAuditable
         var occurrenceCheck = ValidateReturnToRampTask(returnToRampId, window, found.Value.Performers.Select(item => item.Window));
         if (occurrenceCheck.IsFailure)
             return occurrenceCheck.Error;
-        var changed = found.Value.UpdateDetails(taskType, ataChapter, customerReferenceNumber, window, notes, userId);
+        var changed = found.Value.UpdateDetails(taskType, ataChapter, customerReferenceNumber, window, notes, userId, tlb);
         if (changed.IsFailure)
             return changed.Error;
         if (changed.Value)

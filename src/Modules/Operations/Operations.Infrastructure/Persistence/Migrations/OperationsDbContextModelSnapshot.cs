@@ -439,6 +439,10 @@ namespace Operations.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ReturnToRampId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Tlb")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -597,6 +601,10 @@ namespace Operations.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("TaskType")
                         .HasColumnType("int");
+
+                    b.Property<string>("Tlb")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");

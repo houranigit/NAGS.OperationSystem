@@ -58,7 +58,7 @@ internal fun FlightTaskDraft.taskInput(zone: ZoneId, storedAttachmentIds: Set<St
             arrivalInputTime(employee.period.start, employee.period.originalStartUtc, zone),
             employee.period.end.takeIf(String::isNotBlank)?.let { arrivalInputTime(it, employee.period.originalEndUtc, zone) }, employee.remarks) },
         tools.map { it.resourceInput(zone) }, materials.map { it.resourceInput(zone) }, generalSupports.map { it.resourceInput(zone) },
-        attachments.map { it.serviceAttachmentInput(it.uploadedAtUtc != null || it.id in storedAttachmentIds) }).normalized()
+        attachments.map { it.serviceAttachmentInput(it.uploadedAtUtc != null || it.id in storedAttachmentIds) }, tlb = tlb).normalized()
 }
 
 internal fun initialTaskEditorDraft(flight: FlightDetail, catalogs: FlightOperationsCatalogs,
@@ -103,14 +103,14 @@ internal fun SaveFlightTaskRequest.toTaskEditorDraft(id: String, baseline: Fligh
         (attachments ?: baseline?.attachments?.map { FlightServiceAttachmentInput(it.id, it.kind, it.fileName, it.contentType) }).orEmpty().map { attachment ->
             val uploaded = baseline?.attachments?.firstOrNull { it.id == attachment.id }
             FlightAttachmentDraft(attachment.id, attachment.contentUri.orEmpty(), attachment.fileName, attachment.contentType, uploadedAtUtc = uploaded?.uploadedAtUtc)
-        })
+        }, tlb = tlb.orEmpty())
 }
 
 internal fun taskEditorFingerprint(items: List<FlightTaskDraft>): String {
     fun period(value: FlightWorkPeriod) = value.copy(originalStartUtc = null, originalEndUtc = null)
     fun resources(values: List<FlightResourceDraft>) = values.map { it.copy(resourceName = "", remarks = it.remarks.trim(),
         period = period(it.period)) }
-    return Json.encodeToString(items.map { it.copy(ataChapterCode = "", ataChapterTitle = "", reference = it.reference.trim(), remarks = it.remarks.trim(),
+    return Json.encodeToString(items.map { it.copy(ataChapterCode = "", ataChapterTitle = "", reference = it.reference.trim(), tlb = it.tlb.trim(), remarks = it.remarks.trim(),
         period = period(it.period), employees = it.employees.map { staff -> staff.copy(employeeName = "", employeeCode = "",
             remarks = staff.remarks.trim(), period = period(staff.period), periodBeforeReset = null) },
         tools = resources(it.tools), materials = resources(it.materials), generalSupports = resources(it.generalSupports),
@@ -130,7 +130,8 @@ internal fun taskEditorValidation(item: FlightTaskDraft, request: SaveFlightTask
     if (baseline?.canCloseOnly == true && request.endUtc == null) put("endUtc", R.string.flight_complete_work_end_required)
     val general = mapOf("taskType" to R.string.task_validation_type, "ataChapterId" to R.string.task_validation_ata,
         "startUtc" to R.string.task_validation_start, "endUtc" to R.string.task_validation_end,
-        "customerReferenceNumber" to R.string.task_validation_reference, "notes" to R.string.task_validation_notes,
+        "customerReferenceNumber" to R.string.task_validation_reference, "tlb" to R.string.work_validation_tlb,
+        "notes" to R.string.task_validation_notes,
         "performers" to R.string.task_validation_performers, "attachments" to R.string.task_validation_attachments,
         "rowVersion" to R.string.task_validation_version)
     general.forEach { (key, message) -> if (key in errors) put(key, message) }

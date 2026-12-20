@@ -44,13 +44,15 @@ data class SaveFlightTaskRequest(
     val materials: List<SaveFlightTaskResourceRequest> = emptyList(),
     val generalSupports: List<SaveFlightTaskResourceRequest> = emptyList(),
     val attachments: List<FlightServiceAttachmentInput>? = null,
+    val tlb: String? = null,
 ) {
     fun normalized(): SaveFlightTaskRequest {
         fun optional(value: String?) = value?.trim()?.takeIf(String::isNotEmpty)
         fun resources(items: List<SaveFlightTaskResourceRequest>) =
             items.map { it.normalizedResource() }.sortedBy { it.id }
         return copy(startUtc = canonicalTaskTime(startUtc), endUtc = endUtc?.let(::canonicalTaskTime),
-            customerReferenceNumber = optional(customerReferenceNumber)?.uppercase(Locale.ROOT), notes = optional(notes),
+            customerReferenceNumber = optional(customerReferenceNumber)?.uppercase(Locale.ROOT),
+            tlb = optional(tlb)?.uppercase(Locale.ROOT), notes = optional(notes),
             performers = performers.map { it.copy(startUtc = canonicalTaskTime(it.startUtc), endUtc = it.endUtc?.let(::canonicalTaskTime),
                 notes = optional(it.notes)) }.sortedBy { it.id }, tools = resources(tools), materials = resources(materials),
             generalSupports = resources(generalSupports), attachments = attachments?.map { it.copy(
@@ -65,6 +67,7 @@ data class SaveFlightTaskRequest(
         if (ataChapterId != null && !validArrivalId(ataChapterId)) add("ataChapterId")
         if (runCatching { Base64.getDecoder().decode(rowVersion).size }.getOrDefault(0) != 8) add("rowVersion")
         if ((customerReferenceNumber?.trim()?.length ?: 0) > 200) add("customerReferenceNumber")
+        if ((tlb?.trim()?.length ?: 0) > 200) add("tlb")
         if ((notes?.trim()?.length ?: 0) > 2000) add("notes")
         val start = taskInstant(startUtc); val end = endUtc?.let(::taskInstant)
         val arrival = actualArrivalUtc?.let(::taskInstant); val departure = actualDepartureUtc?.let(::taskInstant)
@@ -170,6 +173,7 @@ data class FlightTaskRecord(val id: String, val taskType: Int, val startUtc: Str
     val endedByDisplayName: String? = null,
     val updatedByDisplayName: String? = null,
     val canCloseOnly: Boolean = false,
+    val tlb: String? = null,
 ) {
     fun input(): SaveFlightTaskRequest {
         fun resources(items: List<FlightTaskResourceRecord>) = items.map {
@@ -178,7 +182,7 @@ data class FlightTaskRecord(val id: String, val taskType: Int, val startUtc: Str
         return SaveFlightTaskRequest(taskType, startUtc, endUtc, ataChapterId, customerReferenceNumber, notes,
             performers.map { SaveFlightTaskPerformerRequest(it.id, it.staffMemberId, it.startUtc, it.endUtc, it.notes) },
             resources(tools), resources(materials), resources(generalSupports),
-            attachments.map { FlightServiceAttachmentInput(it.id, it.kind, it.fileName, it.contentType) }).normalized()
+            attachments.map { FlightServiceAttachmentInput(it.id, it.kind, it.fileName, it.contentType) }, tlb = tlb).normalized()
     }
 }
 

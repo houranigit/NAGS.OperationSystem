@@ -53,6 +53,7 @@ private fun mergeAttachments(online: List<FlightServiceAttachmentInput>?, local:
 fun mergeServiceReview(online: SaveFlightServiceRequest, local: SaveFlightServiceRequest) = online.copy(
     serviceId = provided(local.serviceId, online.serviceId).orEmpty(),
     startUtc = provided(local.startUtc, online.startUtc).orEmpty(), endUtc = provided(local.endUtc, online.endUtc),
+    tlb = provided(local.tlb, online.tlb),
     customerReferenceNumber = provided(local.customerReferenceNumber, online.customerReferenceNumber),
     notes = provided(local.notes, online.notes),
     performers = mergeChildren(online.performers, local.performers, { it.id }, { it.staffMemberId }) { saved, desired -> saved.copy(
@@ -75,6 +76,7 @@ fun mergeTaskReview(online: SaveFlightTaskRequest, local: SaveFlightTaskRequest)
     // -1 is used only by sparse review provenance, never by a valid saved Task request.
     return online.copy(taskType = if (local.taskType == -1) online.taskType else local.taskType, startUtc = provided(local.startUtc, online.startUtc).orEmpty(),
         endUtc = provided(local.endUtc, online.endUtc), ataChapterId = provided(local.ataChapterId, online.ataChapterId),
+        tlb = provided(local.tlb, online.tlb),
         customerReferenceNumber = provided(local.customerReferenceNumber, online.customerReferenceNumber), notes = provided(local.notes, online.notes),
         performers = mergeChildren(online.performers, local.performers, { it.id }, { it.staffMemberId }) { saved, desired -> saved.copy(
             staffMemberId = provided(desired.staffMemberId, saved.staffMemberId).orEmpty(), startUtc = provided(desired.startUtc, saved.startUtc).orEmpty(),

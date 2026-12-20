@@ -19,6 +19,7 @@ public sealed class FlightService : Entity<Guid>
     public Guid? ReturnToRampId { get; private set; }
     public ServiceSnapshot Service { get; private set; } = null!;
     public string? CustomerReferenceNumber { get; private set; }
+    public string? Tlb { get; private set; }
     public TimeWindow Window { get; private set; } = null!;
     public Guid? EndedByUserId { get; private set; }
     public string? Notes { get; private set; }
@@ -32,11 +33,11 @@ public sealed class FlightService : Entity<Guid>
     public bool HasOtherUserEnd => Window.ToUtc is not null && EndedByUserId is { } closer && closer != CreatedByUserId;
 
     internal static Result<FlightService> Create(Guid flightId, ServiceSnapshot? service, string? customerReferenceNumber,
-        TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null, Guid? id = null)
+        TimeWindow? window, string? notes, Guid userId, DateTimeOffset now, Guid? returnToRampId = null, Guid? id = null, string? tlb = null)
     {
         if (id == Guid.Empty)
             return Error.Validation("Service record ID is required.", "Operations.FlightService.IdRequired");
-        var check = ValidateDetails(service, customerReferenceNumber, window, notes);
+        var check = ValidateDetails(service, customerReferenceNumber, window, notes, tlb);
         if (check.IsFailure)
             return check.Error;
 
@@ -47,6 +48,7 @@ public sealed class FlightService : Entity<Guid>
             ReturnToRampId = returnToRampId,
             Service = new ServiceSnapshot(service!.ServiceId, service.Name),
             CustomerReferenceNumber = NormalizeOptional(customerReferenceNumber)?.ToUpperInvariant(),
+            Tlb = NormalizeOptional(tlb)?.ToUpperInvariant(),
             Window = window!.Copy(),
             EndedByUserId = window.ToUtc.HasValue ? userId : null,
             Notes = NormalizeOptional(notes),
@@ -56,9 +58,9 @@ public sealed class FlightService : Entity<Guid>
     }
 
     internal Result<bool> UpdateDetails(ServiceSnapshot? service, string? customerReferenceNumber, TimeWindow? window, string? notes,
-        Guid userId)
+        Guid userId, string? tlb)
     {
-        var check = ValidateDetails(service, customerReferenceNumber, window, notes);
+        var check = ValidateDetails(service, customerReferenceNumber, window, notes, tlb);
         if (check.IsFailure)
             return check.Error;
 
@@ -74,8 +76,9 @@ public sealed class FlightService : Entity<Guid>
             return OpenPerformerPeriods();
 
         var reference = NormalizeOptional(customerReferenceNumber)?.ToUpperInvariant();
+        var normalizedTlb = NormalizeOptional(tlb)?.ToUpperInvariant();
         var normalizedNotes = NormalizeOptional(notes);
-        if (Service == service && Window == window && CustomerReferenceNumber == reference && Notes == normalizedNotes)
+        if (Service == service && Window == window && CustomerReferenceNumber == reference && Tlb == normalizedTlb && Notes == normalizedNotes)
             return false;
 
         if (Window.ToUtc != window!.ToUtc)
@@ -83,6 +86,7 @@ public sealed class FlightService : Entity<Guid>
 
         Service = new ServiceSnapshot(service!.ServiceId, service.Name);
         CustomerReferenceNumber = reference;
+        Tlb = normalizedTlb;
         Window = window.Copy();
         Notes = normalizedNotes;
         return true;
@@ -95,13 +99,14 @@ public sealed class FlightService : Entity<Guid>
         var samePerformers = _performers.Count == replacement._performers.Count && _performers.All(existing =>
             replacement._performers.Any(item => item.Id == existing.Id && item.Employee == existing.Employee && item.Window == existing.Window));
         if (Service == replacement.Service && Window == replacement.Window && CustomerReferenceNumber == replacement.CustomerReferenceNumber &&
-            Notes == replacement.Notes && samePerformers)
+            Tlb == replacement.Tlb && Notes == replacement.Notes && samePerformers)
             return false;
         if (Window.ToUtc != replacement.Window.ToUtc)
             EndedByUserId = replacement.Window.ToUtc.HasValue ? userId : null;
         Service = replacement.Service;
         Window = replacement.Window;
         CustomerReferenceNumber = replacement.CustomerReferenceNumber;
+        Tlb = replacement.Tlb;
         Notes = replacement.Notes;
         _performers.RemoveAll(existing => replacement._performers.All(item => item.Id != existing.Id));
         foreach (var item in replacement._performers)
@@ -191,7 +196,7 @@ public sealed class FlightService : Entity<Guid>
         UpdatedAtUtc = now;
     }
 
-    private static Result ValidateDetails(ServiceSnapshot? service, string? customerReferenceNumber, TimeWindow? window, string? notes)
+    private static Result ValidateDetails(ServiceSnapshot? service, string? customerReferenceNumber, TimeWindow? window, string? notes, string? tlb)
     {
         if (service is null || service.ServiceId == Guid.Empty)
             return Error.Validation("Service is required.", "Operations.FlightService.ServiceRequired");
@@ -199,7 +204,7 @@ public sealed class FlightService : Entity<Guid>
             return Error.Validation("Service time window is required.", "Operations.FlightService.WindowRequired");
         if (service.ServiceId == WellKnownMasterDataIds.AircraftPerLandingService)
             return Error.Validation("Aircraft Per Landing cannot be selected as an actual service.", "Operations.WorkOrder.PerLandingLineNotAllowed");
-        var reference = OperationalWorkValidation.ReferenceNumber(customerReferenceNumber);
+        var reference = OperationalWorkValidation.References(customerReferenceNumber, tlb);
         if (reference.IsFailure)
             return reference;
         return OperationalWorkValidation.Description(service.ServiceId, WellKnownMasterDataIds.UnknownService, notes, "Service");

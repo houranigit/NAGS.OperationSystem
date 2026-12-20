@@ -16,6 +16,7 @@ public sealed class FlightServiceConfiguration : IEntityTypeConfiguration<Flight
         builder.HasIndex(s => new { s.ReturnToRampId, s.FlightId });
         builder.Property(s => s.EndedByUserId);
         builder.Property(s => s.CustomerReferenceNumber).HasMaxLength(200);
+        builder.Property(s => s.Tlb).HasMaxLength(200);
         builder.Property(s => s.Notes).HasMaxLength(2000);
 
         builder.OwnsOne(s => s.Service, service =>

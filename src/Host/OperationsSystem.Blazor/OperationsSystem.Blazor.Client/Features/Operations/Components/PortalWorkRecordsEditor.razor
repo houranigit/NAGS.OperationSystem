@@ -95,7 +95,6 @@
                                                     FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@(!edit)"
                                                     aria-invalid="@Invalid(record.Id, "ataChapter")" aria-describedby="@Description(record.Id, "ataChapter")" />
                                 </PortalOperationFormField>
-                                @CustomerReferenceField(record, edit)
                             </div>
                         }
                         else
@@ -108,8 +107,17 @@
                                                 Disabled="@(!edit || !record.CanChangeKind)"
                                                 aria-invalid="@Invalid(record.Id, "service")" aria-describedby="@Description(record.Id, "service")" />
                             </PortalOperationFormField>
-                            @CustomerReferenceField(record, edit)
                         }
+                        <div class="portal-work-references @(IsTask ? "portal-work-full" : null)">
+                            <PortalOperationFormField Label="Work Order Ref" Icon="description" Validation="@Validation" Field="@Field(record.Id, "reference")">
+                                <RadzenTextBox Placeholder="Optional" @bind-Value="record.Reference" @bind-Value:after="NotifyChangedAsync" Immediate="true" Disabled="@(!edit)"
+                                               aria-invalid="@Invalid(record.Id, "reference")" aria-describedby="@Description(record.Id, "reference")" />
+                            </PortalOperationFormField>
+                            <PortalOperationFormField Label="TLB" Validation="@Validation" Field="@Field(record.Id, "tlb")">
+                                <RadzenTextBox Placeholder="Optional" @bind-Value="record.Tlb" @bind-Value:after="NotifyChangedAsync" Immediate="true" Disabled="@(!edit)"
+                                               aria-invalid="@Invalid(record.Id, "tlb")" aria-describedby="@Description(record.Id, "tlb")" />
+                            </PortalOperationFormField>
+                        </div>
                         <PortalOperationDateField Label="Start" Icon="schedule" Time="@record.Start" ConfirmOnOk="true" Required="true" Disabled="@(!edit)"
                                                   Validation="@Validation" ValidationField="@Field(record.Id, "start")" Changed="@(() => WorkTimeChangedAsync(record, edit))" />
                         <PortalOperationDateField Label="End" Icon="schedule" Time="@record.End" ConfirmOnOk="true" Disabled="@(!end || locked && record.End.HasOriginal)"
@@ -345,12 +353,6 @@
         if (!ReadOnly && CanRemoveEntry(isSaved) && entries.Remove(entry))
             await NotifyChangedAsync();
     }
-
-    private RenderFragment CustomerReferenceField(PortalWorkDraft record, bool edit) => @<PortalOperationFormField
-        Label="Work Package Reference - TLB" Icon="description" Validation="@Validation" Field="@Field(record.Id, "reference")">
-        <RadzenTextBox Placeholder="Optional" @bind-Value="record.Reference" @bind-Value:after="NotifyChangedAsync" Immediate="true" Disabled="@(!edit)"
-                       aria-invalid="@Invalid(record.Id, "reference")" aria-describedby="@Description(record.Id, "reference")" />
-    </PortalOperationFormField>;
 
     private RenderFragment PerformerRows(PortalWorkDraft record, bool edit, bool end) => @<text>
         @foreach (var employee in record.Performers.GroupBy(performer => performer.StaffMemberId))

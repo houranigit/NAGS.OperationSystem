@@ -150,9 +150,9 @@
     <string name="arrival_ata">Actual arrival (ATA)</string>
     <string name="arrival_aircraft_type">Actual aircraft type</string>
     <string name="arrival_select_aircraft">Select aircraft type</string>
-    <string name="arrival_tail_number">Tail number</string>
-    <string name="arrival_tail_hint">Enter tail number</string>
-    <string name="arrival_reference">Work PKG #</string>
+    <string name="arrival_tail_number">REG. No</string>
+    <string name="arrival_tail_hint">Enter registration number</string>
+    <string name="arrival_reference">Work Package Reference</string>
     <string name="flight_form_remarks">Remarks</string>
     <string name="flight_form_remarks_hint">Optional notes</string>
     <string name="flight_form_required_field">Required</string>
@@ -307,7 +307,9 @@
     <string name="work_add_end">Add end time</string>
     <string name="work_clear_end">Clear end time</string>
     <string name="work_end_before_start">End cannot be before start.</string>
-    <string name="work_customer_reference">Cust Ref #</string>
+    <string name="work_customer_reference">Work Order Ref</string>
+    <string name="work_tlb" translatable="false">TLB</string>
+    <string name="work_validation_tlb">TLB cannot exceed 200 characters.</string>
     <string name="work_delete">Delete</string>
     <string name="work_remove_item">Remove %1$s</string>
     <string name="work_employees">Performed By (%1$d)</string>
@@ -373,7 +375,7 @@
     <string name="arrival_ata_required">Choose a valid actual arrival date and time.</string>
     <string name="arrival_ata_outside_schedule">ATA must be within 23 hours before or after STA.</string>
     <string name="arrival_aircraft_required">Select the actual aircraft type.</string>
-    <string name="arrival_tail_required">Enter the aircraft tail number.</string>
+    <string name="arrival_tail_required">Enter the aircraft registration number.</string>
     <string name="arrival_reload_required">Connect and reload the flight before saving arrival.</string>
     <string name="arrival_sync_title">Arrival uploads</string>
     <string name="arrival_sync_item">Flight %1$s</string>
@@ -487,7 +489,7 @@
     <string name="service_validation_end">End must be valid and cannot be before Start.</string>
     <string name="service_validation_open_staff">Close all staff periods before ending the service.</string>
     <string name="service_validation_staff_end_required">Enter an End time before closing the service.</string>
-    <string name="service_validation_reference">Customer reference cannot exceed 200 characters.</string>
+    <string name="service_validation_reference">Work Order Ref cannot exceed 200 characters.</string>
     <string name="service_validation_notes">Remarks cannot exceed 2,000 characters.</string>
     <string name="service_validation_performers">Add at least one staff performer.</string>
     <string name="service_validation_staff">Select an available station employee.</string>
@@ -509,7 +511,7 @@
     <string name="task_validation_start">Enter a valid start time.</string>
     <string name="task_validation_end">End must be valid and cannot be before Start.</string>
     <string name="task_validation_staff_end_required">Enter an End time before closing the task.</string>
-    <string name="task_validation_reference">Customer reference cannot exceed 200 characters.</string>
+    <string name="task_validation_reference">Work Order Ref cannot exceed 200 characters.</string>
     <string name="task_validation_notes">Remarks cannot exceed 2,000 characters.</string>
     <string name="task_validation_performers">Add at least one staff performer.</string>
     <string name="task_validation_staff">Select an available station employee.</string>

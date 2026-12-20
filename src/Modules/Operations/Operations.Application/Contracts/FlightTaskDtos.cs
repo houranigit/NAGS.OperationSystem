@@ -13,7 +13,12 @@ public sealed record SaveFlightTaskResourceRequest(Guid Id, Guid ResourceId,
 public sealed record SaveFlightTaskRequest(int TaskType, Guid? AtaChapterId, DateTimeOffset StartUtc, DateTimeOffset? EndUtc,
     string? CustomerReferenceNumber, string? Notes, IReadOnlyList<SaveFlightTaskPerformerRequest> Performers,
     IReadOnlyList<SaveFlightTaskResourceRequest> Tools, IReadOnlyList<SaveFlightTaskResourceRequest> Materials,
-    IReadOnlyList<SaveFlightTaskResourceRequest> GeneralSupports, IReadOnlyList<SaveFlightServiceAttachmentRequest>? Attachments = null);
+    IReadOnlyList<SaveFlightTaskResourceRequest> GeneralSupports, IReadOnlyList<SaveFlightServiceAttachmentRequest>? Attachments = null)
+{
+    // Older clients omit TLB. Preserve it on omission, but let an explicit null clear it like blank text.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tlb { get; init => field = value ?? string.Empty; }
+}
 
 public sealed record FlightTaskPerformerDto(Guid Id, Guid StaffMemberId, string FullName, string EmployeeId,
     DateTimeOffset StartUtc, DateTimeOffset? EndUtc, string? Notes);
@@ -27,7 +32,8 @@ public sealed record FlightTaskDto(Guid Id, int TaskType, Guid? AtaChapterId, st
     IReadOnlyList<FlightTaskPerformerDto> Performers, IReadOnlyList<FlightTaskResourceDto> Tools,
     IReadOnlyList<FlightTaskResourceDto> Materials, IReadOnlyList<FlightTaskResourceDto> GeneralSupports,
     IReadOnlyList<FlightServiceAttachmentDto> Attachments, Guid CreatedByUserId, Guid? EndedByUserId, DateTimeOffset CreatedAtUtc,
-    Guid? UpdatedByUserId, DateTimeOffset? UpdatedAtUtc, bool CanEdit, bool CanSetEnd, bool CanDelete, bool CanChangeType, string? CreatedByDisplayName = null, string? EndedByDisplayName = null, string? UpdatedByDisplayName = null, bool CanCloseOnly = false)
+    Guid? UpdatedByUserId, DateTimeOffset? UpdatedAtUtc, bool CanEdit, bool CanSetEnd, bool CanDelete, bool CanChangeType, string? CreatedByDisplayName = null, string? EndedByDisplayName = null, string? UpdatedByDisplayName = null, bool CanCloseOnly = false,
+    string? Tlb = null)
 {
     public static FlightTaskDto Map(FlightTask task, Guid? userId = null, bool canOperate = false,
         string? createdByDisplayName = null, string? endedByDisplayName = null, string? updatedByDisplayName = null,
@@ -46,7 +52,7 @@ public sealed record FlightTaskDto(Guid Id, int TaskType, Guid? AtaChapterId, st
             (int)item.Details.Kind, item.Details.FileName, item.Details.ContentType, item.Details.SizeBytes, item.UploadedByUserId, item.UploadedAtUtc)).ToList(),
         task.CreatedByUserId, task.EndedByUserId, task.CreatedAtUtc, task.UpdatedByUserId, task.UpdatedAtUtc,
         canOperate, canOperate, canOperate && (!creatorOnlyDelete || userId == task.CreatedByUserId), canOperate,
-        createdByDisplayName, endedByDisplayName, updatedByDisplayName);
+        createdByDisplayName, endedByDisplayName, updatedByDisplayName, Tlb: task.Tlb);
 }
 
 public sealed record FlightTaskSavedDto(FlightTaskDto Task, string RowVersion, int ActiveWorkCount, int CompletedWorkCount);

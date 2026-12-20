@@ -346,7 +346,7 @@ public sealed class PortalFlightAccessTests
 
             await picker.ValueChanged.InvokeAsync(replacement.Id);
             await next.Click.InvokeAsync(new());
-            dialog.ToHtmlString().ShouldContain("Tail number is required.");
+            dialog.ToHtmlString().ShouldContain("REG. No is required.");
             dialog.ToHtmlString().ShouldContain("aria-describedby=\"portal-field-error-arrival-time\"");
             dialog.ToHtmlString().ShouldContain("aria-describedby=\"portal-field-error-arrival-tail\"");
             dialog.ToHtmlString().ShouldNotContain("Review the highlighted fields");
@@ -406,6 +406,58 @@ public sealed class PortalFlightAccessTests
         type.GetField("step", flags)!.GetValue(dialog).ShouldBe(allowed ? 1 : 0);
         var validation = (DialogValidation)type.GetField("validation", flags)!.GetValue(dialog)!;
         validation.HasError("arrival-time").ShouldBe(!allowed);
+    }
+
+    [Theory]
+    [InlineData(1, "serviceChanges")]
+    [InlineData(2, "taskChanges")]
+    public async Task Editing_only_TLB_keeps_the_work_order_reference_and_sends_an_explicit_clear(int step, string changes)
+    {
+        var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
+        var user = new AuthenticatedUser(Guid.NewGuid(), "staff@example.test", "Employee", Guid.NewGuid(), "Operations",
+            UserTypes.StationStaff, staff.StaffMemberId, "Direct", false, false,
+            [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate]);
+        var start = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var serviceId = Guid.NewGuid();
+        PortalFlightPerformer Shift() => new(Guid.NewGuid(), staff.StaffMemberId, staff.FullName, staff.EmployeeId, start, null);
+        var details = Flight(false) with
+        {
+            CurrentStaffMemberId = staff.StaffMemberId, ScheduledArrivalUtc = start,
+            ArrivalSubmissions = [new(Guid.NewGuid(), staff, start, Guid.NewGuid(), "A320", "HZ-100", null, staff, null, true, start)],
+            CanSaveServices = true, AllowedServiceIds = [serviceId], CanSaveTasks = true,
+            Services = [new(Guid.NewGuid(), serviceId, "Transit", start, null, "WO-1", null, [Shift()], [],
+                true, true, true, true, null, null, user.Id, false, Tlb: "TLB-1")],
+            Tasks = [new(Guid.NewGuid(), 0, null, null, null, start, null, "WO-2", null, [Shift()], [], [], [], [],
+                true, true, true, true, null, null, user.Id, false, Tlb: "TLB-2")]
+        };
+        var runtime = new FlightRuntime(details, user);
+        var probe = new GridProbe();
+        await using var services = GridServices(runtime, probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = await renderer.RenderComponentAsync<PortalFlightWorkDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalFlightWorkDialog.FlightId)] = details.Id,
+                    [nameof(PortalFlightWorkDialog.InitialStep)] = step
+                }));
+            dialog.ToHtmlString().ShouldContain("Work Order Ref");
+            var tlb = probe.TextBoxes.Single(box => box.Value == $"TLB-{step}");
+            tlb.Disabled.ShouldBeFalse();
+            var save = probe.Buttons.Single(button => button.Text == "Save");
+            await tlb.ValueChanged.InvokeAsync(new string('1', 201));
+            await save.Click.InvokeAsync(new());
+            dialog.ToHtmlString().ShouldContain("TLB for");
+            runtime.WorkRequest.ShouldBeNull();
+
+            await tlb.ValueChanged.InvokeAsync(" ");
+            await save.Click.InvokeAsync(new());
+            var input = runtime.WorkPayload.GetProperty(changes)[0].GetProperty("input");
+            input.GetProperty("customerReferenceNumber").GetString().ShouldBe($"WO-{step}");
+            input.GetProperty("tlb").ValueKind.ShouldBe(JsonValueKind.Null);
+        });
     }
 
     [Theory]
@@ -1337,6 +1389,7 @@ public sealed class PortalFlightAccessTests
         public PortalWorkRecordsEditor? WorkEditor { get; private set; }
         public ErrorState? Error { get; private set; }
         public List<RadzenButton> Buttons { get; } = [];
+        public List<RadzenTextBox> TextBoxes { get; } = [];
         public List<RadzenDropDown<Guid?>> SingleSelects { get; } = [];
         public List<RadzenDropDown<IEnumerable<Guid>>> MultiSelects { get; } = [];
         public RadzenSelectBar<PortalCancellationType>? CancellationType { get; private set; }
@@ -1363,6 +1416,8 @@ public sealed class PortalFlightAccessTests
                 Error = error;
             if (component is RadzenButton button)
                 Buttons.Add(button);
+            if (component is RadzenTextBox textBox)
+                TextBoxes.Add(textBox);
             if (component is RadzenDropDown<Guid?> singleSelect)
                 SingleSelects.Add(singleSelect);
             if (component is RadzenDropDown<IEnumerable<Guid>> select)
@@ -1413,6 +1468,7 @@ public sealed class PortalFlightAccessTests
     {
         public List<(string Path, JsonElement Request)> AdHocRequests { get; } = [];
         public PortalWorkBatchRequest? WorkRequest { get; private set; }
+        public JsonElement WorkPayload { get; private set; }
         public IReadOnlyList<AircraftTypeOption> AircraftTypes { get; init; } = [];
         public IReadOnlyList<StaffMemberOption> Staff { get; init; } = [];
         private readonly Dictionary<string, string> storage = [];
@@ -1450,6 +1506,7 @@ public sealed class PortalFlightAccessTests
             identifier.ShouldBe("operationsSystem.api.request");
             if (args is ["PUT", string batch, JsonElement payload, ..] && batch == $"/operations/flights/{details.Id}/operations/batch")
             {
+                WorkPayload = payload;
                 WorkRequest = payload.Deserialize<PortalWorkBatchRequest>(JsonSerializerOptions.Web);
                 return ValueTask.FromResult((TValue)(object)JsonSerializer.Serialize(details));
             }

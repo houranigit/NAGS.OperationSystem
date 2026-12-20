@@ -116,8 +116,9 @@ internal fun FlightServiceSection(
                     }
                 }
                 FlightFormDivider()
-                FlightWorkReferenceRow(item.reference, onChange = { reference -> update { it.copy(reference = reference) } },
-                    enabled = editable, errorMessage = fields["customerReferenceNumber"]?.let { stringResource(it) })
+                FlightWorkReferenceFields(item.reference, item.tlb, editable, fields,
+                    onReferenceChange = { value -> update { it.copy(reference = value) } },
+                    onTlbChange = { value -> update { it.copy(tlb = value) } })
                 FlightFormDivider()
                 FlightWorkPeriodFields(item.period, referenceYear, zone, context = description, onChange = { period ->
                     update { previous -> previous.copy(period = period,

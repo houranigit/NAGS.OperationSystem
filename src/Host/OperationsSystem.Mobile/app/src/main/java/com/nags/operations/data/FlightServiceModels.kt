@@ -26,9 +26,11 @@ data class SaveFlightServiceRequest(
     val notes: String? = null,
     val performers: List<SaveFlightServicePerformerRequest> = emptyList(),
     val attachments: List<FlightServiceAttachmentInput>? = null,
+    val tlb: String? = null,
 ) {
     fun normalized() = copy(startUtc = canonicalServiceTime(startUtc), endUtc = endUtc?.let(::canonicalServiceTime),
         customerReferenceNumber = customerReferenceNumber?.trim()?.takeIf(String::isNotEmpty)?.uppercase(Locale.ROOT),
+        tlb = tlb?.trim()?.takeIf(String::isNotEmpty)?.uppercase(Locale.ROOT),
         notes = notes?.trim()?.takeIf(String::isNotEmpty), performers = performers.map {
             it.copy(startUtc = canonicalServiceTime(it.startUtc), endUtc = it.endUtc?.let(::canonicalServiceTime))
         }.sortedBy { it.id },
@@ -42,6 +44,7 @@ data class SaveFlightServiceRequest(
         if (serviceId.equals("40000000-0000-0000-0000-000000000003", true) && notes.isNullOrBlank()) add("notes")
         if (runCatching { Base64.getDecoder().decode(rowVersion).size }.getOrDefault(0) != 8) add("rowVersion")
         if ((customerReferenceNumber?.trim()?.length ?: 0) > 200) add("customerReferenceNumber")
+        if ((tlb?.trim()?.length ?: 0) > 200) add("tlb")
         if ((notes?.trim()?.length ?: 0) > 2000) add("notes")
         val start = serviceInstant(startUtc)
         val end = endUtc?.let(::serviceInstant)
@@ -98,6 +101,7 @@ data class FlightServiceRecord(
     val endedByDisplayName: String? = null,
     val updatedByDisplayName: String? = null,
     val canCloseOnly: Boolean = false,
+    val tlb: String? = null,
 ) {
     private fun hasOtherUserEnd() =
         endUtc != null && endedByUserId != null && !endedByUserId.equals(createdByUserId, true)
@@ -108,7 +112,7 @@ data class FlightServiceRecord(
 
     fun input() = SaveFlightServiceRequest(serviceId, startUtc, endUtc, customerReferenceNumber, notes,
         performers.map { SaveFlightServicePerformerRequest(it.id, it.staffMemberId, it.startUtc, it.endUtc) },
-        attachments.map { FlightServiceAttachmentInput(it.id, it.kind, it.fileName, it.contentType) }).normalized()
+        attachments.map { FlightServiceAttachmentInput(it.id, it.kind, it.fileName, it.contentType) }, tlb = tlb).normalized()
 }
 
 @Serializable data class FlightServiceSaved(val service: FlightServiceRecord, val rowVersion: String,
