@@ -307,7 +307,7 @@ Aircraft Per Landing remains an exclusive planned designation and cannot be comb
 
 The report uses the station’s flights and current portal status rules at the scheduled send time. Only selected statuses appear.
 
-| Status | Inclusion | Status column in station time |
+| Status | Inclusion | Station time column |
 | --- | --- | --- |
 | Scheduled | STA through the next send, inclusive | STA |
 | Due Soon, Awaiting ATA, On Ground | All matching flights | STA |
@@ -316,7 +316,9 @@ The report uses the station’s flights and current portal status rules at the s
 | Auto Closed, Canceled | Closure or cancellation after the previous send through this send | Closure or cancellation time |
 | Conflict | All conflicts | A dash |
 
-Each recipient gets an individual email with the same PDF, including when no flights match. The station appears in the header and the rows use a status color legend. Aircraft and services fall back to planning data when actuals are missing. Manual exports retain their existing layout.
+Each recipient gets an individual email with the same PDF. The first page summarizes only the selected statuses, including zero counts. The arrival preview and flights to review use the same filtered flights as the detail pages. When no flights match, the PDF contains only the dashboard.
+
+Detail pages show the station in the header and identify each flight with a colored status label and a separate station time. Aircraft and services fall back to planning data when actuals are missing. Manual exports retain their existing layout.
 
 The MasterData and Operations migrations are required. Enable `Messaging:OutboxDispatchEnabled` and configure SMTP with `EmailSettings:EnableEmailNotifications`. Operations saves the last queued report time and encrypted email content in one database save. Failed preparation can retry on the next scan. Already queued messages follow the existing outbox retry policy, even after settings change.
 

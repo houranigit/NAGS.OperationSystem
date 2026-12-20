@@ -90,7 +90,7 @@ public sealed partial class FlightVisibilityScopeTests
             var attachment = firstEmail.Attachments!.ShouldHaveSingleItem();
             attachment.ContentType.ShouldBe("application/pdf");
             using var pdf = PdfReader.Open(new MemoryStream(attachment.Content), PdfDocumentOpenMode.Import);
-            pdf.PageCount.ShouldBe(1);
+            pdf.PageCount.ShouldBe(2); // Dashboard and the matching flight.
             delivered.Count(m => m.PlainTextBody!.Contains("No flights matched")).ShouldBe(2);
         }
 
