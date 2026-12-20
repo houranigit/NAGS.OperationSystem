@@ -53,19 +53,8 @@ internal sealed class StationFlightReportPdfRenderer : IStationFlightReportPdfRe
     }
 }
 
-internal sealed partial class StationReportPage(StationFlightReport report, PdfPage page, XGraphics graphics)
+internal sealed partial class StationReportPage(StationFlightReport report, PdfPage page, XGraphics graphics) : FlightReportPage(graphics)
 {
-    // Coordinates are in points on landscape A4, measured from the top left.
-    private const double Left = 32;
-    private const double Right = 810;
-    private const double Width = Right - Left;
-    private const int Ink = 0x192839;
-    private const int Grey = 0x536374;
-    private const int Brand = 0x792943;
-    private const int White = 0xFFFFFF;
-    private const int Border = 0xD9E1E8;
-    private readonly Dictionary<(double, bool), XFont> _fonts = [];
-
     private sealed record Style(string Label, int Text, int Background, int Accent);
 
     private static Style Status(FlightReportStatus status) => status switch
@@ -82,61 +71,12 @@ internal sealed partial class StationReportPage(StationFlightReport report, PdfP
         _ => throw new ArgumentOutOfRangeException(nameof(status))
     };
 
-    private static XColor Color(int rgb) => XColor.FromArgb(0xFF000000 | (uint)rgb);
-    private static XSolidBrush Brush(int rgb) => new(Color(rgb));
-
-    private XFont Font(double size, bool bold = false)
-    {
-        if (!_fonts.TryGetValue((size, bold), out var font))
-        {
-            font = new XFont(PdfDocumentAssets.FontFamily, size, bold ? XFontStyleEx.Bold : XFontStyleEx.Regular);
-            _fonts.Add((size, bold), font);
-        }
-        return font;
-    }
-
-    private double Measure(string text, double size, bool bold = false) =>
-        graphics.MeasureString(text, Font(size, bold)).Width;
-
-    private void Text(double x, double baseline, string text, double size, int color = Ink, bool bold = false,
-        bool right = false, double maxWidth = double.MaxValue)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return;
-        if (maxWidth < double.MaxValue && Measure(text, size, bold) > maxWidth)
-        {
-            // Only compact dashboard labels are shortened. The detail table wraps the full value.
-            var length = FittingLength(text, maxWidth - Measure("…", size, bold), size, bold);
-            text = text[..length].TrimEnd() + "…";
-        }
-        graphics.DrawString(text, Font(size, bold), Brush(color), new XPoint(x, baseline),
-            right ? XStringFormats.BaseLineRight : XStringFormats.BaseLineLeft);
-    }
-
-    private int FittingLength(string text, double width, double size, bool bold)
-    {
-        int low = 0, high = text.Length;
-        while (low < high)
-        {
-            var mid = (low + high + 1) / 2;
-            if (Measure(text[..mid], size, bold) <= width)
-                low = mid;
-            else
-                high = mid - 1;
-        }
-        return low > 0 && char.IsHighSurrogate(text[low - 1]) ? low - 1 : low;
-    }
-
-    private void Line(double x1, double y1, double x2, double y2, int color = Border, double width = 0.65) =>
-        graphics.DrawLine(new XPen(Color(color), width), x1, y1, x2, y2);
-
     private void Link(double x, double top, double width, double height, int destination) =>
         page.AddDocumentLink(new PdfRectangle(new XRect(x, page.Height.Point - top - height, width, height)), destination);
 
     private void Header(XImage logo, string? range = null)
     {
-        graphics.DrawImage(logo, Left, 21.7, 38, 41.3);
-        Text(Left + 50, 33, "National Aviation Ground Support", 9.3, Brand, true);
+        DrawBrand(logo);
         Text(Left + 49, 58, range is null ? "Station flight report" : "Flight details", 22, Ink, true);
         if (range is not null)
         {

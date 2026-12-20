@@ -277,6 +277,8 @@ The **Created by** column shows the creator’s current display name with the cr
 
 **Export** beside Filters opens the Excel workbook, CSV file, PDF report, and Export Billing actions. Exports require both `operations.flights.view` and `operations.flights.export` and use the caller's flight visibility scope. The register passes its current search, filters, and sort and exports all matching flights across pages. The portal exports operational timestamps in each flight's station time zone. The Billing workbook lists recorded activities and manpower when available. Billing rates and calculations remain outside the export.
 
+The **Flights** PDF opens with a dashboard calculated from the same filtered rows as the detail pages. **Approved** counts the current approval status. A flight pending RTR review can still have a work order number. Service and remark counts reflect the values printed in the table. Selecting a single station or customer moves its name above the table. Work Orders and the Operations dashboard keep their existing PDF layouts.
+
 **Edit schedule** is available on flights the user can update. After any arrival, departure, cancellation, service, task, or return to ramp has been recorded, schedule fields open read-only. Users with Flight Assign permission can update the roster on eligible flights in **Not Approved** or **Unlocked** status. The roster is read-only in **Approved** and **Pending RTR** status.
 
 The **Flight details** step requires customer, station, operation type, arrival flight number, aircraft type, and scheduled arrival and departure for single flights, recurring flights, and schedule edits. Ad Hoc schedules can be saved with or without planned services. Other operation types require at least one planned service. Assigning staff is optional and requires the existing assignment permission and active staff at the selected station. The assignment step groups employees by manpower type into **CERTIFIED ENGINEER**, **TECHNICIAN/MECHANIC**, and **Other**.
@@ -318,7 +320,7 @@ The report uses the station’s flights and current portal status rules at the s
 
 Each recipient gets an individual email with the same PDF. The first page summarizes only the selected statuses, including zero counts. The arrival preview and flights to review use the same filtered flights as the detail pages. When no flights match, the PDF contains only the dashboard.
 
-Detail pages show the station in the header and identify each flight with a colored status label and a separate station time. Aircraft and services fall back to planning data when actuals are missing. Manual exports retain their existing layout.
+Detail pages show the station in the header and identify each flight with a colored status label and a separate station time. Aircraft and services fall back to planning data when actuals are missing.
 
 The MasterData and Operations migrations are required. Enable `Messaging:OutboxDispatchEnabled` and configure SMTP with `EmailSettings:EnableEmailNotifications`. Operations saves the last queued report time and encrypted email content in one database save. Failed preparation can retry on the next scan. Already queued messages follow the existing outbox retry policy, even after settings change.
 

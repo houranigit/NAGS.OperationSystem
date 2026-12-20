@@ -54,40 +54,14 @@ internal sealed partial class StationReportPage
         return pages;
     }
 
-    private IEnumerable<string> Wrap(string value, double width, double size, bool bold = false, bool separateServices = false)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            yield return "—";
-            yield break;
-        }
-
-        foreach (var paragraph in value.ReplaceLineEndings("\n").Split('\n'))
-        {
-            var line = paragraph.Trim();
-            while (Measure(line, size, bold) > width)
-            {
-                var fit = FittingLength(line, width, size, bold);
-                var split = separateServices ? line.LastIndexOf(',', fit - 1) + 1 : 0;
-                if (split == 0)
-                    split = line.LastIndexOf(' ', fit);
-                if (split <= 0)
-                    split = fit;
-                yield return line[..split].TrimEnd();
-                line = line[split..].TrimStart();
-            }
-            yield return line;
-        }
-    }
-
     internal void DrawDetails(XImage logo, List<DetailRow> rows, int pageNumber)
     {
         Header(logo, Range(rows));
         Text(Left, 84, "Sorted by scheduled arrival", 8.9, Grey);
         Text(Right, 84, "If no services are recorded, the table shows planned services or “Per Landing”.", 8.6, Grey, right: true);
         var header = Brush(0x572030);
-        graphics.DrawRoundedRectangle(header, Left, 94, Width, 25, 8, 8);
-        graphics.DrawRectangle(header, Left, 112, Width, 7);
+        Graphics.DrawRoundedRectangle(header, Left, 94, Width, 25, 8, 8);
+        Graphics.DrawRectangle(header, Left, 112, Width, 7);
         Text(44, 110, "#", 8.5, White, true);
         Text(69, 110, "Flight no.", 8.5, White, true);
         Text(141, 110, "Status", 8.5, White, true);
@@ -103,14 +77,14 @@ internal sealed partial class StationReportPage
             var flight = row.Flight;
             var center = top + row.Height / 2;
             if (flight.Sequence % 2 == 0)
-                graphics.DrawRectangle(Brush(0xF6F8FA), Left, top, Width, row.Height);
+                Graphics.DrawRectangle(Brush(0xF6F8FA), Left, top, Width, row.Height);
             Text(51, center + 3, flight.Sequence.ToString("D2", CultureInfo.InvariantCulture), 8, Grey, right: true);
             Cell(69, center, row.Number, 9.1, bold: true);
 
             var status = Status(flight.Status);
-            graphics.DrawRoundedRectangle(Brush(status.Background), 141, center - 8.4,
+            Graphics.DrawRoundedRectangle(Brush(status.Background), 141, center - 8.4,
                 Measure(status.Label, 8.15, true) + 24, 16.8, 8, 8);
-            graphics.DrawEllipse(Brush(status.Accent), 146.5, center - 2.3, 4.6, 4.6);
+            Graphics.DrawEllipse(Brush(status.Accent), 146.5, center - 2.3, 4.6, 4.6);
             Text(155, center + 2.85, status.Label, 8.15, status.Text, true);
 
             if (flight.Time is { } local)

@@ -525,8 +525,9 @@ internal static class FlightEndpoints
             }
             var criteria = new FlightExportCriteria(search, stationId is { } station ? [station] : [],
                 customerId is { } customer ? [customer] : [], operationTypeId, statuses, fromUtc, toUtc, type, orderStatus,
-                CreatedByDisplayName: creatorName);
-            file = FlightExportDocumentFactory.Create(exportFormat, result.Value, criteria, generatedAtUtc, timeZone, legacyIds);
+                CreatedByDisplayName: creatorName, HasOperationalRecords: hasOperationalRecords);
+            file = FlightExportDocumentFactory.Create(exportFormat, result.Value, criteria, generatedAtUtc, timeZone, legacyIds,
+                useFlightGridPdf: !workOrdersOnly);
         }
 
         response.Headers.CacheControl = "private, no-store";

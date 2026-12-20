@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using ClosedXML.Excel;
 using MasterData.Contracts.Seeding;
 using Operations.Application.Contracts;
+using PdfSharp.Pdf.IO;
 using Shouldly;
 
 namespace Operations.IntegrationTests;
@@ -54,7 +55,14 @@ public sealed partial class FlightVisibilityScopeTests
         using var pdf = await exportClient.GetAsync($"{Base}/flights/export?format=pdf&{query}");
         pdf.StatusCode.ShouldBe(HttpStatusCode.OK);
         pdf.Content.Headers.ContentType!.MediaType.ShouldBe("application/pdf");
-        (await pdf.Content.ReadAsByteArrayAsync()).AsSpan().StartsWith("%PDF-"u8).ShouldBeTrue();
+        pdf.Content.Headers.ContentDisposition!.FileNameStar!.ShouldStartWith("flights-report-");
+        using var report = PdfReader.Open(new MemoryStream(await pdf.Content.ReadAsByteArrayAsync()), PdfDocumentOpenMode.Import);
+        report.PageCount.ShouldBe(2); // Dashboard plus both matching flights.
+
+        var empty = await exportClient.GetByteArrayAsync($"{Base}/flights/export?format=pdf&customerId={refs.CustomerId}&status=Canceled");
+        using var noMatches = PdfReader.Open(new MemoryStream(empty), PdfDocumentOpenMode.Import);
+        noMatches.PageCount.ShouldBe(1);
+
         using var invalid = await exportClient.GetAsync($"{Base}/flights/export?format=csv&report=billing&{query}");
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
@@ -87,6 +95,10 @@ public sealed partial class FlightVisibilityScopeTests
         rows.Length.ShouldBe(2);
         rows.Single(row => row.Cell(43).IsEmpty()).Cell(36).GetValue<decimal>().ShouldBe(2.5m);
         rows.Single(row => row.Cell(43).GetString() == taskId.ToString()).Cell(36).GetValue<decimal>().ShouldBe(3m);
+
+        var pdf = await admin.GetByteArrayAsync($"{Base}/flights/export?format=pdf&workOrdersOnly=true&customerId={refs.CustomerId}");
+        using var orders = PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import);
+        orders.PageCount.ShouldBe(1); // The Work Orders register retains its original layout.
     }
 
     [Fact]

@@ -29,7 +29,8 @@ internal sealed record FlightExportCriteria(
     FlightListType FlightType,
     WorkOrderStatusFilter? WorkOrderStatus = null,
     IReadOnlyList<Guid>? PerformedServiceIds = null,
-    string? CreatedByDisplayName = null);
+    string? CreatedByDisplayName = null,
+    bool? HasOperationalRecords = null);
 
 internal sealed record FlightExportFile(byte[] Content, string ContentType, string FileName);
 
@@ -139,7 +140,8 @@ internal static class FlightExportDocumentFactory
         FlightExportCriteria criteria,
         DateTimeOffset generatedAtUtc,
         TimeZoneInfo? displayTimeZone = null,
-        LegacySystemIdLookup? legacySystemIds = null)
+        LegacySystemIdLookup? legacySystemIds = null,
+        bool useFlightGridPdf = false)
     {
         var timeZone = displayTimeZone ?? TimeZoneInfo.Utc;
         var generatedAtLocal = TimeZoneInfo.ConvertTime(generatedAtUtc, timeZone);
@@ -158,7 +160,9 @@ internal static class FlightExportDocumentFactory
                 CsvContentType,
                 $"flights-report-{stamp}.csv"),
             FlightExportFormat.Pdf => new FlightExportFile(
-                CreatePdf(rows, criteria, generatedAtUtc, timeZone),
+                useFlightGridPdf
+                    ? FlightGridPdfRenderer.Render(rows, criteria, generatedAtUtc, timeZone)
+                    : CreatePdf(rows, criteria, generatedAtUtc, timeZone),
                 PdfContentType,
                 $"flights-report-{stamp}.pdf"),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported flight export format.")
@@ -1489,7 +1493,7 @@ internal static class FlightExportDocumentFactory
 
     private static string JoinNames(IReadOnlyList<string> names) => string.Join(", ", names);
 
-    private static string PdfServices(FlightExportRowDto row)
+    internal static string PdfServices(FlightExportRowDto row)
     {
         if (row.ApprovedWorkOrder is null)
             return string.Empty;
@@ -1536,7 +1540,7 @@ internal static class FlightExportDocumentFactory
         return string.Empty;
     }
 
-    private static IReadOnlyList<string> BuildPdfScopeLines(
+    internal static IReadOnlyList<string> BuildPdfScopeLines(
         IReadOnlyList<FlightExportRowDto> rows,
         FlightExportCriteria criteria)
     {

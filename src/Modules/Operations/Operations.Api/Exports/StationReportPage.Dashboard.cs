@@ -28,7 +28,7 @@ internal sealed partial class StationReportPage
             if (report.Review.Count > 0)
                 DrawReview(details);
         }
-        graphics.DrawRoundedRectangle(Brush(0xF4F6F8), Left, 505, Width, 31, 8, 8);
+        Graphics.DrawRoundedRectangle(Brush(0xF4F6F8), Left, 505, Width, 31, 8, 8);
         Text(44, 524, "Report window", 8.65, Ink, true);
         Line(126, 513, 126, 528, 0xB9C6D2);
         Text(138, 524, report.Window, 8.65, Grey);
@@ -37,19 +37,11 @@ internal sealed partial class StationReportPage
 
     private void DrawMetrics()
     {
-        var gradient = new XLinearGradientBrush(new XPoint(Left, 130), new XPoint(Right, 130),
-            Color(0x51192D), Color(0x852F48));
-        graphics.DrawRoundedRectangle(gradient, Left, 80, Width, 97, 14, 14);
-        StationReportIllustration.Draw(graphics, Right, 80);
+        DrawBanner();
         for (var i = 0; i < report.Metrics.Count; i++)
         {
-            var x = 54 + i * (588.0 / report.Metrics.Count);
-            if (i > 0)
-                Line(x - 20, 99, x - 20, 159, 0x985369);
             var metric = report.Metrics[i];
-            Text(x, 104, metric.Label, 10.5, White, true);
-            Text(x, 140, metric.Value.ToString(CultureInfo.InvariantCulture), 32, White, true);
-            Text(x, 159, metric.Caption, 8.6, 0xF5DDE1);
+            DrawMetric(i, report.Metrics.Count, metric.Label, metric.Value.ToString(CultureInfo.InvariantCulture), metric.Caption);
         }
     }
 
@@ -63,7 +55,7 @@ internal sealed partial class StationReportPage
             var style = Status(status);
             Text(Left, y, status == ReturnedToRamp ? "Return to ramp (RTR)" : style.Label, 9.45);
             if (count > 0)
-                graphics.DrawRoundedRectangle(Brush(style.Accent), 149, y - 7.5, Math.Max(2, 133.0 * count / max), 7, 2, 2);
+                Graphics.DrawRoundedRectangle(Brush(style.Accent), 149, y - 7.5, Math.Max(2, 133.0 * count / max), 7, 2, 2);
             CountAndShare(count, y);
             y += 26.8;
         }
@@ -154,7 +146,7 @@ internal sealed partial class StationReportPage
             if (flights.Length == 0)
                 continue;
             var style = Status(status);
-            graphics.DrawEllipse(Brush(style.Accent), PreviewLeft, y - 6, 5.5, 5.5);
+            Graphics.DrawEllipse(Brush(style.Accent), PreviewLeft, y - 6, 5.5, 5.5);
             Text(443, y, status == ReturnedToRamp ? "Open RTR" : style.Label, 9.45);
             for (var i = 0; i < Math.Min(flights.Length, 4); i++)
             {
