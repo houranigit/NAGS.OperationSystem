@@ -12,6 +12,7 @@ public partial class PortalFlightWorkDialog
     private bool ArrivalFieldsLocked => arrivalSource is { } arrival && unlockedArrivalId != arrival.Id;
     private bool DepartureFieldsLocked => departureSource is { } departure && unlockedDepartureId != departure.Id;
     private bool CanEditArrivalFields => CanEditArrival && !ArrivalFieldsLocked && !saving;
+    private IEnumerable<PortalResourceDraft> FlightResources => tools.Concat(materials).Concat(generalSupports);
 
     private void ActualTimeChanged(bool arrival)
     {
@@ -23,10 +24,15 @@ public partial class PortalFlightWorkDialog
         {
             var adjustment = arrival ? arrivalAdjustment : departureAdjustment;
             adjustment.Update(arrival ? arrivalTime : departureTime, services, tasks, Auth.User?.Id,
-                data.CanSaveServices, data.CanSaveTasks);
+                data.CanSaveServices, data.CanSaveTasks, FlightResources, CanEditResources);
         }
         RefreshWorkValidation();
         RefreshValidation();
+        if (data.IsFlight && !arrival && !validation.HasErrorsInStep(DepartureStep))
+        {
+            validation.Step = DepartureStep;
+            PortalWorkDraft.ValidateDepartureStarts(services, tasks, validation, DepartureTimeField, ActualDeparture, FlightResources);
+        }
     }
 
     private void RefreshWorkValidation()
@@ -40,6 +46,11 @@ public partial class PortalFlightWorkDialog
         {
             validation.ClearStep(2);
             ReadTasks(validation);
+        }
+        if (validation.HasErrorsInStep(ResourcesStep))
+        {
+            validation.ClearStep(ResourcesStep);
+            ReadFlightResources(validation);
         }
     }
 

@@ -117,6 +117,12 @@ public static class UiStrings
         public static string ShiftNow => UiText.Get("Flights.ShiftNow", "Now");
         public static string ShiftActive => UiText.Get("Flights.ShiftActive", "Active");
         public static string CheckAdjustedWork => UiText.Get("Flights.CheckAdjustedWork", "Check adjusted work times");
+        public static string DepartureBeforeStart(string item, string start) =>
+            string.Format(UiText.Get("Flights.DepartureBeforeStart", "{0} starts at {1}. Set ATD to that time or later, or correct the start."), item, start);
+        public static string ResourceEndByDeparture(string name) =>
+            string.Format(UiText.Get("Flights.ResourceEndByDeparture", "{0} must end at or before ATD."), name);
+        public static string CompleteArrivalBeforeDeparture => UiText.Get("Flights.CompleteArrivalBeforeDeparture", "Complete arrival details before editing departure.");
+        public static string PerformerNumber(int number) => string.Format(UiText.Get("Flights.PerformerNumber", "Performer {0}"), number);
         public static string WorkTimeLocked => UiText.Get("Flights.WorkTimeLocked", "Work times were not adjusted. Unlock the affected records or ask an authorized employee to update them. Then confirm the actual time again.");
         public static string ZeroMinutes => UiText.Get("Flights.ZeroMinutes", "Some periods are now zero minutes. Check them before saving.");
         public static string AdjustedShifts(int number) => string.Format(UiText.Get("Flights.AdjustedShifts", "Employee shifts adjusted · {0}"), number);

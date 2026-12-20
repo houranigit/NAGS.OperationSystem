@@ -130,7 +130,8 @@ public partial class PortalFlightWorkDialog
         {
             var checks = new DialogValidation();
             ReadArrival(checks, requireArrival: !IsNonFlight);
-            PortalWorkDraft.ValidateDeparturePeriods(services, tasks, checks, DepartureTimeField);
+            if (IsNonFlight)
+                PortalWorkDraft.ValidateDeparturePeriods(services, tasks, checks, DepartureTimeField);
             return checks.Count == 0;
         }
     }
@@ -425,7 +426,7 @@ public partial class PortalFlightWorkDialog
         if (step == 1)
             RefreshScheduledServices();
 
-        if (step is 0 or 1 or 2)
+        if (step is 0 or 1 or 2 or ResourcesStep)
             RefreshDepartureValidation();
 
         if (!validation.HasErrorsInStep(step))
@@ -507,7 +508,8 @@ public partial class PortalFlightWorkDialog
             errors.Add(DepartureTimeField, UiStrings.ReturnsToRamp.FlightDepartureBeforeFirstArrival);
         if (AdministratorEntry && (handledByStaffMemberId is null || handledByStaffMemberId == Guid.Empty))
             errors.Add(HandlerField, "Handling employee is required.");
-        PortalWorkDraft.ValidateDeparturePeriods(services, tasks, errors, DepartureTimeField);
+        PortalWorkDraft.ValidateDeparturePeriods(services, tasks, errors, DepartureTimeField,
+            IsNonFlight ? null : atd, FlightResources);
         var signedAt = signature.Bytes is null ? null : atd;
         return new(atd.GetValueOrDefault(), signature.Bytes, signedAt,
             PortalWorkDraft.Trim(departureRemarks), false, departureSource?.Id,
@@ -551,8 +553,19 @@ public partial class PortalFlightWorkDialog
         PortalFlightResourceRequest[]? ReadResources(List<PortalResourceDraft> rows,
             IReadOnlyList<PortalFlightResource>? existing, string label)
         {
-            return ResourcesChanged(rows, existing) ? rows.Select((item, index) =>
-                item.ToRequest($"{label} {index + 1}", errors, closing: false)).ToArray() : null;
+            if (!ResourcesChanged(rows, existing))
+                return null;
+
+            var atd = IsNonFlight ? null : ActualDeparture;
+            return rows.Select((item, index) =>
+            {
+                var request = item.ToRequest($"{label} {index + 1}", errors, closing: atd.HasValue);
+                if (request.StartUtc > atd)
+                    errors.Add(DialogValidation.Field(item.Id, "start"), UiStrings.Flights.DepartureBeforeStart(item.Name, item.Start.DisplayText));
+                else if (request.EndUtc > atd)
+                    errors.Add(DialogValidation.Field(item.Id, "end"), UiStrings.Flights.ResourceEndByDeparture(item.Name));
+                return request;
+            }).ToArray();
         }
     }
 
@@ -741,7 +754,8 @@ public partial class PortalFlightWorkDialog
 
     private void FocusFirstInvalidStep()
     {
-        step = validation.FirstInvalidStep;
+        if (step != DepartureStep || !validation.HasError(DepartureTimeField))
+            step = validation.FirstInvalidStep;
         validationFocusAttempt++;
     }
 

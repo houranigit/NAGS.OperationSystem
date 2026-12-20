@@ -56,6 +56,36 @@ class FlightOperationsBatchesRepositoryTest {
         assertTrue(f.store.batchRows.isEmpty())
     }
 
+    @Test fun offlineDepartureSendsClosedResourcesWithWorkAndRetainsPendingQuantities() = runBlocking {
+        val f = Fixture()
+        f.live = f.live.copy(canSaveFlightResources = true)
+        val repository = f.repository()
+        val tool = SaveFlightTaskResourceRequest(f.attachmentId, f.catalogId, startUtc = f.time)
+        val material = SaveFlightTaskResourceRequest(f.taskAttachmentId, f.catalogId, quantity = "2")
+        val reviewed = f.live.resourceCollections()
+        repository.save {
+            f.store.arrivals.put(f.arrival())
+            repository.stageResources(f.live, FlightResourceCollections(tools = listOf(tool), materials = listOf(material)), reviewed)
+        }
+        val closed = tool.copy(endUtc = "2026-11-10T12:20:00Z")
+        repository.save {
+            f.store.services.put(f.service())
+            f.store.tasks.put(f.task())
+            f.store.departures.put(f.departure())
+            repository.stageResources(f.live, FlightResourceCollections(tools = listOf(closed)), reviewed)
+        }
+        assertTrue(f.sent.isEmpty())
+        f.online = true
+        assertFalse(f.repository().syncPending())
+        val sent = f.sent.single().second
+        assertEquals(closed.endUtc, sent.departure?.atd)
+        assertEquals(listOf(closed), sent.tools)
+        assertEquals(listOf(material), sent.materials)
+        assertEquals(f.serviceId, sent.serviceChanges.single().recordId)
+        assertEquals(f.taskId, sent.taskChanges.single().recordId)
+        assertTrue(f.store.batchRows.isEmpty())
+    }
+
     @Test fun flightResourcesRespectWorkPermissionsLocksAndEmptySubmissionRules() = runBlocking {
         val f = Fixture()
         val flight = f.live.copy(canSaveFlightResources = true)

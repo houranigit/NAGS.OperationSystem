@@ -213,6 +213,11 @@ public partial class PortalReturnToRampDialog
         adjustment.Update(arrival ? arrivalTime : departureTime, services, tasks, Auth.User?.Id,
             canSaveServices: true, canSaveTasks: true);
         RefreshValidation();
+        if (!arrival && !validation.HasErrorsInStep(DepartureStep))
+        {
+            validation.Step = DepartureStep;
+            PortalWorkDraft.ValidateDepartureStarts(services, tasks, validation, DepartureTimeField, departureTime.UtcOrNull);
+        }
     }
 
     private void RefreshValidation()
@@ -278,7 +283,8 @@ public partial class PortalReturnToRampDialog
         var request = ReadRequest();
         if (validation.Count > 0)
         {
-            step = validation.FirstInvalidStep;
+            if (step != DepartureStep || !validation.HasError(DepartureTimeField))
+                step = validation.FirstInvalidStep;
             validationFocusAttempt++;
             return;
         }
@@ -353,6 +359,7 @@ public partial class PortalReturnToRampDialog
             validation.Add(HandlerField, "Handling employee is required.");
         if (arrived > departed)
             validation.Add(DepartureTimeField, "RTR ATD cannot be before RTR ATA.");
+        PortalWorkDraft.ValidateDepartureStarts(services, tasks, validation, DepartureTimeField, departed);
         if (departed is { } departure && (occurrence is null || departureTime.HasChanged) &&
             timeline.NextSequence is { } next && timeline.NextArrival is { } nextArrival && departure >= nextArrival)
             validation.Add(DepartureTimeField, UiStrings.ReturnsToRamp.DepartureBeforeNextArrival(next));

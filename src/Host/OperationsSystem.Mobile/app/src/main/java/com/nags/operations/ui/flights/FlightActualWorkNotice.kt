@@ -25,9 +25,30 @@ internal fun rememberWorkEdits(id: String) = rememberSaveable(id,
 ) { mutableStateOf(emptyList<ActualWorkEdit>()) }
 
 @Composable
-internal fun ActualWorkNotice(edits: List<ActualWorkEdit>) {
-    if (edits.isEmpty()) return
-    var dismissed by rememberSaveable(edits) { mutableStateOf(false) }
+internal fun rememberResourceEdits(id: String) = rememberSaveable(id,
+    stateSaver = Saver<Map<String, WorkPeriodEdit>, String>(
+        save = { Json.encodeToString(it) }, restore = { Json.decodeFromString<Map<String, WorkPeriodEdit>>(it) },
+    )
+) { mutableStateOf(emptyMap<String, WorkPeriodEdit>()) }
+
+@Composable
+internal fun DepartureConflict.message(): String {
+    val work = when {
+        number == 0 -> null
+        serviceName != null -> customerDisplayName(serviceName).ifBlank { stringResource(R.string.work_service, number) }
+        else -> stringResource(R.string.work_task_number, number)
+    }
+    val item = employee?.ifBlank { stringResource(R.string.flight_share_employee) }
+        ?: resource?.ifBlank { stringResource(R.string.detail_resources) }
+    val format = DateTimeFormatter.ofPattern("d MMM HH:mm", LocalLocale.current.platformLocale)
+    val time = runCatching { LocalDateTime.parse(start).format(format) }.getOrDefault(start)
+    return stringResource(R.string.work_departure_conflict, listOfNotNull(work, item).joinToString(" · "), time)
+}
+
+@Composable
+internal fun ActualWorkNotice(edits: List<ActualWorkEdit>, resourceEdits: Map<String, WorkPeriodEdit> = emptyMap()) {
+    if (edits.isEmpty() && resourceEdits.isEmpty()) return
+    var dismissed by rememberSaveable(edits, resourceEdits) { mutableStateOf(false) }
     if (dismissed) return
     val locale = LocalLocale.current.platformLocale
     val active = stringResource(R.string.work_submitted_active)
@@ -41,11 +62,13 @@ internal fun ActualWorkNotice(edits: List<ActualWorkEdit>) {
         val format = DateTimeFormatter.ofPattern(if (multiDay) "d MMM HH:mm" else "HH:mm", locale)
         fun time(value: String) = if (value.isBlank()) active else LocalDateTime.parse(value).format(format)
         fun range(period: FlightWorkPeriod) = time(period.start) + " – " + time(period.end)
-        lines += title + " · " + range(before) + " → " + range(after)
+        lines += if (before == after) title else title + " · " + range(before) + " → " + range(after)
     }
     val shifts = edits.sumOf { it.employees.size }
     if (shifts > 0) lines += stringResource(R.string.work_time_shifts, shifts)
-    if (edits.any { it.period.becameZero || it.employees.values.any { shift -> shift.becameZero } })
+    val resources = resourceEdits.values + edits.flatMap { it.resources.values }
+    if (resources.isNotEmpty()) lines += stringResource(R.string.work_time_resources, resources.size)
+    if (resources.any { it.becameZero } || edits.any { it.period.becameZero || it.employees.values.any { shift -> shift.becameZero } })
         lines += stringResource(R.string.work_time_zero)
     FlightReviewStrip(stringResource(R.string.work_time_adjusted), lines.joinToString("\n"),
         icon = Icons.Outlined.WarningAmber, onDismiss = { dismissed = true })

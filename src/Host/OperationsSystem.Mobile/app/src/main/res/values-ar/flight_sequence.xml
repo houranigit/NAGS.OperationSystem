@@ -16,8 +16,7 @@
     <string name="sequence_review_return">راجع العودة السابقة أولاً.</string>
     <string name="sequence_return_arrival">وقت العودة إلى الموقف</string>
     <string name="sequence_actual_departure">المغادرة الفعلية</string>
-    <string name="sequence_complete_work">أكمل خدمة أو مهمة أولاً.</string>
-    <string name="sequence_finish_open_work">أنه جميع الأعمال المفتوحة أولاً.</string>
+    <string name="sequence_complete_work">ابدأ خدمة أو مهمة أولًا.</string>
     <string name="sequence_arrival_saved">تم حفظ الوصول</string>
     <string name="sequence_departure_saved">تم حفظ المغادرة</string>
     <string name="sequence_return_saved">تم حفظ العودة رقم %1$d</string>

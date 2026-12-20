@@ -467,8 +467,16 @@ public sealed class PortalFlightAccessTests
             // First move the entire period outside the window, then correct just one boundary.
             await ConfirmAsync(arrival ? end.AddMinutes(1) : start.AddMinutes(-1));
             const string warning = "Check adjusted work times";
-            dialog.ToHtmlString().ShouldContain(warning);
-            dialog.ToHtmlString().ShouldContain("Some periods are now zero minutes");
+            if (arrival)
+            {
+                dialog.ToHtmlString().ShouldContain(warning);
+                dialog.ToHtmlString().ShouldContain("Some periods are now zero minutes");
+            }
+            else
+            {
+                dialog.ToHtmlString().ShouldContain("Transit starts at");
+                dialog.ToHtmlString().ShouldNotContain("Some periods are now zero minutes");
+            }
             var revised = arrival ? ata.AddMinutes(20) : atd.AddMinutes(-20);
             await ConfirmAsync(revised);
             await probe.Messages.Last(message => message.Title == warning).OnDismiss.InvokeAsync();
@@ -494,6 +502,90 @@ public sealed class PortalFlightAccessTests
     }
 
     [Fact]
+    public async Task Entering_ATD_closes_open_work_and_resources_but_requires_correction_for_a_later_start()
+    {
+        var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
+        var user = new AuthenticatedUser(Guid.NewGuid(), "staff@example.test", "Employee", Guid.NewGuid(), "Operations",
+            UserTypes.StationStaff, staff.StaffMemberId, "Direct", false, false,
+            [OperationsPermissions.FlightsView, OperationsPermissions.FlightsOperate]);
+        var ata = new DateTimeOffset(2026, 12, 1, 1, 0, 0, TimeSpan.Zero);
+        var lateStart = ata.AddMinutes(50);
+        var end = ata.AddHours(1);
+        var serviceId = Guid.NewGuid();
+        PortalFlightResource Resource(string name, DateTimeOffset? finish) =>
+            new(Guid.NewGuid(), Guid.NewGuid(), name, ResourceCalculationType.Duration, null, ata, finish, null);
+        var details = Flight(false) with
+        {
+            CurrentStaffMemberId = staff.StaffMemberId, ScheduledArrivalUtc = ata, ScheduledDepartureUtc = end,
+            ArrivalSubmissions = [new(Guid.NewGuid(), staff, ata, Guid.NewGuid(), "A320", "HZ-100", null, staff, null, true, ata)],
+            CanSaveServices = true, AllowedServiceIds = [serviceId], CanSaveTasks = true,
+            Services = [new(Guid.NewGuid(), serviceId, "Transit", ata, end, null, null,
+                [new(Guid.NewGuid(), staff.StaffMemberId, "Sam", "E1", lateStart, end)], [],
+                true, true, true, true, null, null, user.Id, false)],
+            Tasks = [new(Guid.NewGuid(), 0, null, null, null, ata, null, null, null,
+                [new(Guid.NewGuid(), staff.StaffMemberId, "Sam", "E1", ata, null)],
+                [Resource("Jack", null)], [], [Resource("Bus", end)], [], true, true, true, true, null, null, user.Id, false)],
+            CanSaveFlightResources = true, Tools = [Resource("GPU", null)], GeneralSupports = [Resource("Transport", end)],
+            Materials = [new(Guid.NewGuid(), Guid.NewGuid(), "Oil", ResourceCalculationType.Quantity, 3, null, null, null)]
+        };
+        var runtime = new FlightRuntime(details, user);
+        var probe = new GridProbe();
+        await using var services = GridServices(runtime, probe);
+        await services.GetRequiredService<AuthSession>().InitializeAsync();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = await renderer.RenderComponentAsync<PortalFlightWorkDialog>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>
+                {
+                    [nameof(PortalFlightWorkDialog.FlightId)] = details.Id,
+                    [nameof(PortalFlightWorkDialog.InitialStep)] = 4
+                }));
+            var atd = probe.DateFields.Single(item => item.Label == "ATD");
+            atd.Disabled.ShouldBeFalse();
+            var save = probe.Buttons.Single(button => button.Text == "Save");
+            atd.Time.SetUtc(ata.AddMinutes(40));
+            await atd.Changed.InvokeAsync();
+            dialog.ToHtmlString().ShouldContain("Sam starts at 2026-12-01 01:50");
+            await save.Click.InvokeAsync(new());
+            runtime.WorkRequest.ShouldBeNull();
+            dialog.ToHtmlString().ShouldContain("Sam starts at 2026-12-01 01:50");
+
+            var corrected = ata.AddMinutes(55);
+            atd.Time.SetUtc(corrected);
+            await atd.Changed.InvokeAsync();
+            dialog.ToHtmlString().ShouldNotContain("Sam starts at");
+            await probe.WorkLayout.ShouldNotBeNull().StepChanged.InvokeAsync(3);
+            var gpuEnd = probe.DateFields.Single(item =>
+                item.ValidationField == DialogValidation.Field(details.Tools!.Single().Id, "end"));
+            gpuEnd.Time.UtcOrNull.ShouldBe(corrected);
+            gpuEnd.Time.SetUtc(end);
+            await gpuEnd.Changed.InvokeAsync();
+            await save.Click.InvokeAsync(new());
+            runtime.WorkRequest.ShouldBeNull();
+            dialog.ToHtmlString().ShouldContain("GPU must end at or before ATD.");
+            gpuEnd.Time.SetUtc(corrected);
+            await gpuEnd.Changed.InvokeAsync();
+            await save.Click.InvokeAsync(new());
+            var request = runtime.WorkRequest.ShouldNotBeNull();
+            request.Departure.ShouldNotBeNull().Atd.ShouldBe(corrected);
+            var service = request.ServiceChanges.ShouldHaveSingleItem().Input.ShouldNotBeNull();
+            service.EndUtc.ShouldBe(corrected);
+            var performer = service.Performers.ShouldHaveSingleItem();
+            performer.StartUtc.ShouldBe(lateStart);
+            performer.EndUtc.ShouldBe(corrected);
+            var task = request.TaskChanges.ShouldHaveSingleItem().Input.ShouldNotBeNull();
+            task.EndUtc.ShouldBe(corrected);
+            task.Performers.ShouldHaveSingleItem().EndUtc.ShouldBe(corrected);
+            task.Tools.ShouldHaveSingleItem().EndUtc.ShouldBe(corrected);
+            task.GeneralSupports.ShouldHaveSingleItem().EndUtc.ShouldBe(corrected);
+            request.Tools.ShouldNotBeNull().ShouldHaveSingleItem().EndUtc.ShouldBe(corrected);
+            request.GeneralSupports.ShouldNotBeNull().ShouldHaveSingleItem().EndUtc.ShouldBe(corrected);
+            request.Materials.ShouldBeNull();
+        });
+    }
+
+    [Fact]
     public async Task Clearing_draft_RTR_departure_restores_task_and_employee_ends_without_undoing_arrival()
     {
         var staff = new PortalStaffSnapshot(Guid.NewGuid(), "Employee", "E1");
@@ -506,7 +598,8 @@ public sealed class PortalFlightAccessTests
         var start = atd.AddHours(1);
         var end = start.AddHours(1);
         var shift = new PortalFlightPerformerRequest(Guid.NewGuid(), staff.StaffMemberId, start, end.AddMinutes(-5));
-        var task = new PortalTaskChange(Guid.NewGuid(), new(0, null, start, end, null, null, [shift], [], [], [], []));
+        var tool = new PortalFlightResourceRequest(Guid.NewGuid(), Guid.NewGuid(), null, start.AddMinutes(20), null, null);
+        var task = new PortalTaskChange(Guid.NewGuid(), new(0, null, start, end, null, null, [shift], [tool], [], [], []));
         var draft = new PortalReturnToRampDraft(Guid.NewGuid(), 1, new(new(start, null), null, [], [task]), null);
         var probe = new GridProbe();
         await using var services = GridServices(new FlightRuntime(details), probe);
@@ -538,11 +631,13 @@ public sealed class PortalFlightAccessTests
             await departure.Changed.InvokeAsync();
             work.End.UtcOrNull.ShouldBe(end.AddMinutes(-10));
             person.End.UtcOrNull.ShouldBe(end.AddMinutes(-10));
+            work.Tools.Single().End.UtcOrNull.ShouldBe(end.AddMinutes(-10));
 
             departure.Time.Confirm(null, null);
             await departure.Changed.InvokeAsync();
             work.End.UtcOrNull.ShouldBe(end);
             person.End.UtcOrNull.ShouldBe(shift.EndUtc);
+            work.Tools.Single().End.UtcOrNull.ShouldBeNull();
             work.Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
             person.Start.UtcOrNull.ShouldBe(start.AddMinutes(10));
         });

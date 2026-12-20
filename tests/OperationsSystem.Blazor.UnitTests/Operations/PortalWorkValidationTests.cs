@@ -405,6 +405,104 @@ public sealed class PortalWorkValidationTests
     }
 
     [Fact]
+    public void Departure_honors_earlier_parent_ends_and_restores_only_automatic_changes_on_clear()
+    {
+        var taskEnd = Hour.AddMinutes(30);
+        var task = new PortalWorkDraft(Guid.NewGuid(), true, Zone, Hour, taskEnd);
+        var completed = Performer(Guid.NewGuid(), Hour, Hour.AddMinutes(10));
+        var open = Performer(Guid.NewGuid(), Hour.AddMinutes(15), null);
+        task.Performers.AddRange([completed, open]);
+        var material = Resource(ResourceCalculationType.Duration, Hour, null);
+        task.Materials.Add(material);
+        var support = Resource(ResourceCalculationType.Duration, Hour, Hour.AddHours(1));
+        var quantity = Resource(ResourceCalculationType.Quantity, null, null);
+        var atd = new PortalOperationTime(Zone);
+        var adjustment = new PortalActualWorkAdjustment(arrival: false);
+
+        atd.SetUtc(Hour.AddMinutes(40));
+        adjustment.Update(atd, [], [task], null, true, true, [support, quantity], true);
+        task.End.UtcOrNull.ShouldBe(taskEnd);
+        completed.End.HasChanged.ShouldBeFalse();
+        open.End.UtcOrNull.ShouldBe(taskEnd);
+        material.End.UtcOrNull.ShouldBe(taskEnd);
+        support.End.UtcOrNull.ShouldBe(atd.UtcOrNull);
+        quantity.End.Local.ShouldBeNull();
+
+        material.End.SetUtc(Hour.AddMinutes(25));
+        atd.Confirm(null, null);
+        adjustment.Update(atd, [], [task], null, true, true, [support, quantity], true);
+        open.End.UtcOrNull.ShouldBeNull();
+        material.End.UtcOrNull.ShouldBe(Hour.AddMinutes(25));
+        support.End.UtcOrNull.ShouldBe(Hour.AddHours(1));
+    }
+
+    [Fact]
+    public void Departure_preserves_conflicts_closes_valid_periods_and_allows_equal_starts()
+    {
+        var atd = new PortalOperationTime(Zone);
+        var late = Hour.AddMinutes(50);
+        var service = Service(late, null);
+        var task = new PortalWorkDraft(Guid.NewGuid(), true, Zone, Hour);
+        var open = Performer(Guid.NewGuid(), Hour, null);
+        var later = Performer(Guid.NewGuid(), late, Hour.AddHours(1));
+        task.Performers.AddRange([open, later]);
+        var tool = Resource(ResourceCalculationType.Duration, late, null);
+        task.Tools.Add(tool);
+        var support = Resource(ResourceCalculationType.Duration, late, Hour.AddHours(1));
+        var adjustment = new PortalActualWorkAdjustment(arrival: false);
+
+        atd.SetUtc(Hour.AddMinutes(40));
+        adjustment.Update(atd, [service], [task], null, true, true, [support], true);
+        task.End.UtcOrNull.ShouldBe(atd.UtcOrNull);
+        open.End.UtcOrNull.ShouldBe(atd.UtcOrNull);
+        later.Start.UtcOrNull.ShouldBe(late);
+        later.End.UtcOrNull.ShouldBe(Hour.AddHours(1));
+        service.Start.UtcOrNull.ShouldBe(late);
+        service.End.UtcOrNull.ShouldBeNull();
+        tool.End.UtcOrNull.ShouldBeNull();
+        support.End.UtcOrNull.ShouldBe(Hour.AddHours(1));
+        var errors = new DialogValidation();
+        PortalWorkDraft.ValidateDeparturePeriods([service], [task], errors, "atd", atd.UtcOrNull, [support]);
+        errors.For("atd").Count().ShouldBe(4);
+
+        atd.SetUtc(late);
+        adjustment.Update(atd, [service], [task], null, true, true, [support], true);
+        service.End.UtcOrNull.ShouldBe(late);
+        later.End.UtcOrNull.ShouldBe(late);
+        tool.End.UtcOrNull.ShouldBe(late);
+        support.End.UtcOrNull.ShouldBe(late);
+        errors = new();
+        PortalWorkDraft.ValidateDepartureStarts([service], [task], errors, "atd", atd.UtcOrNull, [support]);
+        errors.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Departure_closes_authorized_open_colleague_work_but_never_edits_read_only_records()
+    {
+        var saved = RecordedService(Hour, null) with { CanEdit = false };
+        var service = PortalWorkDraft.From(saved, Zone);
+        var open = Performer(Guid.NewGuid(), Hour, null);
+        service.Performers.Add(open);
+        var resource = Resource(ResourceCalculationType.Duration, Hour, null);
+        var atd = new PortalOperationTime(Zone);
+        atd.SetUtc(Hour.AddMinutes(30));
+        var adjustment = new PortalActualWorkAdjustment(arrival: false);
+
+        adjustment.Update(atd, [service], [], null, false, true);
+        adjustment.Blocked.ShouldBeTrue();
+        service.End.UtcOrNull.ShouldBeNull();
+        adjustment.Update(atd, [service], [], null, true, true, [resource], false);
+        adjustment.Blocked.ShouldBeTrue();
+        resource.End.UtcOrNull.ShouldBeNull();
+        service.End.UtcOrNull.ShouldBeNull();
+        adjustment.Update(atd, [service], [], null, true, true, [resource], true);
+        adjustment.Blocked.ShouldBeFalse();
+        service.End.UtcOrNull.ShouldBe(atd.UtcOrNull);
+        open.End.UtcOrNull.ShouldBe(atd.UtcOrNull);
+        resource.End.UtcOrNull.ShouldBe(atd.UtcOrNull);
+    }
+
+    [Fact]
     public void Revising_and_clearing_actuals_preserves_the_other_boundary_and_manual_shift_edits()
     {
         var service = Service(Hour, Hour.AddHours(1));

@@ -1,4 +1,4 @@
-@if (!Adjustment.Dismissed && (Adjustment.Blocked || Adjustment.Edits.Count > 0))
+@if (!Adjustment.Dismissed && (Adjustment.Blocked || Adjustment.Edits.Count > 0 || Adjustment.ResourceEdits.Count > 0))
 {
     <DismissibleDialogMessage AlertStyle="AlertStyle.Warning" Title="@(Adjustment.Blocked ? null : UiStrings.Flights.CheckAdjustedWork)"
                               CloseLabel="@UiStrings.Common.Close" OnDismiss="@(() => Adjustment.Dismissed = true)">
@@ -10,14 +10,20 @@
         {
             @foreach (var edit in Adjustment.Edits)
             {
-                var period = edit.Period;
-                var firstDay = period.Start.ToLocal(period.Before.Start).Date;
-                var showDate = new[] { period.Before.End, period.After.Start, period.After.End }
-                    .Any(time => time.HasValue && period.Start.ToLocal(time.Value).Date != firstDay);
-                var format = showDate ? "d MMM yyyy HH:mm" : "HH:mm";
                 <div>
                     <strong>@Label(edit)</strong>
-                    <bdi dir="ltr">@Hours(period.Start, period.Before, format) → @Hours(period.Start, period.After, format)</bdi>
+                    @if (edit.Period.Changed)
+                    {
+                        <bdi dir="ltr">@Change(edit.Period)</bdi>
+                    }
+                </div>
+            }
+            @foreach (var resource in Adjustment.ResourceEdits)
+            {
+                var name = resource.TaskNumber is { } task ? $"{UiStrings.Flights.TaskNumber(task)} · {resource.Name}" : resource.Name;
+                <div>
+                    <strong>@name</strong>
+                    <bdi dir="ltr">@Change(resource.Period)</bdi>
                 </div>
             }
             var shifts = Adjustment.Edits.Sum(edit => edit.Shifts.Count);
@@ -25,7 +31,8 @@
             {
                 <div>@UiStrings.Flights.AdjustedShifts(shifts)</div>
             }
-            @if (Adjustment.Edits.Any(edit => edit.Period.ZeroMinutes || edit.Shifts.Any(shift => shift.ZeroMinutes)))
+            @if (Adjustment.Edits.Any(edit => edit.Period.ZeroMinutes || edit.Shifts.Any(shift => shift.ZeroMinutes)) ||
+                 Adjustment.ResourceEdits.Any(edit => edit.Period.ZeroMinutes))
             {
                 <p>@UiStrings.Flights.ZeroMinutes</p>
             }
@@ -44,6 +51,15 @@
 
         var service = Lookups.Services.FirstOrDefault(item => item.Id == edit.Row.ServiceId)?.Label ?? edit.Row.ServiceName;
         return service ?? UiStrings.Flights.ServiceNumber(edit.Number);
+    }
+
+    private static string Change(PortalActualWorkAdjustment.PeriodEdit period)
+    {
+        var firstDay = period.Start.ToLocal(period.Before.Start).Date;
+        var showDate = new[] { period.Before.End, period.After.Start, period.After.End }
+            .Any(time => time.HasValue && period.Start.ToLocal(time.Value).Date != firstDay);
+        var format = showDate ? "d MMM yyyy HH:mm" : "HH:mm";
+        return $"{Hours(period.Start, period.Before, format)} → {Hours(period.Start, period.After, format)}";
     }
 
     private static string Hours(PortalOperationTime clock, PortalWorkDraft.WorkPeriod period, string format)

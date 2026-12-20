@@ -2,6 +2,9 @@
     <string name="work_add_scheduled_service">إضافة الخدمة المجدولة</string>
     <string name="work_add_scheduled_services">إضافة الخدمات المجدولة</string>
     <string name="work_time_adjusted">راجع أوقات العمل المعدّلة</string>
+    <string name="work_time_resources">فترات استخدام الموارد المعدّلة · %1$d</string>
+    <string name="work_departure_conflict">%1$s يبدأ في %2$s، بعد وقت المغادرة. صحّح وقت البدء أو اختر وقت مغادرة لاحقًا.</string>
+    <string name="work_departure_resource_end">أنه استخدام المورد بحلول وقت المغادرة أو حدّد وقت المغادرة مرة أخرى.</string>
     <string name="work_time_shifts">فترات الموظفين المعدّلة %1$d</string>
     <string name="work_time_zero">أصبحت مدة بعض الفترات صفر دقيقة. راجعها قبل الحفظ.</string>
     <string name="work_time_locked">لا يمكنك تعديل وقت العمل هذا. راجع الوقت الفعلي أو اطلب تعديل سجل العمل.</string>

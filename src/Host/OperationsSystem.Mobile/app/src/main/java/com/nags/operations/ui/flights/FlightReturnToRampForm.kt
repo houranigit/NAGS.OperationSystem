@@ -129,10 +129,8 @@ internal fun FlightDetail.nextReturnArrival(
     return seedBlankWorkStart(FlightWorkPeriod(), zone, FlightWorkTimeBounds(lowerUtc = earliest), now)
 }
 
-internal fun FlightWorkDrafts.readyForReturnDeparture(catalogs: FlightOperationsCatalogs): Boolean =
-    (services.isNotEmpty() || tasks.isNotEmpty()) &&
-        services.all { it.period.start.isNotBlank() && it.period.end.isNotBlank() && it.employees.none { staff -> staff.period.end.isBlank() } } &&
-        tasks.all { it.period.start.isNotBlank() && it.period.end.isNotBlank() && !it.hasOpenPeriods(catalogs) }
+internal fun FlightWorkDrafts.readyForReturnDeparture(): Boolean =
+    services.any { it.period.start.isNotBlank() } || tasks.any { it.period.start.isNotBlank() }
 
 @Composable
 internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalogs: FlightOperationsCatalogs,
@@ -161,7 +159,7 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
     val isNew = onRemove != null
     val isClosed = recorded?.isOpen == false
     val departing = draft.departure.start.isNotBlank()
-    val readyForDeparture = draft.work.readyForReturnDeparture(catalogs)
+    val readyForDeparture = draft.work.readyForReturnDeparture()
     val input = draft.input(zone)
     val bounds = flightWorkTimeBounds(input.arrival.arrivedAtUtc, input.departure?.departedAtUtc)
     fun clearDeparture() {
@@ -206,9 +204,8 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
             FlightSequenceTitle(departureTitle)
             ActualWorkNotice(departureEdits)
             if (!departing && !readyForDeparture) {
-                val empty = draft.work.services.isEmpty() && draft.work.tasks.isEmpty()
                 FlightSequenceLocks(listOf(stringResource(R.string.sequence_actual_departure) to
-                    stringResource(if (empty) R.string.sequence_complete_work else R.string.sequence_finish_open_work)))
+                    stringResource(R.string.sequence_complete_work)))
             } else if (!departing) FlightFormFieldGroup {
                 FlightWorkAddRow(stringResource(R.string.operations_actual_departure),
                     enabled = enabled, onClick = { picker = "departure" })
@@ -218,7 +215,9 @@ internal fun FlightRtrFields(draft: FlightRtrDraft, flight: FlightDetail, catalo
                     onRemove = ::clearDeparture,
                     enabled = enabled, compactDelete = true) {
                     FlightFormDateTimeField(draft.departure.start, stringResource(R.string.operations_departure),
-                        departureTitle, enabled = enabled, leadingPadding = 0.dp, onClick = { picker = "departure" })
+                        departureTitle, enabled = enabled, leadingPadding = 0.dp,
+                        errorMessage = draft.work.departureConflict(input.departure?.departedAtUtc, zone)?.message(),
+                        onClick = { picker = "departure" })
                 }
                 FlightFormDivider()
                 FlightSignatureField(draft.signature, !draft.removeSignature && (baseline?.hasSignature == true || savedSignature != null), savedSignature,

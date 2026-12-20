@@ -46,22 +46,25 @@ class FlightRtrDraftTest {
         assertEquals("2026-11-15T17:00", flight.nextReturnArrival(listOf(last), queued, zone, later).start)
     }
 
-    @Test fun returnDepartureRequiresWorkAndAllStaffAndDurationPeriodsToFinish() {
-        val catalogs = FlightOperationsCatalogs()
-        val period = FlightWorkPeriod("2026-11-15T16:05", "2026-11-15T16:20")
+    @Test fun returnDepartureIsAvailableAfterWorkStartsAndClosesItsOpenPeriods() {
+        val period = FlightWorkPeriod("2026-11-15T16:05")
         val staff = FlightEmployeeDraft(period = period)
         val service = FlightServiceDraft(period = period, employees = listOf(staff))
-        val done = FlightWorkDrafts(services = listOf(service))
-        assertFalse(FlightWorkDrafts().readyForReturnDeparture(catalogs))
-        assertTrue(done.readyForReturnDeparture(catalogs))
-        val working = staff.copy(period = period.copy(end = ""))
-        assertFalse(FlightWorkDrafts(services = listOf(service.copy(employees = listOf(working)))).readyForReturnDeparture(catalogs))
-        val tool = FlightResourceDraft(calculationType = 1, period = period.copy(end = ""))
+        val tool = FlightResourceDraft(calculationType = 1, period = period)
         val task = FlightTaskDraft(period = period, employees = listOf(staff), tools = listOf(tool))
-        assertFalse(done.copy(tasks = listOf(task)).readyForReturnDeparture(catalogs))
-        val closed = task.copy(tools = listOf(tool.copy(period = period)), materials = listOf(FlightResourceDraft(calculationType = 0, quantity = "2")))
-        assertTrue(FlightWorkDrafts(tasks = listOf(closed)).readyForReturnDeparture(catalogs))
-        assertFalse(done.copy(tasks = listOf(closed.copy(period = period.copy(end = "")))).readyForReturnDeparture(catalogs))
+        assertFalse(FlightWorkDrafts().readyForReturnDeparture())
+        assertFalse(FlightWorkDrafts(services = listOf(FlightServiceDraft())).readyForReturnDeparture())
+        assertTrue(FlightWorkDrafts(services = listOf(service)).readyForReturnDeparture())
+        assertTrue(FlightWorkDrafts(tasks = listOf(task)).readyForReturnDeparture())
+        val work = FlightWorkDrafts(listOf(service), listOf(task))
+        val adjusted = work.fitActual(false, "2026-11-15T13:20:00Z", zone)
+        val end = "2026-11-15T16:20"
+        assertEquals(end, adjusted.work.services.single().period.end)
+        assertEquals(end, adjusted.work.services.single().employees.single().period.end)
+        assertEquals(end, adjusted.work.tasks.single().period.end)
+        assertEquals(end, adjusted.work.tasks.single().tools.single().period.end)
+        assertEquals(end, adjusted.work.tasks.single().employees.single().period.end)
+        assertEquals(work, adjusted.work.undoActualEdits(adjusted.edits))
     }
 
     @Test fun restoringOccurrenceKeepsItsOwnActualsAndOriginalUtcPrecision() {

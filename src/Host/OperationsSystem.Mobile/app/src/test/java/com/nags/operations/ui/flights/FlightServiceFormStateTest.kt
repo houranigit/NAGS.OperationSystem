@@ -56,6 +56,29 @@ class FlightServiceFormStateTest {
         assertEquals("2026-11-11T14:15:00Z", moved.services.single().input?.endUtc)
     }
 
+    @Test fun departureUsesExistingCloseOnlyRightsAndFlagsThePerformerWhoStartsTooLate() {
+        val atd = "2026-11-11T11:40:00Z"
+        val colleague = record.copy(canCloseOnly = true)
+        fun close(value: FlightServiceRecord) =
+            actualWorkCorrection(flight.copy(services = listOf(value)), false, atd, zone, emptyList(), emptyList())
+        val corrected = close(colleague)
+        assertNull(corrected.error)
+        assertEquals(atd, corrected.services.single().input?.endUtc)
+        assertEquals(atd, corrected.services.single().input?.performers?.single()?.endUtc)
+        assertEquals(R.string.work_time_locked, close(record).error)
+        val early = colleague.performers.single().copy(endUtc = "2026-11-11T11:15:00Z")
+        val onlyParent = close(record.copy(performers = listOf(early)))
+        assertEquals(early.endUtc, onlyParent.services.single().input?.performers?.single()?.endUtc)
+        val late = early.copy(startUtc = "2026-11-11T11:50:00Z", endUtc = "2026-11-11T12:00:00Z")
+        val invalid = close(colleague.copy(performers = listOf(late)))
+        assertEquals(R.string.work_departure_conflict, invalid.error)
+        assertEquals(late.fullName, invalid.conflict?.employee)
+        assertEquals(colleague.serviceName, invalid.conflict?.serviceName)
+        assertEquals(atd, invalid.edits.single().period.after.originalEndUtc)
+        assertTrue(invalid.edits.single().employees.isEmpty())
+        assertTrue(invalid.services.isEmpty())
+    }
+
     @Test fun explicitServiceReviewMergesUnchangedConcurrentEndAndPreservesIntentionalPermittedChanges() {
         val draft = initialServiceEditorDraft(flight.copy(services = listOf(record)), catalog, emptyList(), null, zone)
             .services.first { it.id == recordId }.copy(remarks = "Core correction")

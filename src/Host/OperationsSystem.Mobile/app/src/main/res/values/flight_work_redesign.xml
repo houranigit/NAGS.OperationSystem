@@ -2,6 +2,9 @@
     <string name="work_add_scheduled_service">Add scheduled service</string>
     <string name="work_add_scheduled_services">Add scheduled services</string>
     <string name="work_time_adjusted">Check adjusted work times</string>
+    <string name="work_time_resources">Resource periods adjusted · %1$d</string>
+    <string name="work_departure_conflict">%1$s starts at %2$s, after departure. Correct the start or choose a later departure.</string>
+    <string name="work_departure_resource_end">End the resource by departure or select the departure time again.</string>
     <string name="work_time_shifts">Employee shifts adjusted · %1$d</string>
     <string name="work_time_zero">Some periods are now zero minutes. Check them before saving.</string>
     <string name="work_time_locked">You can’t edit these work times. Check the actual time or ask an authorized employee to update the work.</string>

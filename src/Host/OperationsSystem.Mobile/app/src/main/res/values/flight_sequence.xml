@@ -16,8 +16,7 @@
     <string name="sequence_review_return">Review the previous return first.</string>
     <string name="sequence_return_arrival">Return arrival</string>
     <string name="sequence_actual_departure">Actual departure</string>
-    <string name="sequence_complete_work">Complete a service or task first.</string>
-    <string name="sequence_finish_open_work">Finish all open work first.</string>
+    <string name="sequence_complete_work">Start a service or task first.</string>
     <string name="sequence_arrival_saved">Arrival saved</string>
     <string name="sequence_departure_saved">Departure saved</string>
     <string name="sequence_return_saved">Return #%1$d saved</string>

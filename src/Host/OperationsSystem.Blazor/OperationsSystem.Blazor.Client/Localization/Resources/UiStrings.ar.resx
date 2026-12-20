@@ -877,6 +877,10 @@
   <data name="Flights.ShiftNow" xml:space="preserve"><value>الآن</value></data>
   <data name="Flights.ShiftActive" xml:space="preserve"><value>نشط</value></data>
   <data name="Flights.CheckAdjustedWork" xml:space="preserve"><value>راجع أوقات العمل المعدّلة</value></data>
+  <data name="Flights.DepartureBeforeStart" xml:space="preserve"><value>وقت بدء {0} هو {1}. حدّد وقت المغادرة الفعلي في هذا الوقت أو بعده، أو صحّح وقت البدء.</value></data>
+  <data name="Flights.ResourceEndByDeparture" xml:space="preserve"><value>يجب أن ينتهي استخدام {0} في وقت المغادرة الفعلي أو قبله.</value></data>
+  <data name="Flights.CompleteArrivalBeforeDeparture" xml:space="preserve"><value>أكمل تفاصيل الوصول قبل تعديل المغادرة.</value></data>
+  <data name="Flights.PerformerNumber" xml:space="preserve"><value>الموظف المنفّذ {0}</value></data>
   <data name="Flights.WorkTimeLocked" xml:space="preserve"><value>لم تُعدّل أوقات العمل. افتح السجلات المتأثرة للتعديل أو اطلب من موظف مخوّل تحديثها، ثم أكّد الوقت الفعلي مرة أخرى.</value></data>
   <data name="Flights.ZeroMinutes" xml:space="preserve"><value>أصبحت مدة بعض الفترات صفر دقيقة. راجعها قبل الحفظ.</value></data>
   <data name="Flights.AdjustedShifts" xml:space="preserve"><value>فترات الموظفين المعدّلة · {0}</value></data>

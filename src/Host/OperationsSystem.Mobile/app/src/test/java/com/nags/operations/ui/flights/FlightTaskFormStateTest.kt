@@ -45,7 +45,11 @@ class FlightTaskFormStateTest {
         fun plan(arrival: Boolean, time: String, pending: List<FlightTaskPendingEntity>) =
             actualWorkCorrection(flight, arrival, time, zone, emptyList(), pending)
         val closing = listOf(pending(completed.input()))
-        assertEquals(R.string.departure_tasks_incomplete, plan(false, end, emptyList()).error)
+        val close = plan(false, end, emptyList())
+        assertNull(close.error)
+        assertEquals(end, close.tasks.single().input?.endUtc)
+        assertEquals(end, close.tasks.single().input?.performers?.single()?.endUtc)
+        assertEquals(record.input(), close.tasks.single().expectedInput)
         assertNull(plan(false, end, closing).error)
         val ata = "2026-11-11T11:01:00Z"
         val atd = "2026-11-11T11:59:00Z"
@@ -57,12 +61,15 @@ class FlightTaskFormStateTest {
         assertTrue(plan(true, ata, listOf(pending(null, "delete"))).tasks.isEmpty())
         val tool = SaveFlightTaskResourceRequest(resourceRecordId, resourceId, startUtc = start, endUtc = end)
         val withTool = pending(completed.input().copy(tools = listOf(tool)))
-        assertEquals(R.string.work_time_resource_conflict, plan(false, atd, listOf(withTool)).error)
+        val adjusted = plan(false, atd, listOf(withTool))
+        assertNull(adjusted.error)
+        assertEquals(atd, adjusted.tasks.single().input?.tools?.single()?.endUtc)
+        assertEquals(tool, adjusted.tasks.single().expectedInput?.tools?.single())
         assertEquals(R.string.work_time_resource_conflict, plan(true, ata, listOf(withTool)).error)
         val disjoint = plan(false, actualArrival, closing)
-        assertTrue(disjoint.edits.single().period.becameZero)
-        assertEquals(actualArrival, disjoint.tasks.single().input?.performers?.single()?.startUtc)
-        assertEquals(actualArrival, disjoint.tasks.single().input?.endUtc)
+        assertEquals(R.string.work_departure_conflict, disjoint.error)
+        assertEquals("2026-11-11T11:00", disjoint.conflict?.start)
+        assertTrue(disjoint.tasks.isEmpty())
     }
 
     @Test fun repeatedEmployeeOverlapErrorsIdentifyBothRowsAndClearAfterASeparateShift() {
@@ -94,20 +101,41 @@ class FlightTaskFormStateTest {
         assertFalse(taskResourceQuantityReviewRequired(reviewed, 0))
     }
 
-    @Test fun taskEndWaitsForStaffAndDurationButIgnoresQuantity() {
-        val task = draft()
-        val ended = "2026-11-11T12:00"
-        val period = FlightWorkPeriod("2026-11-11T11:00")
-        val duration = FlightResourceDraft(resourceId = resourceId, period = period, calculationType = 1)
-        val quantity = FlightResourceDraft(resourceId = resourceId, quantity = "2")
-        val closedStaff = task.copy(employees = task.employees.map { it.copy(period = period.copy(end = ended)) })
+    @Test fun departureClosesTimedTaskResourcesAndShiftsAtTheEarlierParentEndAndPreservesQuantity() {
+        val parent = FlightWorkPeriod("2026-11-11T11:00", "2026-11-11T11:50")
+        val duration = FlightResourceDraft(resourceId = resourceId, period = parent.copy(end = ""), calculationType = 1)
+        val quantity = FlightResourceDraft(quantity = "2", calculationType = 0)
+        val item = draft().copy(period = parent, tools = listOf(duration),
+            materials = listOf(duration.copy(period = parent.copy(end = "2026-11-11T12:10")), quantity),
+            generalSupports = listOf(duration.copy(period = parent.copy(end = "2026-11-11T11:40"))))
+        val work = FlightWorkDrafts(tasks = listOf(item))
+        val result = work.fitActual(false, end, zone)
+        val task = result.work.tasks.single()
+        assertEquals(parent, task.period)
+        assertEquals(parent.end, task.employees.single().period.end)
+        assertEquals(parent.end, task.tools.single().period.end)
+        assertEquals(parent.end, task.materials.first().period.end)
+        assertEquals(quantity, task.materials.last())
+        assertEquals(item.generalSupports, task.generalSupports)
+        assertEquals(2, result.edits.single().resources.size)
+        assertEquals(work, result.work.undoActualEdits(result.edits))
+    }
 
-        assertTrue(task.hasOpenPeriods(catalogs))
-        assertTrue(closedStaff.copy(tools = listOf(duration)).hasOpenPeriods(catalogs))
-        assertTrue(closedStaff.copy(materials = listOf(duration)).hasOpenPeriods(catalogs))
-        assertTrue(closedStaff.copy(generalSupports = listOf(duration)).hasOpenPeriods(catalogs))
-        assertFalse(closedStaff.copy(tools = listOf(duration.copy(period = period.copy(end = ended))),
-            materials = listOf(quantity)).hasOpenPeriods(catalogs))
+    @Test fun onlyMissingTaskEndsCanBeAutoCompletedByAnEmployeeWithCloseOnlyRights() {
+        val tool = FlightTaskResourceRecord(resourceRecordId, resourceId, "Lift", 1, startUtc = start)
+        val colleague = record.copy(canEdit = false, canCloseOnly = true, tools = listOf(tool))
+        fun close(task: FlightTaskRecord) = actualWorkCorrection(flight.copy(tasks = listOf(task)), false, end, zone,
+            emptyList(), emptyList())
+        val adjusted = close(colleague)
+        assertNull(adjusted.error)
+        assertEquals(end, adjusted.tasks.single().input?.tools?.single()?.endUtc)
+        assertEquals(R.string.work_time_locked, close(colleague.copy(canCloseOnly = false)).error)
+        val later = tool.copy(endUtc = "2026-11-11T12:15:00Z")
+        assertEquals(R.string.work_time_locked, close(colleague.copy(tools = listOf(later))).error)
+        val conflict = close(colleague.copy(tools = listOf(tool.copy(startUtc = "2026-11-11T12:10:00Z"))))
+        assertEquals("Lift", conflict.conflict?.resource)
+        assertEquals(R.string.work_departure_conflict, conflict.error)
+        assertTrue(conflict.tasks.isEmpty())
     }
 
     @Test fun resourceDefaultsFollowCatalogAndKeepAnExistingCapturedUsageWhenReselected() {

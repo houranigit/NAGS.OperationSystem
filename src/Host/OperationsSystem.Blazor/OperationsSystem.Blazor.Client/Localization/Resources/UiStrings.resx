@@ -873,6 +873,10 @@
   <data name="Flights.ShiftNow" xml:space="preserve"><value>Now</value></data>
   <data name="Flights.ShiftActive" xml:space="preserve"><value>Active</value></data>
   <data name="Flights.CheckAdjustedWork" xml:space="preserve"><value>Check adjusted work times</value></data>
+  <data name="Flights.DepartureBeforeStart" xml:space="preserve"><value>{0} starts at {1}. Set ATD to that time or later, or correct the start.</value></data>
+  <data name="Flights.ResourceEndByDeparture" xml:space="preserve"><value>{0} must end at or before ATD.</value></data>
+  <data name="Flights.CompleteArrivalBeforeDeparture" xml:space="preserve"><value>Complete arrival details before editing departure.</value></data>
+  <data name="Flights.PerformerNumber" xml:space="preserve"><value>Performer {0}</value></data>
   <data name="Flights.WorkTimeLocked" xml:space="preserve"><value>Work times were not adjusted. Unlock the affected records or ask an authorized employee to update them. Then confirm the actual time again.</value></data>
   <data name="Flights.ZeroMinutes" xml:space="preserve"><value>Some periods are now zero minutes. Check them before saving.</value></data>
   <data name="Flights.AdjustedShifts" xml:space="preserve"><value>Employee shifts adjusted · {0}</value></data>

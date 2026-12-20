@@ -109,6 +109,49 @@ class FlightWorkTimeSeedsTest {
         assertEquals(original, revised.work.undoActualEdits(departure.edits).undoActualEdits(revised.edits))
     }
 
+    @Test fun departureKeepsImpossibleShiftsIntactAndClosesTheRestWithoutMovingStarts() {
+        val late = staff("13:50", "14:00").copy(employeeName = "Sam")
+        val early = staff("13:00", "13:10")
+        val active = staff("13:15")
+        val same = staff("13:40")
+        val future = staff("13:50")
+        val row = FlightServiceDraft(serviceName = "Transit", period = work.copy(end = "", originalEndUtc = null),
+            employees = listOf(late, early, active, same, future))
+        val original = FlightWorkDrafts(services = listOf(row))
+        val atd = "2026-11-12T10:40:00Z"
+        val result = original.fitActual(false, atd, zone)
+        val service = result.work.services.single()
+        assertEquals(row.period.start, service.period.start)
+        assertEquals("2026-11-12T13:40", service.period.end)
+        assertEquals(late, service.employees.first())
+        assertEquals(future, service.employees.last())
+        assertEquals(early, service.employees[1])
+        assertEquals(service.period.end, service.employees[2].period.end)
+        assertTrue(result.edits.single().employees.getValue(same.id).becameZero)
+        assertEquals("Sam", result.work.departureConflict(atd, zone)?.employee)
+        val revised = result.work.undoActualEdits(result.edits).fitActual(false, "2026-11-12T10:55:00Z", zone)
+        val fixed = revised.work.services.single().employees.first()
+        assertEquals(late.period.start, fixed.period.start)
+        assertEquals("2026-11-12T13:55", fixed.period.end)
+        assertNull(revised.work.departureConflict("2026-11-12T10:55:00Z", zone))
+        assertEquals(original, revised.work.undoActualEdits(revised.edits))
+    }
+
+    @Test fun repeatedDepartureFitsOriginalEndsAndKeepsManualChangesAndBlankDrafts() {
+        val parent = FlightServiceDraft(period = work, employees = listOf(staff("13:15"), staff("13:30", "13:45")))
+        val blank = FlightTaskDraft(employees = listOf(staff("15:00")))
+        val original = FlightWorkDrafts(services = listOf(parent), tasks = listOf(blank))
+        val atd = "2026-11-12T10:40:00Z"
+        val adjusted = original.fitActual(false, atd, zone)
+        assertNull(adjusted.work.departureConflict(atd, zone))
+        val service = adjusted.work.services.single()
+        val custom = service.employees.first().copy(period = staff("13:15", "13:26").period)
+        val edited = adjusted.work.copy(services = listOf(service.copy(employees = listOf(custom, service.employees.last()))))
+        val revised = edited.undoActualEdits(adjusted.edits).fitActual(false, "2026-11-12T11:05:00Z", zone)
+        assertEquals(parent.copy(employees = listOf(custom, parent.employees.last())), revised.work.services.single())
+        assertEquals(blank, revised.work.tasks.single())
+    }
+
     @Test fun revisingTheActualDoesNotUndoAManualStartOrCloseAnOpenShift() {
         val open = work.copy(end = "", originalEndUtc = null)
         val row = FlightTaskDraft(period = open, employees = listOf(FlightEmployeeDraft(period = open)))

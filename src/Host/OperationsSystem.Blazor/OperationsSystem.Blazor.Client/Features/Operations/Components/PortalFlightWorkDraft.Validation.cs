@@ -1,4 +1,5 @@
 using OperationsSystem.Blazor.Client.Api;
+using OperationsSystem.Blazor.Client.Localization;
 using OperationsSystem.Blazor.Client.Shared;
 
 namespace OperationsSystem.Blazor.Client.Features.Operations.Components;
@@ -35,8 +36,21 @@ public sealed partial class PortalWorkDraft
     }
 
     internal static void ValidateDeparturePeriods(IReadOnlyList<PortalWorkDraft> services, IReadOnlyList<PortalWorkDraft> tasks,
-        DialogValidation errors, string departureTimeField)
+        DialogValidation errors, string departureTimeField, DateTimeOffset? departure = null,
+        IEnumerable<PortalResourceDraft>? flightResources = null)
     {
+        if (departure.HasValue)
+        {
+            ValidateDepartureStarts(services, tasks, errors, departureTimeField, departure, flightResources);
+            if (errors.HasError(departureTimeField))
+                return;
+
+            foreach (var resource in flightResources ?? [])
+                if (resource.CalculationType == ResourceCalculationType.Duration &&
+                    (resource.End.UtcOrNull is not { } end || end > departure))
+                    errors.Add(departureTimeField, UiStrings.Flights.ResourceEndByDeparture(resource.Name));
+        }
+
         Check(services, "Service");
         Check(tasks, "Task");
 
@@ -51,6 +65,48 @@ public sealed partial class PortalWorkDraft
                 if (row.HasOpenWork())
                     errors.Add(departureTimeField, $"Complete {kind} {index + 1} and all its work periods before entering departure.");
             }
+        }
+    }
+
+    internal static void ValidateDepartureStarts(IReadOnlyList<PortalWorkDraft> services, IReadOnlyList<PortalWorkDraft> tasks,
+        DialogValidation errors, string departureTimeField, DateTimeOffset? departure,
+        IEnumerable<PortalResourceDraft>? flightResources = null)
+    {
+        if (departure is not { } atd)
+            return;
+
+        CheckRows(services);
+        CheckRows(tasks);
+        foreach (var resource in flightResources ?? [])
+            if (resource.CalculationType == ResourceCalculationType.Duration)
+                CheckStart(resource.Name, resource.Start);
+
+        void CheckRows(IReadOnlyList<PortalWorkDraft> rows)
+        {
+            for (var index = 0; index < rows.Count; index++)
+            {
+                var row = rows[index];
+                if (row.Deleted || row.Start.Local is null)
+                    continue;
+
+                var label = row.IsTask ? UiStrings.Flights.TaskNumber(index + 1)
+                    : row.ServiceName ?? UiStrings.Flights.ServiceNumber(index + 1);
+                CheckStart(label, row.Start);
+                for (var i = 0; i < row.Performers.Count; i++)
+                {
+                    var person = row.Performers[i];
+                    var name = person.FullName ?? person.DisplayName ?? UiStrings.Flights.PerformerNumber(i + 1);
+                    CheckStart($"{label} · {name}", person.Start);
+                }
+                foreach (var resource in row.DurationResources())
+                    CheckStart($"{label} · {resource.Name}", resource.Start);
+            }
+        }
+
+        void CheckStart(string label, PortalOperationTime start)
+        {
+            if (start.UtcOrNull > atd)
+                errors.Add(departureTimeField, UiStrings.Flights.DepartureBeforeStart(label, start.DisplayText));
         }
     }
 
@@ -132,7 +188,7 @@ public sealed partial class PortalWorkDraft
         }
     }
 
-    private IEnumerable<PortalResourceDraft> DurationResources() =>
+    internal IEnumerable<PortalResourceDraft> DurationResources() =>
         Tools.Concat(Materials).Concat(GeneralSupports).Where(item => item.CalculationType is ResourceCalculationType.Duration);
 
     private static void ValidateContainedPeriod(Guid id, string label, DateTimeOffset? start, DateTimeOffset? end,
