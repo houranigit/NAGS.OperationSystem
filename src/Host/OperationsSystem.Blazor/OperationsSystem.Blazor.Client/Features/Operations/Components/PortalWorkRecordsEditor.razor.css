@@ -1,510 +1,293 @@
 .portal-work-records,
 .portal-work-fields,
-.portal-work-entries {
+.portal-work-entries,
+.portal-work-entry-details {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--os-space-3);
     min-width: 0;
+    gap: 14px;
 }
 
 .portal-work-records {
-    --rz-danger: var(--os-color-danger);
-    --rz-on-danger: var(--os-color-danger-contrast);
-    --rz-danger-lighter: var(--os-color-danger-strong);
-    --rz-on-danger-lighter: var(--rz-on-danger);
-    --rz-success: var(--os-color-success);
-    --rz-on-success: var(--os-color-surface);
-    --rz-success-lighter: color-mix(in srgb, var(--os-color-success) 85%, var(--os-color-text));
-    --rz-on-success-lighter: var(--rz-on-success);
-
     container: portal-work / inline-size;
 }
 
-.portal-work-records--empty {
-    flex: 1 0 auto;
-    grid-template-rows: auto minmax(min-content, 1fr);
+.portal-work-records ::deep .rz-button.rz-button-sm.portal-work-add-shortcut {
+    min-height: 32px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    color: var(--p-red);
+    background: var(--p-pale);
+    border-radius: 8px;
+    box-shadow: none;
+    border: 0;
 }
 
-.portal-work-records--empty:has(.portal-scheduled-services) {
-    grid-template-rows: auto auto minmax(min-content, 1fr);
+.portal-work-records ::deep .rz-button.rz-button-sm.portal-work-add-shortcut:hover {
+    box-shadow: inset 0 0 0 1px var(--p-red);
 }
 
 .portal-scheduled-services {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--os-space-2);
+    gap: 8px;
 }
 
 .portal-scheduled-services p {
+    margin: 0;
     flex: 1 1 12rem;
     overflow-wrap: anywhere;
 }
 
-.portal-scheduled-services ::deep .rz-button {
-    max-inline-size: 100%;
+.portal-work-records .portal-scheduled-services ::deep .rz-button.rz-button-sm {
+    max-width: 100%;
+    min-height: 30px;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--p-blue);
     white-space: normal;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
 }
 
 .portal-work-empty-state {
     display: grid;
-    align-self: center;
+    place-content: center;
     justify-items: center;
-    gap: var(--os-space-3);
-    padding: var(--os-space-5) var(--os-space-3);
+    gap: 12px;
+    padding: 26px 10px;
+    min-height: 126px;
+    color: var(--p-muted);
     text-align: center;
 }
 
 .portal-work-empty-state h4 {
     margin: 0;
-    font-size: var(--os-text-xl);
-    font-weight: 600;
+    font: inherit;
+    color: inherit;
 }
 
-.portal-work-empty-state ::deep > .portal-work-empty-state-icon {
+.portal-work-empty-state ::deep .portal-work-empty-state-icon {
     display: grid;
     place-items: center;
-    inline-size: 3.25rem;
-    block-size: 3.25rem;
-    border-radius: var(--os-radius-pill);
-    background: var(--os-color-primary-soft);
-    color: var(--os-color-primary-strong);
-    font-size: var(--os-text-2xl);
-}
-
-.portal-work-empty-state ::deep > .rz-button {
-    margin-block-start: var(--os-space-1);
-}
-
-.portal-section-heading,
-.portal-work-deleted {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--os-space-2);
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    background: var(--p-tint);
+    color: var(--p-icon);
+    font-size: 21px;
 }
 
 .portal-work-empty,
 .portal-work-attribution {
+    font-size: 12.5px;
     margin: 0;
-}
-
-.portal-section-heading ::deep > .portal-work-add-shortcut {
-    inline-size: 2.25rem;
-    block-size: 2.25rem;
-    padding: 0;
-}
-
-.portal-work-empty,
-.portal-work-attribution {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
 }
 
 .portal-work-record,
 .portal-work-deleted {
-    border: 1px solid var(--os-color-border);
-    border-radius: var(--os-radius-md);
-    background: var(--os-color-surface);
+    min-width: 0;
+    border: 1px solid var(--p-line);
+    border-radius: 12px;
 }
 
-.portal-work-record-header {
+.portal-work-deleted,
+.portal-work-toggle {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 13px;
 }
 
 .portal-work-toggle {
-    display: grid;
-    flex: 1;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--os-space-2);
-    min-width: 0;
-    padding: var(--os-space-3);
-    border: 0;
-    border-radius: var(--os-radius-md);
-    background: transparent;
-    color: var(--os-color-text);
-    font: inherit;
+    width: 100%;
     text-align: start;
+    color: inherit;
+    border: 0;
+    background: none;
+    border-radius: 11px;
+    font: inherit;
     cursor: pointer;
-    overflow-wrap: anywhere;
 }
 
 .portal-work-toggle:hover {
-    background: var(--os-color-surface-hover);
+    background: var(--p-tint);
 }
 
-.portal-work-toggle:focus-visible {
-    outline: 2px solid var(--os-color-primary);
-    outline-offset: -2px;
+.portal-work-toggle ::deep > .rzi {
+    font-size: 18px;
+    color: var(--p-muted);
 }
 
 .portal-work-record-title {
-    min-width: 0;
+    margin-inline-end: auto;
+    overflow-wrap: anywhere;
+}
+
+.portal-work-record-title small,
+.portal-work-entry-label small {
+    display: block;
+    font-size: 12px;
+    font-weight: 450;
+    color: var(--p-muted);
+}
+
+.portal-work-status,
+.portal-work-entry-label,
+.portal-work-entry-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .portal-work-status {
-    display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: var(--os-space-1);
-}
-
-.portal-work-record-header ::deep .portal-work-delete {
-    flex: none;
-    margin-inline: var(--os-space-1) var(--os-space-2);
-}
-
-.portal-work-deleted {
-    padding: var(--os-space-3);
 }
 
 .portal-work-fields {
-    padding: var(--os-space-3);
-    border-block-start: 1px solid var(--os-color-border);
+    padding: 14px;
+    border-top: 1px solid var(--p-line);
 }
 
 .portal-work-fields[hidden] {
     display: none;
 }
 
-.portal-work-grid {
+.portal-work-grid,
+.portal-task-fields,
+.portal-work-entry-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--os-space-2) var(--os-space-4);
+    align-items: start;
+    gap: 14px 16px;
 }
 
-.portal-task-fields {
-    --portal-task-type-width: 8rem;
-    --portal-task-detail-columns: minmax(0, 2.5fr) minmax(7.5rem, 1fr);
-
-    display: grid;
-    grid-template-columns: var(--portal-task-type-width) var(--portal-task-detail-columns);
-    align-items: start;
-    gap: var(--os-space-2) var(--os-space-4);
+.portal-task-fields ::deep .os-operation-field:last-child {
+    grid-column: 1 / -1;
 }
 
 .portal-task-type {
+    min-width: 0;
     margin: 0;
     padding: 0;
-    min-inline-size: 0;
     border: 0;
 }
 
 .portal-task-type legend {
-    margin-block-end: var(--os-space-1);
+    margin-bottom: 5px;
     padding: 0;
 }
 
 .portal-task-type-options {
-    --segment-inset: 2px;
+    display: flex;
+    background: var(--p-tint);
+    border-radius: 12px;
+    padding: 3px;
+    gap: 2px;
+    min-height: var(--p-input);
+}
 
-    position: relative;
-    isolation: isolate;
+.portal-task-type-options label {
+    flex: 1;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    max-inline-size: var(--portal-task-type-width);
-    min-block-size: 2.25rem;
-    padding: var(--segment-inset);
-    border-radius: var(--os-radius-sm);
-    background: var(--os-color-surface-hover);
-}
-
-.portal-task-type-options::before {
-    position: absolute;
-    z-index: -1;
-    inset-block: var(--segment-inset);
-    inset-inline-start: var(--segment-inset);
-    inline-size: calc(50% - var(--segment-inset));
-    border-radius: calc(var(--os-radius-sm) - var(--segment-inset));
-    background: var(--os-color-primary);
-    box-shadow: var(--os-shadow-sm);
-    transition: inset-inline-start var(--os-transition);
-    content: "";
-}
-
-.portal-task-type-options:has(label:last-child input:checked)::before {
-    inset-inline-start: 50%;
-}
-
-.portal-task-type-options:not(:has(input:checked))::before {
-    visibility: hidden;
-}
-
-.portal-task-type-options > label {
     position: relative;
-    display: grid;
-    align-content: stretch;
-    color: var(--os-color-text-muted);
-    font-weight: 500;
+    color: var(--p-muted);
     cursor: pointer;
 }
 
 .portal-task-type-options input {
     position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    margin: 0;
     opacity: 0;
-    cursor: inherit;
+    pointer-events: none;
 }
 
 .portal-task-type-options label > span {
     display: grid;
     place-items: center;
-    padding-inline: var(--os-space-1);
-    border-radius: calc(var(--os-radius-sm) - var(--segment-inset));
-    overflow-wrap: anywhere;
+    border-radius: 9px;
 }
 
 .portal-task-type-options input:checked + span {
-    color: var(--os-color-primary-contrast);
-    font-weight: 600;
+    color: var(--p-red);
+    font-weight: 640;
+    background: var(--p-surface);
+    box-shadow: 0 1px 4px var(--p-shadow);
 }
 
 .portal-task-type-options input:focus-visible + span {
-    outline: 2px solid var(--os-color-primary);
-    outline-offset: -2px;
-}
-
-.portal-task-type-options input:checked:focus-visible + span {
-    outline-color: var(--os-color-primary-contrast);
+    outline: 2px solid var(--p-red);
 }
 
 .portal-task-type:disabled .portal-task-type-options {
-    opacity: 0.55;
-}
-
-.portal-task-type:disabled label {
-    cursor: default;
+    opacity: .65;
 }
 
 .portal-task-type[aria-invalid="true"] .portal-task-type-options {
-    outline: 1px solid var(--os-color-danger);
+    box-shadow: 0 0 0 2px var(--p-bad);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .portal-task-type-options::before {
-        transition: none;
-    }
-}
-
-.portal-work-grid ::deep .portal-work-full {
-    grid-column: 1 / -1;
-}
-
-.portal-work-entries {
-    padding-inline-start: var(--os-space-3);
-    border-inline-start: 1px solid var(--os-color-border);
-}
-
-.portal-work-entry + .portal-work-entry {
-    padding-block-start: var(--os-space-3);
-    border-block-start: 1px solid var(--os-color-border);
-}
-
-.portal-work-entry-layout {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-    gap: var(--os-space-3);
-}
-
-.portal-work-entry-details {
-    display: grid;
-    grid-column: span 2;
-    min-inline-size: 0;
-    gap: var(--os-space-2);
-}
-
-.portal-work-entry-row {
-    --portal-operation-date-heading-size: 1.625rem;
-    --portal-period-action-size: 2.25rem;
-
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: var(--os-space-2) var(--os-space-3);
-}
-
-.portal-work-entry-row:has(> .portal-work-entry-actions) {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-}
-
-.portal-work-entry-row ::deep .portal-operation-date-heading {
-    min-block-size: var(--portal-operation-date-heading-size);
-    align-content: center;
-}
-
+.portal-work-entry,
 .portal-performer-period + .portal-performer-period {
-    padding-block-start: var(--os-space-2);
-    border-block-start: 1px solid var(--os-color-border);
+    padding-top: 12px;
+    border-top: 1px solid var(--p-line);
+}
+
+.portal-work-entry-label {
+    margin-inline-end: auto;
+    flex: 1 1 115px;
+    overflow-wrap: anywhere;
+    min-height: 32px;
+}
+
+.portal-work-entry-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-height: 32px;
+    gap: 4px;
 }
 
 .portal-shift-reset {
     grid-column: 1 / -1;
-    font-variant-numeric: tabular-nums;
 }
 
-.portal-work-entry-actions {
-    grid-column: -2;
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--os-space-1);
-    margin-block-start: calc(var(--portal-operation-date-heading-size) + var(--os-space-1));
+.portal-work-records ::deep .portal-work-delete {
+    font-size: 13px;
+    min-height: 32px;
+    margin-inline-start: auto;
+    background: transparent;
+    border: 0;
+    color: var(--p-bad);
+    padding-inline: 4px;
+    box-shadow: none;
 }
 
-.portal-performer-period > .portal-work-entry-actions {
-    min-inline-size: calc(2 * var(--portal-period-action-size) + var(--os-space-1));
-}
-
-.portal-work-entry-actions ::deep .rz-button {
-    inline-size: var(--portal-period-action-size);
-    block-size: var(--portal-period-action-size);
-    padding: 0;
-}
-
-.portal-work-entry-label {
-    display: grid;
-    min-inline-size: 0;
-    gap: var(--os-space-1);
-    overflow-wrap: anywhere;
-}
-
-.portal-work-performer-type {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
-}
-
-.portal-work-add ::deep > .rz-button {
-    inline-size: 100%;
-}
-
-@container portal-work (max-width: 42rem) {
-    .portal-work-entry-layout {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .portal-work-entry-details {
-        grid-column: auto;
-    }
-}
-
-@container portal-work (max-width: 36rem) {
-    .portal-task-fields {
-        grid-template-columns: var(--portal-task-detail-columns);
-    }
-
-    .portal-task-type {
-        grid-column: 1 / -1;
-    }
-}
-
-@container portal-work (max-width: 24rem) {
+@container portal-work (max-width: 530px) {
     .portal-work-grid,
     .portal-task-fields,
     .portal-work-entry-row {
-        grid-template-columns: 1fr;
-    }
-
-    .portal-work-entry-row:has(> .portal-work-entry-actions) {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .portal-work-entry-row:has(> .portal-work-entry-actions) ::deep > .portal-operation-date:first-child {
-        grid-column: 1 / -1;
-    }
-
-    .portal-performer-period > .portal-work-entry-actions {
-        min-inline-size: 0;
-    }
-
-    .portal-work-toggle {
-        grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .portal-work-status {
-        grid-column: 1 / -1;
-    }
-
-    .portal-work-status ::deep .os-pill {
-        white-space: normal;
-    }
-}
-
-@media (max-width: 700px) and (pointer: coarse),
-       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
-    .portal-section-heading ::deep > .portal-work-add-shortcut,
-    .portal-work-record-header ::deep .portal-work-delete {
-        inline-size: 2.75rem;
-        block-size: 2.75rem;
-        padding: 0;
-    }
-
-    .portal-work-record-header ::deep .portal-work-delete .rz-button-text {
-        display: none;
-    }
-
-    .portal-work-record-header ::deep .portal-work-delete .rzi {
-        margin: 0;
-    }
-
-    .portal-work-toggle {
-        grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .portal-work-status {
-        grid-column: 1 / -1;
-        justify-content: flex-start;
-    }
-
-    .portal-work-grid,
-    .portal-task-fields,
-    .portal-work-entry-row,
-    .portal-work-entry-row:has(> .portal-work-entry-actions) {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .portal-task-type-options {
-        max-inline-size: none;
+    .portal-work-fields {
+        padding: 12px;
     }
 
-    .portal-task-type-options > label {
-        min-block-size: 2.75rem;
+    .portal-work-toggle {
+        padding-inline: 10px;
+        gap: 7px;
     }
+}
 
-    .portal-work-entries {
-        padding-inline-start: 0;
-        border: 0;
-    }
-
-    .portal-work-entry-layout {
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        gap: var(--os-space-2);
-    }
-
-    .portal-work-entry-details,
-    .portal-performer-period:only-child {
-        display: contents;
-    }
-
-    .portal-performer-period,
-    .portal-performer-period ::deep .os-operation-field {
-        grid-column: 1 / -1;
-    }
-
-    .portal-work-entry-actions {
-        --portal-period-action-size: 2.75rem;
-        gap: var(--os-space-2);
-        margin-block-start: 0;
-    }
-
-    /* A single period shares the employee heading. Repeated shifts keep separate actions. */
-    .portal-performer-period:only-child > .portal-work-entry-actions {
-        grid-row: 1;
+@media (pointer: coarse) {
+    .portal-work-records ::deep .rz-button.rz-button-sm.portal-work-add-shortcut,
+    .portal-work-records .portal-work-entry-actions ::deep .rz-button.rz-button-sm {
+        min-height: 42px;
     }
 }

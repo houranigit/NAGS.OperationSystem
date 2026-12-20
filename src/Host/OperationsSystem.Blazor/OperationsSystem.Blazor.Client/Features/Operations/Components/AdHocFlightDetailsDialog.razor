@@ -3,73 +3,93 @@
 @inject MasterDataApiClient MasterData
 @inject DialogService DialogService
 
-<form class="ad-hoc-flight-form" @ref="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+<form class="os-adhoc-form os-dialog-form" @ref="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
     <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-    @if (loading)
+    <button class="os-dialog-close" type="button" aria-label="Close dialog" disabled="@saving" @onclick="@(() => DialogService.Close(false))">
+        <RadzenIcon Icon="close" aria-hidden="true" />
+    </button>
+    @if (!loading && HasForm)
     {
-        <LoadingCard />
+        <FlightTypeToggle @bind-IsFlight="isFlight" @bind-IsFlight:after="RefreshValidation" Disabled="@(FieldsDisabled || IsEditing)" />
     }
-    else if (HasForm)
-    {
-        @if (CanChooseStation)
+    <div class="os-dialog-body">
+        @if (loading)
         {
-            <PortalOperationFormField Label="Station" Required="true" Icon="place" Validation="@validation" Field="@StationField">
-                <RadzenDropDown TValue="Guid?" Data="@stations" TextProperty="@nameof(StationOption.IataCode)"
-                                ValueProperty="@nameof(StationOption.Id)" @bind-Value="stationId" @bind-Value:after="ChangeStation"
-                                Placeholder="Select station" AllowFiltering="true"
-                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@FieldsDisabled"
-                                aria-label="Station" aria-required="true" aria-invalid="@validation.InvalidAttribute(StationField)"
-                                aria-describedby="@validation.DescriptionId(StationField)" />
-            </PortalOperationFormField>
+            <LoadingCard />
         }
-        else if (stationDisplay is not null)
+        else if (HasForm)
         {
-            <div class="ad-hoc-flight-station">
-                <RadzenIcon Icon="place" aria-hidden="true" />
-                <span>@stationDisplay</span>
+            <div class="os-dialog-pair">
+                <PortalOperationFormField Label="Customer" Required="true" Icon="@(customerId is null ? "work_outline" : null)" Validation="@validation" Field="@CustomerField">
+                    <RadzenDropDown TValue="Guid?" Data="@customers" TextProperty="@nameof(CustomerOption.Name)"
+                                    ValueProperty="@nameof(CustomerOption.Id)" @bind-Value="customerId"
+                                    @bind-Value:after="ChangeCustomer"
+                                    Placeholder="Select customer" AllowFiltering="true"
+                                    FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@FieldsDisabled"
+                                    aria-label="Customer" aria-required="true" aria-invalid="@validation.InvalidAttribute(CustomerField)"
+                                    aria-describedby="@validation.DescriptionId(CustomerField)">
+                        <ValueTemplate Context="item">
+                            @if (item is CustomerOption selected)
+                            {
+                                <FlightCustomerLabel Source="@customerLogo" Customer="@selected" />
+                            }
+                        </ValueTemplate>
+                    </RadzenDropDown>
+                </PortalOperationFormField>
+                <FlightNumberFields Numbers="@numbers" IsFlight="@isFlight" Disabled="@FieldsDisabled" Validation="@validation" Changed="@RefreshValidation"
+                                    AllowUnnumberedEdit="@(EditingFlight is { IsFlight: true, ArrivalFlightNumber: null } && EditingFlight.CustomerId == customerId)" />
             </div>
-        }
-        <div class="ad-hoc-flight-type">
-            <RadzenSwitch @bind-Value="isFlight" @bind-Value:after="RefreshValidation" Name="isFlight"
-                          Disabled="@(FieldsDisabled || IsEditing)" />
-            <RadzenLabel Text="Is Flight" Component="isFlight" class="os-operation-label" />
-        </div>
-        <div class="ad-hoc-flight-fields">
-            <PortalOperationFormField Label="Customer" Required="true" Icon="business" Validation="@validation" Field="@CustomerField">
-                <RadzenDropDown TValue="Guid?" Data="@customers" TextProperty="@nameof(CustomerOption.Name)"
-                                ValueProperty="@nameof(CustomerOption.Id)" @bind-Value="customerId"
-                                @bind-Value:after="ChangeCustomer"
-                                Placeholder="Select customer" AllowFiltering="true"
-                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@FieldsDisabled"
-                                aria-label="Customer" aria-required="true" aria-invalid="@validation.InvalidAttribute(CustomerField)"
-                                aria-describedby="@validation.DescriptionId(CustomerField)" />
-            </PortalOperationFormField>
-            <FlightNumberFields Numbers="@numbers" IsFlight="@isFlight" Disabled="@FieldsDisabled" Validation="@validation" Changed="@RefreshValidation"
-                                AllowUnnumberedEdit="@(EditingFlight is { IsFlight: true, ArrivalFlightNumber: null } && EditingFlight.CustomerId == customerId)" />
-        </div>
-        <PortalOperationFormField Label="@UiStrings.Flights.ScheduledAircraftType" Required="@AircraftRequired" Icon="flight"
-                                  Validation="@validation" Field="@AircraftField">
-            <RadzenDropDown TValue="Guid?" Data="@PortalWorkLookups.WithSaved(aircraftTypes, EditingFlight?.AircraftTypeId, EditingFlight?.AircraftTypeModel)"
-                            TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
-                            @bind-Value="aircraftTypeId" @bind-Value:after="RefreshValidation"
-                            AllowClear="@(!AircraftRequired)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                            Placeholder="@(aircraftTypes.Count == 0 ? UiStrings.Flights.AircraftTypesUnavailable : UiStrings.Flights.SelectAircraftType)"
-                            Disabled="@(FieldsDisabled || aircraftLookupForbidden || aircraftTypes.Count == 0 && aircraftTypeId is null)"
-                            aria-label="@UiStrings.Flights.ScheduledAircraftType" aria-required="@(AircraftRequired ? "true" : null)"
-                            aria-invalid="@validation.InvalidAttribute(AircraftField)" aria-describedby="@validation.DescriptionId(AircraftField)" />
-        </PortalOperationFormField>
-        @if (arrivalTime is not null && departureTime is not null)
-        {
-            <div class="ad-hoc-flight-fields">
-                <PortalOperationDateField Label="Scheduled arrival" Time="@arrivalTime" Icon="flight_land"
-                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@RefreshValidation"
-                                          Validation="@validation" ValidationField="@ArrivalField" />
-                <PortalOperationDateField Label="Scheduled departure" Time="@departureTime" Icon="flight_takeoff"
-                                          Required="@isFlight" Disabled="@FieldsDisabled" Changed="@RefreshValidation"
-                                          Validation="@validation" ValidationField="@DepartureField" />
+            <div class="os-dialog-pair">
+                @if (CanChooseStation)
+                {
+                    <PortalOperationFormField Label="Station" Required="true" Icon="place" Validation="@validation" Field="@StationField">
+                        <RadzenDropDown TValue="Guid?" Data="@stations" TextProperty="@nameof(StationOption.IataCode)"
+                                        ValueProperty="@nameof(StationOption.Id)" @bind-Value="stationId" @bind-Value:after="ChangeStation"
+                                        Placeholder="Select station" AllowFiltering="true"
+                                        FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@FieldsDisabled"
+                                        aria-label="Station" aria-required="true" aria-invalid="@validation.InvalidAttribute(StationField)"
+                                        aria-describedby="@validation.DescriptionId(StationField)">
+                            <ValueTemplate Context="item">
+                                @if (item is StationOption selected)
+                                {
+                                    <span title="@selected.Name">@selected.IataCode · @selected.Name</span>
+                                }
+                            </ValueTemplate>
+                        </RadzenDropDown>
+                    </PortalOperationFormField>
+                }
+                else if (stationDisplay is not null)
+                {
+                    <PortalOperationFormField Label="Station" Icon="place">
+                        <RadzenTextBox Value="@stationDisplay" Disabled="true" aria-label="Station" />
+                    </PortalOperationFormField>
+                }
+                <PortalOperationFormField Label="@UiStrings.Flights.ScheduledAircraftType" Required="@AircraftRequired" Icon="flight"
+                                          Validation="@validation" Field="@AircraftField">
+                    <RadzenDropDown TValue="Guid?" Data="@PortalWorkLookups.WithSaved(aircraftTypes, EditingFlight?.AircraftTypeId, EditingFlight?.AircraftTypeModel)"
+                                    TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
+                                    @bind-Value="aircraftTypeId" @bind-Value:after="RefreshValidation"
+                                    AllowClear="@(!AircraftRequired)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                    Placeholder="@(aircraftTypes.Count == 0 ? UiStrings.Flights.AircraftTypesUnavailable : UiStrings.Flights.SelectAircraftType)"
+                                    Disabled="@(FieldsDisabled || aircraftLookupForbidden || aircraftTypes.Count == 0 && aircraftTypeId is null)"
+                                    aria-label="@UiStrings.Flights.ScheduledAircraftType" aria-required="@(AircraftRequired ? "true" : null)"
+                                    aria-invalid="@validation.InvalidAttribute(AircraftField)" aria-describedby="@validation.DescriptionId(AircraftField)" />
+                </PortalOperationFormField>
             </div>
+            @if (arrivalTime is not null && departureTime is not null)
+            {
+                <FlightSchedulePanel Station="@stationCode" Zone="@stationZone" Required="@isFlight" Disabled="@FieldsDisabled"
+                                     @bind-Arrival="arrivalTime.Local" @bind-Arrival:after="RefreshValidation"
+                                     @bind-Departure="departureTime.Local" @bind-Departure:after="RefreshValidation"
+                                     Validation="@validation" ArrivalField="@ArrivalField" DepartureField="@DepartureField" />
+            }
+            else
+            {
+                <FlightSchedulePanel Required="@isFlight" Disabled="true" Validation="@validation"
+                                     ArrivalField="@ArrivalField" DepartureField="@DepartureField" />
+            }
         }
-    }
+    </div>
 
     @if (error is not null)
     {
@@ -81,7 +101,7 @@
         </DismissibleDialogMessage>
     }
 
-    <div class="ad-hoc-flight-actions">
+    <div class="os-dialog-actions">
         <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Disabled="@saving"
                       Click="@(() => DialogService.Close(false))" />
         @if (canRetryLoad)
@@ -96,7 +116,7 @@
         else if (HasForm)
         {
             <RadzenButton Text="@SubmitLabel" BusyText="@(IsEditing ? "Saving changes…" : isFlight ? "Creating flight…" : "Creating non-flight…")"
-                          Icon="@(IsEditing ? "check" : "add")" ButtonType="ButtonType.Submit" ButtonStyle="ButtonStyle.Primary"
+                          Icon="check" ButtonType="ButtonType.Submit" ButtonStyle="ButtonStyle.Primary"
                           Disabled="@saving" IsBusy="@saving" />
         }
     </div>

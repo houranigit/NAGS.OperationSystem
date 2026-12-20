@@ -1,0 +1,27 @@
+<header class="portal-editor-header">
+    <span class="portal-editor-icon" aria-hidden="true"><RadzenIcon Icon="@Icon" /></span>
+    <div class="portal-editor-title">
+        <h2>@Heading</h2>
+        @if (Reference is not null)
+        {
+            <small>@UiStrings.Flights.WorkOrderNumberLabel <strong>@Reference</strong></small>
+        }
+    </div>
+    @if (StatusLabel is not null)
+    {
+        <span class="portal-editor-status-pill @StatusTone">@StatusLabel</span>
+    }
+    <button type="button" class="portal-editor-dismiss" aria-label="Close dialog" disabled="@Busy" @onclick="Close">
+        <RadzenIcon Icon="close" aria-hidden="true" />
+    </button>
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Heading { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Icon { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public EventCallback Close { get; set; }
+    [Parameter] public string? Reference { get; set; }
+    [Parameter] public string? StatusLabel { get; set; }
+    [Parameter] public string? StatusTone { get; set; }
+    [Parameter] public bool Busy { get; set; }
+}

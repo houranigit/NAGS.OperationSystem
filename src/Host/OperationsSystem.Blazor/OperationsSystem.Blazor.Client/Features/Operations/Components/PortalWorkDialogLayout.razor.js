@@ -1,4 +1,4 @@
-const mediaQuery = "(max-width: 700px) and (pointer: coarse), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)";
+const mediaQuery = "(max-width: 710px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)";
 const observers = new WeakMap();
 
 export function observeViewport(editor) {

@@ -1,357 +1,27 @@
-/* ==========================================================================
-   Station form dialog — polished create/edit form. Token-driven, RTL-safe.
-   Mirrors the Staff Member form design language.
-   ========================================================================== */
-
-.stf-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--os-space-4);
-    width: min(688px, calc(100vw - 3rem));
-    max-width: 688px;
-    margin-inline: auto;
-}
-
-.stf-form-create {
-    gap: var(--os-space-4);
-}
-
-.stf-wizard-body {
-    min-height: 0;
-}
-
-.stf-stepper {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    padding-inline: var(--os-space-5);
-    border-bottom: solid 1px #80808036;
-    padding-bottom: 0.75rem;
-}
-
-.stf-step {
-    position: relative;
-    display: flex;
-    justify-content: center;
-    min-width: 0;
-}
-
-.stf-step:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    z-index: 0;
-    inset-block-start: 16px;
-    inset-inline-start: calc(50% + 28px);
-    width: calc(100% - 56px);
-    height: 2px;
-    background: var(--os-color-border);
-}
-
-.stf-step-complete:not(:last-child)::after {
-    background: var(--os-color-primary);
-}
-
-.stf-step-button {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--os-space-3);
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--os-color-text-muted);
-    font: inherit;
-    text-align: center;
-}
-
-.stf-step-button:not(:disabled) {
-    cursor: pointer;
-}
-
-.stf-step-node {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 999px;
-    background: var(--os-color-surface-muted);
-    color: var(--os-color-text);
-    font-size: var(--os-text-base);
-    font-weight: 700;
-    box-shadow: 0 0 0 4px white;
-}
-
-.stf-step-active .stf-step-node,
-.stf-step-complete .stf-step-node {
-    background: var(--os-color-primary);
-    color: white;
-}
-
-.stf-step-label {
-    overflow-wrap: anywhere;
-    font-size: var(--os-text-sm);
-    font-weight: 700;
-    color: inherit;
-}
-
-.stf-step-active .stf-step-label,
-.stf-step-complete .stf-step-label {
-    color: var(--os-color-primary);
-}
-
-.stf-intro {
-    margin: 0;
-    font-size: var(--os-text-sm);
-}
-
-.stf-section {
-    display: flex;
-    align-items: center;
-    gap: var(--os-space-2);
-    margin-block: var(--os-space-2) 0;
-}
-
-.stf-section h4 {
-    margin: 0;
-    font-size: var(--os-text-lg);
-    font-weight: 600;
-}
-
-.stf-section .rz-icon {
-    color: var(--os-color-primary);
-    font-size: 1.2rem;
-}
-
-.stf-form ::deep .rz-form-field-start .rz-icon {
-    color: var(--os-color-text-muted);
-    font-size: 1.1rem;
-}
-
-.stf-step-content {
-    display: flex;
-    flex-direction: column;
-    gap: var(--os-space-2);
-}
-
-.stf-step-heading {
-    display: flex;
-    flex-direction: column;
-    gap: var(--os-space-1);
-}
-
-.stf-step-heading h3 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--os-color-text);
-}
-
-.stf-step-heading p {
-    margin: 0;
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
-}
-
-.stf-section-line {
-    display: grid;
-    grid-template-columns: auto auto minmax(24px, 1fr);
-    align-items: center;
-    gap: var(--os-space-2);
-    margin-block-start: var(--os-space-1);
-    color: var(--os-color-text);
-    font-weight: 800;
-}
-
-.stf-section-line::after {
-    content: "";
-    height: 1px;
-    background: var(--os-color-border);
-}
-
-.stf-section-line ::deep .rz-icon {
-    color: var(--os-color-text-muted);
-    font-size: 1.25rem;
-}
-
-.stf-grid-2,
-.stf-grid-3 {
-    display: grid;
-    gap: var(--os-space-4);
-}
-
-.stf-grid-2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.stf-grid-3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.stf-field-block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--os-space-1);
-    min-width: 0;
-}
-
-.stf-form ::deep .stf-label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--os-space-1);
-    font-size: var(--os-text-sm);
-    font-weight: 800;
-    color: var(--os-color-text);
-}
-
-.stf-label ::deep .rz-icon {
-    color: var(--os-color-text-muted);
-    font-size: 1rem;
-}
-
-.stf-required {
-    color: var(--os-color-danger);
-}
-
-.stf-form ::deep .stf-control,
-.stf-form ::deep .stf-role-select {
-    width: 100%;
-}
-
-.stf-input-wrap {
-    position: relative;
-}
-
-.stf-input-wrap ::deep .stf-field-icon {
-    position: absolute;
-    z-index: 2;
-    inset-block-start: 50%;
-    inset-inline-start: var(--os-space-4);
-    transform: translateY(-50%);
-    color: var(--os-color-text-muted);
-    font-size: 1.25rem;
-    pointer-events: none;
-}
-
-.stf-form ::deep .stf-control-icon input,
-.stf-form ::deep input.stf-control-icon,
-.stf-form ::deep .stf-control-icon .rz-dropdown-label {
-    padding-inline-start: 52px;
-}
-
 .stf-field-help {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
-}
-
-.stf-callout {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: var(--os-space-3);
-    align-items: center;
-    padding: var(--os-space-3) var(--os-space-4);
-    border: 1px solid var(--os-color-primary-soft-border);
-    border-radius: 8px;
-    background: var(--os-color-surface-muted);
-    color: var(--os-color-text);
-}
-
-.stf-callout .rz-icon {
-    color: var(--os-color-primary);
-    font-size: 1.2rem;
-}
-
-.stf-callout strong {
-    display: block;
-    margin-block-end: var(--os-space-1);
-    font-size: var(--os-text-sm);
-    font-weight: 800;
-}
-
-.stf-callout p {
-    margin: 0;
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
-}
-
-.stf-callout a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--os-space-1);
-    color: var(--os-color-primary);
-    font-size: var(--os-text-sm);
-    font-weight: 800;
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.stf-callout a .rz-icon {
-    font-size: 1rem;
+    color: var(--p-muted);
+    font-size: 13px;
 }
 
 .stf-inline-link {
     display: inline-flex;
     align-items: center;
-    gap: var(--os-space-1);
-    margin-inline-start: var(--os-space-2);
-    color: var(--os-color-primary);
-    font-weight: 800;
+    gap: 4px;
+    margin-inline-start: 8px;
+    color: var(--p-red);
+    font-weight: 650;
     text-decoration: none;
     white-space: nowrap;
 }
 
-.stf-inline-link .rz-icon {
+.stf-inline-link ::deep .rzi {
     font-size: 1rem;
-}
-
-.stf-callout-muted {
-    align-items: center;
-}
-
-.stf-error-panel {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--os-space-3);
-    align-items: start;
-    padding: var(--os-space-4);
-    border: 2px solid color-mix(in srgb, var(--os-color-danger) 62%, white);
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--os-color-danger-bg) 72%, white);
-    color: var(--os-color-text);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--os-color-danger) 12%, transparent);
-}
-
-.stf-error-panel ::deep .rz-icon {
-    color: var(--os-color-danger);
-    font-size: 1.35rem;
-    margin-block-start: 2px;
-}
-
-.stf-error-panel strong {
-    display: block;
-    margin-block-end: var(--os-space-2);
-    font-size: var(--os-text-base);
-    font-weight: 800;
-}
-
-.stf-error-panel ul {
-    margin: 0;
-    padding-inline-start: 1.25rem;
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-base);
-}
-
-.stf-error-panel li {
-    padding-inline-start: var(--os-space-1);
 }
 
 .stf-recipient {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
-    gap: var(--os-space-2);
+    gap: 8px;
     align-items: end;
 }
 
@@ -360,25 +30,25 @@
 }
 
 .stf-recipient:has([aria-invalid="true"]) ::deep button {
-    margin-block-start: calc(var(--os-text-sm) * 1.5 + var(--os-space-1));
+    margin-block-start: 25px;
 }
 
 .stf-report-statuses[aria-invalid="true"],
-.stf-form ::deep .stf-add-recipient[aria-invalid="true"] {
-    outline: 1px solid var(--os-color-danger);
+.os-dialog-station ::deep .stf-add-recipient[aria-invalid="true"] {
+    outline: 1px solid var(--p-bad);
     outline-offset: 3px;
     border-radius: 8px;
 }
 
-.stf-form ::deep .stf-add-recipient {
+.os-dialog-station ::deep .stf-add-recipient {
     width: 100%;
-    border: 1px dashed var(--os-color-border);
+    border: 1px dashed var(--p-line);
 }
 
 .stf-report-statuses {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--os-space-3);
+    gap: 12px;
 }
 
 .stf-report-statuses label {
@@ -386,132 +56,78 @@
 }
 
 .stf-report-summary {
-    font-size: var(--os-text-sm);
+    font-size: 13px;
     overflow-wrap: anywhere;
 }
 
 .stf-staff-list {
     display: flex;
     flex-direction: column;
-    gap: var(--os-space-3);
+    gap: 12px;
 }
 
 .stf-empty-row {
     display: flex;
     align-items: center;
-    gap: var(--os-space-2);
-    padding: var(--os-space-4);
-    border: 1px dashed var(--os-color-border);
+    gap: 8px;
+    padding: 14px;
+    border: 1px dashed var(--p-line);
     border-radius: 8px;
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
+    font-size: 13px;
 }
 
-.stf-empty-row .rz-icon {
-    color: var(--os-color-primary);
+.stf-empty-row ::deep .rzi {
+    color: var(--p-red);
 }
 
 .stf-staff-card {
     display: flex;
     flex-direction: column;
-    gap: var(--os-space-3);
-    padding: var(--os-space-4);
-    border: 1px solid var(--os-color-border);
-    border-radius: 8px;
-    background: white;
-    box-shadow: var(--os-shadow-sm);
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--p-line);
+    border-radius: 12px;
+    background: var(--p-tint);
 }
 
 .stf-portal {
     display: flex;
     align-items: center;
-    gap: var(--os-space-3);
+    gap: 12px;
     flex-wrap: wrap;
 }
 
 .stf-check-row {
     display: inline-flex;
     align-items: center;
-    gap: var(--os-space-2);
+    gap: 8px;
 }
 
-.stf-form ::deep .stf-role-select {
+.os-dialog-station ::deep .stf-role-select {
     min-width: 220px;
 }
 
-.stf-form ::deep .stf-remove-button {
+.os-dialog-station ::deep .stf-remove-button {
     align-self: flex-start;
 }
 
-.stf-form ::deep .stf-add-staff {
+.os-dialog-station ::deep .stf-add-staff {
     width: 100%;
     border-style: dashed;
 }
 
-.stf-review-card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--os-space-3);
-    padding: var(--os-space-4);
-    border: 1px solid var(--os-color-border);
-    border-radius: 8px;
-    background: white;
-}
-
-.stf-review-card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--os-space-3);
-}
-
-.stf-review-card-head h4 {
-    margin: 0;
-    font-size: var(--os-text-base);
-    font-weight: 700;
-}
-
-.stf-edit-step {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--os-space-1);
-    padding: var(--os-space-1) var(--os-space-2);
-    border: 0;
-    border-radius: 8px;
-    background: var(--os-color-surface-muted);
-    color: var(--os-color-text);
-    font: inherit;
-    font-size: var(--os-text-sm);
-    cursor: pointer;
-}
-
-.stf-review-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--os-space-4);
-}
-
-.stf-review-grid div,
-.stf-review-staff-row {
-    min-width: 0;
-}
-
-.stf-review-grid span,
 .stf-review-staff-head {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-xs);
-    font-weight: 700;
-    text-transform: uppercase;
+    color: var(--p-muted);
+    font-size: 12px;
+    font-weight: 600;
 }
 
-.stf-review-grid strong,
 .stf-review-staff-row strong,
 .stf-review-staff-row span {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--os-text-sm);
+    overflow-wrap: anywhere;
+    font-size: 13px;
 }
 
 .stf-review-staff {
@@ -523,10 +139,10 @@
 .stf-review-staff-row {
     display: grid;
     grid-template-columns: 1.1fr 0.8fr 1.2fr 1fr;
-    gap: var(--os-space-3);
+    gap: 12px;
     align-items: center;
-    padding-block: var(--os-space-2);
-    border-block-end: 1px solid var(--os-color-border);
+    padding-block: 8px;
+    border-block-end: 1px solid var(--p-line);
 }
 
 .stf-review-staff-row:last-child {
@@ -537,58 +153,29 @@
     display: inline-flex;
     width: fit-content;
     max-width: 100%;
-    margin-block-start: var(--os-space-1);
-    padding: 0 var(--os-space-2);
+    margin-block-start: 4px;
+    padding: 0 8px;
     border-radius: 999px;
-    background: var(--os-color-primary-soft);
-    color: var(--os-color-primary);
-    font-size: var(--os-text-xs);
-    font-weight: 700;
+    background: var(--p-pale);
+    color: var(--p-red);
+    font-size: 12px;
+    font-weight: 600;
 }
 
 .stf-review-empty {
     margin: 0;
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
+    font-size: 13px;
 }
 
-.stf-review-note {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--os-space-2);
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
-}
-
-.stf-actions {
-    padding-block-start: var(--os-space-2);
-}
-
-.stf-actions-edit {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--os-space-2);
-    margin-block-start: var(--os-space-4);
-}
-
-.stf-actions-end {
-    display: flex;
-    gap: var(--os-space-2);
-}
-
-@media (max-width: 720px) {
-    .stf-form {
-        min-width: 0;
+@media (max-width: 600px) {
+    .stf-review-staff-head {
+        display: none;
     }
 
-    .stf-grid-2,
-    .stf-grid-3,
-    .stf-review-grid,
-    .stf-review-staff-head,
     .stf-review-staff-row {
         grid-template-columns: 1fr;
+        gap: 4px;
     }
 
     .stf-recipient {
@@ -599,19 +186,7 @@
         grid-column: 1 / -1;
     }
 
-    .stf-stepper {
-        padding-inline: 0;
-    }
-
     .stf-report-statuses {
-        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-    }
-
-    .stf-step-label {
-        font-size: var(--os-text-xs);
-    }
-
-    .stf-wizard-body {
-        min-height: 0;
+        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
     }
 }

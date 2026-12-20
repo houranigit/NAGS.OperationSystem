@@ -1,26 +1,68 @@
+@{
+    var schedule = Flight.ScheduledArrivalUtc ?? Flight.ScheduledDepartureUtc;
+    var aircraft = Aircraft ?? Flight.AircraftTypeModel;
+    var code = Flight.CustomerIataCode ?? Flight.CustomerCode;
+}
+
 <div class="portal-flight-summary">
-    <div class="portal-flight-summary-icon" aria-hidden="true"><RadzenIcon Icon="@(Flight.IsFlight ? "flight" : "assignment")" /></div>
-    <div class="portal-flight-summary-body">
-        <div class="portal-flight-summary-heading">
-            <h2>@Flight.DisplayName</h2>
-            @if (StatusLabel is not null)
-            {
-                <StatusBadge Label="@StatusLabel" Tone="@StatusTone" />
-            }
-            @if (Flight.OperationTypeName is { } operation)
-            {
-                <span class="portal-flight-operation"><RadzenIcon Icon="settings" />@operation</span>
-            }
-        </div>
-        <div class="portal-flight-summary-meta">
-            <span><RadzenIcon Icon="business" />@Flight.CustomerName</span>
-            <span><RadzenIcon Icon="flight_takeoff" />@Flight.StationIata</span>
-        </div>
+    <div class="summary-pair">
+        <FlightCustomerLabel Source="@customerLogo" Customer="@(new CustomerOption(Flight.CustomerId, code, Flight.CustomerName))"
+                             Number="@Flight.DisplayName" />
+        @if (!string.IsNullOrWhiteSpace(aircraft))
+        {
+            <div class="summary-aircraft">
+                <b>@aircraft</b>
+                <small>@(string.IsNullOrWhiteSpace(TailNumber) ? "Scheduled" : TailNumber)</small>
+            </div>
+        }
+    </div>
+    <div class="summary-pair">
+        @if (schedule is { } time)
+        {
+            <div class="summary-station">
+                <b>@Flight.StationIata</b>
+                <small>@Flight.StationName @OffsetLabel(time)</small>
+            </div>
+            <div class="summary-time">
+                <b dir="ltr">
+                    @if (Flight.ScheduledArrivalUtc is { } arrival)
+                    {
+                        <text>STA @Zone.Format(arrival, "HH:mm")</text>
+                    }
+                    @if (Flight.ScheduledDepartureUtc is { } departure)
+                    {
+                        @if (Flight.ScheduledArrivalUtc is not null)
+                        {
+                            <text> · </text>
+                        }
+                        <text>STD @Zone.Format(departure, "HH:mm")</text>
+                        @if ((Zone.ToLocalDateTime(departure).Date - Zone.ToLocalDateTime(time).Date).Days is > 0 and var days)
+                        {
+                            <sup>+@days</sup>
+                        }
+                    }
+                </b>
+                <small>@Zone.Format(time, "dd MMM yyyy") · @Flight.StationIata time</small>
+            </div>
+        }
+        else
+        {
+            <div class="summary-time">
+                <b>@Flight.StationIata</b>
+                <small>@(Flight.OperationTypeName ?? Flight.StationName)</small>
+            </div>
+        }
     </div>
 </div>
 
 @code {
     [Parameter, EditorRequired] public PortalFlightOperations Flight { get; set; } = default!;
-    [Parameter] public string? StatusLabel { get; set; }
-    [Parameter] public string StatusTone { get; set; } = "neutral";
+    [Parameter, EditorRequired] public StationTimeZone Zone { get; set; } = default!;
+    [Parameter] public string? Aircraft { get; set; }
+    [Parameter] public string? TailNumber { get; set; }
+
+    private string OffsetLabel(DateTimeOffset utc) =>
+        $"{(string.IsNullOrWhiteSpace(Flight.StationName) ? "" : "· ")}{Zone.FormatOffset(utc)}";
+
+    private readonly FlightCustomerLabel.LogoSource customerLogo = new();
 }

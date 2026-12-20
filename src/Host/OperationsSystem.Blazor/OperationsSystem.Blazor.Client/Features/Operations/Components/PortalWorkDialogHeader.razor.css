@@ -1,0 +1,134 @@
+.portal-editor-header {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 12px;
+    padding: 12px var(--p-x);
+    min-height: 78px;
+    border-bottom: 1px solid var(--p-line);
+}
+
+.portal-editor-icon,
+.portal-editor-dismiss {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    color: var(--p-red);
+    background: var(--p-pale);
+    border-radius: 13px;
+}
+
+.portal-editor-icon ::deep .rzi {
+    font-size: 22px;
+}
+
+.portal-editor-title {
+    min-width: 0;
+    margin-inline-end: auto;
+}
+
+.portal-editor-title h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 680;
+    letter-spacing: -.04em;
+    line-height: 1.2;
+    color: var(--p-ink);
+}
+
+.portal-editor-title small {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--p-muted);
+    overflow-wrap: anywhere;
+}
+
+.portal-editor-status-pill {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 580;
+    line-height: 1.25;
+    color: var(--p-blue);
+    background: var(--p-sky);
+    border-radius: 7px;
+    white-space: nowrap;
+    margin-inline-end: 8px;
+}
+
+.portal-editor-status-pill::before {
+    content: "";
+    border-radius: 50%;
+    width: 6px;
+    height: 6px;
+    background: currentColor;
+}
+
+.portal-editor-status-pill.done {
+    color: var(--p-good);
+    background: var(--p-mint);
+}
+
+.portal-editor-status-pill.canceled {
+    color: var(--p-red);
+    background: var(--p-pale);
+}
+
+.portal-editor-dismiss {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--p-muted);
+    background: var(--p-tint);
+}
+
+.portal-editor-dismiss ::deep .rzi {
+    font-size: 18px;
+}
+
+.portal-editor-dismiss:not(:disabled):hover {
+    cursor: pointer;
+    color: var(--p-ink);
+    background: var(--p-line);
+}
+
+@media (max-width: 600px) {
+    .portal-editor-header {
+        gap: 10px;
+        min-height: 62px;
+        padding-block: 10px;
+    }
+
+    .portal-editor-title h2 {
+        font-size: 17px;
+    }
+
+    .portal-editor-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+    }
+
+    .portal-editor-status-pill {
+        display: none;
+    }
+}
+
+@media (max-height: 470px) {
+    .portal-editor-header {
+        padding-block: 6px;
+        min-height: 48px;
+    }
+
+    .portal-editor-icon {
+        width: 32px;
+        height: 32px;
+    }
+}

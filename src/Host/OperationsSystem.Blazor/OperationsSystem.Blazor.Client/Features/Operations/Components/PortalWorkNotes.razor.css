@@ -3,64 +3,51 @@
     gap: var(--os-space-1);
 }
 
-.portal-notes-editor {
-    border: 1px solid var(--os-color-border-strong);
-    border-radius: var(--os-radius-sm);
-    background: var(--os-color-surface);
-}
-
 .portal-notes-editor ::deep textarea.rz-textarea {
     display: block;
     width: 100%;
-    min-block-size: 7.5rem;
-    padding: var(--os-space-2) var(--os-space-3);
-    border: 0;
-    border-radius: var(--os-radius-sm) var(--os-radius-sm) 0 0;
-    background: transparent;
-    box-shadow: none;
+    min-height: 58px;
     resize: vertical;
-}
-
-.portal-notes-editor:has(textarea:focus-visible) {
-    outline: 2px solid var(--os-color-primary);
-    outline-offset: 1px;
-}
-
-.portal-notes-editor:has(textarea[aria-invalid="true"]) {
-    border-color: var(--os-color-danger);
 }
 
 .portal-notes-footer {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--os-space-2);
-    padding: var(--os-space-1) var(--os-space-2);
-    border-block-start: 1px solid var(--os-color-border);
-    border-radius: 0 0 var(--os-radius-sm) var(--os-radius-sm);
-    background: var(--os-color-surface-muted);
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.portal-notes-footer:empty {
+    display: none;
 }
 
 .portal-notes-actions {
     display: flex;
     align-items: center;
-    gap: var(--os-space-2);
-    margin-inline-start: auto;
+    gap: 8px;
 }
 
 .portal-attachment-upload {
     position: relative;
-    display: grid;
-    place-items: center;
-    inline-size: 2.5rem;
-    block-size: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    gap: 6px;
+    color: var(--p-red);
+    font-size: 13px;
+    font-weight: 560;
     border: 1px solid transparent;
-    border-radius: var(--os-radius-sm);
-    color: var(--os-color-primary);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.portal-attachment-upload ::deep .rzi {
+    font-size: 16px;
 }
 
 .portal-attachment-upload:hover {
-    background: var(--os-color-primary-soft);
+    text-decoration: underline;
 }
 
 .portal-attachment-upload:focus-within {
@@ -91,7 +78,7 @@
 
 .portal-notes-attachments {
     display: grid;
-    flex: 1 1 13rem;
+    flex: 1 0 100%;
     min-inline-size: 0;
     gap: var(--os-space-1);
     margin: 0;
@@ -117,11 +104,6 @@
 
 @media (max-width: 700px) and (pointer: coarse),
        (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
-    /* Keep the transparent native file picker inside the attachment button. */
-    .portal-attachment-upload {
-        overflow: hidden;
-    }
-
     .portal-attachment-upload,
     .portal-notes-attachments ::deep .rz-button {
         min-inline-size: 2.75rem;

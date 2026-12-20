@@ -5,79 +5,83 @@
 @inject DialogService DialogService
 @inject UserTimeZone UserTimeZone
 
-<div class="adt-dialog">
-    @if (isLoading)
-    {
-        <LoadingCard />
-    }
-    else if (loadError)
-    {
-        <ErrorState Message="@UiStrings.Errors.LoadFailed" OnRetry="@LoadAsync" />
-    }
-    else if (detail is { } entry)
-    {
-        <div class="adt-summary">
-            <div class="adt-summary-item">
-                <span>@UiStrings.Audit.Action</span>
-                <strong>@entry.Action</strong>
-            </div>
-            <div class="adt-summary-item">
-                <span>@UiStrings.Audit.When</span>
-                <strong><LocalDateTime Value="@entry.OccurredOnUtc" Format="F" ShowZone="true" /></strong>
-            </div>
-            <div class="adt-summary-item">
-                <span>@UiStrings.Audit.Actor</span>
-                <strong>@ActorLabel(entry)</strong>
-            </div>
-            <div class="adt-summary-item">
-                <span>@UiStrings.Audit.Module</span>
-                <strong>@entry.Module</strong>
-            </div>
-            <div class="adt-summary-item">
-                <span>@UiStrings.Audit.Entity</span>
-                <strong>@EntityLabel(entry)</strong>
-            </div>
-            <div class="adt-summary-item">
-                <span>@UiStrings.Audit.CorrelationId</span>
-                <strong class="adt-mono">@(entry.CorrelationId ?? UiStrings.Common.None)</strong>
-            </div>
-        </div>
-
-        <section class="adt-section">
-            <h3>@UiStrings.Audit.Changes</h3>
-            @if (entry.Changes.Count == 0)
-            {
-                <p class="adt-empty os-muted">@UiStrings.Audit.NoChanges</p>
-            }
-            else
-            {
-                <div class="adt-table" role="table">
-                    <div class="adt-row adt-row--head" role="row">
-                        <span role="columnheader">@UiStrings.Audit.Field</span>
-                        <span role="columnheader">@UiStrings.Audit.Before</span>
-                        <span role="columnheader">@UiStrings.Audit.After</span>
-                    </div>
-                    @foreach (var change in entry.Changes)
-                    {
-                        <div class="adt-row" role="row" @key="change">
-                            <strong role="cell" data-label="@UiStrings.Audit.Field">@FieldLabel(change.Field)</strong>
-                            <span role="cell" data-label="@UiStrings.Audit.Before" class="@ValueClass(change.Before)">@FormatValue(change.Field, change.Before)</span>
-                            <span role="cell" data-label="@UiStrings.Audit.After" class="@ValueClass(change.After)">@FormatValue(change.Field, change.After)</span>
-                        </div>
-                    }
-                </div>
-            }
-        </section>
-
-        @if (!string.IsNullOrWhiteSpace(entry.Metadata))
+<div class="os-dialog-form os-dialog-audit">
+    <div class="os-dialog-body">
+        @if (isLoading)
         {
-            <section class="adt-section">
-                <h3>@UiStrings.Audit.Metadata</h3>
-                <pre class="adt-metadata">@FormatMetadata(entry.Metadata)</pre>
-            </section>
+            <LoadingCard />
         }
+        else if (loadError)
+        {
+            <ErrorState Message="@UiStrings.Errors.LoadFailed" OnRetry="@LoadAsync" />
+        }
+        else if (detail is { } entry)
+        {
+            <div class="adt-summary">
+                <div class="adt-summary-item">
+                    <span>@UiStrings.Audit.Action</span>
+                    <strong>@entry.Action</strong>
+                </div>
+                <div class="adt-summary-item">
+                    <span>@UiStrings.Audit.When</span>
+                    <strong><LocalDateTime Value="@entry.OccurredOnUtc" Format="F" ShowZone="true" /></strong>
+                </div>
+                <div class="adt-summary-item">
+                    <span>@UiStrings.Audit.Actor</span>
+                    <strong>@ActorLabel(entry)</strong>
+                </div>
+                <div class="adt-summary-item">
+                    <span>@UiStrings.Audit.Module</span>
+                    <strong>@entry.Module</strong>
+                </div>
+                <div class="adt-summary-item">
+                    <span>@UiStrings.Audit.Entity</span>
+                    <strong>@EntityLabel(entry)</strong>
+                </div>
+                <div class="adt-summary-item">
+                    <span>@UiStrings.Audit.CorrelationId</span>
+                    <strong class="adt-mono">@(entry.CorrelationId ?? UiStrings.Common.None)</strong>
+                </div>
+            </div>
 
-        <div class="adt-actions">
+            <section class="adt-section">
+                <h3>@UiStrings.Audit.Changes</h3>
+                @if (entry.Changes.Count == 0)
+                {
+                    <p class="adt-empty os-muted">@UiStrings.Audit.NoChanges</p>
+                }
+                else
+                {
+                    <div class="adt-table" role="table">
+                        <div class="adt-row adt-row--head" role="row">
+                            <span role="columnheader">@UiStrings.Audit.Field</span>
+                            <span role="columnheader">@UiStrings.Audit.Before</span>
+                            <span role="columnheader">@UiStrings.Audit.After</span>
+                        </div>
+                        @foreach (var change in entry.Changes)
+                        {
+                            <div class="adt-row" role="row" @key="change">
+                                <strong role="cell" data-label="@UiStrings.Audit.Field">@FieldLabel(change.Field)</strong>
+                                <span role="cell" data-label="@UiStrings.Audit.Before" class="@ValueClass(change.Before)">@FormatValue(change.Field, change.Before)</span>
+                                <span role="cell" data-label="@UiStrings.Audit.After" class="@ValueClass(change.After)">@FormatValue(change.Field, change.After)</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+
+            @if (!string.IsNullOrWhiteSpace(entry.Metadata))
+            {
+                <section class="adt-section">
+                    <h3>@UiStrings.Audit.Metadata</h3>
+                    <pre class="adt-metadata">@FormatMetadata(entry.Metadata)</pre>
+                </section>
+            }
+        }
+    </div>
+    @if (!isLoading && !loadError && detail is not null)
+    {
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Close" ButtonStyle="ButtonStyle.Light"
                           Click="@(() => DialogService.Close())" />
         </div>

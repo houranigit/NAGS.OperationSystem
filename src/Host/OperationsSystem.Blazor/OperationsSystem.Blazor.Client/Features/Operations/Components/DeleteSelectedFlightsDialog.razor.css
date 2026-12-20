@@ -4,13 +4,12 @@
 }
 
 .ofl-delete p {
-    margin: 0 0 var(--os-space-4);
+    margin: 0;
     line-height: 1.5;
 }
 
 .ofl-delete-summary,
-.ofl-delete li,
-.ofl-delete-actions {
+.ofl-delete li {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -22,7 +21,7 @@
     max-height: min(16rem, 36vh);
     overflow-y: auto;
     padding: 0;
-    margin: var(--os-space-2) 0 var(--os-space-4);
+    margin: 0;
     border-radius: var(--os-radius-sm);
     border: 1px solid var(--os-color-border);
 }
@@ -44,8 +43,4 @@
 
 .ofl-delete time {
     font-variant-numeric: tabular-nums;
-}
-
-.ofl-delete-actions {
-    justify-content: flex-end;
 }

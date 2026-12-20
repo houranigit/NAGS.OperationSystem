@@ -11,6 +11,7 @@ using OperationsSystem.Blazor.Client.Auth;
 using OperationsSystem.Blazor.Client.Features.Operations.Components;
 using OperationsSystem.Blazor.Client.Features.Stations.Components;
 using OperationsSystem.Blazor.Client.Shared;
+using OperationsSystem.Blazor.Client.State;
 using Radzen;
 using Shouldly;
 
@@ -88,7 +89,7 @@ public sealed class StationTimeZoneDialogTests
     }
 
     [Fact]
-    public async Task Scheduling_uses_the_selected_station_without_time_zone_captions_or_configuration_prompts()
+    public async Task Scheduling_shows_the_selected_station_offset_and_ground_time_without_configuration_prompts()
     {
         var runtime = new StationRuntime();
         await using var services = CreateServices(runtime);
@@ -100,9 +101,34 @@ public sealed class StationTimeZoneDialogTests
 
         html.ShouldContain("Scheduled arrival");
         html.ShouldContain("Scheduled departure");
+        System.Net.WebUtility.HtmlDecode(html).ShouldContain("MED time · UTC+3");
+        html.ShouldContain("2h");
         html.ShouldNotContain("Configure");
         html.ShouldNotContain("Asia/Riyadh");
         html.ShouldNotContain("Scheduled arrival (");
+    }
+
+    [Fact]
+    public async Task Schedule_ground_time_uses_elapsed_time_when_the_station_clock_changes()
+    {
+        await using var services = CreateServices(new StationRuntime());
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        var panel = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<FlightSchedulePanel>(
+            ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(FlightSchedulePanel.Station)] = "ORD",
+                [nameof(FlightSchedulePanel.Zone)] = StationTimeZone.FromId("America/Chicago"),
+                [nameof(FlightSchedulePanel.Arrival)] = new DateTime(2026, 3, 8, 1, 30, 0),
+                [nameof(FlightSchedulePanel.Departure)] = new DateTime(2026, 3, 8, 3, 45, 0),
+                [nameof(FlightSchedulePanel.ArrivalField)] = "arrival",
+                [nameof(FlightSchedulePanel.DepartureField)] = "departure",
+                [nameof(FlightSchedulePanel.Validation)] = new DialogValidation()
+            })));
+        var html = await renderer.Dispatcher.InvokeAsync(panel.ToHtmlString);
+
+        System.Net.WebUtility.HtmlDecode(html).ShouldContain("ORD time · UTC-6");
+        html.ShouldContain("1h 15m");
     }
 
     [Fact]

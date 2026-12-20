@@ -2,22 +2,24 @@
 @inject DialogService DialogService
 @inject NotificationService Notifications
 
-<RadzenStack Gap="1rem">
-    <p>@string.Format(UiStrings.Users.ConfirmDelete, DisplayName)</p>
-    @if (errorMessage is { } error)
-    {
-        <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error"
-                                  OnDismiss="@(() => errorMessage = null)">
-            @error
-        </DismissibleDialogMessage>
-    }
-    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+<div class="os-dialog-form os-dialog-delete-user">
+    <div class="os-dialog-body">
+        <p>@string.Format(UiStrings.Users.ConfirmDelete, DisplayName)</p>
+        @if (errorMessage is { } error)
+        {
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@error"
+                                      OnDismiss="@(() => errorMessage = null)">
+                @error
+            </DismissibleDialogMessage>
+        }
+    </div>
+    <div class="os-dialog-actions">
         <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
                       Click="@(() => DialogService.Close())" Disabled="@isSubmitting" />
         <RadzenButton Text="@UiStrings.Users.Delete" Icon="delete" ButtonStyle="ButtonStyle.Danger"
                       IsBusy="@isSubmitting" Click="@DeleteAsync" />
-    </RadzenStack>
-</RadzenStack>
+    </div>
+</div>
 
 @code {
     [Parameter, EditorRequired] public Guid UserId { get; set; }

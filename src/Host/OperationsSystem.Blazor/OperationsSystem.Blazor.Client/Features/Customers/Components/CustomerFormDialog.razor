@@ -2,12 +2,13 @@
 @inject DialogService DialogService
 @inject AuthSession Auth
 
-<div class="cuf-form" @ref="form">
+<div class="os-dialog-form os-dialog-customer" @ref="form">
     <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (IsCreate)
     {
-        @WizardStepper()
-        <div class="cuf-wizard-body">
+        <PortalDialogSteps Labels="@Enumerable.Range(0, StepCount).Select(StepLabel).ToArray()" Step="@step" OnStep="@MoveToStep"
+                           AriaLabel="@UiStrings.Customers.CreateTitle" />
+        <div class="os-dialog-body" @key="step">
             @(step switch
             {
                 0 => DetailsSection(),
@@ -15,49 +16,42 @@
                 2 when CanCreateContacts => ContactsSection(),
                 _ => ReviewSection()
             })
+            @ErrorBanner()
         </div>
-
-        @ErrorBanner()
-
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" Gap="0.5rem" class="cuf-actions">
-            @if (step == 0)
-            {
-                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            }
-            else
-            {
-                <RadzenButton Text="@UiStrings.Customers.Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Click="@Previous" />
-            }
-            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+        <div class="os-dialog-actions">
+            <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+            <div class="os-dialog-actions-end">
                 @if (step > 0)
                 {
-                    <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+                    <RadzenButton Text="@UiStrings.Customers.Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Variant="Variant.Text" class="os-dialog-prev" Click="@Previous" />
                 }
                 @if (step < ReviewStepIndex)
                 {
-                    <RadzenButton Text="@UiStrings.Customers.Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary" Click="@NextAsync" />
+                    <RadzenButton Text="@UiStrings.Customers.Next" Icon="arrow_forward" class="os-dialog-next" ButtonStyle="ButtonStyle.Primary" Click="@NextAsync" />
                 }
                 else
                 {
                     <RadzenButton Text="@UiStrings.Common.Create" Icon="check" ButtonStyle="ButtonStyle.Primary" Click="@SubmitAsync" Disabled="@isSubmitting" />
                 }
-            </RadzenStack>
-        </RadzenStack>
+            </div>
+        </div>
     }
     else
     {
-        <p class="cuf-intro os-muted">@UiStrings.Customers.EditFormIntro</p>
-        @if (isSystem)
-        {
-            <p class="cuf-intro os-muted">Only the legacy system ID can be changed for this system record.</p>
-        }
-        @DetailsSection()
-        @AddressSection()
-        @ErrorBanner()
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <div class="os-dialog-body">
+            <p class="os-muted">@UiStrings.Customers.EditFormIntro</p>
+            @if (isSystem)
+            {
+                <p class="os-muted">Only the legacy system ID can be changed for this system record.</p>
+            }
+            @DetailsSection()
+            @AddressSection()
+            @ErrorBanner()
+        </div>
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            <RadzenButton Text="@UiStrings.Common.Save" ButtonStyle="ButtonStyle.Primary" Click="@SubmitAsync" Disabled="@isSubmitting" />
-        </RadzenStack>
+            <RadzenButton Text="@UiStrings.Common.Save" Icon="check" ButtonStyle="ButtonStyle.Primary" Click="@SubmitAsync" Disabled="@isSubmitting" />
+        </div>
     }
 </div>
 
@@ -89,22 +83,6 @@
     private int ReviewStepIndex => CanCreateContacts ? 3 : 2;
     private int StepCount => ReviewStepIndex + 1;
 
-    private RenderFragment WizardStepper() =>@<div class="@($"cuf-stepper cuf-stepper-{StepCount}")">
-        @for (var i = 0; i < StepCount; i++)
-        {
-            var index = i;
-            <div class="@StepClass(index)">
-                <button type="button" class="cuf-step-button" disabled="@(index > step)" @onclick="@(() => MoveToStep(index))">
-                    <span class="cuf-step-node">
-                        @if (index < step) { <RadzenIcon Icon="check" /> }
-                        else { @((index + 1).ToString()) }
-                    </span>
-                    <span class="cuf-step-label">@StepLabel(index)</span>
-                </button>
-            </div>
-        }
-    </div>;
-
     private string StepLabel(int index) => index switch
     {
         0 => UiStrings.Customers.StepDetails,
@@ -113,7 +91,6 @@
         _ => UiStrings.Customers.StepReview
     };
 
-    private string StepClass(int index) => $"cuf-step-item cuf-step-{(index < step ? "complete" : index == step ? "active" : "pending")}";
     private void MoveToStep(int index)
     {
         if (index >= step) return;
@@ -124,8 +101,8 @@
 
     private void Previous() => MoveToStep(Math.Max(0, step - 1));
 
-    private RenderFragment DetailsSection() =>@<section class="cuf-step-content">
-        <div class="cuf-section-line"><RadzenIcon Icon="business" /><span>@UiStrings.Common.Details</span></div>
+    private RenderFragment DetailsSection() =>@<section class="os-dialog-section">
+
         @if (CanManageLogo)
         {
             <div class="cuf-logo-editor">
@@ -152,70 +129,110 @@
                 <p>This customer will be created without a logo. A user with permission to update customers can add one later.</p>
             </DismissibleDialogMessage>
         }
-        <div class="cuf-grid-2">
-            <div class="cuf-field-block">
-                <label class="cuf-label">@UiStrings.Customers.IataCode</label>
-                <div class="cuf-input-wrap"><RadzenIcon Icon="tag" class="cuf-field-icon" />
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Customers.IataCode</label>
+                <div class="os-dialog-input"><RadzenIcon Icon="tag" />
                     <RadzenTextBox @bind-Value="model.IataCode" @bind-Value:after="RefreshValidation" Immediate="true"
-                        @attributes="@validation.InputAttributes(nameof(model.IataCode))" Name="@nameof(model.IataCode)" aria-label="@UiStrings.Customers.IataCode" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="2" Placeholder="e.g. SV" />
+                        @attributes="@validation.InputAttributes(nameof(model.IataCode))" Name="@nameof(model.IataCode)" aria-label="@UiStrings.Customers.IataCode" ReadOnly="@isSystem" MaxLength="2" Placeholder="e.g. SV" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.IataCode)" />
             </div>
-            <div class="cuf-field-block">
-                <label class="cuf-label">@UiStrings.Customers.IcaoCode</label>
-                <div class="cuf-input-wrap"><RadzenIcon Icon="tag" class="cuf-field-icon" />
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Customers.IcaoCode</label>
+                <div class="os-dialog-input"><RadzenIcon Icon="tag" />
                     <RadzenTextBox @bind-Value="model.IcaoCode" @bind-Value:after="RefreshValidation" Immediate="true"
-                        @attributes="@validation.InputAttributes(nameof(model.IcaoCode))" Name="@nameof(model.IcaoCode)" aria-label="@UiStrings.Customers.IcaoCode" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="3" Placeholder="e.g. SVA" />
+                        @attributes="@validation.InputAttributes(nameof(model.IcaoCode))" Name="@nameof(model.IcaoCode)" aria-label="@UiStrings.Customers.IcaoCode" ReadOnly="@isSystem" MaxLength="3" Placeholder="e.g. SVA" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.IcaoCode)" />
             </div>
         </div>
-        <div class="cuf-field-block">
-            <label class="cuf-label">@UiStrings.Customers.Name <span class="cuf-required">*</span></label>
-            <div class="cuf-input-wrap"><RadzenIcon Icon="badge" class="cuf-field-icon" />
+        <div class="os-dialog-field">
+            <label class="os-dialog-label">@UiStrings.Customers.Name <span class="os-dialog-required">*</span></label>
+            <div class="os-dialog-input"><RadzenIcon Icon="badge" />
                 <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="RefreshValidation" Immediate="true"
-                    @attributes="@validation.InputAttributes(nameof(model.Name))" Name="@nameof(model.Name)" aria-label="@UiStrings.Customers.Name" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="200" Placeholder="e.g. Saudi Arabian Airlines" />
+                    @attributes="@validation.InputAttributes(nameof(model.Name))" Name="@nameof(model.Name)" aria-label="@UiStrings.Customers.Name" ReadOnly="@isSystem" MaxLength="200" Placeholder="e.g. Saudi Arabian Airlines" />
             </div>
             <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
         </div>
-        <div class="cuf-field-block">
-            <label class="cuf-label">Legacy system ID</label>
-            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" class="cuf-control" MaxLength="200" Placeholder="e.g. XYZ123" />
+        <div class="os-dialog-field">
+            <label class="os-dialog-label" for="legacySystemId">Legacy system ID</label>
+            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" MaxLength="200" Placeholder="e.g. XYZ123" />
             <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
         </div>
 
-        <div class="cuf-grid-2">
-            <div class="cuf-field-block">
-                <label class="cuf-label">@UiStrings.Customers.Country <span class="cuf-required">*</span></label>
-                <div class="cuf-input-wrap"><RadzenIcon Icon="public" class="cuf-field-icon" />
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Customers.Country <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input"><RadzenIcon Icon="public" />
                     <RadzenDropDown @bind-Value="model.CountryId" @bind-Value:after="RefreshValidation"
-                        @attributes="@validation.InputAttributes(nameof(model.CountryId))" Name="@nameof(model.CountryId)" aria-label="@UiStrings.Customers.Country" Disabled="@isSystem" Data="@countries" TextProperty="Name" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="cuf-control cuf-control-icon" Placeholder="@UiStrings.Stations.SelectCountry" />
+                        @attributes="@validation.InputAttributes(nameof(model.CountryId))" Name="@nameof(model.CountryId)" aria-label="@UiStrings.Customers.Country" Disabled="@isSystem" Data="@countries" TextProperty="Name" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Placeholder="@UiStrings.Stations.SelectCountry" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.CountryId)" />
             </div>
-            <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.OfficialPhone</label><div class="cuf-input-wrap"><RadzenIcon Icon="call" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.OfficialPhone" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="30" Placeholder="e.g. +966 11 000 0000" /></div></div>
-        </div>
-        <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.OfficialEmail</label><div class="cuf-input-wrap"><RadzenIcon Icon="mail" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.OfficialEmail" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="256" Placeholder="operations@example.com" /></div></div>
-    </section>;
-
-    private RenderFragment AddressSection() =>@<section class="cuf-step-content">
-        <div class="cuf-section-line"><RadzenIcon Icon="location_on" /><span>@UiStrings.Customers.Address</span></div>
-        <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.AddressLine1</label><div class="cuf-input-wrap"><RadzenIcon Icon="home" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.AddressLine1" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="200" Placeholder="Building, street and district" /></div></div>
-        <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.AddressLine2</label><div class="cuf-input-wrap"><RadzenIcon Icon="home" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.AddressLine2" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="200" Placeholder="Suite, floor or additional details" /></div></div>
-        <div class="cuf-grid-2">
-            <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.City</label><div class="cuf-input-wrap"><RadzenIcon Icon="location_city" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.AddressCity" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="100" Placeholder="e.g. Riyadh" /></div></div>
-            <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.Region</label><div class="cuf-input-wrap"><RadzenIcon Icon="map" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.AddressRegion" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="100" Placeholder="e.g. Riyadh Province" /></div></div>
-        </div>
-        <div class="cuf-field-block"><label class="cuf-label">@UiStrings.Customers.PostalCode</label><div class="cuf-input-wrap"><RadzenIcon Icon="local_post_office" class="cuf-field-icon" /><RadzenTextBox @bind-Value="model.AddressPostalCode" ReadOnly="@isSystem" class="cuf-control cuf-control-icon" MaxLength="20" Placeholder="e.g. 12345" /></div></div>
-    </section>;
-
-    private RenderFragment ContactsSection() =>@<section class="cuf-step-content">
-        <div class="cuf-section-line cuf-section-line-action">
-            <RadzenIcon Icon="contacts" /><span>@UiStrings.Customers.Contacts</span>
-            <div class="cuf-section-actions">
-                <RadzenButton Text="@UiStrings.Customers.AddContact" Icon="person_add" ButtonStyle="ButtonStyle.Light"
-                              Size="ButtonSize.Small" Click="@AddContact" />
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Customers.OfficialPhone</label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="call" />
+                    <RadzenTextBox aria-label="@UiStrings.Customers.OfficialPhone" @bind-Value="model.OfficialPhone" ReadOnly="@isSystem" MaxLength="30" Placeholder="e.g. +966 11 000 0000" />
+                </div>
             </div>
+        </div>
+        <div class="os-dialog-field">
+            <label class="os-dialog-label">@UiStrings.Customers.OfficialEmail</label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="mail" />
+                <RadzenTextBox aria-label="@UiStrings.Customers.OfficialEmail" @bind-Value="model.OfficialEmail" ReadOnly="@isSystem" MaxLength="256" Placeholder="operations@example.com" />
+            </div>
+        </div>
+    </section>;
+
+    private RenderFragment AddressSection() =>@<section class="os-dialog-section">
+        <h3 class="os-dialog-section-title">@UiStrings.Customers.Address</h3>
+        <div class="os-dialog-field">
+            <label class="os-dialog-label">@UiStrings.Customers.AddressLine1</label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="home" />
+                <RadzenTextBox aria-label="@UiStrings.Customers.AddressLine1" @bind-Value="model.AddressLine1" ReadOnly="@isSystem" MaxLength="200" Placeholder="Building, street and district" />
+            </div>
+        </div>
+        <div class="os-dialog-field">
+            <label class="os-dialog-label">@UiStrings.Customers.AddressLine2</label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="home" />
+                <RadzenTextBox aria-label="@UiStrings.Customers.AddressLine2" @bind-Value="model.AddressLine2" ReadOnly="@isSystem" MaxLength="200" Placeholder="Suite, floor or additional details" />
+            </div>
+        </div>
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Customers.City</label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="location_city" />
+                    <RadzenTextBox aria-label="@UiStrings.Customers.City" @bind-Value="model.AddressCity" ReadOnly="@isSystem" MaxLength="100" Placeholder="e.g. Riyadh" />
+                </div>
+            </div>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Customers.Region</label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="map" />
+                    <RadzenTextBox aria-label="@UiStrings.Customers.Region" @bind-Value="model.AddressRegion" ReadOnly="@isSystem" MaxLength="100" Placeholder="e.g. Riyadh Province" />
+                </div>
+            </div>
+        </div>
+        <div class="os-dialog-field">
+            <label class="os-dialog-label">@UiStrings.Customers.PostalCode</label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="local_post_office" />
+                <RadzenTextBox aria-label="@UiStrings.Customers.PostalCode" @bind-Value="model.AddressPostalCode" ReadOnly="@isSystem" MaxLength="20" Placeholder="e.g. 12345" />
+            </div>
+        </div>
+    </section>;
+
+    private RenderFragment ContactsSection() =>@<section class="os-dialog-section">
+        <div class="cuf-section-actions">
+            <h3 class="os-dialog-section-title">@UiStrings.Customers.Contacts</h3>
+            <RadzenButton Text="@UiStrings.Customers.AddContact" Icon="person_add" ButtonStyle="ButtonStyle.Light"
+                          Size="ButtonSize.Small" Click="@AddContact" />
         </div>
 
         @if (contacts.Count(c => !c.Removed) == 0)
@@ -228,47 +245,65 @@
                 @foreach (var contact in contacts.Where(c => !c.Removed))
                 {
                     <div class="cuf-contact" @key="contact">
-                        <div class="cuf-field-block">
-                            <RadzenTextBox @bind-Value="contact.Name" @bind-Value:after="RefreshValidation" Immediate="true"
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Customers.ContactName <span class="os-dialog-required">*</span></label>
+                            <RadzenTextBox @bind-Value="contact.Name" aria-label="@UiStrings.Customers.ContactName" @bind-Value:after="RefreshValidation" Immediate="true"
                                            @attributes="@validation.InputAttributes(contact.NameField)" aria-required="true"
-                                           Placeholder="@UiStrings.Customers.ContactName" class="cuf-control" MaxLength="150" />
+                                           Placeholder="@UiStrings.Customers.ContactName" MaxLength="150" />
                             <PortalFieldError Validation="@validation" Field="@contact.NameField" />
                         </div>
-                        <div class="cuf-field-block">
-                            <RadzenTextBox @bind-Value="contact.Email" @bind-Value:after="RefreshValidation" Immediate="true"
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Customers.ContactEmail <span class="os-dialog-required">*</span></label>
+                            <RadzenTextBox @bind-Value="contact.Email" aria-label="@UiStrings.Customers.ContactEmail" @bind-Value:after="RefreshValidation" Immediate="true"
                                            @attributes="@validation.InputAttributes(contact.EmailField)" aria-required="true"
-                                           Placeholder="@UiStrings.Customers.ContactEmail" class="cuf-control" MaxLength="256" />
+                                           Placeholder="@UiStrings.Customers.ContactEmail" MaxLength="256" />
                             <PortalFieldError Validation="@validation" Field="@contact.EmailField" />
                         </div>
-                        <RadzenTextBox @bind-Value="contact.JobTitle" Placeholder="@UiStrings.Customers.ContactJobTitle" class="cuf-control" MaxLength="100" />
-                        <RadzenTextBox @bind-Value="contact.Phone" Placeholder="@UiStrings.Customers.ContactPhone" class="cuf-control" MaxLength="30" />
-                        <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => RemoveContact(contact))" />
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Customers.ContactJobTitle</label>
+                            <RadzenTextBox @bind-Value="contact.JobTitle" aria-label="@UiStrings.Customers.ContactJobTitle" Placeholder="@UiStrings.Customers.ContactJobTitle" MaxLength="100" />
+                        </div>
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Customers.ContactPhone</label>
+                            <RadzenTextBox @bind-Value="contact.Phone" aria-label="@UiStrings.Customers.ContactPhone" Placeholder="@UiStrings.Customers.ContactPhone" MaxLength="30" />
+                        </div>
+                        <RadzenButton Icon="delete" aria-label="@UiStrings.Common.Delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => RemoveContact(contact))" />
                     </div>
                 }
             </div>
         }
-        <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="@UiStrings.Customers.Contacts">
-            <p>@UiStrings.Customers.ContactsEmpty</p>
-        </DismissibleDialogMessage>
     </section>;
 
-    private RenderFragment ReviewSection() =>@<section class="cuf-step-content">
-        <div class="cuf-review-intro"><h3>@UiStrings.Customers.StepReview</h3><p>@string.Format(UiStrings.Customers.ReviewSummary, Display(model.IataCode), model.Name, contacts.Count(c => !c.Removed))</p></div>
-        <div class="cuf-review-card"><div class="cuf-review-head"><h4>@UiStrings.Common.Details</h4><button type="button" @onclick="@(() => step = 0)"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
-            <dl class="cuf-review-grid"><div><dt>@UiStrings.Customers.IataCode</dt><dd>@Display(model.IataCode)</dd></div><div><dt>@UiStrings.Customers.IcaoCode</dt><dd>@Display(model.IcaoCode)</dd></div><div><dt>@UiStrings.Customers.Name</dt><dd>@model.Name</dd></div><div><dt>Legacy system ID</dt><dd>@Display(model.LegacySystemId)</dd></div><div><dt>@UiStrings.Customers.Country</dt><dd>@CountryName</dd></div><div><dt>@UiStrings.Customers.OfficialEmail</dt><dd>@Display(model.OfficialEmail)</dd></div><div><dt>@UiStrings.Customers.OfficialPhone</dt><dd>@Display(model.OfficialPhone)</dd></div></dl>
+    private RenderFragment ReviewSection() =>@<section class="os-dialog-section">
+        <div>
+            <h3 class="os-dialog-section-title">@UiStrings.Customers.StepReview</h3>
+            <p class="os-muted">@string.Format(UiStrings.Customers.ReviewSummary, Display(model.IataCode), model.Name, contacts.Count(c => !c.Removed))</p>
         </div>
-        <div class="cuf-review-card"><div class="cuf-review-head"><h4>@UiStrings.Customers.Address</h4><button type="button" @onclick="@(() => step = 1)"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
-            <dl class="cuf-review-grid"><div><dt>@UiStrings.Customers.AddressLine1</dt><dd>@Display(model.AddressLine1)</dd></div><div><dt>@UiStrings.Customers.City</dt><dd>@Display(model.AddressCity)</dd></div><div><dt>@UiStrings.Customers.Region</dt><dd>@Display(model.AddressRegion)</dd></div><div><dt>@UiStrings.Customers.PostalCode</dt><dd>@Display(model.AddressPostalCode)</dd></div></dl>
-        </div>
+        <PortalDialogReview Title="@UiStrings.Common.Details" OnEdit="@(() => step = 0)">
+            <dl class="review-grid">
+                <div><dt>@UiStrings.Customers.IataCode</dt><dd>@Display(model.IataCode)</dd></div>
+                <div><dt>@UiStrings.Customers.IcaoCode</dt><dd>@Display(model.IcaoCode)</dd></div>
+                <div><dt>@UiStrings.Customers.Name</dt><dd>@model.Name</dd></div>
+                <div><dt>Legacy system ID</dt><dd>@Display(model.LegacySystemId)</dd></div>
+                <div><dt>@UiStrings.Customers.Country</dt><dd>@CountryName</dd></div>
+                <div><dt>@UiStrings.Customers.OfficialEmail</dt><dd>@Display(model.OfficialEmail)</dd></div>
+                <div><dt>@UiStrings.Customers.OfficialPhone</dt><dd>@Display(model.OfficialPhone)</dd></div>
+            </dl>
+        </PortalDialogReview>
+        <PortalDialogReview Title="@UiStrings.Customers.Address" OnEdit="@(() => step = 1)">
+            <dl class="review-grid">
+                <div><dt>@UiStrings.Customers.AddressLine1</dt><dd>@Display(model.AddressLine1)</dd></div>
+                <div><dt>@UiStrings.Customers.City</dt><dd>@Display(model.AddressCity)</dd></div>
+                <div><dt>@UiStrings.Customers.Region</dt><dd>@Display(model.AddressRegion)</dd></div>
+                <div><dt>@UiStrings.Customers.PostalCode</dt><dd>@Display(model.AddressPostalCode)</dd></div>
+            </dl>
+        </PortalDialogReview>
         @if (!CanCreateContacts)
         {
             <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Icon="lock" Title="Contacts are not included">
                 <p>This customer will be created without contacts. A user with permission to create customer contacts can add them later.</p>
             </DismissibleDialogMessage>
         }
-        <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Icon="lock">
-            @UiStrings.Customers.StepReview
-        </DismissibleDialogMessage>
     </section>;
 
     private RenderFragment ErrorBanner() =>@<text>

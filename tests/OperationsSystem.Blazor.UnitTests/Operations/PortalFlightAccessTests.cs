@@ -806,7 +806,7 @@ public sealed class PortalFlightAccessTests
                 performer.EndUtc.ShouldBeNull();
             }
 
-            await probe.Buttons.First(button => button.Text == "Delete").Click.InvokeAsync(new());
+            await probe.Buttons.First(button => button.Text == "Remove service").Click.InvokeAsync(new());
             editor.MissingScheduledServices.ShouldHaveSingleItem().ShouldBe(inspection);
             dialog.ToHtmlString().ShouldContain("Add scheduled service");
             await editor.ScheduledServicesDismissed.InvokeAsync();
@@ -819,7 +819,7 @@ public sealed class PortalFlightAccessTests
             await editor.Changed.InvokeAsync();
             dialog.ToHtmlString().ShouldNotContain("os-pill--warning");
             dialog.ToHtmlString().ShouldContain("Add scheduled services");
-            await probe.Buttons.Last(button => button.Text == "Delete").Click.InvokeAsync(new());
+            await probe.Buttons.Last(button => button.Text == "Remove service").Click.InvokeAsync(new());
             dialog.ToHtmlString().ShouldContain("Add scheduled services");
             var saved = new PortalFlightService(Guid.NewGuid(), inspection.ServiceId, inspection.Name, ata, null,
                 null, null, [], [], true, true, true, true, null, null, Guid.NewGuid(), false);

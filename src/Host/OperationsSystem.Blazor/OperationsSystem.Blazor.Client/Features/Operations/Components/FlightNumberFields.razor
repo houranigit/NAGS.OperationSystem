@@ -15,6 +15,8 @@
                      Numbers.ArrivalFlightNumber, value => Numbers.ArrivalFlightNumber = value)
         @NumberField(nameof(Numbers.DepartureFlightNumber), UiStrings.Flights.DepartureFlightNumber, UiStrings.Flights.Departure,
                      Numbers.DepartureFlightNumber, value => Numbers.DepartureFlightNumber = value)
+        <span class="number-icon arrival" aria-hidden="true"><RadzenIcon Icon="flight_land" /></span>
+        <span class="number-icon departure" aria-hidden="true"><RadzenIcon Icon="flight_takeoff" /></span>
         <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.CustomerCode)" Class="code-error" />
         <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.ArrivalFlightNumber)" Class="arrival-error" />
         <PortalFieldError Validation="@Validation" Field="@nameof(Numbers.DepartureFlightNumber)" Class="departure-error" />

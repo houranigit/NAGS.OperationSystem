@@ -3,102 +3,103 @@
 
 @if (invited is not null)
 {
-    <RadzenStack Gap="1rem">
-        <DismissibleDialogMessage AlertStyle="AlertStyle.Success">
-            @UiStrings.Users.InviteSuccess
-        </DismissibleDialogMessage>
-        <RadzenFormField Text="@UiStrings.Users.InvitationDeliveryLabel" Variant="Variant.Outlined">
-            <RadzenTextBox Value="@invited.DeliveryStatus" ReadOnly="true" Style="width: 100%;" />
-        </RadzenFormField>
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+    <div class="os-dialog-form os-dialog-invite">
+        <div class="os-dialog-body">
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Success">
+                @UiStrings.Users.InviteSuccess
+            </DismissibleDialogMessage>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="deliveryStatus">@UiStrings.Users.InvitationDeliveryLabel</label>
+                <RadzenTextBox Name="deliveryStatus" Value="@invited.DeliveryStatus" ReadOnly="true" />
+            </div>
+        </div>
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Close" ButtonStyle="ButtonStyle.Primary" Click="@(() => DialogService.Close(true))" />
-        </RadzenStack>
-    </RadzenStack>
+        </div>
+    </div>
 }
 else
 {
     <RadzenTemplateForm TItem="InviteModel" Data="@model" Submit="@SubmitAsync">
-        <div class="iud-form" @ref="form">
+        <div class="os-dialog-form os-dialog-invite" @ref="form">
             <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-            <p class="iud-intro os-muted">@UiStrings.Users.InviteIntro</p>
-
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Info">
-                @UiStrings.Users.InviteAdminNote
-            </DismissibleDialogMessage>
-
-            <RadzenFormField Text="@UiStrings.Users.UserType" Variant="Variant.Outlined" Style="width: 100%;">
-                <Start><RadzenIcon Icon="manage_accounts" /></Start>
-                <ChildContent>
-                    <RadzenDropDown TValue="string"
-                                    Value="@model.UserType"
-                                    Change="@((object? value) => OnUserTypeChangedAsync(value?.ToString()))"
-                                    Data="@DirectUserTypeOptions"
-                                    TextProperty="@nameof(UserTypeOption.Label)"
-                                    ValueProperty="@nameof(UserTypeOption.Value)"
-                                    Disabled="@(isSubmitting || isLoadingRoles)"
-                                    Style="width: 100%;" />
-                </ChildContent>
-            </RadzenFormField>
-
-            <div>
-                <RadzenFormField Text="@UiStrings.Auth.Email" Variant="Variant.Outlined" Style="width: 100%;">
-                    <Start><RadzenIcon Icon="mail" /></Start>
-                    <ChildContent>
-                        <RadzenTextBox @bind-Value="model.Email" @bind-Value:after="@(() => validation.ClearField(nameof(model.Email)))" Immediate="true"
-                                @attributes="@validation.InputAttributes(nameof(model.Email))" Name="email" Style="width: 100%;" />
-                    </ChildContent>
-                </RadzenFormField>
-                <PortalFieldError Validation="@validation" Field="@nameof(model.Email)" />
-            </div>
-
-            <div>
-                <RadzenFormField Text="@UiStrings.Users.DisplayName" Variant="Variant.Outlined" Style="width: 100%;">
-                    <Start><RadzenIcon Icon="person" /></Start>
-                    <ChildContent>
+            <div class="os-dialog-body">
+                <details class="invite-help">
+                    <summary>@UiStrings.Users.InviteIntro <RadzenIcon Icon="info" aria-hidden="true" /></summary>
+                    <p class="os-muted">@UiStrings.Users.InviteAdminNote</p>
+                </details>
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="displayName">@UiStrings.Users.DisplayName <span class="os-dialog-required">*</span></label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="person" />
                         <RadzenTextBox @bind-Value="model.DisplayName" @bind-Value:after="@(() => validation.ClearField(nameof(model.DisplayName)))" Immediate="true"
-                                @attributes="@validation.InputAttributes(nameof(model.DisplayName))" Name="displayName" Style="width: 100%;" />
-                    </ChildContent>
-                </RadzenFormField>
-                <PortalFieldError Validation="@validation" Field="@nameof(model.DisplayName)" />
-            </div>
-
-            @if (isLoadingRoles)
-            {
-                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
-            }
-            else if (roles.Count == 0)
-            {
-                <DismissibleDialogMessage AlertStyle="AlertStyle.Warning">
-                    @UiStrings.Users.NoCompatibleRoles
-                </DismissibleDialogMessage>
-            }
-            else
-            {
-                <div>
-                    <RadzenFormField Text="@UiStrings.Users.Role" Variant="Variant.Outlined" Style="width: 100%;">
-                        <Start><RadzenIcon Icon="badge" /></Start>
-                        <ChildContent>
-                            <RadzenDropDown @bind-Value="model.RoleId" @bind-Value:after="@(() => validation.ClearField(nameof(model.RoleId)))"
-                                @attributes="@validation.InputAttributes(nameof(model.RoleId))" Data="@roles" TextProperty="@nameof(RoleOption.Name)"
-                                            ValueProperty="@nameof(RoleOption.Id)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Style="width: 100%;" />
-                        </ChildContent>
-                    </RadzenFormField>
-                    <PortalFieldError Validation="@validation" Field="@nameof(model.RoleId)" />
+                                    @attributes="@validation.InputAttributes(nameof(model.DisplayName))" Name="displayName" aria-required="true" Placeholder="@UiStrings.StaffMembers.FullName" />
+                    </div>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.DisplayName)" />
                 </div>
-            }
 
-            @if (!string.IsNullOrWhiteSpace(errorMessage))
-            {
-                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
-                                          OnDismiss="@(() => errorMessage = null)">
-                    @errorMessage
-                </DismissibleDialogMessage>
-            }
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="email">@UiStrings.Auth.Email <span class="os-dialog-required">*</span></label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="mail" />
+                        <RadzenTextBox @bind-Value="model.Email" @bind-Value:after="@(() => validation.ClearField(nameof(model.Email)))" Immediate="true"
+                                    @attributes="@validation.InputAttributes(nameof(model.Email))" Name="email" aria-required="true" Placeholder="name@example.com" />
+                    </div>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.Email)" />
+                </div>
 
-            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+                <div class="os-dialog-pair">
+                    <div class="os-dialog-field">
+                        <label class="os-dialog-label">@UiStrings.Users.UserType <span class="os-dialog-required">*</span></label>
+                        <div class="os-dialog-input">
+                            <RadzenIcon Icon="people_outline" />
+                            <RadzenDropDown TValue="string"
+                                        Value="@model.UserType"
+                                        Change="@((object? value) => OnUserTypeChangedAsync(value?.ToString()))"
+                                        Data="@DirectUserTypeOptions"
+                                        TextProperty="@nameof(UserTypeOption.Label)"
+                                        ValueProperty="@nameof(UserTypeOption.Value)"
+                                        Disabled="@(isSubmitting || isLoadingRoles)"
+                                        aria-required="true" aria-label="@UiStrings.Users.UserType" />
+                        </div>
+                    </div>
+
+                    @if (isLoadingRoles)
+                    {
+                        <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+                    }
+                    else if (roles.Count == 0)
+                    {
+                        <DismissibleDialogMessage AlertStyle="AlertStyle.Warning">
+                            @UiStrings.Users.NoCompatibleRoles
+                        </DismissibleDialogMessage>
+                    }
+                    else
+                    {
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Users.Role <span class="os-dialog-required">*</span></label>
+                            <div class="os-dialog-input">
+                                <RadzenIcon Icon="shield" />
+                                <RadzenDropDown @bind-Value="model.RoleId" @bind-Value:after="@(() => validation.ClearField(nameof(model.RoleId)))"
+                                            @attributes="@validation.InputAttributes(nameof(model.RoleId))" Data="@roles" TextProperty="@nameof(RoleOption.Name)"
+                                            ValueProperty="@nameof(RoleOption.Id)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" aria-required="true" aria-label="@UiStrings.Users.Role" />
+                            </div>
+                            <PortalFieldError Validation="@validation" Field="@nameof(model.RoleId)" />
+                        </div>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(errorMessage))
+                {
+                    <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
+                                              OnDismiss="@(() => errorMessage = null)">
+                        @errorMessage
+                    </DismissibleDialogMessage>
+                }
+            </div>
+            <div class="os-dialog-actions">
                 <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-                <RadzenButton ButtonType="ButtonType.Submit" Text="@UiStrings.Users.Invite" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-            </RadzenStack>
+                <RadzenButton ButtonType="ButtonType.Submit" Icon="person_add" Text="@UiStrings.Users.Invite" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
+            </div>
         </div>
     </RadzenTemplateForm>
 }

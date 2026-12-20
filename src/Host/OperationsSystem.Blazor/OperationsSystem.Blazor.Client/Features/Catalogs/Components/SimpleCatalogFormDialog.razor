@@ -2,57 +2,57 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="SimpleCatalogModel" Data="@model" Submit="@SubmitAsync">
-    <div class="mtf-form" @ref="form">
+    <div class="os-dialog-form os-dialog-catalog" @ref="form">
         <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-        <p class="mtf-intro os-muted">@SimpleCatalogText.Description(Kind)</p>
-        @if (isSystem)
-        {
-            <p class="mtf-intro os-muted">Only the legacy system ID can be changed for this system record.</p>
-        }
-        <div class="mtf-section-line"><RadzenIcon Icon="@SimpleCatalogText.Icon(Kind)" /><span>@UiStrings.Common.Details</span></div>
+        <div class="os-dialog-body">
+            <p class="os-muted">@SimpleCatalogText.Description(Kind)</p>
+            @if (isSystem)
+            {
+                <p class="os-muted">Only the legacy system ID can be changed for this system record.</p>
+            }
 
-        <div class="mtf-field-block">
-            <label class="mtf-label">Name <span>*</span></label>
-            <div class="mtf-input-wrap">
-                <RadzenIcon Icon="@SimpleCatalogText.Icon(Kind)" class="mtf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Name))" ReadOnly="@isSystem" Name="name" class="mtf-control mtf-control-icon" MaxLength="@NameMaxLength" />
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="name">Name <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="@SimpleCatalogText.Icon(Kind)" />
+                    <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                                @attributes="@validation.InputAttributes(nameof(model.Name))" ReadOnly="@isSystem" Name="name" MaxLength="@NameMaxLength" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
             </div>
-            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
-        </div>
-        <div class="mtf-field-block">
-            <label class="mtf-label">Description</label>
-            <RadzenTextArea @bind-Value="model.Description" ReadOnly="@isSystem" Name="description" Rows="4" class="mtf-control" MaxLength="500" />
-        </div>
-        <div class="mtf-field-block">
-            <label class="mtf-label">Legacy system ID</label>
-            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" class="mtf-control" MaxLength="200" Placeholder="e.g. XYZ123" />
-            <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
-        </div>
-
-        @if (SupportsCalculationType)
-        {
-            <div class="mtf-field-block">
-                <label class="mtf-label">Usage calculation <span>*</span></label>
-                <RadzenDropDown @bind-Value="model.CalculationType" Disabled="@isSystem" Data="@calculationTypes"
-                                Name="calculationType" class="mtf-control" />
-                <small class="os-muted">Quantity records an amount used. Duration records a from/to usage period, where the end can remain open.</small>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="description">Description</label>
+                <RadzenTextArea @bind-Value="model.Description" ReadOnly="@isSystem" Name="description" Rows="4" MaxLength="500" />
             </div>
-        }
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="legacySystemId">Legacy system ID</label>
+                <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" MaxLength="200" Placeholder="e.g. XYZ123" />
+                <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
+            </div>
 
-        @if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
-                                      StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                @errorMessage
-            </DismissibleDialogMessage>
-        }
+            @if (SupportsCalculationType)
+            {
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="calculationType">Usage calculation <span class="os-dialog-required">*</span></label>
+                    <RadzenDropDown @bind-Value="model.CalculationType" Disabled="@isSystem" Data="@calculationTypes"
+                                    Name="calculationType" />
+                    <small class="os-muted">Quantity records an amount used. Duration records a from/to usage period, where the end can remain open.</small>
+                </div>
+            }
 
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" Gap="0.5rem" class="mtf-actions">
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
+                                          StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
+                    @errorMessage
+                </DismissibleDialogMessage>
+            }
+        </div>
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            <RadzenButton ButtonType="ButtonType.Submit" Text="@(EntityId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
+            <RadzenButton ButtonType="ButtonType.Submit" Icon="check" Text="@(EntityId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
                           ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-        </RadzenStack>
+        </div>
     </div>
 </RadzenTemplateForm>
 

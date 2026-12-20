@@ -2,48 +2,50 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="AircraftTypeModel" Data="@model" Submit="@SubmitAsync">
-    <div class="mtf-form" @ref="form">
+    <div class="os-dialog-form os-dialog-aircraft" @ref="form">
         <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-        <p class="mtf-intro os-muted">Define an aircraft manufacturer and model for operational use.</p>
-        <div class="mtf-section-line"><RadzenIcon Icon="flight" /><span>@UiStrings.Common.Details</span></div>
+        <div class="os-dialog-body">
+            <p class="os-muted">Define an aircraft manufacturer and model for operational use.</p>
 
-        <div class="mtf-field-block">
-            <label class="mtf-label">Manufacturer <span>*</span></label>
-            <RadzenDropDown @bind-Value="model.Manufacturer" Data="@manufacturers" Name="manufacturer" class="mtf-control" />
-        </div>
-        <div class="mtf-field-block">
-            <label class="mtf-label">Model <span>*</span></label>
-            <div class="mtf-input-wrap">
-                <RadzenIcon Icon="flight" class="mtf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Model" @bind-Value:after="@(() => validation.ClearField(nameof(model.Model)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Model))" Name="model" class="mtf-control mtf-control-icon" MaxLength="50" />
+            <div class="os-dialog-pair">
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="manufacturer">Manufacturer <span class="os-dialog-required">*</span></label>
+                    <RadzenDropDown @bind-Value="model.Manufacturer" Data="@manufacturers" Name="manufacturer" />
+                </div>
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="model">Model <span class="os-dialog-required">*</span></label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="flight" />
+                        <RadzenTextBox @bind-Value="model.Model" @bind-Value:after="@(() => validation.ClearField(nameof(model.Model)))" Immediate="true"
+                                    @attributes="@validation.InputAttributes(nameof(model.Model))" Name="model" MaxLength="50" />
+                    </div>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.Model)" />
+                </div>
             </div>
-            <PortalFieldError Validation="@validation" Field="@nameof(model.Model)" />
-        </div>
-        <div class="mtf-field-block">
-            <label class="mtf-label">Notes</label>
-            <RadzenTextArea @bind-Value="model.Notes" Name="notes" Rows="4" class="mtf-control" MaxLength="500" />
-        </div>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="notes">Notes</label>
+                <RadzenTextArea @bind-Value="model.Notes" Name="notes" Rows="4" MaxLength="500" />
+            </div>
 
-        <div class="mtf-field-block">
-            <label class="mtf-label">Legacy system ID</label>
-            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" class="mtf-control" MaxLength="200" Placeholder="e.g. XYZ123" />
-            <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="legacySystemId">Legacy system ID</label>
+                <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" MaxLength="200" Placeholder="e.g. XYZ123" />
+                <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
+                                          StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
+                    @errorMessage
+                </DismissibleDialogMessage>
+            }
         </div>
-
-        @if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
-                                      StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                @errorMessage
-            </DismissibleDialogMessage>
-        }
-
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" Gap="0.5rem" class="mtf-actions">
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            <RadzenButton ButtonType="ButtonType.Submit" Text="@(AircraftTypeId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
+            <RadzenButton ButtonType="ButtonType.Submit" Icon="check" Text="@(AircraftTypeId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
                           ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-        </RadzenStack>
+        </div>
     </div>
 </RadzenTemplateForm>
 

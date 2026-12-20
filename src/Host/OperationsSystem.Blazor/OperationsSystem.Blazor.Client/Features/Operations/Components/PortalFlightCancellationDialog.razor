@@ -4,6 +4,9 @@
 @inject NotificationService Notifications
 
 <div class="pcf-dialog" @ref="form">
+    <PortalWorkDialogHeader Heading="@Heading" Icon="event_busy" Reference="@flight?.WorkOrderNumber"
+                            StatusLabel="@(submission is null ? null : "Cancellation submitted")" StatusTone="canceled"
+                            Busy="@isSaving" Close="@(() => Dialogs.Close(false))" />
     <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (isLoading)
     {
@@ -11,14 +14,10 @@
     }
     else if (flight is { } currentFlight && canceledAt is { } time)
     {
-        <PortalFlightSummary Flight="@currentFlight" StatusLabel="@(submission is null ? null : "Cancellation submitted")" StatusTone="danger" />
-        @if (currentFlight.WorkOrderNumber is { } workOrderNumber)
-        {
-            <div>@UiStrings.Flights.WorkOrderNumberLabel <strong>@workOrderNumber</strong></div>
-        }
+        <PortalFlightSummary Flight="@currentFlight" Zone="@zone" />
         <section aria-labelledby="portal-cancellation-heading" class="pcf-fields">
             <h3 id="portal-cancellation-heading" class="pcf-heading">
-                <RadzenIcon Icon="event_busy" /> Cancellation
+                Cancellation
             </h3>
             @if (reports.Count > 1)
             {
@@ -52,7 +51,7 @@
             <PortalOperationFormField Label="@(CanSave && !RequiresRemarks ? "Remarks (optional)" : "Remarks")"
                                       Required="@(CanSave && RequiresRemarks)" Validation="@validation" Field="@RemarksField">
                 <RadzenTextArea Name="portalCancellationRemarks" @bind-Value="remarks" @bind-Value:after="RefreshValidation"
-                                Immediate="true" Rows="4" Placeholder="@(CanSave && RequiresRemarks ? PlannedRemarksPlaceholder : null)"
+                                Immediate="true" Rows="2" Placeholder="@(CanSave && RequiresRemarks ? PlannedRemarksPlaceholder : "Add remarks")"
                                 Disabled="@(!CanSave || isSaving)" class="pcf-control"
                                 aria-required="@(CanSave && RequiresRemarks ? "true" : null)"
                                 aria-invalid="@validation.InvalidAttribute(RemarksField)"
@@ -99,6 +98,8 @@
 </div>
 
 @code {
+    [Parameter] public string Heading { get; set; } = "Cancel flight";
+
     [Parameter, EditorRequired] public Guid FlightId { get; set; }
     [Parameter] public bool ViewOnly { get; set; }
     [Parameter] public bool AdministratorEntry { get; set; }

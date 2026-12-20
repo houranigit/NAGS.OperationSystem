@@ -357,12 +357,17 @@ else
             new()
             {
                 [nameof(PortalFlightCancellationDialog.FlightId)] = Flight.Id,
+                [nameof(PortalFlightCancellationDialog.Heading)] = title,
                 [nameof(PortalFlightCancellationDialog.ViewOrder)] = viewReports,
                 [nameof(PortalFlightCancellationDialog.ViewOnly)] = ViewOnly,
                 [nameof(PortalFlightCancellationDialog.AdministratorEntry)] = CanOperateAsAdministrator,
                 [nameof(PortalFlightCancellationDialog.ReviewAction)] = review
             },
-            new DialogOptions { Width = "760px", CloseDialogOnOverlayClick = false, CloseDialogOnEsc = false, ShowClose = false });
+            new DialogOptions
+            {
+                Width = "min(744px, calc(100vw - 24px))", ContentCssClass = "portal-cancellation-dialog-content",
+                CloseDialogOnOverlayClick = false, CloseDialogOnEsc = false, ShowTitle = false, ShowClose = false
+            });
         if (result is true)
             await Changed.InvokeAsync();
     }

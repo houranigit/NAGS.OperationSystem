@@ -225,8 +225,8 @@
   <data name="Users.ChangeAccess" xml:space="preserve"><value>Change access</value></data>
   <data name="Users.LockedOut" xml:space="preserve"><value>Locked out</value></data>
   <data name="Users.Never" xml:space="preserve"><value>Never</value></data>
-  <data name="Users.InviteTitle" xml:space="preserve"><value>Invite a user</value></data>
-  <data name="Users.InviteIntro" xml:space="preserve"><value>Send an invitation so this person can set up their portal account.</value></data>
+  <data name="Users.InviteTitle" xml:space="preserve"><value>Invite user</value></data>
+  <data name="Users.InviteIntro" xml:space="preserve"><value>Send an invitation to set up a portal account.</value></data>
   <data name="Users.InviteAdminNote" xml:space="preserve"><value>Direct invitations support System Administrator and Viewer Only accounts. Station staff and customer contacts are invited from their own records.</value></data>
   <data name="Users.DisplayNameRequired" xml:space="preserve"><value>A display name is required.</value></data>
   <data name="Users.RoleRequired" xml:space="preserve"><value>Select a role to continue.</value></data>
@@ -901,7 +901,7 @@
   <data name="Flights.UnlockCancellationOrder" xml:space="preserve"><value>Unlock Cancellation Order</value></data>
   <data name="Flights.DeleteCancellationOrder" xml:space="preserve"><value>Delete Cancellation Order</value></data>
   <data name="Flights.TypeAdHoc" xml:space="preserve"><value>Ad Hoc</value></data>
-  <data name="Flights.WorkOrderTitle" xml:space="preserve"><value>Work Order</value></data>
+  <data name="Flights.WorkOrderTitle" xml:space="preserve"><value>Work order</value></data>
   <data name="Flights.ApproveWorkOrderTitle" xml:space="preserve"><value>Approve Work Order</value></data>
   <data name="Flights.UnlockWorkOrderTitle" xml:space="preserve"><value>Unlock Work Order</value></data>
   <data name="Flights.WorkOrderStep" xml:space="preserve"><value>Step {0} of {1}</value></data>

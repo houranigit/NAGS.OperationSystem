@@ -1,9 +1,3 @@
-.schedule-import {
-    display: grid;
-    gap: var(--os-space-4);
-    min-inline-size: 0;
-}
-
 .schedule-import p,
 .schedule-import h2 {
     margin: 0;
@@ -198,8 +192,7 @@
 }
 
 .schedule-import-pager,
-.schedule-import-pager-buttons,
-.schedule-import-actions {
+.schedule-import-pager-buttons {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -214,10 +207,14 @@
     font-size: var(--os-text-sm);
 }
 
-.schedule-import-actions {
-    justify-content: flex-end;
-    padding-block-start: var(--os-space-3);
-    border-block-start: 1px solid var(--os-color-border);
+.schedule-import-actions ::deep .rz-button:first-child {
+    margin-inline-end: auto;
+}
+
+@media (max-width: 540px) {
+    .schedule-import-actions ::deep .rz-button {
+        flex: 1 1 auto;
+    }
 }
 
 @media (max-width: 480px) {

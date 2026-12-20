@@ -149,7 +149,7 @@ public static class UiStrings
         public static string UnlockCancellationOrder => UiText.Get("Flights.UnlockCancellationOrder", "Unlock Cancellation Order");
         public static string DeleteCancellationOrder => UiText.Get("Flights.DeleteCancellationOrder", "Delete Cancellation Order");
         public static string TypeAdHoc => UiText.Get("Flights.TypeAdHoc", "Ad Hoc");
-        public static string WorkOrderTitle => UiText.Get("Flights.WorkOrderTitle", "Work Order");
+        public static string WorkOrderTitle => UiText.Get("Flights.WorkOrderTitle", "Work order");
         public static string ApproveWorkOrderTitle => UiText.Get("Flights.ApproveWorkOrderTitle", "Approve Work Order");
         public static string UnlockWorkOrderTitle => UiText.Get("Flights.UnlockWorkOrderTitle", "Unlock Work Order");
         public static string WorkOrderStep(int step, int total) =>
@@ -610,8 +610,8 @@ public static class UiStrings
         public static string ChangeAccess => UiText.Get("Users.ChangeAccess", "Change access");
         public static string LockedOut => UiText.Get("Users.LockedOut", "Locked out");
         public static string Never => UiText.Get("Users.Never", "Never");
-        public static string InviteTitle => UiText.Get("Users.InviteTitle", "Invite a user");
-        public static string InviteIntro => UiText.Get("Users.InviteIntro", "Send an invitation so this person can set up their portal account.");
+        public static string InviteTitle => UiText.Get("Users.InviteTitle", "Invite user");
+        public static string InviteIntro => UiText.Get("Users.InviteIntro", "Send an invitation to set up a portal account.");
         public static string InviteAdminNote => UiText.Get("Users.InviteAdminNote", "Direct invitations support System Administrator and Viewer Only accounts. Station staff and customer contacts are invited from their own records.");
         public static string DisplayNameRequired => UiText.Get("Users.DisplayNameRequired", "A display name is required.");
         public static string RoleRequired => UiText.Get("Users.RoleRequired", "Select a role to continue.");

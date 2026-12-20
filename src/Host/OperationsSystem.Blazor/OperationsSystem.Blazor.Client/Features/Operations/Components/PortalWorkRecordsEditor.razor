@@ -2,15 +2,11 @@
 
 <section class="portal-work-records @(Records.Count == 0 ? "portal-work-records--empty" : null)">
     <div class="portal-section-heading portal-form-heading">
-        <h3 class="os-operation-section-title">
-            <RadzenIcon Icon="@(IsTask ? "assignment" : "build")" aria-hidden="true" />
-            <span>@(IsTask ? "Tasks" : "Services")</span>
-        </h3>
+        <h3>@(IsTask ? "Tasks" : "Services") <span class="portal-work-count">@Records.Count(row => !row.Deleted)</span></h3>
         @if (CanAdd && !ReadOnly)
         {
-            <RadzenButton Icon="add" ButtonStyle="ButtonStyle.Primary" Size="ButtonSize.Small"
-                          class="portal-work-add-shortcut" title="@AddRecordLabel" aria-label="@AddRecordLabel"
-                          Disabled="@ServiceOptionsUnavailable" Click="@AddAsync" />
+            <RadzenButton Icon="add" Text="@AddRecordLabel" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                          class="portal-work-add-shortcut" Disabled="@ServiceOptionsUnavailable" Click="@AddAsync" />
         }
     </div>
     @if (ShowScheduledServices)
@@ -28,14 +24,10 @@
     {
         <div class="portal-work-empty-state">
             <RadzenIcon Icon="@(IsTask ? "assignment" : "build")" class="portal-work-empty-state-icon" aria-hidden="true" />
-            <h4>@(IsTask ? "No tasks yet" : "No services yet")</h4>
-            @if (CanAdd && !ReadOnly)
+            <h4>@(IsTask ? "No tasks added" : "No services added")</h4>
+            @if (CanAdd && !ReadOnly && ServiceOptionsUnavailable)
             {
-                @if (ServiceOptionsUnavailable)
-                {
-                    <p class="portal-work-empty">No service options are available for this flight.</p>
-                }
-                @AddRecordButton()
+                <p class="portal-work-empty">No service options are available for this flight.</p>
             }
         </div>
     }
@@ -60,27 +52,26 @@
             var panelId = $"{IdPrefix}-{(IsTask ? "task" : "service")}-{record.Id:N}";
             var expanded = IsExpanded(record);
             var label = WorkLabel(record, index);
+            var count = record.Performers.Select(person => person.StaffMemberId).Distinct().Count();
             var (status, tone) = WorkStatus(record.Start.Local, record.End.Local.HasValue);
             <article class="portal-work-record" @key="record.Id">
                 <div class="portal-work-record-header">
                     <button type="button" class="portal-work-toggle" aria-expanded="@(expanded ? "true" : "false")"
                             aria-controls="@panelId" @ref="recordHeaders[record.Id]" @onclick="@(() => Toggle(record))">
-                        <RadzenIcon Icon="@(expanded ? "expand_less" : "expand_more")" aria-hidden="true" />
-                        <strong class="portal-work-record-title">@label</strong>
+                        <RadzenIcon Icon="@(IsTask ? "assignment" : "build")" aria-hidden="true" />
+                        <span class="portal-work-record-title">
+                            <strong>@label</strong>
+                            <small>@(record.Start.Local?.ToString("HH:mm") ?? "—") – @(record.End.Local?.ToString("HH:mm") ?? "Open") · @count @(count == 1 ? "employee" : "employees")</small>
+                        </span>
                         <span class="portal-work-status">
                             @if (PlannedServices.Any(plan => !plan.IsAircraftPerLanding && plan.ServiceId == record.ServiceId))
                             {
                                 <StatusBadge Label="@UiStrings.Flights.ScheduledService" Tone="warning" />
                             }
-                            <StatusBadge Label="@status" Tone="@tone" />
+                            <span class="portal-work-pill @tone">@status</span>
                         </span>
+                        <RadzenIcon Icon="@(expanded ? "expand_less" : "chevron_right")" aria-hidden="true" />
                     </button>
-                    @if (!ReadOnly && CanDeleteRecords && record.CanDelete)
-                    {
-                        <RadzenButton Text="Delete" Icon="delete" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small"
-                                      class="portal-work-delete" title="@($"Delete {label}")" aria-label="@($"Delete {label}")"
-                                      Disabled="@record.IsReadingFile" Click="@(() => RemoveAsync(record))" />
-                    }
                 </div>
                 <div class="portal-work-fields" id="@panelId" hidden="@(!expanded)">
                     <div class="portal-work-grid">
@@ -103,7 +94,7 @@
                                     <PortalFieldError Validation="@Validation" Field="@Field(record.Id, "type")" />
                                 </fieldset>
                                 <PortalOperationFormField Label="ATA chapter" Icon="menu_book" Validation="@Validation" Field="@Field(record.Id, "ataChapter")">
-                                    <RadzenDropDown TValue="Guid?" Data="@PortalWorkLookups.WithSaved(Lookups.Chapters, record.AtaChapterId, record.AtaChapterLabel)"
+                                    <RadzenDropDown TValue="Guid?" Placeholder="Select chapter" Data="@PortalWorkLookups.WithSaved(Lookups.Chapters, record.AtaChapterId, record.AtaChapterLabel)"
                                                     TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
                                                     @bind-Value="record.AtaChapterId" @bind-Value:after="NotifyChangedAsync" AllowClear="true" AllowFiltering="true"
                                                     FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@(!edit)"
@@ -114,8 +105,8 @@
                         }
                         else
                         {
-                            <PortalOperationFormField Label="Service" Required="true" Icon="settings" Validation="@Validation" Field="@Field(record.Id, "service")">
-                                <RadzenDropDown TValue="Guid?" Data="@PortalWorkLookups.WithSaved(Lookups.Services, record.ServiceId, record.ServiceName)"
+                            <PortalOperationFormField Label="Service" Required="true" Icon="build" Validation="@Validation" Field="@Field(record.Id, "service")">
+                                <RadzenDropDown TValue="Guid?" Placeholder="Select service" Data="@PortalWorkLookups.WithSaved(Lookups.Services, record.ServiceId, record.ServiceName)"
                                                 TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
                                                 @bind-Value="record.ServiceId" @bind-Value:after="NotifyChangedAsync"
                                                 AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
@@ -128,21 +119,21 @@
                                                   Validation="@Validation" ValidationField="@Field(record.Id, "start")" Changed="@(() => WorkTimeChangedAsync(record, edit))" />
                         <PortalOperationDateField Label="End" Icon="schedule" Time="@record.End" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!end || locked && record.End.HasOriginal)"
                                                   Validation="@Validation" ValidationField="@Field(record.Id, "end")" Changed="@(() => WorkTimeChangedAsync(record, edit))" />
-                        <PortalOperationFormField Label="Performed by" Required="true" Icon="groups" Class="portal-work-full"
-                                                  Validation="@Validation" Field="@Field(record.Id, "performers")">
-                            <RadzenDropDown TValue="IEnumerable<Guid>" Data="@PerformerOptions(record)"
-                                            TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
-                                            DisabledProperty="@nameof(PortalCatalogChoice.IsDisabled)"
-                                            Value="@SelectedPerformerIds(record)" ValueChanged="@(ids => SelectPerformersAsync(record, ids))"
-                                            Multiple="true" Chips="@CanDeleteRecords" MaxSelectedLabels="2" SelectedItemsText="employees"
-                                            AllowClear="@CanDeleteRecords" AllowSelectAll="@CanDeleteRecords"
-                                            AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                                            Placeholder="Select staff" Disabled="@(!edit || Lookups.Staff.Count == 0 && record.Performers.Count == 0)"
-                                            aria-label="Performed by" aria-invalid="@Invalid(record.Id, "performers")"
-                                            aria-describedby="@Description(record.Id, "performers")" />
-                        </PortalOperationFormField>
                     </div>
-
+                    <PortalWorkPicker Label="Performed by" Required="true" Count="@count" Action="Add employee" Icon="person_add">
+                        <RadzenDropDown TValue="IEnumerable<Guid>" Data="@PerformerOptions(record)"
+                                        id="@($"portal-work-picker-{IdPrefix}-staff-{record.Id:N}")"
+                                        TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
+                                        DisabledProperty="@nameof(PortalCatalogChoice.IsDisabled)"
+                                        Value="@SelectedPerformerIds(record)" ValueChanged="@(ids => SelectPerformersAsync(record, ids))"
+                                        Multiple="true" Chips="@CanDeleteRecords" MaxSelectedLabels="2" SelectedItemsText="employees"
+                                        AllowClear="@CanDeleteRecords" AllowSelectAll="@CanDeleteRecords"
+                                        AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                        Placeholder="Select staff" Disabled="@(!edit || Lookups.Staff.Count == 0 && record.Performers.Count == 0)"
+                                        aria-label="Performed by" aria-invalid="@Invalid(record.Id, "performers")"
+                                        aria-describedby="@Description(record.Id, "performers")" />
+                    </PortalWorkPicker>
+                    <PortalFieldError Validation="@Validation" Field="@Field(record.Id, "performers")" />
                     <section class="portal-work-entries">
                         @if (record.Performers.Count == 0)
                         {
@@ -166,7 +157,14 @@
 
                     <PortalWorkNotes FlightId="@FlightId" RecordPath="@RecordPath(record)" Draft="@record" CanEdit="@edit" IdPrefix="@IdPrefix"
                                      CanDeleteSavedAttachments="@CanDeleteRecords"
-                                     Visible="@expanded" Validation="@Validation" Changed="@Changed" />
+                                     Visible="@expanded" Validation="@Validation" Changed="@Changed">
+                        @if (!ReadOnly && CanDeleteRecords && record.CanDelete)
+                        {
+                            <RadzenButton Text="@(IsTask ? "Remove task" : "Remove service")" Variant="Variant.Text" Icon="delete" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small"
+                                          class="portal-work-delete" title="@($"Delete {label}")" aria-label="@($"Delete {label}")"
+                                          Disabled="@record.IsReadingFile" Click="@(() => RemoveAsync(record))" />
+                        }
+                    </PortalWorkNotes>
 
                     @{ var serviceOutsideManpowerPermissions = ServiceOutsideManpowerPermissions(record); }
                     @if (submittedByColleague || serviceOutsideManpowerPermissions)
@@ -204,12 +202,6 @@
                 </div>
             </article>
         }
-    }
-    @if (Records.Count > 0 && CanAdd && !ReadOnly)
-    {
-        <div class="portal-work-add">
-            @AddRecordButton()
-        </div>
     }
 </section>
 
@@ -292,10 +284,6 @@
 
     private string AddRecordLabel => IsTask ? "Add task" : "Add service";
 
-    private RenderFragment AddRecordButton() => @<RadzenButton
-        Text="@AddRecordLabel" Icon="add" ButtonStyle="ButtonStyle.Primary"
-        Disabled="@ServiceOptionsUnavailable" Click="@AddAsync" />;
-
     private Task SetTaskTypeAsync(PortalWorkDraft record, int taskType)
     {
         record.TaskType = taskType;
@@ -361,39 +349,46 @@
     }
 
     private RenderFragment CustomerReferenceField(PortalWorkDraft record, bool edit) => @<PortalOperationFormField
-        Label="Work Package Reference - TLB" Validation="@Validation" Field="@Field(record.Id, "reference")">
-        <RadzenTextBox @bind-Value="record.Reference" @bind-Value:after="NotifyChangedAsync" Immediate="true" Disabled="@(!edit)"
+        Label="Work Package Reference - TLB" Icon="description" Validation="@Validation" Field="@Field(record.Id, "reference")">
+        <RadzenTextBox Placeholder="Optional" @bind-Value="record.Reference" @bind-Value:after="NotifyChangedAsync" Immediate="true" Disabled="@(!edit)"
                        aria-invalid="@Invalid(record.Id, "reference")" aria-describedby="@Description(record.Id, "reference")" />
     </PortalOperationFormField>;
 
     private RenderFragment PerformerRows(PortalWorkDraft record, bool edit, bool end) => @<text>
-        @{
-            var employeeNumber = 0;
-        }
         @foreach (var employee in record.Performers.GroupBy(performer => performer.StaffMemberId))
         {
-            employeeNumber++;
             var staff = Lookups.Staff.FirstOrDefault(item => item.Id == employee.Key);
             var performerName = staff?.FullName ?? employee.First().FullName ?? "Saved employee";
             var periodNumber = 0;
-            <div class="portal-work-entry portal-work-entry-layout" @key="employee.Key">
-                <div class="portal-work-entry-label">
-                    <strong>@($"{employeeNumber}. {performerName}")</strong>
-                    @if (!string.IsNullOrWhiteSpace(staff?.ManpowerTypeName))
-                    {
-                        <span class="portal-work-performer-type">@staff.ManpowerTypeName</span>
-                    }
-                </div>
+            <div class="portal-work-entry" @key="employee.Key">
                 <div class="portal-work-entry-details">
                     @foreach (var period in employee)
                     {
                         periodNumber++;
                         var deleteLabel = $"Delete period {periodNumber} for {performerName}";
+                        var (status, tone) = WorkStatus(period.Start.Local, IsCompletePeriod(period.Start, period.End));
                         <div class="portal-work-entry-row portal-performer-period" @key="period.Id">
-                            @PeriodFields(record, period, edit, end)
-                            @if (edit)
-                            {
-                                <div class="portal-work-entry-actions">
+                            <div class="portal-work-entry-actions">
+                                @if (periodNumber == 1)
+                                {
+                                    <div class="portal-work-entry-label">
+                                        <span class="portal-work-avatar" aria-hidden="true">@PortalWorkStaffField.Initials(performerName)</span>
+                                        <div>
+                                            <strong>@performerName</strong>
+                                            @if (!string.IsNullOrWhiteSpace(staff?.ManpowerTypeName))
+                                            {
+                                                <small>@staff.ManpowerTypeName</small>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="portal-work-entry-label">Period @periodNumber</span>
+                                }
+                                <span class="portal-work-pill @tone">@status</span>
+                                @if (edit)
+                                {
                                     @if (staff is not null && CanAddPeriod(record, period))
                                     {
                                         <RadzenButton Icon="add" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
@@ -406,8 +401,9 @@
                                                       title="@deleteLabel" aria-label="@deleteLabel"
                                                       Click="@(() => RemoveEntryAsync(record.Performers, period, period.IsSaved))" />
                                     }
-                                </div>
-                            }
+                                }
+                            </div>
+                            @PeriodFields(record, period, edit, end)
                             @if (period.PeriodBeforeReset is { } previous)
                             {
                                 var currentStart = period.Start.Local;
@@ -446,8 +442,6 @@
             var (id, start, end) = (period.Id, period.Start, period.End);
             var previousStart = start.Local;
             var previousEnd = end.Local;
-            var started = previousStart.HasValue;
-            var (status, tone) = WorkStatus(previousStart, IsCompletePeriod(start, end));
 
             Task PerformerTimeChangedAsync(bool editingStart)
             {
@@ -461,23 +455,9 @@
             }
         }
         <PortalOperationDateField Label="Start" Icon="schedule" Time="@start" ConfirmOnOk="true" AllowPaste="true" Required="true" Disabled="@(!canEdit)"
-                                  Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@(() => PerformerTimeChangedAsync(editingStart: true))">
-            <LabelContent>
-                @if (!started)
-                {
-                    <StatusBadge Label="@status" Tone="@tone" />
-                }
-            </LabelContent>
-        </PortalOperationDateField>
+                                  Validation="@Validation" ValidationField="@Field(id, "start")" Changed="@(() => PerformerTimeChangedAsync(editingStart: true))" />
         <PortalOperationDateField Label="End" Icon="schedule" Time="@end" ConfirmOnOk="true" AllowPaste="true" Disabled="@(!canSetEnd || !canEdit && end.HasOriginal)"
-                                  Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@(() => PerformerTimeChangedAsync(editingStart: false))">
-            <LabelContent>
-                @if (started)
-                {
-                    <StatusBadge Label="@status" Tone="@tone" />
-                }
-            </LabelContent>
-        </PortalOperationDateField>
+                                  Validation="@Validation" ValidationField="@Field(id, "end")" Changed="@(() => PerformerTimeChangedAsync(editingStart: false))" />
     </text>;
 
     private static Guid[] SelectedPerformerIds(PortalWorkDraft record) =>
@@ -569,7 +549,7 @@
         if (record.IsTask)
             return $"Task {index} · {(record.TaskType == 0 ? "Major" : "Minor")}";
         var service = Lookups.Services.FirstOrDefault(item => item.Id == record.ServiceId)?.Label ?? record.ServiceName;
-        return service is null ? $"Service {index}" : $"Service {index} · {service}";
+        return service ?? $"Service {index}";
     }
 
     private static (string Label, string Tone) WorkStatus(DateTime? start, bool done) =>

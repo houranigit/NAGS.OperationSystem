@@ -1,0 +1,63 @@
+section {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 13px;
+    background: var(--p-tint);
+}
+
+header,
+button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+header {
+    justify-content: space-between;
+}
+
+h4 {
+    margin: 0;
+    color: var(--p-ink);
+    font-size: 14px;
+    font-weight: 650;
+}
+
+button {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    color: var(--p-red);
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button ::deep .rzi {
+    font-size: 16px;
+}
+
+section ::deep .review-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+    gap: 12px;
+    margin: 0;
+}
+
+section ::deep .review-grid :is(dt, span) {
+    color: var(--p-muted);
+    font-size: 12px;
+}
+
+section ::deep .review-grid :is(dd, strong) {
+    display: block;
+    margin: 2px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--p-ink);
+    overflow-wrap: anywhere;
+}

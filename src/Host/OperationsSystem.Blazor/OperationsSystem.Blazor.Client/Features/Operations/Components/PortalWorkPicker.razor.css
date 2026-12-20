@@ -1,0 +1,67 @@
+.portal-work-picker,
+.portal-picker-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.portal-work-picker {
+    justify-content: space-between;
+}
+
+.portal-picker-label {
+    font-weight: 620;
+}
+
+.portal-picker-button {
+    position: relative;
+    padding: 6px 10px;
+    min-height: 32px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 595;
+    color: var(--p-red);
+    background: var(--p-pale);
+}
+
+.portal-picker-button ::deep > .rzi {
+    font-size: 16px;
+}
+
+/* Keep Radzen's searchable multi-select and its keyboard handling as the trigger.
+   Selected values have their own editable rows directly below. */
+.portal-picker-button ::deep .rz-dropdown {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    box-shadow: none;
+    background: transparent;
+}
+
+.portal-picker-button ::deep .rz-dropdown > :is(.rz-dropdown-label, .rz-dropdown-chips-wrapper, .rz-dropdown-clear-icon, .rz-dropdown-trigger) {
+    display: none;
+}
+
+.portal-picker-button:has(.rz-state-disabled) {
+    opacity: .55;
+}
+
+.portal-picker-button:is(:focus-within, :hover):not(:has(.rz-state-disabled)) {
+    box-shadow: inset 0 0 0 1px var(--p-red);
+}
+
+.portal-picker-button:has([aria-invalid="true"]) {
+    box-shadow: 0 0 0 2px var(--p-bad);
+}
+
+@media (pointer: coarse) {
+    .portal-picker-button {
+        min-height: 42px;
+    }
+}

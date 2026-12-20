@@ -1,19 +1,11 @@
 @implements IAsyncDisposable
 
-<PortalWorkDialogLayout StepLabels="@StepLabels" CurrentStep="@step" ShowSteps="@(!loading && flight is not null)"
+<PortalWorkDialogLayout Flight="@flight" Zone="@zone" Close="@CloseFromHeaderAsync"
+                        Heading="@UiStrings.ReturnsToRamp.Title(occurrence?.Sequence ?? DraftSequence)" IsReturn="true"
+                        HasArrival="@(!loading && flight is not null && arrivalTime.Local.HasValue)" HasDeparture="@(!loading && flight is not null && departureTime.Local.HasValue)"
+                        StepCounts="@(new[] { 0, services.Count(row => !row.Deleted), tasks.Count(row => !row.Deleted) })"
+                        StepLabels="@StepLabels" CurrentStep="@step" ShowSteps="@(!loading && flight is not null)"
                         IsGuidedEntry="@IsGuidedEntry" Busy="@saving" StepChanged="@ChangeStep" ValidationAttempt="@validationFocusAttempt">
-    <PhoneHeaderContent>
-        <RadzenButton Text="@UiStrings.Common.Back" Icon="@(UiText.IsArabic ? "arrow_forward" : "arrow_back")"
-                      ButtonStyle="ButtonStyle.Light" Variant="Variant.Text"
-                      class="portal-work-phone-back" Disabled="@saving" Click="@CloseFromPhoneAsync" />
-        <div class="portal-work-phone-heading">
-            <h2>@UiStrings.ReturnsToRamp.Title(occurrence?.Sequence ?? DraftSequence)</h2>
-            @if (flight is { } currentFlight)
-            {
-                <p>@currentFlight.DisplayName · @currentFlight.StationIata</p>
-            }
-        </div>
-    </PhoneHeaderContent>
     <StatusContent>
         @if (loading)
         {
@@ -40,10 +32,7 @@
                     var editArrival = CanEdit && !saving && !ArrivalFieldsLocked;
                     <section class="portal-editor-section">
                         <div class="portal-editor-heading portal-form-heading">
-                            <h3 class="os-operation-section-title">
-                                <RadzenIcon Icon="flight_land" aria-hidden="true" />
-                                <span>Actual Arrival Details</span>
-                            </h3>
+                            <h3 aria-label="Actual Arrival Details">Arrival</h3>
                         </div>
                         <div class="portal-editor-grid">
                             <PortalOperationDateField Label="ATA" Icon="flight_land" Time="@arrivalTime" ConfirmOnOk="true" Required="true" Disabled="@(!editArrival)"
@@ -57,7 +46,7 @@
                             }
                             <PortalOperationFormField Label="Arrival remarks" Class="portal-editor-full"
                                                       Validation="@validation" Field="@ArrivalRemarksField">
-                                <RadzenTextArea @bind-Value="arrivalRemarks" @bind-Value:after="RefreshValidation" Immediate="true" Rows="3"
+                                <RadzenTextArea @bind-Value="arrivalRemarks" @bind-Value:after="RefreshValidation" Immediate="true" Rows="2" Placeholder="Add remarks"
                                                 Disabled="@(!editArrival)" aria-invalid="@validation.InvalidAttribute(ArrivalRemarksField)"
                                                 aria-describedby="@validation.DescriptionId(ArrivalRemarksField)" />
                             </PortalOperationFormField>
@@ -93,10 +82,7 @@
                     var editDeparture = CanEdit && !saving && !DepartureFieldsLocked;
                     <section class="portal-editor-section">
                         <div class="portal-editor-heading portal-form-heading">
-                            <h3 class="os-operation-section-title">
-                                <RadzenIcon Icon="flight_takeoff" aria-hidden="true" />
-                                <span>Actual Departure Details</span>
-                            </h3>
+                            <h3 aria-label="Actual Departure Details">Departure</h3>
                         </div>
                         <div class="portal-departure-form">
                             <div class="portal-editor-grid portal-departure-fields">
@@ -111,8 +97,8 @@
                                                           Required="@(RequiresDeparture || departureTime.Local.HasValue)" AllowClear="@(occurrence?.DepartedAtUtc is null)"
                                                           Disabled="@(!editDeparture)" Validation="@validation" Field="@HandlerField" />
                                 }
-                                <PortalOperationFormField Label="Departure remarks" Validation="@validation" Field="@DepartureRemarksField">
-                                    <RadzenTextArea @bind-Value="departureRemarks" @bind-Value:after="RefreshValidation" Immediate="true" Rows="5"
+                                <PortalOperationFormField Label="Departure remarks" Class="portal-editor-full" Validation="@validation" Field="@DepartureRemarksField">
+                                    <RadzenTextArea @bind-Value="departureRemarks" @bind-Value:after="RefreshValidation" Immediate="true" Rows="2" Placeholder="Add remarks"
                                                     Disabled="@(!editDeparture)" aria-invalid="@validation.InvalidAttribute(DepartureRemarksField)"
                                                     aria-describedby="@validation.DescriptionId(DepartureRemarksField)" />
                                 </PortalOperationFormField>
@@ -151,12 +137,12 @@
             }
 
             <div class="portal-editor-actions">
+                <RadzenButton Text="Close" class="portal-editor-close" ButtonStyle="ButtonStyle.Light" Disabled="@saving" Click="@CloseAsync" />
                 @if (IsGuidedEntry && step > 0)
                 {
                     <RadzenButton Text="Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Disabled="@saving"
                                   class="portal-editor-previous" Click="@(() => ChangeStep(step - 1))" />
                 }
-                <RadzenButton Text="Close" class="portal-editor-close" ButtonStyle="ButtonStyle.Light" Disabled="@saving" Click="@CloseAsync" />
                 @if (IsGuidedEntry && step + 1 < StepLabels.Length)
                 {
                     <RadzenButton Text="Next" class="portal-editor-next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Light" Disabled="@saving" Click="@NextStep" />

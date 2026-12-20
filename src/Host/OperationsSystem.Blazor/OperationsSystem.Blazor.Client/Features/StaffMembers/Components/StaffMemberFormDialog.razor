@@ -3,31 +3,25 @@
 @inject AuthSession Auth
 @inject DialogService DialogService
 
-<div @ref="validationContainer" class="sf-form @(StaffMemberId is null ? "sf-form-create" : "sf-form-edit")">
+<div @ref="validationContainer" class="os-dialog-form os-dialog-staff">
     @if (StaffMemberId is null)
     {
-        @WizardStepper()
-        <div class="sf-wizard-body">
+        <PortalDialogSteps Labels="@Enumerable.Range(0, 3).Select(StepLabel).ToArray()" Step="@step" OnStep="@MoveToStep"
+                           AriaLabel="@UiStrings.StaffMembers.CreateTitle" />
+        <div class="os-dialog-body" @key="step">
             @(step switch { 0 => IdentityStep(), 1 => EmploymentStep(), _ => ReviewStep() })
+            @ErrorBanner()
         </div>
-        @ErrorBanner()
-        <div class="sf-actions">
-            @if (step == 0)
-            {
-                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            }
-            else
-            {
-                <RadzenButton Text="@UiStrings.StaffMembers.Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Click="@Previous" />
-            }
-            <div class="sf-actions-end">
+        <div class="os-dialog-actions">
+            <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+            <div class="os-dialog-actions-end">
                 @if (step > 0)
                 {
-                    <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+                    <RadzenButton Text="@UiStrings.StaffMembers.Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Variant="Variant.Text" class="os-dialog-prev" Click="@Previous" />
                 }
                 @if (step < 2)
                 {
-                    <RadzenButton Text="@UiStrings.StaffMembers.Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary" Click="@Next" />
+                    <RadzenButton Text="@UiStrings.StaffMembers.Next" Icon="arrow_forward" class="os-dialog-next" ButtonStyle="ButtonStyle.Primary" Click="@Next" />
                 }
                 else
                 {
@@ -39,15 +33,14 @@
     else
     {
         <RadzenTemplateForm TItem="StaffModel" Data="@model" Submit="@SubmitAsync">
-            @IdentityStep()
-            @EmploymentStep()
-            @ErrorBanner()
-            <div class="sf-actions sf-actions-edit">
-                <span></span>
-                <div class="sf-actions-end">
-                    <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-                    <RadzenButton ButtonType="ButtonType.Submit" Icon="check" Text="@UiStrings.Common.Save" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-                </div>
+            <div class="os-dialog-body">
+                @IdentityStep()
+                @EmploymentStep()
+                @ErrorBanner()
+            </div>
+            <div class="os-dialog-actions">
+                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+                <RadzenButton ButtonType="ButtonType.Submit" Icon="check" Text="@UiStrings.Common.Save" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
             </div>
         </RadzenTemplateForm>
     }
@@ -84,81 +77,65 @@
     private IReadOnlyList<RoleOption> portalRoles = [];
     private int step;
 
-    private RenderFragment WizardStepper() => @<div class="sf-stepper" aria-label="@UiStrings.StaffMembers.CreateTitle">
-        @for (var i = 0; i < 3; i++)
-        {
-            var index = i;
-            <div class="@StepClass(index)">
-                <button type="button" class="sf-step-button" disabled="@(index > step)" @onclick="@(() => MoveToStep(index))">
-                    <span class="sf-step-node">
-                        @if (index < step) { <RadzenIcon Icon="check" /> }
-                        else { @((index + 1).ToString()) }
-                    </span>
-                    <span class="sf-step-label">@StepLabel(index)</span>
-                </button>
-            </div>
-        }
-    </div>;
-
-    private RenderFragment IdentityStep() => @<section class="sf-step-content">
-        <div class="sf-section-line"><RadzenIcon Icon="badge" /><span>@UiStrings.StaffMembers.BasicInformation</span></div>
-        <div class="sf-grid-2">
-            <div class="sf-field-block">
-                <label class="sf-label">@UiStrings.StaffMembers.EmployeeId <span class="sf-required">*</span></label>
-                <div class="sf-input-wrap">
-                    <RadzenIcon Icon="badge" class="sf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.EmployeeId" @bind-Value:after="RefreshValidation"
+    private RenderFragment IdentityStep() => @<section class="os-dialog-section">
+        <h3 class="os-dialog-section-title">@UiStrings.StaffMembers.BasicInformation</h3>
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.StaffMembers.EmployeeId <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="badge" />
+                    <RadzenTextBox aria-label="@UiStrings.StaffMembers.EmployeeId" @bind-Value="model.EmployeeId" @bind-Value:after="RefreshValidation"
                         @attributes="@validation.InputAttributes(nameof(model.EmployeeId))" Immediate="true"
-                        class="sf-control sf-control-icon" MaxLength="50" Placeholder="e.g. EMP-1042" />
+                        MaxLength="50" Placeholder="e.g. EMP-1042" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.EmployeeId)" />
             </div>
-            <div class="sf-field-block">
-                <label class="sf-label">@UiStrings.StaffMembers.FullName <span class="sf-required">*</span></label>
-                <div class="sf-input-wrap">
-                    <RadzenIcon Icon="person" class="sf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.FullName" @bind-Value:after="RefreshValidation"
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.StaffMembers.FullName <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="person" />
+                    <RadzenTextBox aria-label="@UiStrings.StaffMembers.FullName" @bind-Value="model.FullName" @bind-Value:after="RefreshValidation"
                         @attributes="@validation.InputAttributes(nameof(model.FullName))" Immediate="true"
-                        class="sf-control sf-control-icon" MaxLength="200" Placeholder="e.g. Jane Doe" />
+                        MaxLength="200" Placeholder="e.g. Jane Doe" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.FullName)" />
             </div>
         </div>
-        <div class="sf-field-block">
-            <label class="sf-label">@UiStrings.StaffMembers.Email <span class="sf-required">*</span></label>
-            <div class="sf-input-wrap">
-                <RadzenIcon Icon="mail" class="sf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Email" @bind-Value:after="RefreshValidation"
+        <div class="os-dialog-field">
+            <label class="os-dialog-label">@UiStrings.StaffMembers.Email <span class="os-dialog-required">*</span></label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="mail" />
+                <RadzenTextBox aria-label="@UiStrings.StaffMembers.Email" @bind-Value="model.Email" @bind-Value:after="RefreshValidation"
                     @attributes="@validation.InputAttributes(nameof(model.Email))" Immediate="true"
-                    class="sf-control sf-control-icon" MaxLength="256" Placeholder="jane.doe@example.com" />
+                    MaxLength="256" Placeholder="jane.doe@example.com" />
             </div>
             <PortalFieldError Validation="@validation" Field="@nameof(model.Email)" />
         </div>
-        <div class="sf-field-block">
-            <label class="sf-label">Legacy system ID</label>
-            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" class="sf-control" MaxLength="200" Placeholder="e.g. XYZ123" />
+        <div class="os-dialog-field">
+            <label class="os-dialog-label" for="legacySystemId">Legacy system ID</label>
+            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" MaxLength="200" Placeholder="e.g. XYZ123" />
             <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
         </div>
 
-        <div class="sf-section-line"><RadzenIcon Icon="flight_takeoff" /><span>@UiStrings.StaffMembers.Assignment</span></div>
-        <div class="sf-grid-2">
-            <div class="sf-field-block">
-                <label class="sf-label">@UiStrings.StaffMembers.Station <span class="sf-required">*</span></label>
-                <div class="sf-input-wrap">
-                    <RadzenIcon Icon="flight_takeoff" class="sf-field-icon" />
-                    <RadzenDropDown @bind-Value="model.StationId" @bind-Value:after="RefreshValidation"
+        <h3 class="os-dialog-section-title">@UiStrings.StaffMembers.Assignment</h3>
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.StaffMembers.Station <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="flight_takeoff" />
+                    <RadzenDropDown aria-label="@UiStrings.StaffMembers.Station" @bind-Value="model.StationId" @bind-Value:after="RefreshValidation"
                         @attributes="@validation.InputAttributes(nameof(model.StationId))" Data="@stations" TextProperty="IataCode" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                        class="sf-control sf-control-icon" Placeholder="@UiStrings.StaffMembers.SelectStation" />
+                        Placeholder="@UiStrings.StaffMembers.SelectStation" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.StationId)" />
             </div>
-            <div class="sf-field-block">
-                <label class="sf-label">@UiStrings.StaffMembers.ManpowerType <span class="sf-required">*</span></label>
-                <div class="sf-input-wrap">
-                    <RadzenIcon Icon="engineering" class="sf-field-icon" />
-                    <RadzenDropDown @bind-Value="model.ManpowerTypeId" @bind-Value:after="RefreshValidation"
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.StaffMembers.ManpowerType <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="engineering" />
+                    <RadzenDropDown aria-label="@UiStrings.StaffMembers.ManpowerType" @bind-Value="model.ManpowerTypeId" @bind-Value:after="RefreshValidation"
                         @attributes="@validation.InputAttributes(nameof(model.ManpowerTypeId))" Data="@manpowerTypes" TextProperty="Name" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                        class="sf-control sf-control-icon" Placeholder="@UiStrings.StaffMembers.SelectManpowerType" />
+                        Placeholder="@UiStrings.StaffMembers.SelectManpowerType" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.ManpowerTypeId)" />
             </div>
@@ -168,36 +145,34 @@
         </DismissibleDialogMessage>
     </section>;
 
-    private RenderFragment EmploymentStep() => @<section class="sf-step-content">
-        <div class="sf-section-heading"><RadzenIcon Icon="event" /><h3>@UiStrings.StaffMembers.EmploymentContract</h3></div>
-        <div class="sf-grid-2">
-            <div class="sf-field-block">
-                <label class="sf-label">@UiStrings.StaffMembers.StartDate</label>
-                <RadzenDatePicker @bind-Value="model.StartDate" @bind-Value:after="RefreshValidation"
-                    InputAttributes="@validation.InputAttributes(nameof(model.StartDate))" DateFormat="yyyy-MM-dd"
-                    class="sf-control" ShowTime="false" />
-                <PortalFieldError Validation="@validation" Field="@nameof(model.StartDate)" />
+    private RenderFragment EmploymentStep() => @<section class="os-dialog-section">
+        <h3 class="os-dialog-section-title">@UiStrings.StaffMembers.EmploymentContract</h3>
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.StaffMembers.StartDate</label>
+                <PortalDateTimeInput @bind-Value="model.StartDate" @bind-Value:after="RefreshValidation"
+                                     Label="@UiStrings.StaffMembers.StartDate" ShowTime="false"
+                                     Validation="@validation" ValidationField="@nameof(model.StartDate)" />
             </div>
-            <div class="sf-field-block">
-                <label class="sf-label">@UiStrings.StaffMembers.EndDate</label>
-                <RadzenDatePicker @bind-Value="model.EndDate" @bind-Value:after="RefreshValidation"
-                    InputAttributes="@validation.InputAttributes(nameof(model.EndDate))" DateFormat="yyyy-MM-dd"
-                    class="sf-control" ShowTime="false" />
-                <PortalFieldError Validation="@validation" Field="@nameof(model.EndDate)" />
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.StaffMembers.EndDate</label>
+                <PortalDateTimeInput @bind-Value="model.EndDate" @bind-Value:after="RefreshValidation"
+                                     Label="@UiStrings.StaffMembers.EndDate" ShowTime="false"
+                                     Validation="@validation" ValidationField="@nameof(model.EndDate)" />
             </div>
         </div>
-        <div class="sf-section-heading"><RadzenIcon Icon="calendar_month" /><h3>@UiStrings.StaffMembers.WorkingSchedule</h3></div>
+        <h3 class="os-dialog-section-title">@UiStrings.StaffMembers.WorkingSchedule</h3>
         <div class="sf-days">
             @foreach (var day in scheduleDays)
             {
-                <button type="button" class="sf-day @(day.Selected ? "sf-day--on" : "")" @onclick="@(() => day.Selected = !day.Selected)">
+                <button type="button" class="sf-day" aria-pressed="@(day.Selected ? "true" : "false")" @onclick="@(() => day.Selected = !day.Selected)">
                     @if (day.Selected) { <RadzenIcon Icon="check" /> }<span>@day.Label</span>
                 </button>
             }
         </div>
         <p class="sf-hint">@UiStrings.StaffMembers.ScheduleHint</p>
-        <div class="sf-section-heading sf-section-heading-action">
-            <div><RadzenIcon Icon="workspace_premium" /><h3>@UiStrings.StaffMembers.Licenses</h3></div>
+        <div class="sf-section-actions">
+            <h3 class="os-dialog-section-title">@UiStrings.StaffMembers.Licenses</h3>
             <RadzenButton Text="@UiStrings.StaffMembers.AddLicense" Icon="add" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small" Click="@AddLicense" />
         </div>
         @if (licenseRows.Count == 0)
@@ -210,27 +185,29 @@
                 @foreach (var row in licenseRows)
                 {
                     <div class="sf-license-row" @key="row.Key">
-                        <div class="sf-field-block">
-                            <RadzenDropDown @bind-Value="row.LicenseId" @bind-Value:after="RefreshValidation"
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.StaffMembers.License <span class="os-dialog-required">*</span></label>
+                            <RadzenDropDown aria-required="true" @bind-Value="row.LicenseId" @bind-Value:after="RefreshValidation"
                                 @attributes="@validation.InputAttributes(row.LicenseField)" Data="@licenses"
                                 TextProperty="Code" ValueProperty="Id" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                                aria-label="@UiStrings.StaffMembers.License" Placeholder="@UiStrings.StaffMembers.License" class="sf-control" />
+                                aria-label="@UiStrings.StaffMembers.License" Placeholder="@UiStrings.StaffMembers.License" />
                             <PortalFieldError Validation="@validation" Field="@row.LicenseField" />
                         </div>
-                        <div class="sf-field-block">
-                            <RadzenTextBox @bind-Value="row.LicenseNumber" @bind-Value:after="RefreshValidation" Immediate="true"
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.StaffMembers.LicenseNumber <span class="os-dialog-required">*</span></label>
+                            <RadzenTextBox aria-required="true" @bind-Value="row.LicenseNumber" @bind-Value:after="RefreshValidation" Immediate="true"
                                 @attributes="@validation.InputAttributes(row.NumberField)" aria-label="@UiStrings.StaffMembers.LicenseNumber"
-                                Placeholder="@UiStrings.StaffMembers.LicenseNumber" class="sf-control" MaxLength="100" />
+                                Placeholder="@UiStrings.StaffMembers.LicenseNumber" MaxLength="100" />
                             <PortalFieldError Validation="@validation" Field="@row.NumberField" />
                         </div>
-                        <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => RemoveLicense(row))" />
+                        <RadzenButton Icon="delete" aria-label="@UiStrings.Common.Delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => RemoveLicense(row))" />
                     </div>
                 }
             </div>
         }
         @if (StaffMemberId is null && Auth.CanGrantStaffPortalAccess)
         {
-            <div class="sf-section-heading"><RadzenIcon Icon="vpn_key" /><h3>@UiStrings.PortalAccess.GrantTitle</h3></div>
+            <h3 class="os-dialog-section-title">@UiStrings.PortalAccess.GrantTitle</h3>
             <div class="sf-portal-row">
                 <RadzenSwitch @bind-Value="grantPortal" @bind-Value:after="GrantChanged" Name="grantPortal"
                     aria-invalid="@validation.InvalidAttribute(nameof(grantPortal))" aria-describedby="@validation.DescriptionId(nameof(grantPortal))" />
@@ -239,24 +216,41 @@
             <PortalFieldError Validation="@validation" Field="@nameof(grantPortal)" />
             @if (grantPortal && portalRoles.Count > 0)
             {
-                <div class="sf-field-block">
-                    <RadzenDropDown @bind-Value="portalRoleId" @bind-Value:after="RefreshValidation"
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label">@UiStrings.PortalAccess.Role <span class="os-dialog-required">*</span></label>
+                    <RadzenDropDown aria-label="@UiStrings.PortalAccess.Role" @bind-Value="portalRoleId" @bind-Value:after="RefreshValidation"
                         @attributes="@validation.InputAttributes(nameof(portalRoleId))" Data="@portalRoles" TextProperty="Name" ValueProperty="Id"
-                        Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="sf-control" />
+                        Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" />
                     <PortalFieldError Validation="@validation" Field="@nameof(portalRoleId)" />
                 </div>
             }
         }
     </section>;
 
-    private RenderFragment ReviewStep() => @<section class="sf-step-content">
-        <div class="sf-review-intro"><h3>@UiStrings.StaffMembers.ReviewTitle</h3><p>@UiStrings.StaffMembers.ReviewIntro</p></div>
-        <div class="sf-review-card"><div class="sf-review-head"><h4>@UiStrings.StaffMembers.BasicInformation</h4><button type="button" @onclick="@(() => MoveToStep(0))"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
-            <dl class="sf-review-grid"><div><dt>@UiStrings.StaffMembers.EmployeeId</dt><dd>@model.EmployeeId</dd></div><div><dt>@UiStrings.StaffMembers.FullName</dt><dd>@model.FullName</dd></div><div><dt>Legacy system ID</dt><dd>@(string.IsNullOrWhiteSpace(model.LegacySystemId) ? UiStrings.Common.None : model.LegacySystemId)</dd></div><div><dt>@UiStrings.StaffMembers.Email</dt><dd>@model.Email</dd></div><div><dt>@UiStrings.StaffMembers.Station</dt><dd>@StationName</dd></div><div><dt>@UiStrings.StaffMembers.ManpowerType</dt><dd>@ManpowerTypeName</dd></div></dl>
+    private RenderFragment ReviewStep() => @<section class="os-dialog-section">
+        <div>
+            <h3 class="os-dialog-section-title">@UiStrings.StaffMembers.ReviewTitle</h3>
+            <p class="os-muted">@UiStrings.StaffMembers.ReviewIntro</p>
         </div>
-        <div class="sf-review-card"><div class="sf-review-head"><h4>@UiStrings.StaffMembers.EmploymentDetails</h4><button type="button" @onclick="@(() => MoveToStep(1))"><RadzenIcon Icon="edit" />@UiStrings.Common.Edit</button></div>
-            <dl class="sf-review-grid"><div><dt>@UiStrings.StaffMembers.StartDate</dt><dd>@DateDisplay(model.StartDate)</dd></div><div><dt>@UiStrings.StaffMembers.EndDate</dt><dd>@DateDisplay(model.EndDate)</dd></div><div><dt>@UiStrings.StaffMembers.WorkingSchedule</dt><dd>@WorkingDaysDisplay</dd></div><div><dt>@UiStrings.StaffMembers.Licenses</dt><dd>@licenseRows.Count</dd></div><div><dt>@UiStrings.PortalAccess.GrantTitle</dt><dd>@(grantPortal ? UiStrings.Common.Yes : UiStrings.Common.No)</dd></div></dl>
-        </div>
+        <PortalDialogReview Title="@UiStrings.StaffMembers.BasicInformation" OnEdit="@(() => MoveToStep(0))">
+            <dl class="review-grid">
+                <div><dt>@UiStrings.StaffMembers.EmployeeId</dt><dd>@model.EmployeeId</dd></div>
+                <div><dt>@UiStrings.StaffMembers.FullName</dt><dd>@model.FullName</dd></div>
+                <div><dt>Legacy system ID</dt><dd>@(string.IsNullOrWhiteSpace(model.LegacySystemId) ? UiStrings.Common.None : model.LegacySystemId)</dd></div>
+                <div><dt>@UiStrings.StaffMembers.Email</dt><dd>@model.Email</dd></div>
+                <div><dt>@UiStrings.StaffMembers.Station</dt><dd>@StationName</dd></div>
+                <div><dt>@UiStrings.StaffMembers.ManpowerType</dt><dd>@ManpowerTypeName</dd></div>
+            </dl>
+        </PortalDialogReview>
+        <PortalDialogReview Title="@UiStrings.StaffMembers.EmploymentDetails" OnEdit="@(() => MoveToStep(1))">
+            <dl class="review-grid">
+                <div><dt>@UiStrings.StaffMembers.StartDate</dt><dd>@DateDisplay(model.StartDate)</dd></div>
+                <div><dt>@UiStrings.StaffMembers.EndDate</dt><dd>@DateDisplay(model.EndDate)</dd></div>
+                <div><dt>@UiStrings.StaffMembers.WorkingSchedule</dt><dd>@WorkingDaysDisplay</dd></div>
+                <div><dt>@UiStrings.StaffMembers.Licenses</dt><dd>@licenseRows.Count</dd></div>
+                <div><dt>@UiStrings.PortalAccess.GrantTitle</dt><dd>@(grantPortal ? UiStrings.Common.Yes : UiStrings.Common.No)</dd></div>
+            </dl>
+        </PortalDialogReview>
         <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Icon="lock">
             @UiStrings.StaffMembers.ReviewNote
         </DismissibleDialogMessage>
@@ -273,7 +267,6 @@
     </text>;
 
     private string StepLabel(int index) => index switch { 0 => UiStrings.StaffMembers.StepProfile, 1 => UiStrings.StaffMembers.StepEmployment, _ => UiStrings.StaffMembers.StepReview };
-    private string StepClass(int index) => $"sf-step sf-step-{(index < step ? "complete" : index == step ? "active" : "pending")}";
     private void MoveToStep(int index)
     {
         if (index >= step) return;

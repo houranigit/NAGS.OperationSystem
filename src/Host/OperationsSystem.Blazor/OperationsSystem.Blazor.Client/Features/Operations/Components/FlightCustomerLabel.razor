@@ -1,0 +1,75 @@
+@inject AuthSession Auth
+@inject MasterDataApiClient MasterData
+
+<span class="flight-customer @(Number is null ? null : "summary")">
+    @if (logo is not null)
+    {
+        <img class="customer-logo" src="@logo" alt="" />
+    }
+    else
+    {
+        <span class="customer-logo fallback" aria-hidden="true">@Fallback</span>
+    }
+    <span class="customer-caption">
+        @if (Number is not null)
+        {
+            <strong>@Number</strong>
+        }
+        <span title="@Customer.Name">@Customer.Name</span>
+    </span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public CustomerOption Customer { get; set; } = default!;
+    [Parameter, EditorRequired] public LogoSource Source { get; set; } = default!;
+    [Parameter] public string? Number { get; set; }
+
+    private string? logo;
+    private string Fallback => string.IsNullOrWhiteSpace(Customer.IataCode)
+        ? string.Concat(Customer.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])))
+        : Customer.IataCode;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var id = Customer.Id;
+        logo = null;
+        if (Auth.HasPermission(MasterDataPermissions.CustomersView))
+        {
+            var value = await Source.GetAsync(MasterData, id);
+            if (Customer.Id == id)
+                logo = value;
+        }
+    }
+
+    // Kept by the dialog so the same customer does not trigger a fetch on every wizard step.
+    public sealed class LogoSource
+    {
+        private Guid customerId;
+        private Task<string?>? request;
+
+        internal Task<string?> GetAsync(MasterDataApiClient client, Guid id)
+        {
+            if (customerId != id || request is null)
+            {
+                customerId = id;
+                request = LoadAsync(client, id);
+            }
+
+            return request;
+        }
+
+        private static async Task<string?> LoadAsync(MasterDataApiClient client, Guid id)
+        {
+            try
+            {
+                var file = await client.GetCustomerLogoAsync(id);
+                return $"data:{file.ContentType};base64,{file.Base64}";
+            }
+            catch (Exception ex) when (ex is ApiException or JSException or OperationCanceledException)
+            {
+                // An unavailable logo should never block scheduling.
+                return null;
+            }
+        }
+    }
+}

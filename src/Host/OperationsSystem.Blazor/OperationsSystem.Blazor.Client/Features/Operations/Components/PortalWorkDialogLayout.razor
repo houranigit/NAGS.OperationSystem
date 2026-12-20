@@ -1,22 +1,14 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div class="portal-operations-editor @(PhoneHeaderContent is not null ? "portal-operations-editor--work-order" : null)" @ref="editor">
-    @if (PhoneHeaderContent is not null)
+<div class="portal-operations-editor portal-operations-editor--work-order" @ref="editor">
+    <PortalWorkDialogHeader Heading="@Heading" Icon="@HeadingIcon" Reference="@Flight?.WorkOrderNumber"
+                            StatusLabel="@(ShowSteps ? StatusLabel : null)" StatusTone="@StatusTone" Busy="@Busy" Close="@Close" />
+    @if (ShowSteps && Flight is not null)
     {
-        <header class="portal-editor-phone-header">
-            @PhoneHeaderContent
-            @if (ShowSteps)
-            {
-                <p class="portal-editor-phone-progress">@UiStrings.Flights.WorkOrderStep(CurrentStep + 1, StepLabels.Count)</p>
-            }
-        </header>
-    }
-    @if (ShowSteps)
-    {
-        @HeaderContent
+        <PortalFlightSummary Flight="@Flight" Zone="@Zone" Aircraft="@Aircraft" TailNumber="@TailNumber" />
         <div class="portal-editor-body" @ref="validationContainer">
-            <ol class="portal-stepper @(IsGuidedEntry && !AllowSkippingSteps && IndependentStep is null ? null : "portal-stepper--labeled")" aria-label="Flight operation steps">
+            <ol class="portal-stepper" aria-label="Flight operation steps">
                 @for (var i = 0; i < StepLabels.Count; i++)
                 {
                     var index = i;
@@ -25,17 +17,16 @@
                         <button type="button" aria-current="@(index == CurrentStep ? "step" : null)"
                                 aria-label="@StepLabels[index]" title="@StepLabels[index]" disabled="@(Busy || IsGuidedEntry && !AllowSkippingSteps && index > CurrentStep && index != IndependentStep)"
                                 @onclick="@(() => StepChanged.InvokeAsync(index))">
-                            <span class="portal-step-number">
-                                @if (complete)
-                                {
-                                    <RadzenIcon Icon="check" />
-                                }
-                                else
-                                {
-                                    @(index + 1)
-                                }
-                            </span>
+                            <RadzenIcon Icon="@StepIcon(index)" aria-hidden="true" />
                             <span class="portal-step-label">@StepLabels[index]</span>
+                            @if (StepCounts.ElementAtOrDefault(index) is > 0 and var count)
+                            {
+                                <span class="portal-step-count">@count</span>
+                            }
+                            else if (complete || index == 0 && HasArrival || index == DepartureIndex && HasDeparture)
+                            {
+                                <span class="portal-step-check"><RadzenIcon Icon="check" aria-hidden="true" /></span>
+                            }
                         </button>
                     </li>
                 }
@@ -45,19 +36,12 @@
                         <button type="button" aria-label="@addLabel" title="@(AddStepHint ?? addLabel)"
                                 aria-description="@AddStepHint"
                                 disabled="@(Busy || AddStepDisabled)" @onclick="AddStep">
-                            <span class="portal-step-number"><RadzenIcon Icon="add" aria-hidden="true" /></span>
+                            <RadzenIcon Icon="@(AddStepDisabled ? "lock_outline" : "add")" aria-hidden="true" />
                             <span class="portal-step-label">@addLabel</span>
                         </button>
                     </li>
                 }
             </ol>
-            @if (PhoneHeaderContent is not null && AddStepLabel is not null && !AddStepDisabled)
-            {
-                <div class="portal-editor-phone-add">
-                    <RadzenButton Text="@AddStepLabel" Icon="add" ButtonStyle="ButtonStyle.Light"
-                                  Variant="Variant.Outlined" Disabled="@Busy" Click="@(() => AddStep.InvokeAsync())" />
-                </div>
-            }
             <div @key="CurrentStep" class="portal-editor-content" role="region" aria-label="@StepLabels[CurrentStep]" tabindex="0">
                 @StepContent
             </div>
@@ -88,11 +72,39 @@
     [Parameter] public string? AddStepHint { get; set; }
     [Parameter] public bool AddStepDisabled { get; set; }
     [Parameter] public EventCallback AddStep { get; set; }
-    [Parameter] public RenderFragment? PhoneHeaderContent { get; set; }
-    [Parameter] public RenderFragment? HeaderContent { get; set; }
+    [Parameter, EditorRequired] public string Heading { get; set; } = string.Empty;
+    [Parameter] public EventCallback Close { get; set; }
+    [Parameter] public PortalFlightOperations? Flight { get; set; }
+    [Parameter, EditorRequired] public StationTimeZone Zone { get; set; } = default!;
+    [Parameter] public string? Aircraft { get; set; }
+    [Parameter] public string? TailNumber { get; set; }
+    [Parameter] public bool IsReturn { get; set; }
+    [Parameter] public bool HasArrival { get; set; }
+    [Parameter] public bool HasDeparture { get; set; }
+    [Parameter] public int[] StepCounts { get; set; } = [];
     [Parameter] public RenderFragment? StatusContent { get; set; }
     [Parameter] public RenderFragment? StepContent { get; set; }
     [Parameter] public RenderFragment? FooterContent { get; set; }
+
+    private bool IsCancellation => StepLabels.Count == 1;
+    private int DepartureIndex => IsReturn ? 3 : 4;
+    private string HeadingIcon => IsReturn ? "sync" : IsCancellation ? "event_busy" : "assignment";
+    private string StatusLabel => IsCancellation ? "Canceled" : IsReturn ? (HasDeparture ? "Closed" : "Open") :
+        Flight?.IsAutoClosed == true ? UiStrings.Flights.AutoClosed :
+        Flight?.IsFlight == false ? UiStrings.Flights.NonFlight :
+        Flight?.ReturnToRamps.Any(item => item.IsOpen) == true ? "RTR" :
+        HasDeparture ? "Departed" : HasArrival ? "On Ground" : "Scheduled";
+    private string StatusTone => IsCancellation ? "canceled" : StatusLabel is "Closed" or "Departed" ? "done" : string.Empty;
+
+    private string StepIcon(int index) => index switch
+    {
+        0 => IsCancellation ? "event_busy" : "flight_land",
+        1 => "build",
+        2 => "assignment",
+        3 when !IsReturn => "inventory_2",
+        _ when index == DepartureIndex => "flight_takeoff",
+        _ => "sync"
+    };
 
     private ElementReference editor;
     private ElementReference validationContainer;
@@ -100,7 +112,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && PhoneHeaderContent is not null)
+        if (firstRender)
         {
             viewport = new(JS, editor);
             await viewport.ObserveAsync();
@@ -115,8 +127,9 @@
 
     internal static DialogOptions CreateOptions() => new()
     {
-        Width = "min(1120px, calc(100vw - 2rem))",
-        Height = "min(760px, calc(100dvh - 2rem))",
+        Width = "min(900px, calc(100vw - 24px))",
+        Height = "min(624px, calc(100dvh - 2rem))",
+        ShowTitle = false,
         ContentCssClass = "portal-work-dialog-content",
         CloseDialogOnOverlayClick = false,
         CloseDialogOnEsc = false,

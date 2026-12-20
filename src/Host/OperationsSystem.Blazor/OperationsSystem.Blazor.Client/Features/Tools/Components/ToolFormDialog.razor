@@ -2,87 +2,91 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="ToolModel" Data="@model" Submit="@SubmitAsync">
-    <div class="mtf-form" @ref="form">
+    <div class="os-dialog-form os-dialog-tool" @ref="form">
         <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-        <p class="mtf-intro os-muted">Define the tool and optional equipment rows attached to it.</p>
-        @if (isSystem)
-        {
-            <p class="mtf-intro os-muted">Only the legacy system ID can be changed for this system record.</p>
-        }
-        <div class="mtf-section-line"><RadzenIcon Icon="build" /><span>@UiStrings.Common.Details</span></div>
-
-        <div class="mtf-field-block">
-            <label class="mtf-label">Name <span>*</span></label>
-            <div class="mtf-input-wrap">
-                <RadzenIcon Icon="build" class="mtf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Name))" ReadOnly="@isSystem" Name="name" class="mtf-control mtf-control-icon" MaxLength="100" />
-            </div>
-            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
-        </div>
-        <div class="mtf-field-block">
-            <label class="mtf-label">Description</label>
-            <RadzenTextArea @bind-Value="model.Description" ReadOnly="@isSystem" Name="description" Rows="4" class="mtf-control" MaxLength="500" />
-        </div>
-        <div class="mtf-field-block">
-            <label class="mtf-label">Legacy system ID</label>
-            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" class="mtf-control" MaxLength="200" Placeholder="e.g. XYZ123" />
-            <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
-        </div>
-
-        <div class="mtf-field-block">
-            <label class="mtf-label">Usage calculation <span>*</span></label>
-            <RadzenDropDown @bind-Value="model.CalculationType" Disabled="@isSystem" Data="@calculationTypes"
-                            Name="calculationType" class="mtf-control" />
-            <small class="os-muted">Quantity records an amount used. Duration records a from/to usage period, where the end can remain open.</small>
-        </div>
-
-        <div class="mtf-section-line"><RadzenIcon Icon="memory" /><span>Equipment</span></div>
-        <RadzenStack Gap="0.75rem">
-            @foreach (var equipment in model.Equipments)
+        <div class="os-dialog-body">
+            <p class="os-muted">Define the tool and optional equipment rows attached to it.</p>
+            @if (isSystem)
             {
-                <div class="mtf-callout" @key="equipment.Key">
-                    <RadzenIcon Icon="tag" />
-                    <div class="mtf-equipment-grid">
-                        <div>
-                            @{ var factoryIdField = DialogValidation.Field(equipment.Key, nameof(equipment.FactoryId)); }
-                            <RadzenTextBox @bind-Value="equipment.FactoryId" @bind-Value:after="@(() => validation.ClearField(factoryIdField))" Immediate="true"
-                            @attributes="@validation.InputAttributes(factoryIdField)" aria-label="Factory ID" ReadOnly="@isSystem" Placeholder="Factory id" MaxLength="100" class="mtf-control" />
-                            <PortalFieldError Validation="@validation" Field="@factoryIdField" />
-                        </div>
-                        <div>
-                            @{ var serialIdField = DialogValidation.Field(equipment.Key, nameof(equipment.SerialId)); }
-                            <RadzenTextBox @bind-Value="equipment.SerialId" @bind-Value:after="@(() => validation.ClearField(serialIdField))" Immediate="true"
-                            @attributes="@validation.InputAttributes(serialIdField)" aria-label="Serial ID" ReadOnly="@isSystem" Placeholder="Serial id" MaxLength="100" class="mtf-control" />
-                            <PortalFieldError Validation="@validation" Field="@serialIdField" />
-                        </div>
-                        <RadzenDatePicker @bind-Value="equipment.CalibrationDate" Disabled="@isSystem" DateFormat="yyyy-MM-dd" ShowTime="false" Placeholder="Calibration date" class="mtf-control" />
-                        @if (!isSystem)
-                        {
-                            <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Light" Click="@(() => RemoveEquipment(equipment))" />
-                        }
-                    </div>
+                <p class="os-muted">Only the legacy system ID can be changed for this system record.</p>
+            }
+
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="name">Name <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="build" />
+                    <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                                            @attributes="@validation.InputAttributes(nameof(model.Name))" ReadOnly="@isSystem" Name="name" MaxLength="100" />
                 </div>
-            }
-            @if (!isSystem)
+                <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
+            </div>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="description">Description</label>
+                <RadzenTextArea @bind-Value="model.Description" ReadOnly="@isSystem" Name="description" Rows="4" MaxLength="500" />
+            </div>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="legacySystemId">Legacy system ID</label>
+                <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" MaxLength="200" Placeholder="e.g. XYZ123" />
+                <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
+            </div>
+
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="calculationType">Usage calculation <span class="os-dialog-required">*</span></label>
+                <RadzenDropDown @bind-Value="model.CalculationType" Disabled="@isSystem" Data="@calculationTypes"
+                                Name="calculationType" />
+                <small class="os-muted">Quantity records an amount used. Duration records a from/to usage period, where the end can remain open.</small>
+            </div>
+
+            <h3>Equipment</h3>
+            <RadzenStack Gap="0.75rem">
+                @foreach (var equipment in model.Equipments)
+                {
+                    <div class="equipment" @key="equipment.Key">
+                        <div class="equipment-grid">
+                            <div class="os-dialog-field">
+                                @{ var factoryIdField = DialogValidation.Field(equipment.Key, nameof(equipment.FactoryId)); }
+                                <label class="os-dialog-label" for="@factoryIdField">Factory ID <span class="os-dialog-required">*</span></label>
+                                <RadzenTextBox id="@factoryIdField" @bind-Value="equipment.FactoryId" @bind-Value:after="@(() => validation.ClearField(factoryIdField))" Immediate="true"
+                                            @attributes="@validation.InputAttributes(factoryIdField)" aria-label="Factory ID" ReadOnly="@isSystem" Placeholder="Factory id" MaxLength="100" />
+                                <PortalFieldError Validation="@validation" Field="@factoryIdField" />
+                            </div>
+                            <div class="os-dialog-field">
+                                @{ var serialIdField = DialogValidation.Field(equipment.Key, nameof(equipment.SerialId)); }
+                                <label class="os-dialog-label" for="@serialIdField">Serial ID <span class="os-dialog-required">*</span></label>
+                                <RadzenTextBox id="@serialIdField" @bind-Value="equipment.SerialId" @bind-Value:after="@(() => validation.ClearField(serialIdField))" Immediate="true"
+                                            @attributes="@validation.InputAttributes(serialIdField)" aria-label="Serial ID" ReadOnly="@isSystem" Placeholder="Serial id" MaxLength="100" />
+                                <PortalFieldError Validation="@validation" Field="@serialIdField" />
+                            </div>
+                            <div class="os-dialog-field">
+                                <span class="os-dialog-label">Calibration date</span>
+                                <PortalDateTimeInput @bind-Value="equipment.CalibrationDate" Disabled="@isSystem" ShowTime="false" Label="Calibration date" />
+                            </div>
+                            @if (!isSystem)
+                            {
+                                <RadzenButton Icon="delete" aria-label="Remove equipment" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Click="@(() => RemoveEquipment(equipment))" />
+                            }
+                        </div>
+                    </div>
+                }
+                @if (!isSystem)
+                {
+                    <RadzenButton Text="Add equipment" Icon="add" ButtonStyle="ButtonStyle.Light" Click="@AddEquipment" />
+                }
+            </RadzenStack>
+
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
             {
-                <RadzenButton Text="Add equipment" Icon="add" ButtonStyle="ButtonStyle.Light" Click="@AddEquipment" />
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
+                                          StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
+                    @errorMessage
+                </DismissibleDialogMessage>
             }
-        </RadzenStack>
-
-        @if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
-                                      StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                @errorMessage
-            </DismissibleDialogMessage>
-        }
-
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" Gap="0.5rem" class="mtf-actions">
+        </div>
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            <RadzenButton ButtonType="ButtonType.Submit" Text="@(ToolId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
+            <RadzenButton ButtonType="ButtonType.Submit" Icon="check" Text="@(ToolId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
                           ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-        </RadzenStack>
+        </div>
     </div>
 </RadzenTemplateForm>
 

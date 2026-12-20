@@ -2,49 +2,52 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="LicenseModel" Data="@model" Submit="@SubmitAsync">
-    <div class="lcf-form" @ref="form">
+    <div class="os-dialog-form os-dialog-license" @ref="form">
         <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-        <p class="lcf-intro os-muted">@UiStrings.Licenses.FormIntro</p>
+        <div class="os-dialog-body">
+            <p class="os-muted">@UiStrings.Licenses.FormIntro</p>
 
-        <div class="lcf-section-line"><RadzenIcon Icon="badge" /><span>@UiStrings.Common.Details</span></div>
-        <div class="lcf-grid-2">
-            <div class="lcf-field-block">
-                <label class="lcf-label">@UiStrings.Licenses.Code <span>*</span></label>
-                <div class="lcf-input-wrap">
-                    <RadzenIcon Icon="tag" class="lcf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.Code" @bind-Value:after="@(() => validation.ClearField(nameof(model.Code)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Code))" Name="code" class="lcf-control lcf-control-icon" MaxLength="10" Disabled="@(LicenseId is not null)" Placeholder="e.g. GSE" />
+            <div class="os-dialog-pair">
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="code">@UiStrings.Licenses.Code <span class="os-dialog-required">*</span></label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="tag" />
+                        <RadzenTextBox @bind-Value="model.Code" @bind-Value:after="@(() => validation.ClearField(nameof(model.Code)))" Immediate="true"
+                                @attributes="@validation.InputAttributes(nameof(model.Code))" Name="code" MaxLength="10" Disabled="@(LicenseId is not null)" Placeholder="e.g. GSE" />
+                    </div>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.Code)" />
                 </div>
-                <PortalFieldError Validation="@validation" Field="@nameof(model.Code)" />
-            </div>
-            <div class="lcf-field-block">
-                <label class="lcf-label">@UiStrings.Licenses.Name <span>*</span></label>
-                <div class="lcf-input-wrap">
-                    <RadzenIcon Icon="badge" class="lcf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" class="lcf-control lcf-control-icon" MaxLength="100" Placeholder="e.g. Ground Support Equipment" />
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="name">@UiStrings.Licenses.Name <span class="os-dialog-required">*</span></label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="badge" />
+                        <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                                @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" MaxLength="100" Placeholder="e.g. Ground Support Equipment" />
+                    </div>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
                 </div>
-                <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
             </div>
-        </div>
-        <div class="lcf-field-block"><label class="lcf-label">@UiStrings.Licenses.LicenseDescription</label><RadzenTextArea @bind-Value="model.Description" Name="description" Rows="4" class="lcf-control" MaxLength="500" Placeholder="Describe what this license authorizes" /></div>
-        <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="@UiStrings.Licenses.Code">
-            <p>@(LicenseId is null ? "Choose the short code carefully; it cannot be changed after creation." : UiStrings.Licenses.CodeImmutable)</p>
-        </DismissibleDialogMessage>
-
-        @if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
-                                      StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
-                @errorMessage
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="description">@UiStrings.Licenses.LicenseDescription</label>
+                <RadzenTextArea @bind-Value="model.Description" Name="description" Rows="4" MaxLength="500" Placeholder="Describe what this license authorizes" />
+            </div>
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="@UiStrings.Licenses.Code">
+                <p>@(LicenseId is null ? "Choose the short code carefully; it cannot be changed after creation." : UiStrings.Licenses.CodeImmutable)</p>
             </DismissibleDialogMessage>
-        }
 
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" Gap="0.5rem" class="lcf-actions">
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger"
+                                          StateKey="@errorMessage" OnDismiss="@(() => errorMessage = null)">
+                    @errorMessage
+                </DismissibleDialogMessage>
+            }
+        </div>
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            <RadzenButton ButtonType="ButtonType.Submit" Text="@(LicenseId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
+            <RadzenButton ButtonType="ButtonType.Submit" Icon="check" Text="@(LicenseId is null ? UiStrings.Common.Create : UiStrings.Common.Save)"
                           ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-        </RadzenStack>
+        </div>
     </div>
 </RadzenTemplateForm>
 

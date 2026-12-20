@@ -1,0 +1,97 @@
+@using System.Globalization
+@inject DialogService Dialogs
+
+<div class="os-datetime">
+    <div class="date-keys @(ShowDate && ShowTime ? "date-pair" : null)" role="group" aria-label="@Label"
+         data-period="@ClipboardText" title="@ClipboardHint">
+        @if (ShowDate)
+        {
+            @Key(true)
+        }
+        @if (ShowTime)
+        {
+            @Key(false)
+        }
+        @if (ClipboardText is not null && !Disabled)
+        {
+            <input type="hidden" @oninput="@(e => Paste.InvokeAsync(e.Value?.ToString()))" />
+        }
+        @if (!Required && !Disabled && Value.HasValue)
+        {
+            <button type="button" class="date-clear" aria-label="@($"{(UiText.IsArabic ? "مسح" : "Clear")} {Label}")"
+                    @onclick="ClearAsync"><RadzenIcon Icon="cancel" aria-hidden="true" /></button>
+        }
+    </div>
+    <PortalFieldError Validation="@Validation" Field="@ValidationField" Message="@Error" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+    [Parameter] public bool ShowDate { get; set; } = true;
+    [Parameter] public bool ShowTime { get; set; } = true;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string? Station { get; set; }
+    [Parameter] public StationTimeZone? Zone { get; set; }
+    [Parameter] public DialogValidation? Validation { get; set; }
+    [Parameter] public string? ValidationField { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? ClipboardText { get; set; }
+    [Parameter] public EventCallback<string?> Paste { get; set; }
+    [Parameter] public Func<DateTimeOffset, DateTimeOffset?>? PickerDefault { get; set; }
+    [Parameter] public EventCallback<PortalDateTimePicker.Selection> Confirm { get; set; }
+
+    private bool picking;
+    private string? ClipboardHint => ClipboardText is null ? null : Disabled ? "Copy date and time" : "Copy or paste date and time (yyyy-MM-dd HH:mm)";
+    private string? Description => Error is not null && ValidationField is not null
+        ? DialogValidation.ErrorId(ValidationField) : Validation?.DescriptionId(ValidationField);
+
+    private RenderFragment Key(bool date) => @<button type="button" class="time-key" aria-haspopup="dialog"
+        aria-label="@($"{Label} {(date ? "date" : "time")}, {Display(date)}")"
+        aria-invalid="@(Error is not null ? "true" : Validation?.InvalidAttribute(ValidationField))"
+        aria-describedby="@Description" disabled="@(Disabled && ClipboardText is null)"
+        aria-disabled="@(Disabled ? "true" : null)" @onclick="OpenAsync">
+        <RadzenIcon Icon="@(date ? "calendar_today" : "schedule")" aria-hidden="true" />
+        <span class="@(Value.HasValue ? null : "hint")">@Display(date)</span>
+    </button>;
+
+    private string Display(bool date) => Value?.ToString(date ? "d MMM yyyy" : "HH:mm", CultureInfo.InvariantCulture)
+        ?? (date ? UiText.IsArabic ? "حدد التاريخ" : "Set date" : UiText.IsArabic ? "حدد الوقت" : "Set time");
+
+    private Task ClearAsync() => CommitAsync(new(null, null));
+
+    private Task CommitAsync(PortalDateTimePicker.Selection selection) => Confirm.HasDelegate
+        ? Confirm.InvokeAsync(selection) : ValueChanged.InvokeAsync(selection.Value);
+
+    private async Task OpenAsync()
+    {
+        if (Disabled || picking)
+            return;
+        picking = true;
+        try
+        {
+            var suggestion = PickerDefault?.Invoke(DateTimeOffset.UtcNow);
+            object? result = await Dialogs.OpenAsync<PortalDateTimePicker>(Label, new()
+            {
+                [nameof(PortalDateTimePicker.Label)] = Label,
+                [nameof(PortalDateTimePicker.Initial)] = new PortalDateTimePicker.Selection(Value, suggestion),
+                [nameof(PortalDateTimePicker.ShowDate)] = ShowDate,
+                [nameof(PortalDateTimePicker.ShowTime)] = ShowTime,
+                [nameof(PortalDateTimePicker.Zone)] = Zone,
+                [nameof(PortalDateTimePicker.Station)] = Station
+            }, new DialogOptions
+            {
+                ShowTitle = false, ShowClose = false, CloseDialogOnOverlayClick = true, CloseDialogOnEsc = true,
+                Width = ShowDate && ShowTime ? "480px" : "330px", CssClass = "os-time-dialog"
+            });
+            if (result is PortalDateTimePicker.Selection selection && !Disabled)
+                await CommitAsync(selection);
+        }
+        finally
+        {
+            picking = false;
+        }
+    }
+}

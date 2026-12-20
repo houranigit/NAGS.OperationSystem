@@ -12,6 +12,7 @@ public sealed class PortalOperationTime(StationTimeZone zone, DateTimeOffset? or
     private readonly DateTime? originalLocal = original is { } time ? zone.ToLocalDateTime(time) : null;
     private DateTimeOffset? confirmedUtc;
 
+    internal StationTimeZone Zone => zone;
     public bool HasOriginal => original.HasValue;
     public bool HasChanged => Local != originalLocal || UtcOrNull != original;
     public DateTime? Local { get; set; } = original is { } value ? zone.ToLocalDateTime(value) : null;

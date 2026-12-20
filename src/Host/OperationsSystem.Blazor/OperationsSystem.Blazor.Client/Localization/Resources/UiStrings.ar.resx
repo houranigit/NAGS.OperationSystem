@@ -230,7 +230,7 @@
   <data name="Users.LockedOut" xml:space="preserve"><value>مغلق</value></data>
   <data name="Users.Never" xml:space="preserve"><value>أبداً</value></data>
   <data name="Users.InviteTitle" xml:space="preserve"><value>دعوة مستخدم</value></data>
-  <data name="Users.InviteIntro" xml:space="preserve"><value>أرسل دعوة حتى يتمكن هذا الشخص من إعداد حساب البوابة الإلكترونية الخاص به.</value></data>
+  <data name="Users.InviteIntro" xml:space="preserve"><value>أرسل دعوة لإعداد حساب على البوابة.</value></data>
   <data name="Users.InviteAdminNote" xml:space="preserve"><value>تدعم الدعوات المباشرة حسابات مسؤول النظام والعرض فقط. تتم دعوة موظفي المحطة وجهات اتصال العملاء من سجلاتهم الخاصة.</value></data>
   <data name="Users.DisplayNameRequired" xml:space="preserve"><value>اسم العرض مطلوب.</value></data>
   <data name="Users.RoleRequired" xml:space="preserve"><value>حدد دورًا للمتابعة.</value></data>

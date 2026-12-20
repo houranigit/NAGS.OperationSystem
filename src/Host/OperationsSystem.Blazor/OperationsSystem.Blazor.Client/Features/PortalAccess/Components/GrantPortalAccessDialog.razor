@@ -1,59 +1,66 @@
 @inject IdentityApiClient Identity
 @inject DialogService DialogService
 
-<div class="gpa-form">
-    <p class="gpa-intro os-muted">@UiStrings.PortalAccess.Explanation</p>
+<div class="os-dialog-form os-dialog-grant">
+    <div class="os-dialog-body">
+        <p class="os-muted">@UiStrings.PortalAccess.Explanation</p>
 
-    @if (isLoading)
-    {
-        <div class="gpa-loading">
-            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
-        </div>
-    }
-    else if (roles.Count == 0)
-    {
-        @if (loadErrorMessage is not null)
+        @if (isLoading)
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger">
-                @loadErrorMessage
-            </DismissibleDialogMessage>
+            <div class="gpa-loading">
+                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+            </div>
+        }
+        else if (roles.Count == 0)
+        {
+            @if (loadErrorMessage is not null)
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger">
+                    @loadErrorMessage
+                </DismissibleDialogMessage>
+            }
+            else
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Warning">
+                    @UiStrings.PortalAccess.NoCompatibleRoles
+                </DismissibleDialogMessage>
+            }
         }
         else
         {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Warning">
-                @UiStrings.PortalAccess.NoCompatibleRoles
-            </DismissibleDialogMessage>
-        }
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
-            <RadzenButton Text="@UiStrings.Common.Close" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-        </RadzenStack>
-    }
-    else
-    {
-        <div>
-            <RadzenFormField Text="@UiStrings.PortalAccess.Role" Variant="Variant.Outlined" Style="width: 100%;">
-                <Start><RadzenIcon Icon="badge" /></Start>
-                <ChildContent>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.PortalAccess.Role <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="badge" />
                     <RadzenDropDown @bind-Value="selectedRoleId" @bind-Value:after="@(() => validation.ClearField(nameof(selectedRoleId)))"
                                 @attributes="@validation.InputAttributes(nameof(selectedRoleId))" Data="@roles" TextProperty="Name" ValueProperty="Id"
-                                    Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Style="width: 100%;" />
-                </ChildContent>
-            </RadzenFormField>
-            <PortalFieldError Validation="@validation" Field="@nameof(selectedRoleId)" />
-        </div>
+                                Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" aria-required="true" aria-label="@UiStrings.PortalAccess.Role" />
+                </div>
+                <PortalFieldError Validation="@validation" Field="@nameof(selectedRoleId)" />
+            </div>
 
-        @if (errorMessage is not null)
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
-                                      OnDismiss="@(() => errorMessage = null)">
-                @errorMessage
-            </DismissibleDialogMessage>
+            @if (errorMessage is not null)
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
+                                          OnDismiss="@(() => errorMessage = null)">
+                    @errorMessage
+                </DismissibleDialogMessage>
+            }
         }
-
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
-            <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" Disabled="@isSubmitting" />
-            <RadzenButton Text="@UiStrings.PortalAccess.Grant" Icon="send" ButtonStyle="ButtonStyle.Primary" Click="@SubmitAsync" Disabled="@(isSubmitting || selectedRoleId is null)" />
-        </RadzenStack>
+    </div>
+    @if (!isLoading)
+    {
+        <div class="os-dialog-actions">
+            @if (roles.Count == 0)
+            {
+                <RadzenButton Text="@UiStrings.Common.Close" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+            }
+            else
+            {
+                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" Disabled="@isSubmitting" />
+                <RadzenButton Text="@UiStrings.PortalAccess.Grant" Icon="send" ButtonStyle="ButtonStyle.Primary" Click="@SubmitAsync" Disabled="@(isSubmitting || selectedRoleId is null)" />
+            }
+        </div>
     }
 </div>
 

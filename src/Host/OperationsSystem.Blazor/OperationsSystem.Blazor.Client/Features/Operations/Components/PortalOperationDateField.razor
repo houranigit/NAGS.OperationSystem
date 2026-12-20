@@ -1,4 +1,4 @@
-<label class="portal-operation-date os-operation-field">
+<div class="portal-operation-date os-operation-field">
     <span class="portal-operation-date-heading @(LabelContent is null ? null : "portal-operation-date-heading-with-content")">
         <span class="os-operation-label">
             @Label
@@ -9,58 +9,11 @@
         </span>
         @LabelContent
     </span>
-    <span class="os-operation-input-wrap @(AllowPaste ? "portal-period-input" : null)">
-        @if (Icon is not null)
-        {
-            <RadzenIcon Icon="@Icon" class="os-operation-field-icon" aria-hidden="true" />
-        }
-        @if (ConfirmOnOk && (!Disabled || AllowPaste))
-        {
-            <span @ref="field" class="rz-datepicker @(Icon is null ? null : "os-operation-control-icon") @(Disabled ? "rz-state-disabled" : null)">
-                @if (AllowPaste)
-                {
-                    <input type="text" class="rz-inputtext" readonly="@Disabled" autocomplete="off" inputmode="none"
-                           aria-label="@Label" title="@(Disabled ? "Copy date and time" : "Copy or paste date and time (yyyy-MM-dd HH:mm)")"
-                           onfocus="this.select()" onpaste="this.select()"
-                           @bind:get="Time.DisplayText" @bind:set="ApplyTextAsync" @bind:event="oninput"
-                           aria-invalid="@(pasteError is not null ? "true" : Validation?.InvalidAttribute(ValidationField))"
-                           aria-describedby="@(pasteError is not null && ValidationField is not null ? DialogValidation.ErrorId(ValidationField) : Validation?.DescriptionId(ValidationField))" />
-                    <button type="button" class="rz-datepicker-trigger rz-datepicker-field-button" disabled="@Disabled"
-                            aria-label="Choose @Label date and time" aria-haspopup="dialog" aria-expanded="@(popup?.IsOpen == true ? "true" : "false")"
-                            @onclick="@(() => popup!.ToggleAsync(field))">
-                        <span class="rzi rzi-calendar" aria-hidden="true"></span>
-                    </button>
-                }
-                else
-                {
-                    <input type="button" class="rz-inputtext" value="@Time.Local?.ToString("yyyy-MM-dd HH:mm")"
-                           aria-label="@($"{Label} {Time.Local:yyyy-MM-dd HH:mm}".TrimEnd())" aria-haspopup="dialog"
-                           aria-expanded="@(popup?.IsOpen == true ? "true" : "false")" @attributes="@Validation?.InputAttributes(ValidationField)"
-                           @onclick="@(() => popup!.ToggleAsync(field))" />
-                    <RadzenIcon Icon="calendar_today" class="rz-datepicker-trigger rz-datepicker-field-button portal-calendar-icon" aria-hidden="true" />
-                }
-                @if (!Disabled && !Required && Time.Local.HasValue)
-                {
-                    <button type="button" class="rz-dropdown-clear-icon rzi rzi-times" aria-label="Clear @Label"
-                            @onclick="@(() => ConfirmAsync(null))"></button>
-                }
-            </span>
-            <RadzenPopup @ref="popup" Lazy="true" Open="BeginSelectionAsync" Close="@(() => suggestion = null)"
-                         class="rz-datepicker-popup-container" Style="display:none; width:auto; border:none" role="dialog" aria-label="@Label">
-                <RadzenDatePicker TValue="DateTime?" Inline="true" ShowTime="true" Value="@Time.Local" Style="display:block"
-                                  InitialViewDate="@(suggestion is { } utc ? Time.ToLocal(utc) : null)" OkClick="ConfirmAsync" />
-            </RadzenPopup>
-        }
-        else
-        {
-            <RadzenDatePicker TValue="DateTime?" @bind-Value="Time.Local" @bind-Value:after="Changed.InvokeAsync" DateFormat="yyyy-MM-dd HH:mm"
-                              ShowTime="true" Immediate="true" AllowClear="@(!Required)" Disabled="@Disabled"
-                              class="@(Icon is null ? null : "os-operation-control-icon")"
-                              InputAttributes="@(Validation?.InputAttributes(ValidationField))" />
-        }
-    </span>
-    <PortalFieldError Validation="@Validation" Field="@ValidationField" Message="@pasteError" />
-</label>
+    <PortalDateTimeInput Label="@Label" Value="@Time.Local" Zone="@Time.Zone" Required="@Required" Disabled="@Disabled"
+                         PickerDefault="@(now => Time.PickerDefault(ConfirmOnOk ? ScheduledUtc : null, now))"
+                         Confirm="ConfirmAsync" ClipboardText="@(AllowPaste ? Time.DisplayText : null)"
+                         Paste="ApplyTextAsync" Error="@pasteError" Validation="@Validation" ValidationField="@ValidationField" />
+</div>
 
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
@@ -76,9 +29,6 @@
     [Parameter] public DialogValidation? Validation { get; set; }
     [Parameter] public string? ValidationField { get; set; }
 
-    private ElementReference field;
-    private RadzenPopup? popup;
-    private DateTimeOffset? suggestion;
     private string? pasteError;
 
     private async Task ApplyTextAsync(string? text)
@@ -88,7 +38,7 @@
 
         if (string.IsNullOrEmpty(text) && !Required)
         {
-            await ConfirmAsync(null);
+            await ConfirmAsync(new(null, null));
             return;
         }
 
@@ -102,19 +52,10 @@
         await Changed.InvokeAsync();
     }
 
-    private async Task BeginSelectionAsync()
-    {
-        suggestion = Time.PickerDefault(ScheduledUtc, DateTimeOffset.UtcNow);
-        // Render the lazy calendar before Radzen measures the available space.
-        await Task.Yield();
-    }
-
-    private async Task ConfirmAsync(DateTime? value)
+    private async Task ConfirmAsync(PortalDateTimePicker.Selection selection)
     {
         pasteError = null;
-        Time.Confirm(value, suggestion);
-        if (popup?.IsOpen == true)
-            await popup.CloseAsync();
+        Time.Confirm(selection.Value, selection.Instant);
         await Changed.InvokeAsync();
     }
 }

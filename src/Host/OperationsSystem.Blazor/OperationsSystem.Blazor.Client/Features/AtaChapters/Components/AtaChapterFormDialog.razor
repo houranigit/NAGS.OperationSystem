@@ -3,47 +3,71 @@
 
 @if (isLoading)
 {
-    <LoadingCard />
+    <div class="os-dialog-form os-dialog-ata">
+        <div class="os-dialog-body"><LoadingCard /></div>
+    </div>
 }
 else
 {
     <RadzenTemplateForm TItem="FormModel" Data="@model" Submit="@SaveAsync">
-        <div class="ata-form" @ref="form">
+        <div class="os-dialog-form os-dialog-ata" @ref="form">
             <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-            @if (CategoryMode)
-            {
-                <label>Category name</label>
-                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="categoryName" MaxLength="100" class="ata-control" />
-                <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
-            }
-            else
-            {
-                <label>Category</label>
-                <RadzenDropDown TValue="Guid?" @bind-Value="model.CategoryId" @bind-Value:after="@(() => validation.ClearField(nameof(model.CategoryId)))"
-                            @attributes="@validation.InputAttributes(nameof(model.CategoryId))" Data="@categories" TextProperty="Label" ValueProperty="Id"
-                                AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="ata-control" />
-                <PortalFieldError Validation="@validation" Field="@nameof(model.CategoryId)" />
-                @if (categories.Count == 0)
+            <div class="os-dialog-body">
+                @if (CategoryMode)
                 {
-                    <small class="os-muted">Create a category before adding a chapter.</small>
+                    <div class="os-dialog-field">
+                        <label class="os-dialog-label" for="categoryName">Category name <span class="os-dialog-required">*</span></label>
+                        <div class="os-dialog-input">
+                            <RadzenIcon Icon="category" />
+                            <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))" Immediate="true"
+                                        @attributes="@validation.InputAttributes(nameof(model.Name))" Name="categoryName" MaxLength="100" />
+                        </div>
+                        <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
+                    </div>
                 }
-                <label>Chapter number</label>
-                <RadzenTextBox @bind-Value="model.Code" @bind-Value:after="@(() => validation.ClearField(nameof(model.Code)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Code))" Name="code" MaxLength="20" Placeholder="e.g. 21" class="ata-control" />
-                <PortalFieldError Validation="@validation" Field="@nameof(model.Code)" />
-                <label>Title</label>
-                <RadzenTextBox @bind-Value="model.Title" @bind-Value:after="@(() => validation.ClearField(nameof(model.Title)))" Immediate="true"
-                            @attributes="@validation.InputAttributes(nameof(model.Title))" Name="title" MaxLength="200" Placeholder="e.g. Air Conditioning" class="ata-control" />
-                <PortalFieldError Validation="@validation" Field="@nameof(model.Title)" />
-            }
-            @if (!string.IsNullOrWhiteSpace(errorMessage))
-            {
-                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage">@errorMessage</DismissibleDialogMessage>
-            }
-            <div class="ata-actions">
+                else
+                {
+                    <div class="os-dialog-field">
+                        <label class="os-dialog-label">Category <span class="os-dialog-required">*</span></label>
+                        <div class="os-dialog-input">
+                            <RadzenIcon Icon="category" />
+                            <RadzenDropDown aria-label="Category" TValue="Guid?" @bind-Value="model.CategoryId" @bind-Value:after="@(() => validation.ClearField(nameof(model.CategoryId)))"
+                                        @attributes="@validation.InputAttributes(nameof(model.CategoryId))" Data="@categories" TextProperty="Label" ValueProperty="Id"
+                                            AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" />
+                        </div>
+                        <PortalFieldError Validation="@validation" Field="@nameof(model.CategoryId)" />
+                    </div>
+                    @if (categories.Count == 0)
+                    {
+                        <small class="os-muted">Create a category before adding a chapter.</small>
+                    }
+                    <div class="os-dialog-field">
+                        <label class="os-dialog-label" for="code">Chapter number <span class="os-dialog-required">*</span></label>
+                        <div class="os-dialog-input">
+                            <RadzenIcon Icon="tag" />
+                            <RadzenTextBox @bind-Value="model.Code" @bind-Value:after="@(() => validation.ClearField(nameof(model.Code)))" Immediate="true"
+                                        @attributes="@validation.InputAttributes(nameof(model.Code))" Name="code" MaxLength="20" Placeholder="e.g. 21" />
+                        </div>
+                        <PortalFieldError Validation="@validation" Field="@nameof(model.Code)" />
+                    </div>
+                    <div class="os-dialog-field">
+                        <label class="os-dialog-label" for="title">Title <span class="os-dialog-required">*</span></label>
+                        <div class="os-dialog-input">
+                            <RadzenIcon Icon="title" />
+                            <RadzenTextBox @bind-Value="model.Title" @bind-Value:after="@(() => validation.ClearField(nameof(model.Title)))" Immediate="true"
+                                        @attributes="@validation.InputAttributes(nameof(model.Title))" Name="title" MaxLength="200" Placeholder="e.g. Air Conditioning" />
+                        </div>
+                        <PortalFieldError Validation="@validation" Field="@nameof(model.Title)" />
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(errorMessage))
+                {
+                    <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage">@errorMessage</DismissibleDialogMessage>
+                }
+            </div>
+            <div class="os-dialog-actions">
                 <RadzenButton Text="Cancel" ButtonStyle="ButtonStyle.Light" ButtonType="ButtonType.Button" Click="@(() => DialogService.Close(false))" />
-                <RadzenButton Text="@(RecordId.HasValue ? "Save" : "Create")" ButtonType="ButtonType.Submit" Disabled="@(isSaving || loadFailed)" />
+                <RadzenButton Text="@(RecordId.HasValue ? "Save" : "Create")" ButtonType="ButtonType.Submit" Icon="check" Disabled="@(isSaving || loadFailed)" />
             </div>
         </div>
     </RadzenTemplateForm>

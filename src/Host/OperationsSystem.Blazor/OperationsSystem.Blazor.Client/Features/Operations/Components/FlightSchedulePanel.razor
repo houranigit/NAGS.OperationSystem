@@ -1,0 +1,74 @@
+<section class="flight-timing" aria-label="Schedule">
+    <header>
+        <h3>Schedule</h3>
+        <small><RadzenIcon Icon="schedule" aria-hidden="true" />@StationTimeLabel</small>
+    </header>
+    <div class="timing-grid">
+        <div class="os-operation-field">
+            @Caption("Scheduled arrival", "flight_land")
+            <PortalDateTimeInput Value="@Arrival" ValueChanged="@ArrivalChanged" Label="Scheduled arrival"
+                                 Station="@Station" Zone="@Zone" Required="@Required" Disabled="@Disabled"
+                                 Validation="@Validation" ValidationField="@ArrivalField" />
+        </div>
+        <div class="duration">
+            <span><RadzenIcon Icon="timer" aria-hidden="true" /></span>
+            <strong>@GroundTime</strong>
+            Ground time
+        </div>
+        <div class="os-operation-field">
+            @Caption("Scheduled departure", "flight_takeoff")
+            <PortalDateTimeInput Value="@Departure" ValueChanged="@DepartureChanged" Label="Scheduled departure"
+                                 Station="@Station" Zone="@Zone" Required="@Required" Disabled="@Disabled"
+                                 Validation="@Validation" ValidationField="@DepartureField" />
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter] public string? Station { get; set; }
+    [Parameter] public StationTimeZone? Zone { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public DateTime? Arrival { get; set; }
+    [Parameter] public DateTime? Departure { get; set; }
+    [Parameter] public EventCallback<DateTime?> ArrivalChanged { get; set; }
+    [Parameter] public EventCallback<DateTime?> DepartureChanged { get; set; }
+    [Parameter, EditorRequired] public string ArrivalField { get; set; } = default!;
+    [Parameter, EditorRequired] public string DepartureField { get; set; } = default!;
+    [Parameter, EditorRequired] public DialogValidation Validation { get; set; } = default!;
+
+    private RenderFragment Caption(string text, string icon) => @<span class="os-operation-label">
+        <RadzenIcon Icon="@icon" aria-hidden="true" />@text
+        @if (Required)
+        {
+            <span class="os-operation-required" aria-hidden="true">*</span>
+        }
+    </span>;
+
+    private string StationTimeLabel
+    {
+        get
+        {
+            if (Zone is null || string.IsNullOrWhiteSpace(Station))
+                return "Station time";
+
+            var instant = Zone.TryToUtc(Arrival, out var utc, out _) && utc.HasValue ? utc.Value : DateTimeOffset.UtcNow;
+            return $"{Station} time · {Zone.FormatOffset(instant)}";
+        }
+    }
+
+    private string GroundTime
+    {
+        get
+        {
+            if (Zone is null || !Zone.TryToUtc(Arrival, out var start, out _) || !Zone.TryToUtc(Departure, out var end, out _) ||
+                end - start is not { } duration || duration < TimeSpan.Zero)
+                return "—";
+
+            var days = duration.Days > 0 ? $"{duration.Days}d " : "";
+            var hours = duration.Hours > 0 ? $"{duration.Hours}h " : "";
+            var minutes = duration.Minutes > 0 || duration.TotalMinutes < 1 ? $"{duration.Minutes}m" : "";
+            return $"{days}{hours}{minutes}".TrimEnd();
+        }
+    }
+}

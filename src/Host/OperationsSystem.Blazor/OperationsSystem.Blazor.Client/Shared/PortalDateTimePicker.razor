@@ -1,0 +1,162 @@
+@using System.Globalization
+@inject DialogService Dialogs
+
+<section class="os-date-sheet" aria-label="@Label">
+    <header>
+        <strong>@Label</strong>
+        @if (Zone is not null)
+        {
+            <small>@(Station ?? (UiText.IsArabic ? "المحطة" : "Station")) @(UiText.IsArabic ? "توقيت" : "time") · @OffsetLabel</small>
+        }
+    </header>
+    <div class="cal-frame @(ShowDate && ShowTime ? "combined" : null)">
+        @if (ShowDate)
+        {
+            <div class="calendar" dir="ltr">
+                <div class="month">
+                    <button type="button" aria-label="Previous month" disabled="@(month == DateTime.MinValue)"
+                            @onclick="@(() => month = month.AddMonths(-1))"><RadzenIcon Icon="chevron_left" /></button>
+                    <b aria-live="polite">@month.ToString("MMMM yyyy", CultureInfo.InvariantCulture)</b>
+                    <button type="button" aria-label="Next month" disabled="@(month.Year == 9999 && month.Month == 12)"
+                            @onclick="@(() => month = month.AddMonths(1))"><RadzenIcon Icon="chevron_right" /></button>
+                </div>
+                <div class="cal-days">
+                    @foreach (var name in CultureInfo.InvariantCulture.DateTimeFormat.AbbreviatedDayNames)
+                    {
+                        <small>@name</small>
+                    }
+                    @for (var i = 0; i < (int)month.DayOfWeek; i++)
+                    {
+                        <span></span>
+                    }
+                    @for (var i = 0; i < DateTime.DaysInMonth(month.Year, month.Month); i++)
+                    {
+                        var date = month.AddDays(i);
+                        <button type="button" aria-label="@date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)"
+                                aria-pressed="@(draft.Date == date ? "true" : "false")"
+                                @onclick="@(() => draft = date + draft.TimeOfDay)">@date.Day</button>
+                    }
+                </div>
+            </div>
+        }
+        @if (ShowTime)
+        {
+            <div class="time-controls">
+                <small>@(UiText.IsArabic ? "الوقت (24 ساعة)" : "Time (24h)")</small>
+                <div class="time-stack" dir="ltr">@Spinner(true)<b>:</b>@Spinner(false)</div>
+                <button class="now" type="button" @onclick="SetNow"><RadzenIcon Icon="schedule" />@(UiText.IsArabic ? "الآن" : "Set now")</button>
+            </div>
+        }
+    </div>
+    <footer>
+        <button type="button" class="cancel" @onclick="@(() => Dialogs.Close())">@UiStrings.Common.Cancel</button>
+        <small aria-live="polite">@draft.ToString(ShowDate ? "d MMM yyyy" : "HH:mm", CultureInfo.InvariantCulture)</small>
+        <button type="button" class="done" @onclick="Done"><RadzenIcon Icon="check" />@(UiText.IsArabic ? "تم" : "Done")</button>
+    </footer>
+</section>
+
+@code {
+    public sealed record Selection(DateTime? Value, DateTimeOffset? Instant);
+
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public Selection Initial { get; set; } = new(null, null);
+    [Parameter] public StationTimeZone? Zone { get; set; }
+    [Parameter] public string? Station { get; set; }
+    [Parameter] public bool ShowDate { get; set; }
+    [Parameter] public bool ShowTime { get; set; }
+
+    private DateTime draft;
+    private DateTime month;
+    private DateTimeOffset? suggestion;
+
+    protected override void OnInitialized()
+    {
+        suggestion = Initial.Instant;
+        SetDraft(Initial.Value ?? Local(suggestion ?? CurrentMinute()));
+    }
+
+    private void SetDraft(DateTime value)
+    {
+        draft = ShowTime ? value : value.Date;
+        month = new DateTime(draft.Year, draft.Month, 1);
+    }
+
+    private static DateTimeOffset CurrentMinute()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
+    }
+
+    private DateTime Local(DateTimeOffset instant) => Zone?.ToLocalDateTime(instant) ?? instant.LocalDateTime;
+
+    private string OffsetLabel
+    {
+        get
+        {
+            if (Zone is null || !Zone.TryToUtc(draft, out var utc, out _) || utc is null)
+                return Zone?.Id ?? "";
+            return Zone.FormatOffset(utc.Value);
+        }
+    }
+
+    private void SetNow()
+    {
+        suggestion = CurrentMinute();
+        SetDraft(Local(suggestion.Value));
+    }
+
+    private RenderFragment Spinner(bool hours) => @<div class="spin">
+        <button type="button" aria-label="Increase @(hours ? "hours" : "minutes")"
+                @onclick="@(() => Step(hours, 1))"><RadzenIcon Icon="expand_less" /></button>
+        <input type="text" inputmode="numeric" autocomplete="off" maxlength="2" aria-label="@(hours ? "Hours" : "Minutes")"
+               onfocus="this.select()" @bind:get="@(Pending(hours))" @bind:set="@EditPart(hours)"
+               @bind:event="oninput" @onblur="FinishTyping" @onkeydown="@(e => OnKey(e, hours))" />
+        <button type="button" aria-label="Decrease @(hours ? "hours" : "minutes")"
+                @onclick="@(() => Step(hours, -1))"><RadzenIcon Icon="expand_more" /></button>
+    </div>;
+
+    private int Part(bool hours) => hours ? draft.Hour : draft.Minute;
+
+    private void Step(bool hours, int amount)
+    {
+        FinishTyping();
+        var limit = hours ? 24 : 60;
+        SetPart(hours, (Part(hours) + amount + limit) % limit);
+    }
+
+    private string? typedHour;
+    private string? typedMinute;
+
+    private string Pending(bool hours) =>
+        (hours ? typedHour : typedMinute) ?? Part(hours).ToString("00", CultureInfo.InvariantCulture);
+
+    private Action<string?> EditPart(bool hours) => value =>
+    {
+        var text = value ?? string.Empty;
+        if (!text.All(char.IsAsciiDigit))
+            return;
+        if (hours)
+            typedHour = text;
+        else
+            typedMinute = text;
+        int.TryParse(text, out var n);
+        SetPart(hours, Math.Min(n, hours ? 23 : 59));
+    };
+
+    private void FinishTyping() => typedHour = typedMinute = null;
+
+    private void SetPart(bool hours, int n)
+    {
+        if (n != Part(hours))
+            draft = draft.Date.AddHours(hours ? n : draft.Hour).AddMinutes(hours ? draft.Minute : n);
+    }
+
+    private void OnKey(KeyboardEventArgs e, bool hours)
+    {
+        if (e.Key == "ArrowUp") Step(hours, 1);
+        if (e.Key == "ArrowDown") Step(hours, -1);
+        if (e.Key == "Enter") Done();
+    }
+
+    private void Done() => Dialogs.Close(new Selection(draft, suggestion));
+}

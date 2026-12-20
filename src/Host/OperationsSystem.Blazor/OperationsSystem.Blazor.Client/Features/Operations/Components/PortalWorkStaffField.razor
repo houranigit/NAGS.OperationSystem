@@ -1,13 +1,27 @@
-<PortalOperationFormField Label="@Label" Required="@Required" Icon="@Icon" Validation="@Validation" Field="@Field">
+<PortalOperationFormField Label="@Label" Required="@Required" Icon="@(Value.HasValue ? null : Icon)" Validation="@Validation" Field="@Field">
     <RadzenDropDown TValue="Guid?" Data="@PortalWorkLookups.WithSaved(Options, SavedId, SavedName)"
                     TextProperty="@nameof(PortalCatalogChoice.Label)" ValueProperty="@nameof(PortalCatalogChoice.Id)"
                     Value="@Value" ValueChanged="@ValueChanged" AllowFiltering="true" AllowClear="@AllowClear"
-                    FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@Disabled"
+                    FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Disabled="@Disabled" Placeholder="Select employee"
                     aria-label="@Label" aria-required="@(Required ? "true" : null)" aria-invalid="@Validation.InvalidAttribute(Field)"
-                    aria-describedby="@Validation.DescriptionId(Field)" />
+                    aria-describedby="@Validation.DescriptionId(Field)">
+        <ValueTemplate Context="item">
+            @if (item is PortalCatalogChoice selected)
+            {
+                var name = selected.FullName ?? selected.Label;
+                <span class="portal-work-staff">
+                    <span class="portal-work-avatar" aria-hidden="true">@Initials(name)</span>
+                    <span title="@selected.Label">@name</span>
+                </span>
+            }
+        </ValueTemplate>
+    </RadzenDropDown>
 </PortalOperationFormField>
 
 @code {
+    internal static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(part => char.ToUpperInvariant(part[0])));
+
     [Parameter, EditorRequired] public string Label { get; set; } = default!;
     [Parameter, EditorRequired] public string Field { get; set; } = default!;
     [Parameter, EditorRequired] public DialogValidation Validation { get; set; } = default!;

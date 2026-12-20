@@ -1,0 +1,95 @@
+.os-datetime {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+    container-type: inline-size;
+    width: 100%;
+}
+
+.date-keys {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    position: relative;
+}
+
+.date-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(76px, .62fr);
+}
+
+.date-keys:has(.date-clear) { padding-inline-end: 23px; }
+
+.time-key {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: var(--p-input);
+    padding: 0 4px;
+    background: var(--p-surface);
+    border-radius: 9px;
+    border: 1px solid var(--p-edge);
+    box-shadow: 0 1px 1px var(--p-halo);
+    color: var(--p-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 565;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: border-color .18s, box-shadow .18s;
+}
+
+.time-key ::deep .rzi { font-size: 16px; color: var(--p-icon); }
+.time-key .hint { color: var(--p-muted); font-weight: 470; }
+
+.time-key[aria-disabled="true"] {
+    opacity: .65;
+    cursor: default;
+}
+
+.time-key:not([aria-disabled="true"]):hover,
+.time-key:focus-visible {
+    border-color: var(--p-red);
+    box-shadow: 0 0 0 2px var(--p-pale);
+}
+
+.time-key[aria-invalid="true"] { border-color: var(--p-bad); }
+
+.date-clear {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    width: 21px;
+    color: var(--p-icon);
+}
+
+.date-clear ::deep .rzi { font-size: 17px; }
+.date-clear:hover { color: var(--p-red); }
+
+@container (max-width: 228px) {
+    .date-pair {
+        grid-template-columns: minmax(0, 1.45fr) minmax(53px, 1fr);
+        gap: 4px;
+    }
+    .date-pair .time-key { font-size: 12px; padding: 0; }
+    .date-pair .time-key ::deep .rzi { display: none; }
+}
+
+@container (max-width: 169px) {
+    .date-pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 600px) {
+    .time-key { font-size: 14px; }
+    .date-keys:has(.date-clear) { padding-inline-end: 32px; }
+    .date-clear { width: 32px; }
+}

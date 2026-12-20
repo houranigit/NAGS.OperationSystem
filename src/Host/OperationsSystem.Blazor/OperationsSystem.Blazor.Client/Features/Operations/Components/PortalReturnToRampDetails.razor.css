@@ -1,10 +1,11 @@
 .portal-rtr-detail-page {
     display: grid;
-    gap: var(--os-space-5);
+    gap: 16px;
     min-inline-size: 0;
 }
 
 .portal-rtr-detail-header,
+.portal-editor-actions,
 .portal-rtr-detail-title {
     display: flex;
     align-items: center;
@@ -18,18 +19,18 @@
 
 .portal-rtr-detail-title h2 {
     margin: 0;
-    color: var(--os-color-text);
-    font-size: var(--os-text-lg);
-    font-weight: 800;
+    color: var(--p-ink);
+    font-size: 16px;
+    font-weight: 655;
 }
 
 .portal-rtr-summary {
     container: portal-rtr-summary / inline-size;
     min-inline-size: 0;
     overflow: hidden;
-    border: 1px solid var(--os-color-border);
-    border-radius: var(--os-radius-md);
-    background: var(--os-color-surface);
+    border: 1px solid var(--p-line);
+    border-radius: 12px;
+    background: var(--p-surface);
     overflow-wrap: anywhere;
 }
 
@@ -47,7 +48,7 @@
 }
 
 .portal-rtr-event + .portal-rtr-event {
-    border-inline-start: 1px solid var(--os-color-border);
+    border-inline-start: 1px solid var(--p-line);
 }
 
 .portal-rtr-event-header {
@@ -66,8 +67,8 @@
     display: flex;
     align-items: center;
     gap: var(--os-space-2);
-    color: var(--os-color-text);
-    font-size: var(--os-text-sm);
+    color: var(--p-ink);
+    font-size: 12.5px;
     font-weight: 650;
 }
 
@@ -82,8 +83,8 @@
 
 .portal-rtr-event h4 ::deep .rzi,
 .portal-rtr-signature dt ::deep .rzi {
-    color: var(--os-color-primary);
-    font-size: var(--os-text-lg);
+    color: var(--p-red);
+    font-size: 16px;
 }
 
 .portal-rtr-event-time {
@@ -92,8 +93,8 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--os-space-1) var(--os-space-2);
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
+    font-size: 12.5px;
     text-align: end;
 }
 
@@ -102,7 +103,7 @@
 }
 
 .portal-rtr-event-time strong {
-    color: var(--os-color-text);
+    color: var(--p-ink);
     font-size: var(--os-text-xl);
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
@@ -111,12 +112,12 @@
 .portal-rtr-event-meta {
     display: grid;
     gap: var(--os-space-1);
-    font-size: var(--os-text-sm);
+    font-size: 12.5px;
     line-height: 1.35;
 }
 
 .portal-rtr-event-meta dt {
-    color: var(--os-color-text-muted);
+    color: var(--p-muted);
     font-size: var(--os-text-xs);
 }
 
@@ -125,8 +126,8 @@
 }
 
 .portal-rtr-event-pending {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
+    font-size: 12.5px;
     text-align: end;
 }
 
@@ -141,8 +142,8 @@
     justify-content: space-between;
     gap: var(--os-space-2);
     padding: var(--os-space-2) var(--os-space-4);
-    border-block-start: 1px solid var(--os-color-border);
-    background: var(--os-color-surface-muted);
+    border-block-start: 1px solid var(--p-line);
+    background: var(--p-tint);
 }
 
 @container portal-rtr-summary (width < 30rem) {
@@ -152,7 +153,7 @@
 
     .portal-rtr-event + .portal-rtr-event {
         border-inline-start: 0;
-        border-block-start: 1px solid var(--os-color-border);
+        border-block-start: 1px solid var(--p-line);
     }
 }
 
@@ -163,8 +164,8 @@
 }
 
 .portal-rtr-detail-page ::deep .portal-work-empty-state h4 {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
+    font-size: 12.5px;
     font-weight: 400;
 }
 

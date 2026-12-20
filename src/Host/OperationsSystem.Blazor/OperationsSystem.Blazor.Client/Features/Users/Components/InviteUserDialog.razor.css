@@ -1,38 +1,28 @@
-/* ==========================================================================
-   Invite user dialog — polished form. Token-driven, RTL-safe.
-   Mirrors the Staff Member form design language.
-   ========================================================================== */
-
-.iud-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--os-space-4);
+.invite-help {
+    font-size: 13px;
+    color: var(--p-muted);
 }
 
-.iud-intro {
-    margin: 0;
-    font-size: var(--os-text-sm);
-}
-
-.iud-section {
+summary {
     display: flex;
     align-items: center;
-    gap: var(--os-space-2);
-    margin-block: var(--os-space-1) 0;
+    gap: 6px;
+    cursor: pointer;
+    list-style: none;
 }
 
-.iud-section h4 {
-    margin: 0;
-    font-size: var(--os-text-lg);
-    font-weight: 600;
+summary::-webkit-details-marker {
+    display: none;
 }
 
-.iud-section .rz-icon {
-    color: var(--os-color-primary);
-    font-size: 1.2rem;
+summary ::deep .rzi {
+    font-size: 16px;
+    flex-shrink: 0;
 }
 
-.iud-form ::deep .rz-form-field-start .rz-icon {
-    color: var(--os-color-text-muted);
-    font-size: 1.1rem;
+.invite-help p {
+    margin: 8px 0 0;
+    padding: 10px;
+    background: var(--p-tint);
+    border-radius: 10px;
 }

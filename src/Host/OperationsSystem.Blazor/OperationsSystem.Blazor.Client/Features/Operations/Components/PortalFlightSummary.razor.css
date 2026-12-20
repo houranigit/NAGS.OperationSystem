@@ -1,74 +1,134 @@
-.portal-flight-summary {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: var(--os-space-4);
-    padding: var(--os-space-4);
-    border: 1px solid var(--os-color-border);
-    border-radius: 8px;
-    background: var(--os-color-surface);
-}
-
-.portal-flight-summary-icon {
-    display: grid;
-    place-items: center;
-    width: 4.5rem;
-    height: 4.5rem;
-    border-radius: var(--os-radius-md);
-    background: var(--os-color-primary-soft);
-    color: var(--os-color-primary-strong);
-}
-
-.portal-flight-summary-icon ::deep .rzi {
-    font-size: 1.8rem;
-}
-
-.portal-flight-summary-heading,
-.portal-flight-summary-meta {
+.portal-flight-summary,
+.summary-pair {
     display: flex;
-    flex-wrap: wrap;
+    min-width: 0;
     align-items: center;
-    gap: var(--os-space-2);
+    gap: 10px;
 }
 
-.portal-flight-summary-heading h2 {
-    margin: 0;
-    font-size: var(--os-text-2xl);
-    font-weight: 600;
-    overflow-wrap: anywhere;
+.portal-flight-summary {
+    flex-shrink: 0;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--p-tint);
+    border-bottom: 1px solid var(--p-line);
+    padding: 12px var(--p-x);
+    line-height: 1.4;
 }
 
-.portal-flight-summary-meta {
-    margin-block-start: var(--os-space-2);
-    gap: var(--os-space-3);
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+.portal-flight-summary ::deep .flight-customer.summary .customer-logo {
+    display: inline-grid;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
 }
 
-.portal-flight-summary-meta span,
-.portal-flight-operation {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--os-space-1);
+.portal-flight-summary ::deep .customer-caption strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.portal-flight-summary-meta ::deep .rzi,
-.portal-flight-operation ::deep .rzi {
-    font-size: 1.05rem;
+.summary-aircraft,
+.summary-station {
+    min-width: 0;
 }
 
-.portal-flight-operation {
-    padding: 0.2rem 0.65rem;
-    border-radius: var(--os-radius-pill);
-    background: var(--os-color-info-bg);
-    color: var(--os-color-info);
-    font-size: var(--os-text-xs);
-    font-weight: 700;
+.portal-flight-summary :is(b,small) {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-@media (max-width: 480px) {
-    .portal-flight-summary-icon {
-        width: 3rem;
-        height: 3rem;
+.portal-flight-summary b {
+    font-size: 14px;
+    color: var(--p-ink);
+    font-weight: 620;
+}
+
+.portal-flight-summary small {
+    font-size: 12px;
+    color: var(--p-muted);
+    font-weight: 450;
+}
+
+.summary-aircraft,
+.summary-time {
+    padding-inline-start: 10px;
+    border-inline-start: 1px solid var(--p-edge);
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-pair:last-child {
+    flex-shrink: 0;
+    max-width: 56%;
+}
+
+.summary-aircraft {
+    max-width: 140px;
+}
+
+@media (max-width: 710px) {
+    .summary-station {
+        display: none;
+    }
+
+    .summary-time {
+        padding-inline-start: 0;
+        border: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .portal-flight-summary {
+        padding: 9px 16px;
+        gap: 8px;
+    }
+
+    .summary-pair {
+        gap: 7px;
+    }
+
+    .summary-aircraft {
+        display: none;
+    }
+
+    .portal-flight-summary ::deep .customer-caption strong,
+    .portal-flight-summary b {
+        font-size: 13px;
+    }
+
+    .portal-flight-summary ::deep .customer-caption > span,
+    .portal-flight-summary small {
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 370px) {
+    .portal-flight-summary ::deep .flight-customer.summary .customer-logo {
+        width: 25px;
+        height: 25px;
+    }
+
+    .portal-flight-summary {
+        padding-inline: 12px;
+    }
+
+    .portal-flight-summary ::deep .customer-caption strong,
+    .portal-flight-summary b {
+        font-size: 12px;
+    }
+
+    .portal-flight-summary ::deep .customer-caption > span,
+    .portal-flight-summary small {
+        font-size: 10px;
+    }
+}
+
+@media (max-height: 470px) {
+    .portal-flight-summary {
+        display: none;
     }
 }

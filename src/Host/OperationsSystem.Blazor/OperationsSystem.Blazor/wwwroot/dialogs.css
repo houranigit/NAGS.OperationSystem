@@ -1,0 +1,579 @@
+/* Compact dialog palette. Keep the page underneath on its existing theme. */
+.rz-dialog {
+    --p-surface: #fff;
+    --p-ink: #162031;
+    --p-muted: #5d697e;
+    --p-tint: #f3f5f8;
+    --p-line: #e5e8ed;
+    --p-edge: #d6dbe4;
+    --p-icon: #737f90;
+    --p-hint: #8791a1;
+    --p-red: #8d1823;
+    --p-fill: #891523;
+    --p-on: #fff;
+    --p-pale: #fbeef0;
+    --p-good: #13755b;
+    --p-mint: #e8f6f0;
+    --p-amber: #965513;
+    --p-sand: #fff6e5;
+    --p-bad: #c32636;
+    --p-blue: #225dae;
+    --p-sky: #eaf2fe;
+    --p-shadow: #10192e26;
+    --p-halo: #17213308;
+    --p-input: 36px;
+    --p-round: 20px;
+    --p-y: 12px;
+    --p-x: 26px;
+    --os-color-primary: var(--p-fill);
+    --os-color-primary-strong: var(--p-red);
+    --os-color-primary-soft: var(--p-pale);
+    --os-color-text: var(--p-ink);
+    --os-color-text-muted: var(--p-muted);
+    --os-color-surface-muted: var(--p-tint);
+    --os-color-border: var(--p-line);
+    --os-color-danger: var(--p-bad);
+    --os-radius-md: 14px;
+    --os-radius-sm: 10px;
+    --rz-primary: var(--p-fill);
+    --rz-text-color: var(--p-ink);
+    --rz-input-size-md: var(--p-input);
+    --rz-input-font-size-md: 14px;
+    --rz-input-height: var(--p-input);
+    --rz-input-border: 1px solid var(--p-edge);
+    --rz-input-border-radius: 10px;
+    --rz-input-hover-border: 1px solid var(--p-icon);
+    --rz-input-focus-border: 1px solid var(--p-red);
+    --rz-input-focus-shadow: 0 0 0 3px var(--p-pale);
+    --rz-input-shadow: 0 1px 2px var(--p-halo);
+    --rz-input-hover-background-color: var(--p-surface);
+    --rz-input-focus-background-color: var(--p-surface);
+    --rz-input-font-size: var(--rz-input-font-size-md);
+    --rz-input-placeholder-color: var(--p-hint);
+    --rz-dialog-content-padding: 22px var(--p-x) 24px;
+    --rz-dialog-border-radius: var(--p-round);
+    --rz-dialog-title-color: var(--p-ink);
+    --rz-button-border-radius: 10px;
+    --rz-button-md-padding: 10px 16px;
+    --rz-button-md-font-size: 13.5px;
+    --rz-button-md-min-height: 40px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-width: calc(100vw - 52px);
+    max-height: calc(100dvh - 50px);
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--p-round);
+    background: var(--p-surface);
+    color: var(--p-ink);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    letter-spacing: -.012em;
+    box-shadow: 0 28px 80px #11192d2e, 0 8px 24px var(--p-shadow);
+}
+
+.rz-dialog-mask {
+    opacity: 1;
+    background: #15213062;
+    backdrop-filter: blur(2.8px);
+    -webkit-backdrop-filter: blur(2.8px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .rz-dialog { animation: os-dialog-enter .21s ease-out; }
+}
+
+@keyframes os-dialog-enter {
+    from { opacity: 0; transform: translateY(8px) scale(.985); }
+}
+
+.rz-dialog > .rz-dialog-titlebar {
+    display: flex;
+    align-items: center;
+    flex: none;
+    min-height: 78px;
+    gap: 12px;
+    padding: 19px var(--p-x) 18px;
+    border-bottom: 1px solid var(--p-line);
+    background: var(--p-surface);
+}
+
+.rz-dialog .rz-dialog-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    margin: 0;
+    color: var(--p-ink);
+    font: inherit;
+    font-size: 20px;
+    font-weight: 680;
+    line-height: 1.22;
+    letter-spacing: -.04em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.rz-dialog .rz-dialog-title::before {
+    content: "";
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    background: var(--p-pale) var(--dialog-glyph) center / 22px no-repeat;
+}
+
+.rz-dialog {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.3'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.opf-form) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 21h20M2 11l2-1 4 3 4-1-5-8 2-1 8 7 3-1q3-.8 2 2L6 17z'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-adhoc-form, .os-dialog-aircraft) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 3q1 1-1 4l-4 4 2 8-2 2-4-7-4 4v3l-1 1-2-3-3-2 1-1h3l4-4-7-4 2-2 8 2 4-4q3-3 4-1z'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-invite) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2q0-5 7-5t7 5v2M16 10h6m-3-3v6'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-country, .os-dialog-station) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-edit-user, .os-dialog-contact, .os-dialog-staff) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2q0-5 8-5t8 5v2z'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-manpower) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2q0-5 7-5t7 5v2M17 4q6 3.5 0 7m1 4q4 0 4 5v1'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-customer) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2zM9 7V4h6v3M3 12q9 4 18 0M12 12v3'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-tool) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 5l-4 4-3-3 4-4a6 6 0 0 0-8 7l-7 8a2.8 2.8 0 0 0 4 4l8-7a6 6 0 0 0 6-9z'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-role, .os-dialog-grant, .os-dialog-access, .os-dialog-license) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2 4 5v7q0 6 8 10 8-4 8-10V5zM8 12l3 3 5-6'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.ofl-delete, .os-dialog-delete-user) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18m-15 0 1 15h10l1-15m-9 0V3h6v3m-5 4v7m4-7v7'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.os-dialog-ata, .os-dialog-catalog) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5'/%3E%3C/svg%3E");
+}
+
+.rz-dialog:has(.schedule-import, .schedule-preview, .os-dialog-audit) {
+    --dialog-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d1823' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h10l5 5v13H5zM14 3v6h6M9 13h7m-7 4h5'/%3E%3C/svg%3E");
+}
+
+.rz-dialog .rz-dialog-titlebar-close,
+.rz-dialog .os-dialog-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 50%;
+    padding: 0;
+    margin: 0;
+    margin-inline-start: auto;
+    background: var(--p-tint);
+    color: var(--p-muted);
+    cursor: pointer;
+}
+
+.rz-dialog .rz-dialog-titlebar-close .rzi,
+.rz-dialog .os-dialog-close .rzi {
+    color: inherit;
+    font-size: 18px;
+}
+
+.rz-dialog .rz-dialog-titlebar-close:hover,
+.rz-dialog .os-dialog-close:hover {
+    background: var(--p-line);
+    color: var(--p-ink);
+}
+
+.rz-dialog .os-dialog-close {
+    position: absolute;
+    inset-block-start: 23px;
+    inset-inline-end: var(--p-x);
+}
+
+.rz-dialog .os-dialog-close:disabled {
+    cursor: default;
+    opacity: .5;
+}
+
+.rz-dialog:has(.opf-form, .os-adhoc-form, .os-dialog-station, .os-dialog-staff, .os-dialog-role, .os-dialog-tool, .os-dialog-customer) {
+    width: 744px !important;
+}
+
+.rz-dialog:has(.os-dialog-invite) {
+    width: 480px !important;
+}
+
+.rz-dialog:has(.os-flight-toggle) .rz-dialog-title {
+    max-width: calc(100% - 274px);
+}
+
+.rz-dialog-content:is(.portal-work-dialog-content, .portal-cancellation-dialog-content),
+.rz-dialog-content:has(.os-dialog-form, .opf-form, .os-adhoc-form, .os-date-sheet),
+.rz-dialog-content > form:has(.os-dialog-form, .opf-form),
+.os-dialog-form,
+.os-dialog-form > form {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    color: var(--p-ink);
+}
+
+.os-dialog-body,
+.os-dialog-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--p-y);
+    min-width: 0;
+}
+
+.os-dialog-body {
+    flex: 1 1 auto;
+    padding: 22px var(--p-x) 24px;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scroll-padding: 16px;
+}
+
+.os-dialog-body > * { flex-shrink: 0; }
+
+.rz-dialog .os-dialog-section-title {
+    margin: 0;
+    color: var(--p-ink);
+    font-size: 16px;
+    line-height: 1.3;
+    font-weight: 650;
+    letter-spacing: -.024em;
+}
+
+.os-dialog-actions,
+.os-dialog-actions-end {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.os-dialog-actions {
+    margin-top: auto;
+    justify-content: space-between;
+    border-top: 1px solid var(--p-line);
+    background: var(--p-surface);
+    padding: 15px var(--p-x);
+}
+
+.os-dialog-actions-end { margin-inline-start: auto; }
+
+.os-dialog-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--p-y) 18px;
+}
+
+.os-dialog-field,
+.rz-dialog .os-operation-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    margin: 0;
+}
+
+.os-dialog-label,
+.rz-dialog .os-operation-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--p-ink);
+    font-size: 13px;
+    line-height: 1.36;
+    font-weight: 600;
+    min-height: 18px;
+}
+
+.os-dialog-required, .rz-dialog .os-operation-required { color: var(--p-red); }
+.os-dialog-input { display: block; position: relative; min-width: 0; }
+
+.os-dialog-input > .rzi,
+.rz-dialog .os-operation-input-wrap > .os-operation-field-icon {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 12px;
+    z-index: 2;
+    transform: translateY(-50%);
+    color: var(--p-icon);
+    font-size: 17px;
+    pointer-events: none;
+}
+
+.rz-dialog :is(.os-dialog-input, .os-dialog-field) :is(.rz-textbox, .rz-textarea, .rz-dropdown, .rz-multiselect, .rz-numeric, .rz-password) {
+    width: 100%;
+    min-width: 0;
+}
+
+.rz-dialog :is(.rz-textbox, .rz-textarea, .rz-dropdown, .rz-multiselect, .rz-numeric, .rz-password) {
+    border-radius: 10px;
+    font-size: var(--rz-input-font-size);
+    letter-spacing: inherit;
+    font-weight: 470;
+}
+
+.rz-dialog :is(.rz-dropdown-label, .rz-dropdown-chips, .rz-numeric-input) {
+    font-size: var(--rz-input-font-size);
+    font-weight: 470;
+}
+
+.rz-dialog :is(.rz-textbox, .rz-dropdown-label, .rz-textarea, .rz-numeric-input) {
+    padding-inline-start: 12px;
+}
+
+.rz-dialog .rz-textarea { min-height: 70px; padding-block: 10px; }
+.rz-dialog :is(input, textarea)::placeholder { color: var(--p-hint); opacity: 1; font-weight: 400; }
+.rz-dialog .rz-dropdown .rz-placeholder { color: var(--p-hint); font-weight: 400; }
+.rz-dialog .rz-dropdown-trigger .rzi { color: var(--p-icon); font-size: 18px; }
+
+/* Radzen copies the small trigger width onto the body-mounted employee and resource panels. */
+.rz-multiselect-panel[id^="popup-portal-work-picker-"] {
+    width: min(340px, calc(100vw - 32px)) !important;
+    min-width: 0 !important;
+    border: 1px solid #d6dbe4;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 8px 24px #10192e26;
+    overflow: hidden;
+}
+
+.rz-multiselect-panel[id^="popup-portal-work-picker-"] .rz-multiselect-item {
+    min-height: 40px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.rz-dialog .os-dialog-input:has(> .rzi) :is(input.rz-textbox, .rz-dropdown-label, .rz-dropdown-chips, .rz-numeric-input, input.rz-password),
+.rz-dialog input.os-operation-control-icon,
+.rz-dialog .os-operation-control-icon :is(input, .rz-dropdown-label, .rz-dropdown-chips) {
+    padding-inline-start: 38px;
+}
+
+/* A custom selected-customer template already has a 26px logo. */
+.rz-dialog .rz-dropdown-label:has(.flight-customer) {
+    display: flex;
+    align-items: center;
+    padding-block: 0;
+    padding-inline-start: 10px;
+    line-height: 1.3;
+}
+
+.rz-dialog :is(.os-dialog-form, .opf-form) > .os-dialog-message {
+    flex: none;
+    max-height: min(160px, 28dvh);
+    overflow-y: auto;
+    margin: 0 var(--p-x) var(--p-y);
+}
+
+.rz-dialog .os-dialog-message {
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    padding: 11px 12px;
+    border-width: 1px;
+    border-radius: 10px;
+}
+
+.rz-dialog .os-dialog-message .os-dialog-message-icon { margin: 0; font-size: 18px; }
+.rz-dialog .os-dialog-message-content strong { font-size: 14px; font-weight: 620; }
+.rz-dialog .os-dialog-message .os-dialog-message-close { color: var(--p-muted); margin-block: 0; }
+
+.rz-dialog .valid.modified:not([type=checkbox], [aria-invalid="true"], :focus-visible) {
+    outline: none;
+}
+
+.rz-dialog .portal-field-error {
+    margin-block-start: 0;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--p-pale);
+    color: var(--p-bad);
+    font-size: 12px;
+    font-weight: 535;
+}
+
+.rz-dialog .portal-field-error::before {
+    border: 0;
+    inset-inline-start: 13px;
+    inset-block-start: -3px;
+    width: 7px;
+    height: 7px;
+}
+
+.rz-dialog .rz-button {
+    text-transform: none;
+    font-family: inherit;
+    font-weight: 595;
+    letter-spacing: -.012em;
+    line-height: 1.3;
+}
+
+.rz-dialog .rz-button-md:not(.rz-button-icon-only) {
+    padding: 10px 16px;
+    min-height: 40px;
+    border-radius: 10px;
+    font-size: 13.5px;
+}
+
+.rz-dialog .rz-button-md .rzi { font-size: 18px; }
+.rz-dialog .rz-button-sm { border-radius: 8px; font-size: 12.5px; }
+.rz-dialog .rz-button.rz-primary:not(.rz-variant-text, .rz-variant-outlined) {
+    color: var(--p-on);
+    background: var(--p-fill);
+    box-shadow: 0 1px 2px var(--p-shadow);
+}
+
+.rz-dialog .rz-button.rz-primary:not(.rz-variant-text, .rz-variant-outlined):enabled:hover {
+    background: #73101d;
+}
+
+.rz-dialog .rz-dialog-confirm-buttons .rz-button.rz-base,
+.rz-dialog .rz-button.rz-light:not(.rz-variant-text) {
+    background: var(--p-surface);
+    color: var(--p-ink);
+    border: 1px solid var(--p-edge);
+    box-shadow: 0 1px 1px var(--p-halo);
+}
+
+.rz-dialog .rz-selectbar .rz-button.rz-state-active {
+    color: var(--p-red);
+    background: var(--p-pale);
+    box-shadow: inset 0 0 0 1px var(--p-red);
+}
+
+.rz-dialog .rz-button.rz-light:enabled:hover { background: var(--p-tint); }
+.rz-dialog .rz-button:disabled { opacity: .54; }
+
+.rz-dialog .os-dialog-next .rz-button-box { flex-direction: row-reverse; }
+.rz-dialog:has(.os-dialog-close) .rz-dialog-titlebar { padding-inline-end: calc(var(--p-x) + 44px); }
+.rz-dialog:has(.os-adhoc-form .os-flight-toggle) .rz-dialog-title { max-width: calc(100% - 230px); }
+
+.rz-dialog button:focus-visible,
+.rz-dialog .rz-dialog-titlebar-close:focus-visible {
+    outline: 2px solid var(--p-red);
+    outline-offset: 2px;
+}
+
+.rz-dialog:is(.rz-dialog-confirm, .rz-dialog-alert) {
+    width: 420px;
+    max-width: calc(100vw - 32px);
+    margin: 0;
+}
+
+.rz-dialog :is(.rz-dialog-confirm-message, .rz-dialog-alert-message) {
+    color: var(--p-muted);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.rz-dialog .rz-dialog-confirm-buttons {
+    gap: 10px;
+    border-top: 1px solid var(--p-line);
+    padding-top: 15px;
+}
+
+@media (min-width: 601px) and (max-width: 768px) {
+    .rz-dialog:not(.rz-dialog-confirm):not(.rz-dialog-alert) {
+        position: relative;
+        inset-block-start: auto !important;
+        border-radius: var(--p-round);
+    }
+}
+
+.rz-dialog.rz-open.os-time-dialog {
+    max-width: min(480px, 100vw - 20px);
+    border-radius: 18px;
+}
+
+@media (max-width: 600px) {
+    .rz-dialog {
+        --p-x: 17px;
+        --p-y: 16px;
+        --p-input: 44px;
+        --rz-input-font-size: 16px;
+        --rz-input-font-size-md: 16px;
+        max-width: calc(100vw - 20px);
+        max-height: calc(100dvh - 20px);
+    }
+
+    .rz-dialog:has(.os-dialog-form, .opf-form, .os-adhoc-form, .portal-work-dialog-content, .portal-cancellation-dialog-content) {
+        width: 100% !important;
+        height: 100% !important;
+        max-width: 100vw;
+        max-height: 100%;
+        border-radius: 0;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    }
+
+    .rz-dialog > .rz-dialog-content:has(.os-dialog-form, .opf-form),
+    .rz-dialog-content.portal-cancellation-dialog-content {
+        flex: 1 1 auto;
+    }
+
+    .rz-dialog.rz-open.os-time-dialog {
+        inset-block-start: auto !important;
+        inset-block-end: 0;
+        width: 100% !important;
+        max-width: 100vw;
+        border-radius: 20px 20px 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .rz-dialog > .rz-dialog-titlebar {
+        min-height: 62px;
+        padding-block: 14px 13px;
+    }
+
+    .rz-dialog .rz-dialog-title {
+        gap: 9px;
+        font-size: 17px;
+    }
+
+    .rz-dialog .rz-dialog-title::before { width: 34px; height: 34px; border-radius: 11px; }
+    .rz-dialog .os-dialog-close { inset-block-start: calc(15px + env(safe-area-inset-top)); }
+    .rz-dialog:has(.os-flight-toggle) .rz-dialog-title { max-width: none; }
+    .rz-dialog-content > form:has(.os-dialog-form, .opf-form),
+    .os-dialog-form, .os-dialog-form > form, .os-adhoc-form { flex: 1 1 auto; }
+    .os-dialog-body { padding-block: 17px 20px; }
+    .os-dialog-pair { grid-template-columns: minmax(0, 1fr); }
+    .os-dialog-actions { padding-block: 12px calc(12px + env(safe-area-inset-bottom)); gap: 7px; }
+    .os-dialog-actions-end { gap: 6px; }
+    .rz-dialog .os-dialog-actions .rz-button-md { min-height: 42px; font-size: 13px; padding-inline: 10px; }
+    .rz-dialog:has(.os-adhoc-form .os-flight-toggle) .rz-dialog-title { max-width: none; }
+}

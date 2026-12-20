@@ -12,12 +12,18 @@
         }
         else
         {
-            @WizardStepper()
+            @if (step == 0)
+            {
+                <FlightTypeToggle @bind-IsFlight="model.IsFlight" @bind-IsFlight:after="OnFlightTypeChanged"
+                                  Disabled="@(ScheduleReadOnly || FlightId is not null)" />
+            }
+            <PortalDialogSteps Labels="@StepLabels" Step="@step" AllowForward="@ScheduleReadOnly" OnStep="@MoveToStep"
+                               AriaLabel="Schedule flight steps" />
 
-            <div class="opf-wizard-body">
+            <div class="opf-wizard-body" @key="step">
                 @(step switch
                 {
-                    0 => IsBulkCreate ? BulkFlightDetailsStep() : FlightDetailsStep(),
+                    0 => FlightDetailsStep(),
                     1 => IsBulkCreate ? CalendarStep() : ServicesStep(),
                     2 => IsBulkCreate ? ServicesStep() : StaffStep(),
                     _ => StaffStep()
@@ -40,19 +46,13 @@
                 </DismissibleDialogMessage>
             }
 
-            <div class="opf-actions">
-                @if (step == 0)
-                {
-                    <RadzenButton Text="@CloseButtonText" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-                }
-                else
-                {
-                    <RadzenButton Text="Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light" ButtonType="ButtonType.Button" Click="@Previous" />
-                }
-                <div class="opf-actions-end">
+            <div class="os-dialog-actions">
+                <RadzenButton Text="@CloseButtonText" ButtonStyle="ButtonStyle.Light" ButtonType="ButtonType.Button" Click="@(() => DialogService.Close(false))" />
+                <div class="os-dialog-actions-end">
                     @if (step > 0)
                     {
-                        <RadzenButton Text="@CloseButtonText" ButtonStyle="ButtonStyle.Light" ButtonType="ButtonType.Button" Click="@(() => DialogService.Close(false))" />
+                        <RadzenButton Text="Previous" Icon="arrow_back" class="opf-previous" ButtonStyle="ButtonStyle.Light"
+                                      ButtonType="ButtonType.Button" Click="@Previous" />
                     }
                     @if (arrivalWarningConfirmation is not null)
                     {
@@ -61,7 +61,7 @@
                     }
                     else if (step < LastStep)
                     {
-                        <RadzenButton Text="Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Button" Click="@NextAsync" />
+                        <RadzenButton Text="Next" Icon="arrow_forward" class="os-dialog-next" ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Button" Click="@NextAsync" />
                     }
                     else if (CanSubmit)
                     {
@@ -80,6 +80,7 @@
     [Parameter] public bool ViewOnly { get; set; }
 
     private FlightFormModel model = new();
+    private readonly FlightCustomerLabel.LogoSource customerLogo = new();
     private IReadOnlyList<CustomerOption> customers = [];
     private IReadOnlyList<StationOption> stations = [];
     private IReadOnlyList<OperationTypeOption> operationTypes = [];
@@ -124,7 +125,8 @@
     private bool IsAdHocSelected => model.OperationTypeId == AdHocOperationTypeId;
     private bool CanAssignStaff => !ViewOnly && Auth.HasPermission(OperationsPermissions.FlightsAssign) && !(model.IsFlight && IsAdHocSelected);
     private bool CanEditRoster => !ApprovalLocked && CanAssignStaff && !(model.IsFlight && IsPerLandingSelected);
-    private bool ShowStaffStep => CanAssignStaff || (ViewOnly || ApprovalLocked) && original?.AssignedEmployees.Count > 0;
+    private bool ShowStaffStep => CanAssignStaff && !(model.IsFlight && IsPerLandingSelected) ||
+        (ViewOnly || ApprovalLocked) && original?.AssignedEmployees.Count > 0;
     private bool CanSubmit => !ViewOnly && (FlightId is null || original is not null && (!ScheduleReadOnly || CanEditRoster));
     private bool HasRosterChanges => original is not null &&
         !model.AssignedStaffMemberIds.SetEquals(original.AssignedEmployees.Select(member => member.StaffMemberId));
@@ -140,33 +142,10 @@
         }
         : "Save changes";
 
-    private RenderFragment WizardStepper() => @<div class="@($"opf-stepper opf-stepper-{LastStep + 1}")" aria-label="Schedule flight steps">
-        @for (var i = 0; i <= LastStep; i++)
-        {
-            var index = i;
-            <div class="@StepClass(index)">
-                <button type="button" class="opf-step-button" disabled="@(index > step && !ScheduleReadOnly)" @onclick="@(() => MoveToStep(index))">
-                    <span class="opf-step-node">
-                        @if (index < step)
-                        {
-                            <RadzenIcon Icon="check" />
-                        }
-                        else
-                        {
-                            @((index + 1).ToString())
-                        }
-                    </span>
-                    <span class="opf-step-label">@StepLabel(index)</span>
-                </button>
-            </div>
-        }
-    </div>;
-
-    private RenderFragment FlightTypeField() => @<div class="os-operation-field opf-flight-type-field">
-        <RadzenSwitch @bind-Value="model.IsFlight" @bind-Value:after="OnFlightTypeChanged" Name="isFlight"
-                      Disabled="@(ScheduleReadOnly || FlightId is not null)" />
-        <RadzenLabel Text="Is Flight" Component="isFlight" class="os-operation-label" />
-    </div>;
+    private IReadOnlyList<string> StepLabels => Enumerable.Range(0, LastStep + 1).Select(StepLabel).ToArray();
+    private StationOption? SelectedStation => stations.FirstOrDefault(station => station.Id == model.StationId);
+    private string? StationCode => SelectedStation?.IataCode ?? original?.StationIata;
+    private StationTimeZone? ScheduleZone => model.StationId == Guid.Empty ? null : SelectedTimeZone;
 
     private RenderFragment RequiredFlightField() => @<text>
         @if (model.IsFlight)
@@ -177,11 +156,18 @@
 
     private RenderFragment CustomerFlightNumberFields() => @<text>
         <div class="opf-grid-2">
-            <PortalOperationFormField Label="Customer" Required="true" Icon="business" Validation="@validation" Field="@nameof(model.CustomerId)">
+            <PortalOperationFormField Label="Customer" Required="true" Icon="@(model.CustomerId == Guid.Empty ? "work_outline" : null)" Validation="@validation" Field="@nameof(model.CustomerId)">
                 <RadzenDropDown @bind-Value="model.CustomerId" @bind-Value:after="OnCustomerChanged" Disabled="@(FlightId is not null)"
                                 @attributes="@validation.InputAttributes(nameof(model.CustomerId))"
                                 Data="@customers" TextProperty="Name" ValueProperty="Id" AllowFiltering="true"
-                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control" Placeholder="Select customer" />
+                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control" Placeholder="Select customer" aria-label="Customer">
+                    <ValueTemplate Context="item">
+                        @if (item is CustomerOption selected)
+                        {
+                            <FlightCustomerLabel Source="@customerLogo" Customer="@selected" />
+                        }
+                    </ValueTemplate>
+                </RadzenDropDown>
             </PortalOperationFormField>
             <FlightNumberFields Numbers="@model.Numbers" Validation="@validation" Changed="@RefreshStepValidation"
                                 IsFlight="@model.IsFlight" Disabled="@ScheduleReadOnly"
@@ -190,24 +176,32 @@
     </text>;
 
     private RenderFragment StationOperationFields() => @<text>
-        <div class="opf-grid-2">
-            <PortalOperationFormField Label="Station" Icon="flight_takeoff" Required="true"
+        <div class="opf-grid-3">
+            <PortalOperationFormField Label="Station" Icon="place" Required="true"
                                       Validation="@validation" Field="@nameof(model.StationId)">
                 <RadzenDropDown @attributes="@validation.InputAttributes(nameof(model.StationId))"
                                 @bind-Value="model.StationId" @bind-Value:after="OnStationChanged" Disabled="@(FlightId is not null)" Data="@stations" TextProperty="IataCode" ValueProperty="Id"
-                                AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control os-operation-control-icon" Placeholder="Select station" />
+                                AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control os-operation-control-icon" Placeholder="Select station" aria-label="Station">
+                    <ValueTemplate Context="item">
+                        @if (item is StationOption selected)
+                        {
+                            <span title="@selected.Name">@selected.IataCode · @selected.Name</span>
+                        }
+                    </ValueTemplate>
+                </RadzenDropDown>
             </PortalOperationFormField>
-            <PortalOperationFormField Label="Operation type" Icon="settings" Required="@model.IsFlight"
+            <PortalOperationFormField Label="Operation type" Icon="layers" Required="@model.IsFlight"
                                       Validation="@validation" Field="@nameof(model.OperationTypeId)">
                 <RadzenDropDown @attributes="@validation.InputAttributes(nameof(model.OperationTypeId))"
                                 @bind-Value="model.OperationTypeId" @bind-Value:after="OnOperationChanged"
                                 Disabled="@(FlightId is not null)" Data="@operationTypes" AllowClear="@(!model.IsFlight)" TextProperty="Name" ValueProperty="Id"
-                                AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control os-operation-control-icon" Placeholder="Select operation" />
+                                AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control os-operation-control-icon" Placeholder="Select type" aria-label="Operation type" />
             </PortalOperationFormField>
+            @AircraftTypeField()
         </div>
     </text>;
 
-    private RenderFragment AircraftTypeField() => @<PortalOperationFormField Label="Aircraft type" Icon="flight" Required="@model.IsFlight"
+    private RenderFragment AircraftTypeField() => @<PortalOperationFormField Label="@UiStrings.Flights.ScheduledAircraftType" Icon="flight" Required="@model.IsFlight"
                               Validation="@validation" Field="@nameof(model.AircraftTypeId)">
         @if (ScheduleReadOnly)
         {
@@ -218,73 +212,63 @@
             <RadzenDropDown @attributes="@validation.InputAttributes(nameof(model.AircraftTypeId))"
                             @bind-Value="model.AircraftTypeId" @bind-Value:after="RefreshStepValidation" Data="@aircraftTypes" TextProperty="Model" ValueProperty="Id"
                             AllowClear="@(!model.IsFlight)" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                            class="opf-control os-operation-control-icon" Placeholder="@(model.IsFlight ? "Select aircraft type" : "Optional aircraft type")" />
+                            class="opf-control os-operation-control-icon" aria-label="@UiStrings.Flights.ScheduledAircraftType" Placeholder="@(model.IsFlight ? "Select aircraft" : "Optional aircraft")" />
         }
     </PortalOperationFormField>;
 
     private RenderFragment FlightDetailsStep() => @<section class="opf-step-content">
-        <div class="os-operation-section-title"><RadzenIcon Icon="flight_takeoff" /><span>Flight details</span></div>
-
-        @FlightTypeField()
         @CustomerFlightNumberFields()
         @StationOperationFields()
-        @AircraftTypeField()
-
-        <div class="opf-grid-2">
-            <PortalOperationFormField Label="Scheduled arrival" Icon="flight_land" Required="@model.IsFlight"
-                                      Validation="@validation" Field="@nameof(model.ScheduledArrivalUtc)">
-                <RadzenDatePicker InputAttributes="@validation.InputAttributes(nameof(model.ScheduledArrivalUtc))"
-                                AllowClear="@(!model.IsFlight)" Disabled="@(ScheduleReadOnly || model.StationId == Guid.Empty)" @bind-Value="model.ScheduledArrivalUtc" @bind-Value:after="RefreshStepValidation" DateFormat="yyyy-MM-dd HH:mm"
-                                  ShowTime="true" class="opf-control os-operation-control-icon" />
-            </PortalOperationFormField>
-            <PortalOperationFormField Label="Scheduled departure" Icon="flight_takeoff" Required="@model.IsFlight"
-                                      Validation="@validation" Field="@nameof(model.ScheduledDepartureUtc)">
-                <RadzenDatePicker InputAttributes="@validation.InputAttributes(nameof(model.ScheduledDepartureUtc))"
-                                AllowClear="@(!model.IsFlight)" Disabled="@(ScheduleReadOnly || model.StationId == Guid.Empty)" @bind-Value="model.ScheduledDepartureUtc" @bind-Value:after="RefreshStepValidation" DateFormat="yyyy-MM-dd HH:mm"
-                                  ShowTime="true" class="opf-control os-operation-control-icon" />
-            </PortalOperationFormField>
-        </div>
-
+        @if (IsBulkCreate)
+        {
+            @BulkSchedule()
+        }
+        else
+        {
+            <FlightSchedulePanel Station="@StationCode" Zone="@ScheduleZone" Required="@model.IsFlight"
+                                 Disabled="@(ScheduleReadOnly || model.StationId == Guid.Empty)"
+                                 @bind-Arrival="model.ScheduledArrivalUtc" @bind-Arrival:after="RefreshStepValidation"
+                                 @bind-Departure="model.ScheduledDepartureUtc" @bind-Departure:after="RefreshStepValidation"
+                                 Validation="@validation" ArrivalField="@nameof(model.ScheduledArrivalUtc)"
+                                 DepartureField="@nameof(model.ScheduledDepartureUtc)" />
+        }
     </section>;
 
-    private RenderFragment BulkFlightDetailsStep() => @<section class="opf-step-content">
-        <div class="os-operation-section-title"><RadzenIcon Icon="flight_takeoff" /><span>Flight details</span></div>
-
-        @FlightTypeField()
-        @CustomerFlightNumberFields()
-        @StationOperationFields()
-        @AircraftTypeField()
-
-        <div class="opf-grid-2">
-            <PortalOperationFormField Label="Period start date" Icon="event" Required="@model.IsFlight"
-                                      Validation="@validation" Field="@nameof(model.PeriodStartDate)">
-                <RadzenDatePicker InputAttributes="@validation.InputAttributes(nameof(model.PeriodStartDate))"
-                                AllowClear="@(!model.IsFlight)" Disabled="@(model.StationId == Guid.Empty)" @bind-Value="model.PeriodStartDate" @bind-Value:after="RefreshStepValidation" DateFormat="yyyy-MM-dd" ShowTime="false"
-                                  class="opf-control os-operation-control-icon" />
-            </PortalOperationFormField>
-            <PortalOperationFormField Label="Period end date" Icon="event_available" Required="@model.IsFlight"
-                                      Validation="@validation" Field="@nameof(model.PeriodEndDate)">
-                <RadzenDatePicker InputAttributes="@validation.InputAttributes(nameof(model.PeriodEndDate))"
-                                AllowClear="@(!model.IsFlight)" Disabled="@(model.StationId == Guid.Empty)" @bind-Value="model.PeriodEndDate" @bind-Value:after="RefreshStepValidation" DateFormat="yyyy-MM-dd" ShowTime="false"
-                                  class="opf-control os-operation-control-icon" />
-            </PortalOperationFormField>
+    private RenderFragment BulkSchedule() => @<section class="opf-bulk-schedule">
+        <div class="opf-step-toolbar">
+            <h3>Schedule</h3>
+            <small><RadzenIcon Icon="schedule" aria-hidden="true" />@(StationCode is null ? "Station time" : $"{StationCode} time")</small>
         </div>
-
         <div class="opf-grid-2">
-            <PortalOperationFormField Label="STA time" Icon="schedule" Required="@model.IsFlight"
-                                      Validation="@validation" Field="@nameof(model.ScheduledArrivalTimeUtc)">
-                <RadzenDatePicker InputAttributes="@validation.InputAttributes(nameof(model.ScheduledArrivalTimeUtc))"
-                                AllowClear="@(!model.IsFlight)" Disabled="@(model.StationId == Guid.Empty)" @bind-Value="model.ScheduledArrivalTimeUtc" @bind-Value:after="RefreshStepValidation" DateFormat="HH:mm" ShowTime="true"
-                                  ShowSeconds="false" class="opf-control os-operation-control-icon" />
-            </PortalOperationFormField>
-            <PortalOperationFormField Label="STD time" Icon="schedule" Required="@model.IsFlight"
-                                      Validation="@validation" Field="@nameof(model.ScheduledDepartureTimeUtc)">
-                <RadzenDatePicker InputAttributes="@validation.InputAttributes(nameof(model.ScheduledDepartureTimeUtc))"
-                                AllowClear="@(!model.IsFlight)" Disabled="@(model.StationId == Guid.Empty)" @bind-Value="model.ScheduledDepartureTimeUtc" @bind-Value:after="RefreshStepValidation" DateFormat="HH:mm" ShowTime="true"
-                                  ShowSeconds="false" class="opf-control os-operation-control-icon" />
-            </PortalOperationFormField>
+            <div class="os-operation-field">
+                <span class="os-operation-label">Period start date @RequiredFlightField()</span>
+                <PortalDateTimeInput Label="Period start date" ShowTime="false" Required="@model.IsFlight"
+                                     Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
+                                     @bind-Value="model.PeriodStartDate" @bind-Value:after="RefreshStepValidation"
+                                     Validation="@validation" ValidationField="@nameof(model.PeriodStartDate)" />
+            </div>
+            <div class="os-operation-field">
+                <span class="os-operation-label">Period end date @RequiredFlightField()</span>
+                <PortalDateTimeInput Label="Period end date" ShowTime="false" Required="@model.IsFlight"
+                                     Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
+                                     @bind-Value="model.PeriodEndDate" @bind-Value:after="RefreshStepValidation"
+                                     Validation="@validation" ValidationField="@nameof(model.PeriodEndDate)" />
+            </div>
+            <div class="os-operation-field">
+                <span class="os-operation-label">STA time @RequiredFlightField()</span>
+                <PortalDateTimeInput Label="STA time" ShowDate="false" Required="@model.IsFlight"
+                                     Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
+                                     @bind-Value="model.ScheduledArrivalTimeUtc" @bind-Value:after="RefreshStepValidation"
+                                     Validation="@validation" ValidationField="@nameof(model.ScheduledArrivalTimeUtc)" />
+            </div>
+            <div class="os-operation-field">
+                <span class="os-operation-label">STD time @RequiredFlightField()</span>
+                <PortalDateTimeInput Label="STD time" ShowDate="false" Required="@model.IsFlight"
+                                     Station="@StationCode" Zone="@ScheduleZone" Disabled="@(model.StationId == Guid.Empty)"
+                                     @bind-Value="model.ScheduledDepartureTimeUtc" @bind-Value:after="RefreshStepValidation"
+                                     Validation="@validation" ValidationField="@nameof(model.ScheduledDepartureTimeUtc)" />
+            </div>
         </div>
-
         <div class="os-operation-field">
             <label class="os-operation-label">Weekdays @RequiredFlightField()</label>
             <div class="opf-weekday-list" role="group" aria-label="Weekdays" tabindex="-1"
@@ -304,9 +288,8 @@
     </section>;
 
     private RenderFragment CalendarStep() => @<section class="opf-step-content">
-        <div class="os-operation-section-title"><RadzenIcon Icon="calendar_month" /><span>Calendar</span></div>
         <div class="opf-step-toolbar">
-            <span class="opf-selection-count">@SelectedScheduleDates.Count selected</span>
+            <h3>Calendar <span class="opf-selection-count">@SelectedScheduleDates.Count selected</span></h3>
             <RadzenButton Text="Reset weekdays" Icon="restart_alt" ButtonStyle="ButtonStyle.Light"
                           Size="ButtonSize.Small" ButtonType="ButtonType.Button"
                           Click="@ResetSelectedDatesFromWeekdays" Disabled="@(!CanSeedSelectedDates)" />
@@ -328,17 +311,46 @@
         }
     </section>;
 
+    private RenderFragment FlightSummary() => @<div class="opf-flight-summary">
+        @{
+            var numbers = model.Numbers;
+            var identity = $"{numbers.CustomerCode} {numbers.ArrivalFlightNumber}".Trim();
+            if (numbers.DepartureFlightNumber is not null)
+                identity = $"{identity}{(numbers.ArrivalFlightNumber is null ? " " : " / ")}{numbers.DepartureFlightNumber}".Trim();
+            var arrival = IsBulkCreate ? model.ScheduledArrivalTimeUtc : model.ScheduledArrivalUtc;
+            var departure = IsBulkCreate ? model.ScheduledDepartureTimeUtc : model.ScheduledDepartureUtc;
+            var date = IsBulkCreate ? $"{SelectedScheduleDates.Count} dates" : (arrival ?? departure)?.ToString("dd MMM yyyy");
+            var aircraft = aircraftTypes.FirstOrDefault(item => item.Id == model.AircraftTypeId)?.Model ?? original?.AircraftTypeModel;
+        }
+        @if (SelectedCustomer is { } customer)
+        {
+            <FlightCustomerLabel Source="@customerLogo" Customer="@customer" Number="@(identity.Length > 0 ? identity : model.IsFlight ? UiStrings.Flights.Flight : UiStrings.Flights.NonFlight)" />
+        }
+        <div class="opf-summary-time">
+            <strong>
+                @StationCode
+                @if (arrival is not null || departure is not null)
+                {
+                    <text> · @(arrival?.ToString("HH:mm") ?? "—") – @(departure?.ToString("HH:mm") ?? "—")</text>
+                }
+            </strong>
+            <small>@string.Join(" · ", new[] { date, aircraft }.Where(value => !string.IsNullOrEmpty(value)))</small>
+        </div>
+    </div>;
+
     private RenderFragment ServicesStep() => @<section class="opf-step-content">
-        <div class="os-operation-section-title">
-            <RadzenIcon Icon="settings" />
-            <span>@((!model.IsFlight || IsAdHocSelected) && !ScheduleReadOnly ? "Planned services (optional)" : "Planned services")</span>
-        </div>
+        @FlightSummary()
         <div class="opf-step-toolbar">
-            @SearchBox(serviceSearchTerm, "Search services", OnServiceSearchInput, ClearServiceSearch)
-            <span class="opf-selection-count">@model.PlannedServiceIds.Count selected</span>
+            <h3>Planned services <span class="opf-selection-count">@model.PlannedServiceIds.Count selected</span></h3>
+            @if (!ScheduleReadOnly)
+            {
+                <small>@(model.IsFlight && !IsAdHocSelected ? "Select at least one" : "Optional")</small>
+            }
         </div>
+        <PortalFieldError Validation="@validation" Field="@nameof(model.PlannedServiceIds)" />
+        @SearchBox(serviceSearchTerm, "Search services", OnServiceSearchInput, ClearServiceSearch)
         <div class="opf-selection-panel" role="group" aria-label="Planned services" tabindex="-1"
-                @attributes="@validation.InputAttributes(nameof(model.PlannedServiceIds))">
+             @attributes="@validation.InputAttributes(nameof(model.PlannedServiceIds))">
             @if (!FilteredServices().Any())
             {
                 <div class="opf-empty-row">
@@ -351,17 +363,22 @@
                 <div class="opf-chip-list">
                     @foreach (var service in FilteredServices())
                     {
-                        <button type="button" @key="service.Id" class="@ChipClass(model.PlannedServiceIds.Contains(service.Id))"
-                                disabled="@ScheduleReadOnly" @onclick="@(() => TogglePlannedService(service))">
-                            <RadzenIcon Icon="task_alt" />
+                        var selected = model.PlannedServiceIds.Contains(service.Id);
+                        <label @key="service.Id" class="@ChipClass(selected)">
+                            <input type="checkbox" checked="@selected" disabled="@ScheduleReadOnly" @onchange="@(() => TogglePlannedService(service))" />
                             <span>@service.Name</span>
-                        </button>
+                        </label>
                     }
                 </div>
             }
         </div>
-        <PortalFieldError Validation="@validation" Field="@nameof(model.PlannedServiceIds)" />
-        @if (model.IsFlight && !ScheduleReadOnly && !IsAdHocSelected && !CanAssignStaff)
+        @if (model.IsFlight && IsPerLandingSelected)
+        {
+            <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="Per landing flight">
+                <p>This flight is per landing and does not need staff assignment because all station staff can reach the flight.</p>
+            </DismissibleDialogMessage>
+        }
+        else if (model.IsFlight && !ScheduleReadOnly && !IsAdHocSelected && !CanAssignStaff)
         {
             <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Icon="lock" Title="Staff assignment is not included">
                 <p>@(FlightId is null
@@ -372,7 +389,15 @@
     </section>;
 
     private RenderFragment StaffStep() => @<section class="opf-step-content">
-        <div class="os-operation-section-title"><RadzenIcon Icon="groups" /><span>@(model.IsFlight || ScheduleReadOnly ? "Assigned staff" : "Assigned staff (optional)")</span></div>
+        @FlightSummary()
+        <div class="opf-step-toolbar">
+            <h3>Assigned staff <span class="opf-selection-count">@model.AssignedStaffMemberIds.Count selected</span></h3>
+            @if (CanEditRoster)
+            {
+                <button type="button" class="opf-link" disabled="@(!HasAvailableStaff)" @onclick="ToggleAllStaff">@SelectAllStaffText</button>
+            }
+        </div>
+        <PortalFieldError Validation="@validation" Field="@nameof(model.AssignedStaffMemberIds)" />
         @if ((ViewOnly || ApprovalLocked) && original is { } saved)
         {
             @if (saved.AssignedEmployees.Count == 0)
@@ -384,38 +409,23 @@
             }
             else
             {
-                <div class="opf-selection-panel opf-selection-panel-scroll" role="group" aria-label="Assigned staff" tabindex="-1"
+                <div class="opf-selection-panel" role="group" aria-label="Assigned staff" tabindex="-1"
                 @attributes="@validation.InputAttributes(nameof(model.AssignedStaffMemberIds))">
-                    <div class="opf-chip-list opf-chip-list-staff">
+                    <div class="opf-chip-list">
                         @foreach (var member in saved.AssignedEmployees)
                         {
                             <span @key="member.StaffMemberId" class="opf-chip opf-chip-selected">
-                                <RadzenIcon Icon="person" aria-hidden="true" />
-                                <span>@member.FullName</span>
-                                <small>@member.EmployeeId</small>
+                                <span class="opf-avatar" aria-hidden="true">@Initials(member.FullName)</span>
+                                <span>@member.FullName<small>@member.EmployeeId</small></span>
                             </span>
                         }
                     </div>
                 </div>
             }
         }
-        else if (model.IsFlight && IsPerLandingSelected)
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Info" Title="Per landing flight">
-                <p>This flight is per landing and does not need staff assignment because all station staff can reach the flight.</p>
-            </DismissibleDialogMessage>
-        }
         else
         {
-            <div class="opf-step-toolbar">
-                @SearchBox(staffSearchTerm, "Search staff", OnStaffSearchInput, ClearStaffSearch)
-                <div class="opf-toolbar-actions">
-                    <RadzenButton Text="@SelectAllStaffText" Icon="@SelectAllStaffIcon" ButtonStyle="ButtonStyle.Light"
-                                  Size="ButtonSize.Small" ButtonType="ButtonType.Button" Click="@ToggleAllStaff"
-                                  Disabled="@(!HasAvailableStaff)" />
-                    <span class="opf-selection-count">@model.AssignedStaffMemberIds.Count selected</span>
-                </div>
-            </div>
+            @SearchBox(staffSearchTerm, "Search staff", OnStaffSearchInput, ClearStaffSearch)
             @if (staff.Count == 0)
             {
                 <div class="opf-empty-row" role="group" aria-label="Assigned staff" tabindex="-1"
@@ -426,7 +436,7 @@
             }
             else
             {
-                <div class="opf-selection-panel opf-selection-panel-scroll" role="group" aria-label="Assigned staff" tabindex="-1"
+                <div class="opf-selection-panel" role="group" aria-label="Assigned staff" tabindex="-1"
                 @attributes="@validation.InputAttributes(nameof(model.AssignedStaffMemberIds))">
                     @{ var staffByGroup = FilteredStaff().ToLookup(member => StaffGroupFor(member.ManpowerTypeName)); }
                     @if (staffByGroup.Count == 0)
@@ -438,39 +448,33 @@
                     }
                     else
                     {
-                        <div class="opf-staff-groups">
-                            @foreach (var group in StaffGroupNames)
+                        <div class="opf-chip-list">
+                            @foreach (var member in StaffGroupNames.SelectMany(group => staffByGroup[group]))
                             {
-                                <section @key="group" class="opf-staff-group">
-                                    <h3 class="opf-staff-group-heading">@group</h3>
-                                    @if (staffByGroup.Contains(group))
-                                    {
-                                        <div class="opf-chip-list">
-                                            @foreach (var member in staffByGroup[group])
-                                            {
-                                                var selected = model.AssignedStaffMemberIds.Contains(member.Id);
-                                                <button type="button" @key="member.Id" class="@ChipClass(selected)"
-                                                        aria-pressed="@(selected ? "true" : "false")" @onclick="@(() => ToggleStaff(member))">
-                                                    <RadzenIcon Icon="person" aria-hidden="true" />
-                                                    <span>@member.FullName</span>
-                                                    <small>@member.StationCode</small>
-                                                </button>
-                                            }
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <p class="opf-staff-group-empty">@(string.IsNullOrWhiteSpace(staffSearchTerm) ? "No staff" : "No matches")</p>
-                                    }
-                                </section>
+                                var selected = model.AssignedStaffMemberIds.Contains(member.Id);
+                                <label @key="member.Id" class="@ChipClass(selected)">
+                                    <input type="checkbox" checked="@selected" @onchange="@(() => ToggleStaff(member))" />
+                                    <span class="opf-avatar" aria-hidden="true">@Initials(member.FullName)</span>
+                                    <span>@member.FullName<small>@member.ManpowerTypeName</small></span>
+                                </label>
                             }
                         </div>
                     }
                 </div>
             }
-            <PortalFieldError Validation="@validation" Field="@nameof(model.AssignedStaffMemberIds)" />
         }
     </section>;
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant()
+        };
+    }
 
     private RenderFragment SearchBox(string value, string placeholder, Action<ChangeEventArgs> onInput, Action onClear) => @<div class="opf-search-box">
         <span class="opf-search-icon"><RadzenIcon Icon="search" /></span>
@@ -490,12 +494,6 @@
         2 => IsBulkCreate ? "Services" : "Staff",
         _ => "Staff"
     };
-
-    private string StepClass(int index)
-    {
-        var state = index < step ? "complete" : index == step ? "active" : "pending";
-        return $"opf-step opf-step-{state}";
-    }
 
     private void MoveToStep(int index)
     {
@@ -702,9 +700,7 @@
     private bool IsPerLandingMixedWithOtherServices =>
         IsPerLandingSelected && model.PlannedServiceIds.Count > 1;
 
-    private StationTimeZone SelectedTimeZone =>
-        StationTimeZone.FromId(stations.FirstOrDefault(station => station.Id == model.StationId)?.TimeZoneId
-            ?? original!.StationTimeZoneId);
+    private StationTimeZone SelectedTimeZone => StationTimeZone.FromId(SelectedStation?.TimeZoneId ?? original!.StationTimeZoneId);
 
     private void OnStationChanged()
     {
@@ -803,8 +799,6 @@
     }
 
     private string SelectAllStaffText => AllAvailableStaffSelected ? "Clear all" : "Select all";
-
-    private string SelectAllStaffIcon => AllAvailableStaffSelected ? "clear_all" : "select_all";
 
     private void ToggleAllStaff()
     {

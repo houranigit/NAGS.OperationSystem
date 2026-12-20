@@ -1,31 +1,33 @@
 @inject DialogService DialogService
 
-<div class="ofl-delete">
-    <p>@UiStrings.Flights.DeleteSelectionWarning</p>
-    <div class="ofl-delete-summary">
-        <strong>@UiStrings.Flights.SelectionCount(Flights.Count)</strong>
-        <span>@UiStrings.Flights.StationLocalTime</span>
+<div class="ofl-delete os-dialog-form">
+    <div class="os-dialog-body">
+        <p>@UiStrings.Flights.DeleteSelectionWarning</p>
+        <div class="ofl-delete-summary">
+            <strong>@UiStrings.Flights.SelectionCount(Flights.Count)</strong>
+            <span>@UiStrings.Flights.StationLocalTime</span>
+        </div>
+        <ul tabindex="0">
+            @foreach (var flight in Flights)
+            {
+                <li>
+                    <div>
+                        <strong>@flight.DisplayName · @flight.StationIataCode</strong>
+                        <span>@flight.CustomerName</span>
+                    </div>
+                    @if (flight.ScheduledArrivalUtc is { } arrival)
+                    {
+                        <time datetime="@arrival.ToString("O")">@StationTimeZone.FromId(flight.StationTimeZoneId).Format(arrival, "dd MMM yyyy HH:mm")</time>
+                    }
+                    else if (flight.ScheduledLocalDate is { } date)
+                    {
+                        <time datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dd MMM yyyy")</time>
+                    }
+                </li>
+            }
+        </ul>
     </div>
-    <ul tabindex="0">
-        @foreach (var flight in Flights)
-        {
-            <li>
-                <div>
-                    <strong>@flight.DisplayName · @flight.StationIataCode</strong>
-                    <span>@flight.CustomerName</span>
-                </div>
-                @if (flight.ScheduledArrivalUtc is { } arrival)
-                {
-                    <time datetime="@arrival.ToString("O")">@StationTimeZone.FromId(flight.StationTimeZoneId).Format(arrival, "dd MMM yyyy HH:mm")</time>
-                }
-                else if (flight.ScheduledLocalDate is { } date)
-                {
-                    <time datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dd MMM yyyy")</time>
-                }
-            </li>
-        }
-    </ul>
-    <div class="ofl-delete-actions">
+    <div class="ofl-delete-actions os-dialog-actions">
         <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
         <RadzenButton Text="@UiStrings.Common.Delete" Icon="delete" ButtonStyle="ButtonStyle.Danger" Click="@(() => DialogService.Close(true))" />
     </div>

@@ -49,13 +49,12 @@
     }
     @if (!Disabled)
     {
-        <label class="portal-signature-upload @(draggingFile ? "is-dragging" : null)"
+        <label title="@($"{UiStrings.Flights.DropSignatureOrBrowse} · {UiStrings.Flights.SignatureUploadLimit}")" class="portal-signature-upload @(draggingFile ? "is-dragging" : null)"
                @ondragenter="@OnDragEnter" @ondragleave="@ClearDrag" @ondrop="@ClearDrag">
-            <RadzenIcon Icon="upload_file" aria-hidden="true" />
+            <RadzenIcon Icon="attach_file" aria-hidden="true" />
             <span class="portal-signature-upload-text">
                 <strong>@(Draft.IsReading ? UiStrings.Flights.ReadingSignature : UploadLabel)</strong>
-                <span>@UiStrings.Flights.DropSignatureOrBrowse</span>
-                <small id="@UploadHelpId">@UiStrings.Flights.SignatureUploadLimit</small>
+                <small id="@UploadHelpId">@UiStrings.Flights.DropSignatureOrBrowse · @UiStrings.Flights.SignatureUploadLimit</small>
             </span>
             <InputFile @key="pickerRevision" OnChange="@UploadAsync" accept="image/png,.png" disabled="@Draft.IsReading"
                        aria-label="@UploadLabel" aria-invalid="@(uploadError is null ? null : "true")"

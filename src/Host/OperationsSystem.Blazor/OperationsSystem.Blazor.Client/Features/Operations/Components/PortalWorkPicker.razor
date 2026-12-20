@@ -1,0 +1,24 @@
+<div class="portal-work-picker">
+    <div class="portal-picker-label">
+        @Label
+        @if (Required)
+        {
+            <span class="os-operation-required" aria-hidden="true">*</span>
+        }
+        <span class="portal-work-count">@Count</span>
+    </div>
+    <div class="portal-picker-button">
+        <RadzenIcon Icon="@Icon" aria-hidden="true" />
+        <span aria-hidden="true">@Action</span>
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Action { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public int Count { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string Icon { get; set; } = "add";
+}

@@ -3,11 +3,11 @@
 @inject DialogService DialogService
 @inject NotificationService Notifications
 
-<div class="rlf-form" @ref="form">
+<div class="os-dialog-form os-dialog-role" @ref="form">
     <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (isLoading)
     {
-        <div class="rlf-loading">
+        <div class="os-dialog-body rlf-loading">
             <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
             <strong>@UiStrings.Roles.LoadingRoleEditor</strong>
             <span>@UiStrings.Roles.LoadingRoleEditorHint</span>
@@ -15,54 +15,43 @@
     }
     else if (editorLoadFailed)
     {
-        <div class="rlf-loading rlf-loading--error">
+        <div class="os-dialog-body rlf-loading">
             <span class="rlf-load-error-icon"><RadzenIcon Icon="error_outline" /></span>
             <strong>@UiStrings.Errors.LoadFailed</strong>
             <span>@errorMessage</span>
-            <div class="rlf-load-error-actions">
-                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
-                              Click="@(() => DialogService.Close(false))" />
-                <RadzenButton Text="@UiStrings.Common.Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Primary"
-                              Click="@LoadEditorAsync" />
-            </div>
+        </div>
+        <div class="os-dialog-actions">
+            <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
+                          Click="@(() => DialogService.Close(false))" />
+            <RadzenButton Text="@UiStrings.Common.Refresh" Icon="refresh" ButtonStyle="ButtonStyle.Primary"
+                          Click="@LoadEditorAsync" />
         </div>
     }
     else
     {
-        @WizardStepper()
+        <PortalDialogSteps Labels="@(new[] { UiStrings.Roles.StepDetails, UiStrings.Roles.StepPermissions })" Step="@step" OnStep="@MoveToStep"
+                           AriaLabel="@UiStrings.Roles.RoleEditorSteps" Disabled="@isSubmitting" />
 
-        <div class="rlf-wizard-body">
+        <div class="os-dialog-body" @key="step">
             @(step == 0 ? DetailsStep() : PermissionsStep())
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
+                                          OnDismiss="@(() => errorMessage = null)">
+                    @errorMessage
+                </DismissibleDialogMessage>
+            }
         </div>
-
-        @if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
-                                      OnDismiss="@(() => errorMessage = null)">
-                @errorMessage
-            </DismissibleDialogMessage>
-        }
-
-        <div class="rlf-actions">
-            @if (step == 0)
-            {
-                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
-                              Disabled="@isSubmitting"
-                              Click="@(() => DialogService.Close(false))" />
-            }
-            else
-            {
-                <RadzenButton Text="@UiStrings.Roles.Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light"
-                              Disabled="@isSubmitting"
-                              Click="@Previous" />
-            }
-
-            <div class="rlf-actions-end">
+        <div class="os-dialog-actions">
+            <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
+                          Disabled="@isSubmitting"
+                          Click="@(() => DialogService.Close(false))" />
+            <div class="os-dialog-actions-end">
                 @if (step > 0)
                 {
-                    <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light"
+                    <RadzenButton Text="@UiStrings.Roles.Previous" Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Variant="Variant.Text" class="os-dialog-prev"
                                   Disabled="@isSubmitting"
-                                  Click="@(() => DialogService.Close(false))" />
+                                  Click="@Previous" />
                 }
 
                 @if (!catalogLoaded && !isCatalogLoading)
@@ -73,7 +62,7 @@
 
                 @if (step == 0)
                 {
-                    <RadzenButton Text="@UiStrings.Roles.Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary"
+                    <RadzenButton Text="@UiStrings.Roles.Next" Icon="arrow_forward" class="os-dialog-next" ButtonStyle="ButtonStyle.Primary"
                                   Disabled="@(isSubmitting || isCatalogLoading || (IsCreate && !catalogLoaded))" Click="@NextAsync" />
                 }
                 else
@@ -185,36 +174,10 @@
         }
     }
 
-    private RenderFragment WizardStepper() => @<div class="rlf-stepper" aria-label="@UiStrings.Roles.RoleEditorSteps">
-        @for (var i = 0; i < 2; i++)
-        {
-            var index = i;
-            <div class="@StepClass(index)">
-                <button type="button" class="rlf-step-button" disabled="@(isSubmitting || index > step)"
-                        aria-current="@(index == step ? "step" : null)" @onclick="@(() => MoveToStep(index))">
-                    <span class="rlf-step-node">
-                        @if (index < step)
-                        {
-                            <RadzenIcon Icon="check" />
-                        }
-                        else
-                        {
-                            @((index + 1).ToString())
-                        }
-                    </span>
-                    <span class="rlf-step-label">@(index == 0 ? UiStrings.Roles.StepDetails : UiStrings.Roles.StepPermissions)</span>
-                </button>
-            </div>
-        }
-    </div>;
-
-    private RenderFragment DetailsStep() => @<section class="rlf-step-content">
+    private RenderFragment DetailsStep() => @<section class="os-dialog-section">
         <div class="rlf-step-intro">
-            <span class="rlf-intro-icon"><RadzenIcon Icon="shield" /></span>
-            <div>
-                <h3>@UiStrings.Roles.RoleDetails</h3>
-                <p>@UiStrings.Roles.FormIntro</p>
-            </div>
+            <h3 class="os-dialog-section-title">@UiStrings.Roles.RoleDetails</h3>
+            <p>@UiStrings.Roles.FormIntro</p>
         </div>
 
         @if (!CanEditDetails)
@@ -225,57 +188,53 @@
             </div>
         }
 
-        <div class="rlf-field-block">
-            <label class="rlf-label" for="name">@UiStrings.Roles.Name <span class="rlf-required">*</span></label>
-            <div class="rlf-input-wrap">
-                <RadzenIcon Icon="badge" class="rlf-field-icon" />
+        <div class="os-dialog-field">
+            <label class="os-dialog-label" for="name">@UiStrings.Roles.Name <span class="os-dialog-required">*</span></label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="badge" />
                 <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="@(() => validation.ClearField(nameof(model.Name)))"
-                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" MaxLength="100" Immediate="true" class="rlf-control rlf-control-icon"
+                            @attributes="@validation.InputAttributes(nameof(model.Name))" Name="name" MaxLength="100" Immediate="true"
                                Disabled="@(!CanEditDetails)" />
             </div>
             <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
             <span class="rlf-field-meta">@(model.Name?.Length ?? 0) / 100</span>
         </div>
 
-        <div class="rlf-field-block">
-            <label class="rlf-label" for="description">@UiStrings.Roles.RoleDescription</label>
-            <div class="rlf-input-wrap">
-                <RadzenIcon Icon="notes" class="rlf-field-icon rlf-field-icon--top" />
-                <RadzenTextArea @bind-Value="model.Description" @bind-Value:after="@(() => validation.ClearField(nameof(model.Description)))"
-                            @attributes="@validation.InputAttributes(nameof(model.Description))" Name="description" Rows="4" MaxLength="500" Immediate="true"
-                                class="rlf-control rlf-control-icon" Disabled="@(!CanEditDetails)" />
-            </div>
+        <div class="os-dialog-field">
+            <label class="os-dialog-label" for="description">@UiStrings.Roles.RoleDescription</label>
+            <RadzenTextArea @bind-Value="model.Description" @bind-Value:after="@(() => validation.ClearField(nameof(model.Description)))"
+                        @attributes="@validation.InputAttributes(nameof(model.Description))" Name="description" Rows="4" MaxLength="500" Immediate="true"
+                            Disabled="@(!CanEditDetails)" />
             <PortalFieldError Validation="@validation" Field="@nameof(model.Description)" />
             <span class="rlf-field-meta">@(model.Description?.Length ?? 0) / 500</span>
         </div>
 
-        <div class="rlf-field-block">
-            <label class="rlf-label" for="compatibleUserType">@UiStrings.Roles.CompatibleUserType <span class="rlf-required">*</span></label>
-            <div class="rlf-input-wrap">
-                <RadzenIcon Icon="account_circle" class="rlf-field-icon" />
+        <div class="os-dialog-field">
+            <label class="os-dialog-label" for="compatibleUserType">@UiStrings.Roles.CompatibleUserType <span class="os-dialog-required">*</span></label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="account_circle" />
                 @if (IsCreate)
                 {
                     <RadzenDropDown TValue="string" Value="@model.CompatibleUserType"
                                     Change="@((object? value) => OnUserTypeChangedAsync(value?.ToString()))"
                                     Data="@UserTypeOptions" TextProperty="Label" ValueProperty="Value"
-                                    Name="compatibleUserType" class="rlf-control rlf-control-icon"
+                                    Name="compatibleUserType"
                                     Disabled="@(!CanEditDetails || isCatalogLoading)" />
                 }
                 else
                 {
                     <RadzenTextBox Value="@UserTypeLabel(model.CompatibleUserType)" Name="compatibleUserType"
-                                   class="rlf-control rlf-control-icon" Disabled="true" />
+                                   Disabled="true" />
                 }
             </div>
             <span class="rlf-field-help">@UiStrings.Roles.AccountTypeHint</span>
         </div>
     </section>;
 
-    private RenderFragment PermissionsStep() => @<section class="rlf-step-content rlf-permissions-step">
+    private RenderFragment PermissionsStep() => @<section class="os-dialog-section rlf-permissions-step">
         <div class="rlf-step-intro rlf-step-intro--permissions">
-            <span class="rlf-intro-icon"><RadzenIcon Icon="key" /></span>
             <div>
-                <h3>@UiStrings.Roles.ConfigurePermissions</h3>
+                <h3 class="os-dialog-section-title">@UiStrings.Roles.ConfigurePermissions</h3>
                 <p>@string.Format(UiStrings.Roles.ConfigurePermissionsHint, UserTypeLabel(model.CompatibleUserType))</p>
             </div>
             <span class="rlf-account-badge"><RadzenIcon Icon="account_circle" />@UserTypeLabel(model.CompatibleUserType)</span>
@@ -324,7 +283,6 @@
                         Disabled="@(!CanEditPermissions || isSubmitting)" IsLoading="@isCatalogLoading" Compact="true" />
     </section>;
 
-    private string StepClass(int index) => $"rlf-step-item rlf-step-{(index < step ? "complete" : index == step ? "active" : "pending")}";
 
     private void MoveToStep(int index)
     {

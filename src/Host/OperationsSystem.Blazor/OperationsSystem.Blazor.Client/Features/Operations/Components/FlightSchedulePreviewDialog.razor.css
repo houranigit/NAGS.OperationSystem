@@ -1,12 +1,5 @@
-.schedule-preview {
-    display: grid;
-    gap: var(--os-space-4);
-    min-inline-size: 0;
-}
-
 .schedule-preview-header,
 .schedule-preview-corrections,
-.schedule-preview-actions,
 .schedule-preview-counts {
     display: flex;
     flex-wrap: wrap;
@@ -102,10 +95,4 @@
     display: block;
     color: var(--os-color-text);
     font-weight: 650;
-}
-
-.schedule-preview-actions {
-    justify-content: flex-end;
-    padding-block-start: var(--os-space-3);
-    border-block-start: 1px solid var(--os-color-border);
 }

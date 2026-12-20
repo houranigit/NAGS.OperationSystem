@@ -1,12 +1,12 @@
 @inject OperationsApiClient Operations
 
 <div class="portal-work-notes">
-    <label for="@NotesId" class="os-operation-label">Notes</label>
+    <label for="@NotesId" class="os-operation-label">Remarks</label>
     <div class="portal-notes-editor">
         <RadzenTextArea id="@NotesId" @bind-Value="Draft.Notes" @bind-Value:after="Changed.InvokeAsync"
-                        Immediate="true" Rows="5" Disabled="@(!CanEdit)"
+                        Immediate="true" Rows="2" Placeholder="Add remarks" Disabled="@(!CanEdit)"
                         aria-invalid="@Validation?.InvalidAttribute(NotesField)" aria-describedby="@Validation?.DescriptionId(NotesField)" />
-        @if (CanEdit || Files.Count > 0)
+        @if (CanEdit || Files.Count > 0 || ChildContent is not null)
         {
             <div class="portal-notes-footer">
                 @if (Files.Count > 0)
@@ -41,13 +41,14 @@
                             <span role="status" class="portal-attachment-meta">Reading file…</span>
                         }
                         <label class="portal-attachment-upload" title="Attach photos, voice recordings, or PDFs">
-                            <RadzenIcon Icon="attach_file" aria-hidden="true" />
+                            <RadzenIcon Icon="attach_file" aria-hidden="true" /> Attach file
                             <InputFile @key="pickerRevision" OnChange="@AddAsync" multiple accept=".png,.jpg,.jpeg,.webp,.m4a,.mp3,.ogg,.webm,.pdf"
                                        disabled="@busy" aria-label="Add attachment" aria-invalid="@AttachmentInvalid"
                                        aria-describedby="@AttachmentErrorId" />
                         </label>
                     </div>
                 }
+                @ChildContent
             </div>
         }
     </div>
@@ -62,6 +63,7 @@
 </div>
 
 @code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter, EditorRequired] public Guid FlightId { get; set; }
     [Parameter, EditorRequired] public string RecordPath { get; set; } = string.Empty;
     [Parameter, EditorRequired] public PortalWorkDraft Draft { get; set; } = default!;

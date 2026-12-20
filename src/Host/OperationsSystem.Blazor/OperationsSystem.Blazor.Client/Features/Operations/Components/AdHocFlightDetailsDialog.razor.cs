@@ -25,7 +25,10 @@ public partial class AdHocFlightDetailsDialog
     private readonly CancellationTokenSource lifetime = new();
     private readonly Guid creationId = Guid.NewGuid();
     private string? stationDisplay;
+    private string? stationCode;
+    private StationTimeZone? stationZone;
     private IReadOnlyList<StationOption> stations = [];
+    private readonly FlightCustomerLabel.LogoSource customerLogo = new();
     private IReadOnlyList<CustomerOption> customers = [];
     private IReadOnlyList<PortalCatalogChoice> aircraftTypes = [];
     private bool aircraftLookupForbidden;
@@ -57,7 +60,7 @@ public partial class AdHocFlightDetailsDialog
         (true, true) => "Retry save",
         (true, false) => "Save changes",
         (false, true) => "Retry creation",
-        _ => isFlight ? "Create flight" : "Create non-flight"
+        _ => "Create"
     };
 
     internal static DialogOptions CreateOptions() => new()
@@ -88,9 +91,10 @@ public partial class AdHocFlightDetailsDialog
                     return;
                 }
 
-                var zone = StationTimeZone.FromId(flight.StationTimeZoneId);
-                arrivalTime = new PortalOperationTime(zone, flight.ScheduledArrivalUtc);
-                departureTime = new PortalOperationTime(zone, flight.ScheduledDepartureUtc);
+                stationCode = flight.StationIata;
+                stationZone = StationTimeZone.FromId(flight.StationTimeZoneId);
+                arrivalTime = new PortalOperationTime(stationZone, flight.ScheduledArrivalUtc);
+                departureTime = new PortalOperationTime(stationZone, flight.ScheduledDepartureUtc);
                 stationDisplay = string.IsNullOrWhiteSpace(flight.StationName)
                     ? flight.StationIata
                     : $"{flight.StationIata} · {flight.StationName}";
@@ -118,6 +122,7 @@ public partial class AdHocFlightDetailsDialog
                     return;
                 }
 
+                stationCode = context.StationIata;
                 stationDisplay = $"{context.StationIata} · {context.StationName}";
                 SetScheduledTimeZone(context.StationTimeZoneId);
             }
@@ -176,6 +181,7 @@ public partial class AdHocFlightDetailsDialog
     {
         if (stations.FirstOrDefault(station => station.Id == stationId) is { } selected)
         {
+            stationCode = selected.IataCode;
             SetScheduledTimeZone(selected.TimeZoneId);
             RefreshValidation();
         }
@@ -196,9 +202,9 @@ public partial class AdHocFlightDetailsDialog
 
     private void SetScheduledTimeZone(string timeZoneId)
     {
-        var zone = StationTimeZone.FromId(timeZoneId);
-        arrivalTime = new PortalOperationTime(zone) { Local = arrivalTime?.Local };
-        departureTime = new PortalOperationTime(zone) { Local = departureTime?.Local };
+        stationZone = StationTimeZone.FromId(timeZoneId);
+        arrivalTime = new PortalOperationTime(stationZone) { Local = arrivalTime?.Local };
+        departureTime = new PortalOperationTime(stationZone) { Local = departureTime?.Local };
     }
 
     private void ClearMessage()

@@ -1230,7 +1230,7 @@
     private async Task OpenAdHocFlightAsync()
     {
         var administratorEntry = Auth.IsSystemAdministrator;
-        var result = await DialogService.OpenAsync<AdHocFlightDetailsDialog>("Create ad hoc flight",
+        var result = await DialogService.OpenAsync<AdHocFlightDetailsDialog>("Create Ad Hoc flight",
             new() { [nameof(AdHocFlightDetailsDialog.AdministratorEntry)] = administratorEntry },
             AdHocFlightDetailsDialog.CreateOptions());
         if (result is not CreatedAdHocFlight flight)

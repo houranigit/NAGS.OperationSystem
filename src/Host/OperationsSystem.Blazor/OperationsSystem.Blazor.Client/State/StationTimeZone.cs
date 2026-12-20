@@ -18,6 +18,13 @@ public sealed class StationTimeZone
     public string Format(DateTimeOffset value, string format = "yyyy-MM-dd HH:mm") =>
         ToLocalDateTime(value).ToString(format);
 
+    public string FormatOffset(DateTimeOffset instant)
+    {
+        var offset = timeZone.GetUtcOffset(instant);
+        var minutes = offset.Minutes == 0 ? "" : $":{Math.Abs(offset.Minutes):00}";
+        return $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{Math.Abs(offset.Hours)}{minutes}";
+    }
+
     public bool TryToUtc(DateTime? localValue, out DateTimeOffset? utcValue, out string? error) =>
         UserTimeZone.TryToUtc(localValue, timeZone, out utcValue, out error);
 

@@ -1,0 +1,17 @@
+<div class="os-flight-toggle" role="group" aria-label="Record type">
+    <button type="button" disabled="@Disabled" aria-pressed="@(IsFlight ? "true" : "false")" @onclick="@(() => Select(true))">
+        <RadzenIcon Icon="flight" aria-hidden="true" /> Flight
+    </button>
+    <button type="button" disabled="@Disabled" aria-pressed="@(!IsFlight ? "true" : "false")" @onclick="@(() => Select(false))">
+        <RadzenIcon Icon="work_outline" aria-hidden="true" /> Non-flight
+    </button>
+</div>
+
+@code {
+    [Parameter] public bool IsFlight { get; set; }
+    [Parameter] public EventCallback<bool> IsFlightChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private Task Select(bool value) =>
+        Disabled || IsFlight == value ? Task.CompletedTask : IsFlightChanged.InvokeAsync(value);
+}

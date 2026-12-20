@@ -1,22 +1,12 @@
-.cua-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--os-space-4);
-}
-
-.cua-intro {
-    margin: 0;
-}
-
 .cua-current {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--os-space-3);
+    gap: 12px;
     align-items: center;
-    padding: var(--os-space-4);
-    border: 1px solid var(--os-color-border);
-    border-radius: var(--os-radius-lg);
-    background: var(--os-color-surface-muted);
+    padding: 14px;
+    border: 1px solid var(--p-line);
+    border-radius: 12px;
+    background: var(--p-tint);
 }
 
 .cua-current-icon {
@@ -24,14 +14,14 @@
     place-items: center;
     width: 2.5rem;
     height: 2.5rem;
-    border-radius: var(--os-radius-pill);
-    background: var(--os-color-primary-soft);
-    color: var(--os-color-primary);
+    border-radius: 999px;
+    background: var(--p-pale);
+    color: var(--p-red);
 }
 
 .cua-current div {
     display: grid;
-    gap: var(--os-space-1);
+    gap: 4px;
     min-width: 0;
 }
 
@@ -44,38 +34,26 @@
 
 .cua-current div > span:last-child,
 .cua-eyebrow {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
+    font-size: 13px;
 }
 
 .cua-eyebrow {
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.cua-field,
-.cua-control {
-    width: 100%;
-}
-
-.cua-form ::deep .rz-form-field-start .rz-icon {
-    color: var(--os-color-text-muted);
-    font-size: 1.1rem;
 }
 
 .cua-field-hint {
-    margin: calc(var(--os-space-3) * -1) 0 0;
-    font-size: var(--os-text-sm);
+    margin: -8px 0 0;
+    font-size: 13px;
 }
 
 .cua-loading {
     display: flex;
-    gap: var(--os-space-3);
+    gap: 12px;
     align-items: center;
     justify-content: center;
     min-height: 5rem;
-    color: var(--os-color-text-muted);
+    color: var(--p-muted);
 }
 
 .cua-loading ::deep .rz-progressbar-circular {
@@ -87,12 +65,12 @@
 .cua-empty {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: var(--os-space-3);
+    gap: 12px;
     align-items: center;
-    padding: var(--os-space-4);
-    border: 1px solid var(--os-color-border);
-    border-radius: var(--os-radius-lg);
-    background: var(--os-color-surface-muted);
+    padding: 14px;
+    border: 1px solid var(--p-line);
+    border-radius: 12px;
+    background: var(--p-tint);
 }
 
 .cua-empty {
@@ -102,19 +80,19 @@
 .cua-load-state > div,
 .cua-empty > div {
     display: grid;
-    gap: var(--os-space-1);
+    gap: 4px;
 }
 
-.cua-load-state > .rz-icon {
-    color: var(--os-color-danger);
+.cua-load-state ::deep .rzi {
+    color: var(--p-bad);
 }
 
 .cua-status-spinner {
     inline-size: 1.25rem;
     block-size: 1.25rem;
-    border: 2px solid var(--os-color-primary-soft-border);
-    border-block-start-color: var(--os-color-primary);
-    border-radius: var(--os-radius-pill);
+    border: 2px solid var(--p-line);
+    border-block-start-color: var(--p-red);
+    border-radius: 999px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -129,82 +107,82 @@
     }
 }
 
-.cua-empty > .rz-icon {
-    color: var(--os-color-warning);
+.cua-empty ::deep .rzi {
+    color: var(--p-amber);
 }
 
 .cua-load-state span,
 .cua-empty span {
-    color: var(--os-color-text-muted);
-    font-size: var(--os-text-sm);
+    color: var(--p-muted);
+    font-size: 13px;
 }
 
 .cua-review {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: var(--os-space-3);
+    gap: 12px;
     align-items: stretch;
 }
 
 .cua-review-item {
     display: grid;
-    gap: var(--os-space-1);
-    padding: var(--os-space-3);
-    border: 1px solid var(--os-color-border);
-    border-radius: var(--os-radius-md);
-    background: var(--os-color-surface-muted);
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid var(--p-line);
+    border-radius: 10px;
+    background: var(--p-tint);
 }
 
 .cua-review-item--target {
-    border-color: var(--os-color-primary-soft-border);
-    background: var(--os-color-primary-soft);
+    border-color: var(--p-line);
+    background: var(--p-pale);
 }
 
 .cua-review-item span,
 .cua-review-item small {
-    color: var(--os-color-text-muted);
+    color: var(--p-muted);
 }
 
-.cua-review-arrow {
+.cua-review ::deep .cua-review-arrow {
     align-self: center;
-    color: var(--os-color-text-muted);
+    color: var(--p-muted);
 }
 
 .cua-callout {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--os-space-3);
+    gap: 12px;
     align-items: start;
-    padding: var(--os-space-3);
-    border: 1px solid var(--os-color-border);
-    border-radius: var(--os-radius-md);
+    padding: 12px;
+    border: 1px solid var(--p-line);
+    border-radius: 10px;
 }
 
 .cua-callout--warning {
-    border-color: color-mix(in srgb, var(--os-color-warning) 40%, var(--os-color-border));
-    background: var(--os-color-warning-bg);
+    border-color: color-mix(in srgb, var(--p-amber) 40%, var(--p-line));
+    background: var(--p-sand);
 }
 
-.cua-callout--warning > .rz-icon {
-    color: var(--os-color-warning);
+.cua-callout--warning ::deep .rzi {
+    color: var(--p-amber);
 }
 
 .cua-callout--info {
-    border-color: var(--os-color-primary-soft-border);
-    background: var(--os-color-primary-soft);
+    border-color: var(--p-line);
+    background: var(--p-pale);
 }
 
-.cua-callout--info > .rz-icon {
-    color: var(--os-color-primary);
+.cua-callout--info ::deep .rzi {
+    color: var(--p-red);
 }
 
 .cua-callout--danger {
-    border-color: color-mix(in srgb, var(--os-color-danger) 40%, var(--os-color-border));
-    background: var(--os-color-danger-bg);
+    border-color: color-mix(in srgb, var(--p-bad) 40%, var(--p-line));
+    background: var(--p-pale);
 }
 
-.cua-callout--danger > .rz-icon {
-    color: var(--os-color-danger);
+.cua-callout--danger ::deep .rzi {
+    color: var(--p-bad);
 }
 
 @media (max-width: 520px) {
@@ -212,12 +190,12 @@
         grid-template-columns: 1fr;
     }
 
-    .cua-review-arrow {
+    .cua-review ::deep .cua-review-arrow {
         justify-self: center;
         transform: rotate(90deg);
     }
 
-    .cua-review-arrow--rtl {
+    .cua-review ::deep .cua-review-arrow--rtl {
         transform: rotate(-90deg);
     }
 

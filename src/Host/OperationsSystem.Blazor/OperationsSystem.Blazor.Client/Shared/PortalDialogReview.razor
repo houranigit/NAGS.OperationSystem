@@ -1,0 +1,16 @@
+<section>
+    <header>
+        <h4>@Title</h4>
+        <button type="button" @onclick="@OnEdit">
+            <RadzenIcon Icon="edit" aria-hidden="true" />
+            @UiStrings.Common.Edit
+        </button>
+    </header>
+    @ChildContent
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback OnEdit { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+}

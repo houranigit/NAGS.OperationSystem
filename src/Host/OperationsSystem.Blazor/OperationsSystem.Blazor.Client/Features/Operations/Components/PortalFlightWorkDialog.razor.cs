@@ -91,6 +91,10 @@ public partial class PortalFlightWorkDialog
     } && !flight.HasWorkOrderRecords;
 
     private bool IsApprovalReview => ReviewAction != ApprovalAction.None;
+    private string? SelectedAircraft => aircraftTypeId == arrivalSource?.AircraftTypeId
+        ? arrivalSource?.AircraftTypeModel
+        : lookups?.Aircraft.FirstOrDefault(type => type.Id == aircraftTypeId)?.Label.Split(" · ").Last();
+
     private string WorkOrderHeading => ReviewAction switch
     {
         ApprovalAction.Approve => UiStrings.Flights.ApproveWorkOrderTitle,
@@ -839,7 +843,7 @@ public partial class PortalFlightWorkDialog
 
     private void CloseWithoutSaving() => DialogService.Close(false);
 
-    private Task CloseFromPhoneAsync()
+    private Task CloseFromHeaderAsync()
     {
         if (!loading && flight is not null)
             return CloseAsync();

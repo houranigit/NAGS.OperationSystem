@@ -3,13 +3,14 @@
 @inject DialogService DialogService
 @inject AuthSession Auth
 
-<div class="stf-form @(StationId is null ? "stf-form-create" : "stf-form-edit")" @ref="form">
+<div class="os-dialog-form os-dialog-station" @ref="form">
     <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
     @if (StepCount > 1)
     {
-        @WizardStepper()
+        <PortalDialogSteps Labels="@Enumerable.Range(0, StepCount).Select(StepLabel).ToArray()" Step="@step" OnStep="@MoveToStep"
+                           AriaLabel="@(StationId is null ? UiStrings.Stations.CreateTitle : UiStrings.Stations.EditTitle)" />
 
-        <div class="stf-wizard-body">
+        <div class="os-dialog-body" @key="step">
             @if (step == 0)
             {
                 @DetailsFields()
@@ -26,47 +27,37 @@
             {
                 @ReviewStep()
             }
+            @ErrorBanner()
         </div>
-
-        @ErrorBanner()
-
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" Gap="0.5rem" class="stf-actions">
-            @if (step == 0)
-            {
-                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            }
-            else
-            {
-                <RadzenButton Text="@UiStrings.Stations.Previous" ButtonStyle="ButtonStyle.Light" Icon="arrow_back"
-                              Click="@(() => MoveToStep(step - 1))" />
-            }
-            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+        <div class="os-dialog-actions">
+            <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+            <div class="os-dialog-actions-end">
                 @if (step > 0)
                 {
-                    <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+                    <RadzenButton Text="@UiStrings.Stations.Previous" ButtonStyle="ButtonStyle.Light" Variant="Variant.Text" class="os-dialog-prev" Icon="arrow_back"
+                                  Click="@(() => MoveToStep(step - 1))" />
                 }
                 @if (step < StepCount - 1)
                 {
-                    <RadzenButton Text="@UiStrings.Stations.Next" Icon="arrow_forward" ButtonStyle="ButtonStyle.Primary" Click="@Next" />
+                    <RadzenButton Text="@UiStrings.Stations.Next" Icon="arrow_forward" class="os-dialog-next" ButtonStyle="ButtonStyle.Primary" Click="@Next" />
                 }
                 else
                 {
                     <RadzenButton Text="@(StationId is null ? UiStrings.Stations.CreateTitle : UiStrings.Common.Save)" Icon="check" ButtonStyle="ButtonStyle.Primary" Click="@SubmitAsync" Disabled="@isSubmitting" />
                 }
-            </RadzenStack>
-        </RadzenStack>
+            </div>
+        </div>
     }
     else
     {
         <RadzenTemplateForm TItem="StationModel" Data="@model" Submit="@SubmitAsync">
-            @DetailsFields()
-            @ErrorBanner()
-            <div class="stf-actions stf-actions-edit">
-                <span></span>
-                <div class="stf-actions-end">
-                    <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-                    <RadzenButton ButtonType="ButtonType.Submit" Text="@UiStrings.Common.Save" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-                </div>
+            <div class="os-dialog-body">
+                @DetailsFields()
+                @ErrorBanner()
+            </div>
+            <div class="os-dialog-actions">
+                <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+                <RadzenButton ButtonType="ButtonType.Submit" Text="@UiStrings.Common.Save" Icon="check" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
             </div>
         </RadzenTemplateForm>
     }
@@ -159,11 +150,6 @@
         _ => UiStrings.Stations.StepReview
     };
 
-    private string StepClass(int index)
-    {
-        var state = index < step ? "complete" : index == step ? "active" : "pending";
-        return $"stf-step stf-step-{state}";
-    }
 
     private void MoveToStep(int index)
     {
@@ -190,126 +176,98 @@
     private string RoleName(Guid? id) =>
         id is { } roleId ? stationRoles.FirstOrDefault(r => r.Id == roleId)?.Name ?? UiStrings.Stations.PortalRole : UiStrings.Stations.PortalRole;
 
-    private RenderFragment WizardStepper() =>@<div class="stf-stepper">
-        @for (var i = 0; i < StepCount; i++)
-        {
-            var index = i;
-            <div class="@StepClass(index)">
-                <button type="button" class="stf-step-button" disabled="@(index > step)" @onclick="@(() => MoveToStep(index))">
-                    <span class="stf-step-node">
-                        @if (index < step)
-                        {
-                            <RadzenIcon Icon="check" />
-                        }
-                        else
-                        {
-                            @((index + 1).ToString())
-                        }
-                    </span>
-                    <span class="stf-step-label">@StepLabel(index)</span>
-                </button>
-            </div>
-        }
-    </div>;
-
-    private RenderFragment DetailsFields() =>@<section class="stf-step-content">
+    private RenderFragment DetailsFields() =>@<section class="os-dialog-section">
         @if (StationId is not null)
         {
-            <p class="stf-intro os-muted">@UiStrings.Stations.FormIntro</p>
+            <p class="os-muted">@UiStrings.Stations.FormIntro</p>
         }
 
-        <div class="stf-section-line">
-            <RadzenIcon Icon="flight_takeoff" />
-            <span>Airport codes</span>
-        </div>
+        <h3 class="os-dialog-section-title">Airport codes</h3>
 
-        <div class="stf-grid-2">
-            <div class="stf-field-block">
-                <label class="stf-label">@UiStrings.Stations.IataCode <span class="stf-required">*</span></label>
-                <div class="stf-input-wrap">
-                    <RadzenIcon Icon="flight_takeoff" class="stf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.IataCode" @bind-Value:after="RefreshValidation" Immediate="true"
-                        @attributes="@validation.InputAttributes(nameof(model.IataCode))" class="stf-control stf-control-icon" MaxLength="3" Placeholder="e.g. JFK" />
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Stations.IataCode <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="flight_takeoff" />
+                    <RadzenTextBox aria-label="@UiStrings.Stations.IataCode" @bind-Value="model.IataCode" @bind-Value:after="RefreshValidation" Immediate="true"
+                        @attributes="@validation.InputAttributes(nameof(model.IataCode))" MaxLength="3" Placeholder="e.g. JFK" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.IataCode)" />
                 <span class="stf-field-help">3 letters (e.g. JFK)</span>
             </div>
-            <div class="stf-field-block">
-                <label class="stf-label">@UiStrings.Stations.IcaoCode</label>
-                <div class="stf-input-wrap">
-                    <RadzenIcon Icon="flight_takeoff" class="stf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.IcaoCode" @bind-Value:after="RefreshValidation" Immediate="true"
-                        @attributes="@validation.InputAttributes(nameof(model.IcaoCode))" class="stf-control stf-control-icon" MaxLength="4" Placeholder="e.g. KJFK" />
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Stations.IcaoCode</label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="flight_takeoff" />
+                    <RadzenTextBox aria-label="@UiStrings.Stations.IcaoCode" @bind-Value="model.IcaoCode" @bind-Value:after="RefreshValidation" Immediate="true"
+                        @attributes="@validation.InputAttributes(nameof(model.IcaoCode))" MaxLength="4" Placeholder="e.g. KJFK" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.IcaoCode)" />
                 <span class="stf-field-help">4 letters (e.g. KJFK)</span>
             </div>
         </div>
 
-        <div class="stf-section-line">
-            <RadzenIcon Icon="business" />
-            <span>Station information</span>
-        </div>
+        <h3 class="os-dialog-section-title">Station information</h3>
 
-        <div class="stf-field-block">
-            <label class="stf-label">@UiStrings.Stations.Name <span class="stf-required">*</span></label>
-            <div class="stf-input-wrap">
-                <RadzenIcon Icon="business" class="stf-field-icon" />
-                <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="RefreshValidation" Immediate="true"
-                    @attributes="@validation.InputAttributes(nameof(model.Name))" class="stf-control stf-control-icon" MaxLength="150" Placeholder="e.g. John F. Kennedy International Airport" />
+        <div class="os-dialog-field">
+            <label class="os-dialog-label">@UiStrings.Stations.Name <span class="os-dialog-required">*</span></label>
+            <div class="os-dialog-input">
+                <RadzenIcon Icon="business" />
+                <RadzenTextBox aria-label="@UiStrings.Stations.Name" @bind-Value="model.Name" @bind-Value:after="RefreshValidation" Immediate="true"
+                    @attributes="@validation.InputAttributes(nameof(model.Name))" MaxLength="150" Placeholder="e.g. John F. Kennedy International Airport" />
             </div>
             <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
         </div>
 
-        <div class="stf-field-block">
-            <label class="stf-label">Legacy system ID</label>
-            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" class="stf-control" MaxLength="200" Placeholder="e.g. XYZ123" />
+        <div class="os-dialog-field">
+            <label class="os-dialog-label" for="legacySystemId">Legacy system ID</label>
+            <RadzenTextBox @bind-Value="model.LegacySystemId" Name="legacySystemId" MaxLength="200" Placeholder="e.g. XYZ123" />
             <small class="os-muted">Optional ID from your old system, used in the flight Excel export.</small>
         </div>
 
-        <div class="stf-grid-2">
-            <div class="stf-field-block">
-                <label class="stf-label">@UiStrings.Stations.City</label>
-                <div class="stf-input-wrap">
-                    <RadzenIcon Icon="location_on" class="stf-field-icon" />
-                    <RadzenTextBox @bind-Value="model.City" class="stf-control stf-control-icon" MaxLength="100" Placeholder="e.g. New York" />
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Stations.City</label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="location_on" />
+                    <RadzenTextBox aria-label="@UiStrings.Stations.City" @bind-Value="model.City" MaxLength="100" Placeholder="e.g. New York" />
                 </div>
             </div>
 
-            <div class="stf-field-block">
-                <label class="stf-label">@UiStrings.Stations.Country <span class="stf-required">*</span></label>
-                <div class="stf-input-wrap">
-                    <RadzenIcon Icon="public" class="stf-field-icon" />
-                    <RadzenDropDown @bind-Value="model.CountryId" @bind-Value:after="RefreshValidation"
+            <div class="os-dialog-field">
+                <label class="os-dialog-label">@UiStrings.Stations.Country <span class="os-dialog-required">*</span></label>
+                <div class="os-dialog-input">
+                    <RadzenIcon Icon="public" />
+                    <RadzenDropDown aria-label="@UiStrings.Stations.Country" @bind-Value="model.CountryId" @bind-Value:after="RefreshValidation"
                         @attributes="@validation.InputAttributes(nameof(model.CountryId))" Data="@countries" TextProperty="Name" ValueProperty="Id"
-                                    AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Placeholder="@UiStrings.Stations.SelectCountry" class="stf-control stf-control-icon" />
+                                    AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Placeholder="@UiStrings.Stations.SelectCountry" />
                 </div>
                 <PortalFieldError Validation="@validation" Field="@nameof(model.CountryId)" />
             </div>
         </div>
 
-        <div class="stf-field-block">
-            <label class="stf-label" for="station-time-zone">@UiStrings.Stations.TimeZone <span class="stf-required">*</span></label>
+        <div class="os-dialog-field">
+            <label class="os-dialog-label" for="station-time-zone">@UiStrings.Stations.TimeZone <span class="os-dialog-required">*</span></label>
             <RadzenDropDown @bind-Value="model.TimeZoneId" @bind-Value:after="RefreshValidation"
                 @attributes="@validation.InputAttributes(nameof(model.TimeZoneId))" id="station-time-zone" Name="timeZoneId" Data="@timeZones"
                             TextProperty="DisplayName" ValueProperty="Id" AllowFiltering="true"
-                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="stf-control"
+                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
                             Placeholder="@UiStrings.Stations.SelectTimeZone" />
             <PortalFieldError Validation="@validation" Field="@nameof(model.TimeZoneId)" />
         </div>
-        <div class="stf-grid-2">
-            <div class="stf-field-block">
-                <label class="stf-label" for="station-latitude">@UiStrings.Stations.Latitude</label>
+        <div class="os-dialog-pair">
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="station-latitude">@UiStrings.Stations.Latitude</label>
                 <RadzenNumeric TValue="decimal?" @bind-Value="model.Latitude" @bind-Value:after="RefreshValidation"
                     aria-invalid="@validation.InvalidAttribute(nameof(model.Latitude))" aria-describedby="@validation.DescriptionId(nameof(model.Latitude))"
-                    InputAttributes="@validation.InputAttributes(nameof(model.Latitude))" id="station-latitude" Name="latitude" Min="-90" Max="90" ShowUpDown="false" class="stf-control" />
+                    InputAttributes="@validation.InputAttributes(nameof(model.Latitude))" id="station-latitude" Name="latitude" Min="-90" Max="90" ShowUpDown="false" />
                 <PortalFieldError Validation="@validation" Field="@nameof(model.Latitude)" />
             </div>
-            <div class="stf-field-block">
-                <label class="stf-label" for="station-longitude">@UiStrings.Stations.Longitude</label>
+            <div class="os-dialog-field">
+                <label class="os-dialog-label" for="station-longitude">@UiStrings.Stations.Longitude</label>
                 <RadzenNumeric TValue="decimal?" @bind-Value="model.Longitude" @bind-Value:after="RefreshValidation"
                     aria-invalid="@validation.InvalidAttribute(nameof(model.Longitude))" aria-describedby="@validation.DescriptionId(nameof(model.Longitude))"
-                    InputAttributes="@validation.InputAttributes(nameof(model.Longitude))" id="station-longitude" Name="longitude" Min="-180" Max="180" ShowUpDown="false" class="stf-control" />
+                    InputAttributes="@validation.InputAttributes(nameof(model.Longitude))" id="station-longitude" Name="longitude" Min="-180" Max="180" ShowUpDown="false" />
                 <PortalFieldError Validation="@validation" Field="@nameof(model.Longitude)" />
             </div>
         </div>
@@ -325,10 +283,10 @@
         }
     </section>;
 
-    private RenderFragment FlightReportStep() =>@<section class="stf-step-content">
+    private RenderFragment FlightReportStep() =>@<section class="os-dialog-section">
         <div class="stf-check-row">
             <RadzenSwitch @bind-Value="report.Enabled" @bind-Value:after="RefreshValidation" Name="flightReportEnabled" Change="@(_ => errorMessage = null)" />
-            <RadzenLabel Component="flightReportEnabled" Text="@UiStrings.Stations.ReportEnabled" class="stf-label" />
+            <RadzenLabel Component="flightReportEnabled" Text="@UiStrings.Stations.ReportEnabled" class="os-dialog-label" />
         </div>
         @if (!report.Enabled)
         {
@@ -336,45 +294,39 @@
         }
         else
         {
-            <div class="stf-section-line">
-                <RadzenIcon Icon="schedule" />
-                <span>@UiStrings.Stations.ReportSchedule</span>
-            </div>
-            <div class="stf-grid-2">
-                <div class="stf-field-block">
-                    <label class="stf-label" for="report-time">@UiStrings.Stations.ReportStartTime</label>
-                    <input id="report-time" type="time" class="rz-textbox stf-control" @bind="report.StartTime" @bind:after="RefreshValidation"
+            <h3 class="os-dialog-section-title">@UiStrings.Stations.ReportSchedule</h3>
+            <div class="os-dialog-pair">
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="report-time">@UiStrings.Stations.ReportStartTime</label>
+                    <input id="report-time" type="time" class="rz-textbox" @bind="report.StartTime" @bind:after="RefreshValidation"
                         @attributes="@validation.InputAttributes(nameof(report.StartTime))" />
                     <PortalFieldError Validation="@validation" Field="@nameof(report.StartTime)" />
                 </div>
-                <div class="stf-field-block">
-                    <RadzenLabel Text="@UiStrings.Stations.ReportInterval" Component="reportInterval" class="stf-label" />
+                <div class="os-dialog-field">
+                    <RadzenLabel Text="@UiStrings.Stations.ReportInterval" Component="reportInterval" class="os-dialog-label" />
                     <RadzenNumeric TValue="int?" @bind-Value="report.IntervalHours" @bind-Value:after="RefreshValidation"
                                    aria-invalid="@validation.InvalidAttribute(nameof(report.IntervalHours))" aria-describedby="@validation.DescriptionId(nameof(report.IntervalHours))"
                                    InputAttributes="@validation.InputAttributes(nameof(report.IntervalHours))" Name="reportInterval"
-                                   Min="1" Max="8760" Step="1" class="stf-control" />
+                                   Min="1" Max="8760" Step="1" />
                     <PortalFieldError Validation="@validation" Field="@nameof(report.IntervalHours)" />
                 </div>
             </div>
             <span class="stf-field-help">@UiStrings.Stations.ReportTimeHint(model.TimeZoneId!)</span>
 
-            <div class="stf-section-line">
-                <RadzenIcon Icon="mail" />
-                <span>@UiStrings.Stations.ReportRecipients</span>
-            </div>
+            <h3 class="os-dialog-section-title">@UiStrings.Stations.ReportRecipients</h3>
             @foreach (var row in report.Recipients)
             {
                 <div @key="row" class="stf-recipient">
-                    <label class="stf-field-block">
-                        <span class="stf-label">@UiStrings.Stations.Name</span>
+                    <label class="os-dialog-field">
+                        <span class="os-dialog-label">@UiStrings.Stations.Name</span>
                         <RadzenTextBox @bind-Value="row.Name" @bind-Value:after="RefreshValidation" Immediate="true"
-                            @attributes="@validation.InputAttributes(row.NameField)" MaxLength="200" class="stf-control" />
+                            @attributes="@validation.InputAttributes(row.NameField)" MaxLength="200" />
                         <PortalFieldError Validation="@validation" Field="@row.NameField" />
                     </label>
-                    <label class="stf-field-block">
-                        <span class="stf-label">@UiStrings.Stations.StaffEmail</span>
+                    <label class="os-dialog-field">
+                        <span class="os-dialog-label">@UiStrings.Stations.StaffEmail</span>
                         <RadzenTextBox @bind-Value="row.Email" @bind-Value:after="RefreshValidation" Immediate="true"
-                            @attributes="@validation.InputAttributes(row.EmailField)" MaxLength="256" type="email" dir="ltr" class="stf-control" />
+                            @attributes="@validation.InputAttributes(row.EmailField)" MaxLength="256" type="email" dir="ltr" />
                         <PortalFieldError Validation="@validation" Field="@row.EmailField" />
                     </label>
                     <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Light" aria-label="@UiStrings.Stations.RemoveRecipient"
@@ -386,10 +338,7 @@
                           Click="@(() => { report.Recipients.Add(new()); RefreshValidation(); })" />
             <PortalFieldError Validation="@validation" Field="@nameof(report.Recipients)" />
 
-            <div class="stf-section-line">
-                <RadzenIcon Icon="flight_takeoff" />
-                <span>@UiStrings.Stations.ReportStatuses</span>
-            </div>
+            <h3 class="os-dialog-section-title">@UiStrings.Stations.ReportStatuses</h3>
             <div class="stf-report-statuses" role="group" tabindex="-1" aria-label="@UiStrings.Stations.ReportStatuses"
                  @attributes="@validation.InputAttributes(nameof(report.Statuses))">
                 @foreach (var option in report.Options)
@@ -406,10 +355,10 @@
         }
     </section>;
 
-    private RenderFragment StaffStep() =>@<section class="stf-step-content">
-        <div class="stf-step-heading">
-            <h3>@UiStrings.Stations.StepStaff</h3>
-            <p>@UiStrings.Stations.StaffStepIntro</p>
+    private RenderFragment StaffStep() =>@<section class="os-dialog-section">
+        <div>
+            <h3 class="os-dialog-section-title">@UiStrings.Stations.StepStaff</h3>
+            <p class="os-muted">@UiStrings.Stations.StaffStepIntro</p>
         </div>
 
         <div class="stf-staff-list">
@@ -424,30 +373,30 @@
             @foreach (var row in staff)
             {
                 <div @key="row.Key" class="stf-staff-card">
-                    <div class="stf-grid-3">
-                        <div class="stf-field-block">
-                            <label class="stf-label">@UiStrings.Stations.StaffName</label>
-                            <RadzenTextBox @bind-Value="row.FullName" @bind-Value:after="RefreshValidation" Immediate="true"
-                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.FullName)))" class="stf-control" Placeholder="John Doe" MaxLength="150" />
+                    <div class="os-dialog-pair">
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Stations.StaffName</label>
+                            <RadzenTextBox aria-label="@UiStrings.Stations.StaffName" @bind-Value="row.FullName" @bind-Value:after="RefreshValidation" Immediate="true"
+                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.FullName)))" Placeholder="John Doe" MaxLength="150" />
                             <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.FullName))" />
                         </div>
-                        <div class="stf-field-block">
-                            <label class="stf-label">@UiStrings.StaffMembers.EmployeeId</label>
-                            <RadzenTextBox @bind-Value="row.EmployeeId" @bind-Value:after="RefreshValidation" Immediate="true"
-                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.EmployeeId)))" class="stf-control" Placeholder="EMP-1042" MaxLength="50" />
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.StaffMembers.EmployeeId</label>
+                            <RadzenTextBox aria-label="@UiStrings.StaffMembers.EmployeeId" @bind-Value="row.EmployeeId" @bind-Value:after="RefreshValidation" Immediate="true"
+                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.EmployeeId)))" Placeholder="EMP-1042" MaxLength="50" />
                             <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.EmployeeId))" />
                         </div>
-                        <div class="stf-field-block">
-                            <label class="stf-label">@UiStrings.Stations.StaffEmail</label>
-                            <RadzenTextBox @bind-Value="row.Email" @bind-Value:after="RefreshValidation" Immediate="true"
-                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.Email)))" class="stf-control" Placeholder="john.doe@example.com" MaxLength="256" />
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Stations.StaffEmail</label>
+                            <RadzenTextBox aria-label="@UiStrings.Stations.StaffEmail" @bind-Value="row.Email" @bind-Value:after="RefreshValidation" Immediate="true"
+                                @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.Email)))" Placeholder="john.doe@example.com" MaxLength="256" />
                             <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.Email))" />
                         </div>
-                        <div class="stf-field-block">
-                            <label class="stf-label">@UiStrings.Stations.ManpowerType</label>
-                            <RadzenDropDown @bind-Value="row.ManpowerTypeId" @bind-Value:after="RefreshValidation"
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.Stations.ManpowerType</label>
+                            <RadzenDropDown aria-label="@UiStrings.Stations.ManpowerType" @bind-Value="row.ManpowerTypeId" @bind-Value:after="RefreshValidation"
                                 @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.ManpowerTypeId)))" Data="@manpowerTypes" TextProperty="Name" ValueProperty="Id"
-                                            Placeholder="@UiStrings.Stations.ManpowerType" class="stf-control" />
+                                            Placeholder="@UiStrings.Stations.ManpowerType" />
                             <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.ManpowerTypeId))" />
                         </div>
                     </div>
@@ -461,8 +410,8 @@
                             </div>
                             @if (row.GrantPortal)
                             {
-                                <div class="stf-field-block">
-                                    <RadzenDropDown @bind-Value="row.PortalRoleId" @bind-Value:after="RefreshValidation"
+                                <div class="os-dialog-field">
+                                    <RadzenDropDown aria-label="@UiStrings.Stations.PortalRole" @bind-Value="row.PortalRoleId" @bind-Value:after="RefreshValidation"
                                         @attributes="@validation.InputAttributes(DialogValidation.Field(row.Key, nameof(row.PortalRoleId)))" Data="@stationRoles" TextProperty="Name" ValueProperty="Id"
                                                     Placeholder="@UiStrings.Stations.PortalRole" class="stf-role-select" />
                                     <PortalFieldError Validation="@validation" Field="@DialogValidation.Field(row.Key, nameof(row.PortalRoleId))" />
@@ -485,21 +434,14 @@
         </DismissibleDialogMessage>
     </section>;
 
-    private RenderFragment ReviewStep() =>@<section class="stf-step-content">
-        <div class="stf-step-heading">
-            <h3>@UiStrings.Stations.ReviewTitle</h3>
-            <p>@UiStrings.Stations.ReviewIntro</p>
+    private RenderFragment ReviewStep() =>@<section class="os-dialog-section">
+        <div>
+            <h3 class="os-dialog-section-title">@UiStrings.Stations.ReviewTitle</h3>
+            <p class="os-muted">@UiStrings.Stations.ReviewIntro</p>
         </div>
 
-        <div class="stf-review-card">
-            <div class="stf-review-card-head">
-                <h4>@UiStrings.Stations.StationInformation</h4>
-                <button type="button" class="stf-edit-step" @onclick="@(() => step = 0)">
-                    <RadzenIcon Icon="edit" />
-                    <span>@UiStrings.Common.Edit</span>
-                </button>
-            </div>
-            <div class="stf-review-grid">
+        <PortalDialogReview Title="@UiStrings.Stations.StationInformation" OnEdit="@(() => step = 0)">
+            <div class="review-grid">
                 <div>
                     <span>@UiStrings.Stations.IataCode</span>
                     <strong>@model.IataCode?.Trim().ToUpperInvariant()</strong>
@@ -533,21 +475,14 @@
                     <strong>@(model.Latitude is { } latitude && model.Longitude is { } longitude ? $"{latitude}, {longitude}" : UiStrings.Common.None)</strong>
                 </div>
             </div>
-        </div>
+        </PortalDialogReview>
 
         @if (CanManageReport)
         {
-            <div class="stf-review-card">
-                <div class="stf-review-card-head">
-                    <h4>@UiStrings.Stations.StepReport</h4>
-                    <button type="button" class="stf-edit-step" @onclick="@(() => MoveToStep(1))">
-                        <RadzenIcon Icon="edit" />
-                        <span>@UiStrings.Common.Edit</span>
-                    </button>
-                </div>
+            <PortalDialogReview Title="@UiStrings.Stations.StepReport" OnEdit="@(() => MoveToStep(1))">
                 @if (report.Enabled)
                 {
-                    <div class="stf-review-grid">
+                    <div class="review-grid">
                         <div>
                             <span>@UiStrings.Stations.ReportStartTime</span>
                             <strong>@report.StartTime?.ToString("HH:mm")</strong>
@@ -578,19 +513,12 @@
                 {
                     <p class="stf-review-empty">@UiStrings.Stations.ReportOff</p>
                 }
-            </div>
+            </PortalDialogReview>
         }
 
         @if (CanCreateStaff)
         {
-            <div class="stf-review-card">
-                <div class="stf-review-card-head">
-                    <h4>@UiStrings.Stations.StaffAssignments (@staff.Count)</h4>
-                    <button type="button" class="stf-edit-step" @onclick="@(() => MoveToStep(StaffStepIndex))">
-                        <RadzenIcon Icon="edit" />
-                        <span>@UiStrings.Common.Edit</span>
-                    </button>
-                </div>
+            <PortalDialogReview Title="@($"{UiStrings.Stations.StaffAssignments} ({staff.Count})")" OnEdit="@(() => MoveToStep(StaffStepIndex))">
 
                 @if (staff.Count == 0)
                 {
@@ -622,7 +550,7 @@
                         }
                     </div>
                 }
-            </div>
+            </PortalDialogReview>
         }
         else
         {

@@ -4,83 +4,85 @@
 @inject DialogService DialogService
 
 <RadzenTemplateForm TItem="ContactModel" Data="@model" Submit="@SubmitAsync">
-    <div class="acd-form" @ref="form">
+    <div class="os-dialog-form os-dialog-contact" @ref="form">
         <PortalValidationFocus Container="@form" Attempt="@validationFocusAttempt" />
-        <div class="acd-section"><RadzenIcon Icon="contacts" /><h4>@DialogTitle</h4></div>
+        <div class="os-dialog-body">
 
-        <div class="acd-field">
-            <RadzenFormField Text="@UiStrings.Customers.ContactName" Variant="Variant.Outlined" Style="width: 100%;">
-                <Start><RadzenIcon Icon="person" /></Start>
-                <ChildContent>
-                    <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="RefreshValidation"
-                                   @attributes="@validation.InputAttributes(nameof(model.Name))" aria-required="true" Immediate="true" Name="name" Style="width: 100%;" MaxLength="150" />
-                </ChildContent>
-            </RadzenFormField>
-            <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
-        </div>
-        <div class="acd-field">
-            <RadzenFormField Text="@UiStrings.Customers.ContactEmail" Variant="Variant.Outlined" Style="width: 100%;">
-                <Start><RadzenIcon Icon="mail" /></Start>
-                <ChildContent>
-                    <RadzenTextBox @bind-Value="model.Email" @bind-Value:after="RefreshValidation"
-                                   @attributes="@validation.InputAttributes(nameof(model.Email))" aria-required="true" Immediate="true" Name="email" Style="width: 100%;" MaxLength="256" />
-                </ChildContent>
-            </RadzenFormField>
-            <PortalFieldError Validation="@validation" Field="@nameof(model.Email)" />
-        </div>
-        <RadzenFormField Text="@UiStrings.Customers.ContactJobTitle" Variant="Variant.Outlined" Style="width: 100%;">
-            <Start><RadzenIcon Icon="work" /></Start>
-            <ChildContent>
-                <RadzenTextBox @bind-Value="model.JobTitle" Name="jobTitle" Style="width: 100%;" MaxLength="100" />
-            </ChildContent>
-        </RadzenFormField>
-        <RadzenFormField Text="@UiStrings.Customers.ContactPhone" Variant="Variant.Outlined" Style="width: 100%;">
-            <Start><RadzenIcon Icon="call" /></Start>
-            <ChildContent>
-                <RadzenTextBox @bind-Value="model.Phone" Name="phone" Style="width: 100%;" MaxLength="30" />
-            </ChildContent>
-        </RadzenFormField>
-
-        @if (!IsEdit && Auth.CanGrantCustomerContactPortalAccess)
-        {
-            <div class="acd-section"><RadzenIcon Icon="vpn_key" /><h4>@UiStrings.PortalAccess.GrantTitle</h4></div>
-            <RadzenStack Gap="0.5rem">
-                <RadzenSwitch @bind-Value="grantPortal" @bind-Value:after="GrantChanged" Name="grantPortal"
-                              aria-invalid="@validation.InvalidAttribute(nameof(grantPortal))"
-                              aria-describedby="@validation.DescriptionId(nameof(grantPortal))" />
-                <RadzenLabel Text="@UiStrings.PortalAccess.GrantOnCreate" Component="grantPortal" />
-                <p class="acd-hint os-muted">@UiStrings.PortalAccess.GrantOnCreateHint</p>
-                <PortalFieldError Validation="@validation" Field="@nameof(grantPortal)" />
-                @if (grantPortal && portalRoles.Count > 0)
-                {
-                    <div class="acd-field">
-                        <RadzenFormField Text="@UiStrings.PortalAccess.Role" Variant="Variant.Outlined" Style="width: 100%;">
-                            <Start><RadzenIcon Icon="badge" /></Start>
-                            <ChildContent>
-                                <RadzenDropDown @bind-Value="portalRoleId" @bind-Value:after="RefreshValidation"
-                                                @attributes="@validation.InputAttributes(nameof(portalRoleId))" aria-required="true"
-                                                Data="@portalRoles" TextProperty="Name" ValueProperty="Id"
-                                                Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" Style="width: 100%;" />
-                            </ChildContent>
-                        </RadzenFormField>
-                        <PortalFieldError Validation="@validation" Field="@nameof(portalRoleId)" />
+            <div class="os-dialog-pair">
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="name">@UiStrings.Customers.ContactName <span class="os-dialog-required">*</span></label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="person" />
+                        <RadzenTextBox @bind-Value="model.Name" @bind-Value:after="RefreshValidation"
+                                    @attributes="@validation.InputAttributes(nameof(model.Name))" aria-required="true" Immediate="true" Name="name" MaxLength="150" />
                     </div>
-                }
-            </RadzenStack>
-        }
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.Name)" />
+                </div>
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="email">@UiStrings.Customers.ContactEmail <span class="os-dialog-required">*</span></label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="mail" />
+                        <RadzenTextBox @bind-Value="model.Email" @bind-Value:after="RefreshValidation"
+                                    @attributes="@validation.InputAttributes(nameof(model.Email))" aria-required="true" Immediate="true" Name="email" MaxLength="256" />
+                    </div>
+                    <PortalFieldError Validation="@validation" Field="@nameof(model.Email)" />
+                </div>
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="jobTitle">@UiStrings.Customers.ContactJobTitle</label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="work" />
+                        <RadzenTextBox @bind-Value="model.JobTitle" Name="jobTitle" MaxLength="100" />
+                    </div>
+                </div>
+                <div class="os-dialog-field">
+                    <label class="os-dialog-label" for="phone">@UiStrings.Customers.ContactPhone</label>
+                    <div class="os-dialog-input">
+                        <RadzenIcon Icon="call" />
+                        <RadzenTextBox @bind-Value="model.Phone" Name="phone" MaxLength="30" />
+                    </div>
+                </div>
+            </div>
+            @if (!IsEdit && Auth.CanGrantCustomerContactPortalAccess)
+            {
+                <h3>@UiStrings.PortalAccess.GrantTitle</h3>
+                <RadzenStack Gap="0.5rem">
+                    <div class="grant-row">
+                        <RadzenSwitch @bind-Value="grantPortal" @bind-Value:after="GrantChanged" Name="grantPortal"
+                                  aria-invalid="@validation.InvalidAttribute(nameof(grantPortal))"
+                                  aria-describedby="@validation.DescriptionId(nameof(grantPortal))" />
+                        <RadzenLabel Text="@UiStrings.PortalAccess.GrantOnCreate" Component="grantPortal" />
+                    </div>
+                    <p class="os-muted">@UiStrings.PortalAccess.GrantOnCreateHint</p>
+                    <PortalFieldError Validation="@validation" Field="@nameof(grantPortal)" />
+                    @if (grantPortal && portalRoles.Count > 0)
+                    {
+                        <div class="os-dialog-field">
+                            <label class="os-dialog-label">@UiStrings.PortalAccess.Role <span class="os-dialog-required">*</span></label>
+                            <div class="os-dialog-input">
+                                <RadzenIcon Icon="badge" />
+                                <RadzenDropDown @bind-Value="portalRoleId" @bind-Value:after="RefreshValidation"
+                                            @attributes="@validation.InputAttributes(nameof(portalRoleId))" aria-required="true"
+                                            Data="@portalRoles" TextProperty="Name" ValueProperty="Id"
+                                            Placeholder="@UiStrings.PortalAccess.RolePlaceholder" AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" aria-label="@UiStrings.PortalAccess.Role" />
+                            </div>
+                            <PortalFieldError Validation="@validation" Field="@nameof(portalRoleId)" />
+                        </div>
+                    }
+                </RadzenStack>
+            }
 
-        @if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
-                                      OnDismiss="@(() => errorMessage = null)">
-                @errorMessage
-            </DismissibleDialogMessage>
-        }
-
-        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <DismissibleDialogMessage AlertStyle="AlertStyle.Danger" StateKey="@errorMessage"
+                                          OnDismiss="@(() => errorMessage = null)">
+                    @errorMessage
+                </DismissibleDialogMessage>
+            }
+        </div>
+        <div class="os-dialog-actions">
             <RadzenButton Text="@UiStrings.Common.Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
-            <RadzenButton ButtonType="ButtonType.Submit" Text="@SubmitText" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
-        </RadzenStack>
+            <RadzenButton ButtonType="ButtonType.Submit" Icon="check" Text="@SubmitText" ButtonStyle="ButtonStyle.Primary" Disabled="@isSubmitting" />
+        </div>
     </div>
 </RadzenTemplateForm>
 
@@ -101,7 +103,6 @@
     private IReadOnlyList<RoleOption> portalRoles = [];
 
     private bool IsEdit => Contact is not null;
-    private string DialogTitle => IsEdit ? UiStrings.Customers.EditContact : UiStrings.Customers.AddContact;
     private string SubmitText => IsEdit ? UiStrings.Common.Save : UiStrings.Common.Create;
 
     protected override void OnParametersSet()

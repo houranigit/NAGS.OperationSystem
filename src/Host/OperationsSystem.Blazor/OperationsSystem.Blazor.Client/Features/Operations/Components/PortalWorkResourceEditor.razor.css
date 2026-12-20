@@ -2,146 +2,51 @@
 .portal-work-entries {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--os-space-3);
-    min-width: 0;
+    gap: 12px;
+    container: resources / inline-size;
 }
 
-.portal-work-entry-row ::deep .portal-work-full {
-    grid-column: 1 / -1;
+.portal-work-entry {
+    border: 1px solid var(--p-line);
+    border-radius: 12px;
 }
 
-.portal-work-entries {
-    padding-inline-start: var(--os-space-3);
-    border-inline-start: 1px solid var(--os-color-border);
-}
-
-.portal-work-entry + .portal-work-entry {
-    padding-block-start: var(--os-space-3);
-    border-block-start: 1px solid var(--os-color-border);
-}
-
-.portal-work-entry-layout {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-    gap: var(--os-space-3);
-}
-
-.portal-work-entry-details {
-    display: grid;
-    grid-column: span 2;
-    min-inline-size: 0;
-    gap: var(--os-space-2);
-}
-
-.portal-work-entry-row {
-    --portal-operation-date-heading-size: 1.625rem;
-    --portal-period-action-size: 2.25rem;
-
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: var(--os-space-2) var(--os-space-3);
-}
-
-.portal-work-entry-row:has(> .portal-work-entry-actions) {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-}
-
-.portal-work-entry-row ::deep .portal-operation-date-heading,
-.portal-work-entry-row ::deep .portal-work-quantity > .os-operation-label {
-    min-block-size: var(--portal-operation-date-heading-size);
-    align-content: center;
-}
-
-.portal-work-entry-row ::deep .portal-work-quantity {
-    grid-column: span 2;
-}
-
+.portal-work-entry-label,
 .portal-work-entry-actions {
-    grid-column: -2;
     display: flex;
-    justify-content: flex-end;
-    gap: var(--os-space-1);
-    margin-block-start: calc(var(--portal-operation-date-heading-size) + var(--os-space-1));
-}
-
-.portal-work-entry-actions ::deep .rz-button {
-    inline-size: var(--portal-period-action-size);
-    block-size: var(--portal-period-action-size);
-    padding: 0;
+    align-items: center;
+    gap: 8px;
 }
 
 .portal-work-entry-label {
-    display: grid;
-    min-inline-size: 0;
-    gap: var(--os-space-1);
+    padding: 10px 13px;
     overflow-wrap: anywhere;
 }
 
-
-@container portal-work (max-width: 42rem) {
-    .portal-work-entry-layout {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .portal-work-entry-details {
-        grid-column: auto;
-    }
+.portal-work-entry-label ::deep > .rzi {
+    color: var(--p-muted);
+    font-size: 18px;
 }
 
-@container portal-work (max-width: 24rem) {
+.portal-work-entry-actions {
+    margin-inline-start: auto;
+}
+
+.portal-work-entry-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    padding: 14px;
+    border-top: 1px solid var(--p-line);
+}
+
+.portal-work-entry-row ::deep .portal-work-quantity {
+    grid-column: 1 / -1;
+}
+
+@container resources (max-width: 530px) {
     .portal-work-entry-row {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .portal-work-entry-row:has(> .portal-work-entry-actions) {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .portal-work-entry-row:has(> .portal-work-entry-actions) ::deep > .portal-operation-date:first-child {
-        grid-column: 1 / -1;
-    }
-
-    .portal-work-entry-row ::deep .portal-work-quantity {
-        grid-column: auto;
-    }
-}
-
-@media (max-width: 700px) and (pointer: coarse),
-       (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
-    .portal-work-entries {
-        padding-inline-start: 0;
-        border: 0;
-    }
-
-    .portal-work-entry-layout {
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        gap: var(--os-space-2);
-        padding: var(--os-space-2);
-        background: var(--os-color-surface);
-        border: 1px solid var(--os-color-border);
-        border-radius: var(--os-radius-md);
-    }
-
-    /* Keep the remove button beside the resource name, clear of both timestamps. */
-    .portal-work-entry-details {
-        display: contents;
-    }
-
-    .portal-work-entry-actions {
-        --portal-period-action-size: 2.75rem;
-        grid-row: 1;
-        margin-block-start: 0;
-    }
-
-    .portal-work-entry-row ::deep .os-operation-field {
-        grid-column: 1 / -1;
-    }
-
-    .portal-work-entry-row ::deep .rz-numeric {
-        width: 100%;
-        min-block-size: 2.75rem;
+        padding: 12px;
     }
 }
