@@ -6,7 +6,7 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="App.Name" xml:space="preserve"><value>نظام العمليات</value></data>
   <data name="App.Portal" xml:space="preserve"><value></value></data>
-  <data name="App.Version" xml:space="preserve"><value>v2.0.16</value></data>
+  <data name="App.Version" xml:space="preserve"><value>v2.0.17</value></data>
   <data name="Common.Loading" xml:space="preserve"><value>تحميل...</value></data>
   <data name="Common.Save" xml:space="preserve"><value>يحفظ</value></data>
   <data name="Common.Cancel" xml:space="preserve"><value>يلغي</value></data>
@@ -126,7 +126,9 @@
   <data name="Nav.Customers" xml:space="preserve"><value>العملاء</value></data>
   <data name="Nav.StaffMembers" xml:space="preserve"><value>أعضاء الطاقم</value></data>
   <data name="Nav.UserManual" xml:space="preserve"><value>دليل المستخدم</value></data>
-  <data name="Nav.DownloadUserManual" xml:space="preserve"><value>تنزيل دليل المستخدم</value></data>
+  <data name="Nav.Android" xml:space="preserve"><value>أندرويد</value></data>
+  <data name="Nav.DesktopPortal" xml:space="preserve"><value>بوابة سطح المكتب</value></data>
+  <data name="Nav.MobilePortal" xml:space="preserve"><value>بوابة الجوال</value></data>
   <data name="Nav.Menu" xml:space="preserve"><value>القائمة</value></data>
   <data name="Nav.ToggleMenu" xml:space="preserve"><value>تبديل التنقل</value></data>
   <data name="Nav.Language" xml:space="preserve"><value>لغة</value></data>

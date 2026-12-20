@@ -411,16 +411,28 @@
                             <span>@UiStrings.Flights.DuplicateReview</span>
                         </a>
                     }
-                    <a href="/manual" target="_blank" rel="noopener noreferrer" data-enhance-nav="false"
-                       class="os-profile-item" @onclick="CloseAccountMenus">
-                        <RadzenIcon Icon="menu_book" />
-                        <span>@UiStrings.Nav.UserManual</span>
-                    </a>
-                    <a href="/manual/download" download data-enhance-nav="false"
-                       class="os-profile-item" @onclick="CloseAccountMenus">
-                        <RadzenIcon Icon="download" />
-                        <span>@UiStrings.Nav.DownloadUserManual</span>
-                    </a>
+                    <details class="os-manual">
+                        <summary class="os-profile-item">
+                            <RadzenIcon Icon="menu_book" />
+                            <span>@UiStrings.Nav.UserManual</span>
+                            <RadzenIcon Icon="expand_more" />
+                        </summary>
+                        <a href="/nags-mobile-guide.pdf" target="_blank" rel="noopener noreferrer" data-enhance-nav="false"
+                           class="os-profile-item" @onclick="CloseAccountMenus">
+                            <RadzenIcon Icon="android" />
+                            <span>@UiStrings.Nav.Android</span>
+                        </a>
+                        <a href="/nags-desktop-portal-guide.pdf" target="_blank" rel="noopener noreferrer" data-enhance-nav="false"
+                           class="os-profile-item" @onclick="CloseAccountMenus">
+                            <RadzenIcon Icon="desktop_windows" />
+                            <span>@UiStrings.Nav.DesktopPortal</span>
+                        </a>
+                        <a href="/nags-mobile-portal-guide.pdf" target="_blank" rel="noopener noreferrer" data-enhance-nav="false"
+                           class="os-profile-item" @onclick="CloseAccountMenus">
+                            <RadzenIcon Icon="smartphone" />
+                            <span>@UiStrings.Nav.MobilePortal</span>
+                        </a>
+                    </details>
                 </div>
             </div>
         }

@@ -9,7 +9,7 @@ public static class UiStrings
     {
         public static string Name => UiText.Get("App.Name", "Operations System");
         public static string Portal => UiText.Get("App.Portal", "");
-        public static string Version => UiText.Get("App.Version", "v2.0.16");
+        public static string Version => UiText.Get("App.Version", "v2.0.17");
     }
 
     public static class Common
@@ -423,8 +423,9 @@ public static class UiStrings
         public static string Customers => UiText.Get("Nav.Customers", "Customers");
         public static string StaffMembers => UiText.Get("Nav.StaffMembers", "Staff members");
         public static string UserManual => UiText.Get("Nav.UserManual", "User manual");
-        public static string DownloadUserManual =>
-            UiText.Get("Nav.DownloadUserManual", "Download manual");
+        public static string Android => UiText.Get("Nav.Android", "Android");
+        public static string DesktopPortal => UiText.Get("Nav.DesktopPortal", "Desktop portal");
+        public static string MobilePortal => UiText.Get("Nav.MobilePortal", "Mobile portal");
         public static string Menu => UiText.Get("Nav.Menu", "Menu");
         public static string ToggleMenu => UiText.Get("Nav.ToggleMenu", "Toggle navigation");
         public static string Language => UiText.Get("Nav.Language", "Language");

@@ -460,6 +460,26 @@
     font-size: 1.0625rem;
 }
 
+.os-manual > summary {
+    list-style: none;
+}
+
+.os-manual > summary::-webkit-details-marker {
+    display: none;
+}
+
+.os-manual > summary ::deep .rzi:last-child {
+    margin-inline-start: auto;
+}
+
+.os-manual[open] > summary ::deep .rzi:last-child {
+    transform: rotate(180deg);
+}
+
+.os-manual > a {
+    padding-inline-start: var(--os-space-5);
+}
+
 .os-shell--rail .os-sidebar .os-sidebar-foot {
     --os-account-panel-start: calc(100% + 1.1875rem);
     --os-account-panel-width: min(15.5rem, calc(100dvw - var(--os-sidebar-rail) - 1.0625rem));

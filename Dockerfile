@@ -7,7 +7,6 @@ COPY src/Modules/ src/Modules/
 COPY src/Host/OperationsSystem.Api/ src/Host/OperationsSystem.Api/
 COPY src/Host/OperationsSystem.Blazor/ src/Host/OperationsSystem.Blazor/
 COPY src/Host/OperationsSystem.Mobile/app/src/main/res/drawable-nodpi/nags_logo.png src/Host/OperationsSystem.Mobile/app/src/main/res/drawable-nodpi/
-COPY docs/user-manual/release/nags-operations-field-guide.html docs/user-manual/release/
 
 FROM source AS api-build
 # Honor the existing publish requirement without retaining the credential in an image layer.
