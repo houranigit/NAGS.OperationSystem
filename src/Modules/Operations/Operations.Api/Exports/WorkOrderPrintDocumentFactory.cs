@@ -257,7 +257,7 @@ internal static class WorkOrderPrintDocumentFactory
     private static void AddActivity(Table table, string name, string? chapter, TimeSpan? duration,
         IReadOnlyList<WorkOrderPrintPerformerDto> performers, string? remarks)
     {
-        // Keep each role and its duration on the same row, including when the role wraps.
+        // Keep each performer's name, role and duration together even when the text wraps.
         const int groupSize = 6;
         var first = AddRow(table, 5);
         first.Cells[0].AddParagraph(Clean(name)).Format.Font.Bold = true;
@@ -279,8 +279,14 @@ internal static class WorkOrderPrintDocumentFactory
                 var row = i == 0 ? group : AddRow(table, 0);
                 row.BottomPadding = Unit.FromPoint(i == count - 1 ? 5 : 0);
                 var performer = performers[start + i];
-                var type = string.IsNullOrWhiteSpace(performer.ManpowerTypeName) ? "Unspecified" : Clean(performer.ManpowerTypeName);
-                row.Cells[2].AddParagraph(type);
+                var person = row.Cells[2];
+                person.AddParagraph(Clean(performer.EmployeeName)).Format.Font.Size = Unit.FromPoint(9);
+                var type = person.AddParagraph(string.IsNullOrWhiteSpace(performer.ManpowerTypeName)
+                    ? "Unspecified" : Clean(performer.ManpowerTypeName));
+                type.Format.Font.Size = Unit.FromPoint(7.75);
+                type.Format.Font.Color = Muted;
+                type.Format.LineSpacingRule = LineSpacingRule.Exactly;
+                type.Format.LineSpacing = Unit.FromPoint(8.5);
                 row.Cells[3].AddParagraph(FormatDuration(performer.Duration)).Format.Font.Color = Muted;
             }
         }

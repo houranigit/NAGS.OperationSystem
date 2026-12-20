@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Shapes;
+using MigraDoc.DocumentObjectModel.Tables;
 using MigraDoc.DocumentObjectModel.Visitors;
 using Operations.Api.Exports;
 using Operations.Application.Contracts;
@@ -71,22 +72,22 @@ public sealed class WorkOrderPrintLayoutTests
     [Fact]
     public void Work_shows_each_performer_period_and_remarks_for_services_tasks_and_their_resources()
     {
-        var text = PrintedText(Empty with
+        var document = WorkOrderPrintDocumentFactory.BuildDocument(Empty with
         {
             WorkOrder = new()
             {
                 ServiceLines =
                 [
                     new("Safety walkaround", TimeSpan.FromMinutes(65),
-                        [new("Technician", TimeSpan.FromMinutes(15)), new("Technician", TimeSpan.FromMinutes(22))],
+                        [new("Omar Ali", "Technician", TimeSpan.FromMinutes(15)), new("Lina Salem", "Technician", TimeSpan.FromMinutes(22))],
                         "No defects found")
                 ],
                 Tasks =
                 [
                     new("Minor", "52", "Doors", TimeSpan.FromMinutes(30),
-                        [new("Engineer", TimeSpan.FromMinutes(18))], "Secured access panel",
+                        [new("Hana Sami", "Engineer", TimeSpan.FromMinutes(18))], "Secured access panel",
                         [new("Tool", "Torque wrench", null, TimeSpan.FromMinutes(9), "Calibration checked")]),
-                    new("Major", null, null, null, [new(null, TimeSpan.FromMinutes(12))], "Inspection ongoing", [])
+                    new("Major", null, null, null, [new("Sami Zaid", null, TimeSpan.FromMinutes(12))], "Inspection ongoing", [])
                 ],
                 Resources =
                 [
@@ -96,15 +97,19 @@ public sealed class WorkOrderPrintLayoutTests
             }
         });
 
+        AssertPerformerRow(document, "Omar Ali", "Technician", "15m");
+        AssertPerformerRow(document, "Lina Salem", "Technician", "22m");
+        AssertPerformerRow(document, "Hana Sami", "Engineer", "18m");
+        AssertPerformerRow(document, "Sami Zaid", "Unspecified", "12m");
+        var text = document.GetElementsRecursively<Paragraph>(includeHeaderFooter: true).GetText();
         foreach (var value in new[]
         {
-            "Performed services", "Safety walkaround", "1h 05m", "Performed by", "15m", "22m", "No defects found",
-            "Tasks", "Minor", "52", "Doors", "30m", "Engineer", "18m", "Secured access panel",
-            "Major", "Open", "12m", "Inspection ongoing", "Resources", "Torque wrench", "9m", "Calibration checked",
+            "Performed services", "Safety walkaround", "1h 05m", "Performed by", "No defects found",
+            "Tasks", "Minor", "52", "Doors", "30m", "Secured access panel",
+            "Major", "Open", "Inspection ongoing", "Resources", "Torque wrench", "9m", "Calibration checked",
             "Hydraulic fluid", "2.5", "Sealed containers", "Tow support", "14m", "To hangar"
         })
             text.ShouldContain(value);
-        Regex.Count(text, "Technician", RegexOptions.IgnoreCase).ShouldBe(2);
         text.ShouldNotContain("Employee ID");
         text.ShouldNotContain("Staff utilization");
         text.ShouldNotContain("Attachments");
@@ -125,7 +130,7 @@ public sealed class WorkOrderPrintLayoutTests
                     ArrivalRemarks = "Returned for inspection",
                     ActualDepartureUtc = ArrivalTime.AddMinutes(20),
                     DepartureRemarks = "Released from stand",
-                    ServiceLines = [new("Panel check", TimeSpan.FromMinutes(10), [new("Mechanic", TimeSpan.FromMinutes(6))], null)],
+                    ServiceLines = [new("Panel check", TimeSpan.FromMinutes(10), [new("Nora Adel", "Mechanic", TimeSpan.FromMinutes(6))], null)],
                     CustomerSignatureContent = Convert.FromBase64String(signature)
                 }
             ]
@@ -139,8 +144,7 @@ public sealed class WorkOrderPrintLayoutTests
         text.ShouldContain("Returned for inspection");
         text.ShouldContain("Released from stand");
         text.ShouldContain("Panel check");
-        text.ShouldContain("Mechanic");
-        text.ShouldContain("6m");
+        AssertPerformerRow(document, "Nora Adel", "Mechanic", "6m");
         text.ShouldNotContain("Tasks");
         text.ShouldNotContain("Resources");
         Regex.Count(text, "Customer signature", RegexOptions.IgnoreCase).ShouldBe(1);
@@ -165,6 +169,14 @@ public sealed class WorkOrderPrintLayoutTests
         foreach (var footer in new[] { last.Footers.FirstPage, last.Footers.Primary })
             footer.GetElementsRecursively<Paragraph>().GetText().ShouldContain("Return to ramp 3");
         last.GetElementsRecursively<Paragraph>().GetText().ShouldNotContain("Departed from ramp");
+    }
+
+    private static void AssertPerformerRow(Document document, string name, string type, string time)
+    {
+        var row = document.GetElementsRecursively<Row>()
+            .Single(row => row.Cells.Count == 4 && row.Cells[2].GetText().Contains(name, StringComparison.Ordinal));
+        row.Cells[2].Elements.OfType<Paragraph>().Select(p => p.GetText().Trim()).ShouldBe(new[] { name, type });
+        row.Cells[3].GetText().Trim().ShouldBe(time);
     }
 
     private static string PrintedText(WorkOrderPrintDto source) =>

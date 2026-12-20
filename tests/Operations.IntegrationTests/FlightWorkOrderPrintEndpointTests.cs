@@ -73,10 +73,10 @@ public sealed partial class FlightVisibilityScopeTests
         await AssertWorkOrderPdfAsync(viewerClient, mobilePath, "8799", expectedMinPages: 2);
         (await PortalOperationsDetailAsync(operatorClient, flight)).RowVersion.ShouldBe(afterReturn.RowVersion);
 
-        await AssertCustomerCopyAsync(flight, refs.ManpowerTypeId, afterReturn.AssignedEmployees);
+        await AssertCustomerCopyAsync(flight, refs.ManpowerTypeId, operatorAccount.StaffId, afterReturn.AssignedEmployees);
     }
 
-    private async Task AssertCustomerCopyAsync(Guid flight, Guid manpowerTypeId, IReadOnlyList<AssignedEmployeeDto> employees)
+    private async Task AssertCustomerCopyAsync(Guid flight, Guid manpowerTypeId, Guid performerId, IReadOnlyList<AssignedEmployeeDto> employees)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<OperationsDbContext>();
@@ -89,20 +89,24 @@ public sealed partial class FlightVisibilityScopeTests
         var print = (await source.BuildAsync(savedFlight, CancellationToken.None)).Value;
         var masterData = scope.ServiceProvider.GetRequiredService<IMasterDataReader>();
         var type = (await masterData.GetManpowerTypeAsync(manpowerTypeId, CancellationToken.None)).ShouldNotBeNull();
+        var performer = employees.Single(employee => employee.StaffMemberId == performerId);
         var ramp = print.ReturnToRamps.ShouldHaveSingleItem();
         foreach (var work in new[] { print.WorkOrder, ramp })
         {
             var service = work.ServiceLines.ShouldHaveSingleItem();
             service.Duration.ShouldBe(TimeSpan.FromMinutes(15));
-            service.PerformedBy.ShouldHaveSingleItem().ShouldBe(new WorkOrderPrintPerformerDto(type.Name, TimeSpan.FromMinutes(5)));
+            service.PerformedBy.ShouldHaveSingleItem().ShouldBe(
+                new WorkOrderPrintPerformerDto(performer.FullName, type.Name, TimeSpan.FromMinutes(5)));
         }
         ramp.ArrivalRemarks.ShouldBe("Returned to stand");
         ramp.DepartureRemarks.ShouldBe("Released from stand");
         var text = WorkOrderPrintDocumentFactory.BuildDocument(print)
             .GetElementsRecursively<Paragraph>(includeHeaderFooter: true).GetText();
+        text.ShouldContain(performer.FullName);
         foreach (var employee in employees)
         {
-            text.ShouldNotContain(employee.FullName);
+            if (employee.StaffMemberId != performerId)
+                text.ShouldNotContain(employee.FullName);
             text.ShouldNotContain(employee.EmployeeId);
         }
     }

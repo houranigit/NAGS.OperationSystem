@@ -150,7 +150,7 @@ public sealed class FlightWorkOrderPrintSource(IMasterDataReader masterData, IFi
             .OrderBy(item => item.Window.FromUtc).ThenBy(item => item.Window.ToUtc)
             .ThenBy(item => item.Service.Name, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id)
             .Select(item => new WorkOrderServiceLineDto(item.Service.Name, item.Window.ToUtc - item.Window.FromUtc,
-                Performers(item.Performers.Select(person => (person.Employee.StaffMemberId, person.Window)), manpower),
+                Performers(item.Performers.Select(person => (person.Employee, person.Window)), manpower),
                 item.Notes)).ToList();
 
     private static IReadOnlyList<WorkOrderTaskDto> Tasks(
@@ -159,17 +159,17 @@ public sealed class FlightWorkOrderPrintSource(IMasterDataReader masterData, IFi
             .OrderBy(item => item.Window.FromUtc).ThenBy(item => item.Window.ToUtc).ThenBy(item => item.TaskType).ThenBy(item => item.Id)
             .Select(item => new WorkOrderTaskDto(item.TaskType.ToString(), item.AtaChapter?.Code, item.AtaChapter?.Title,
                 item.Window.ToUtc - item.Window.FromUtc,
-                Performers(item.Performers.Select(person => (person.Employee.StaffMemberId, person.Window)), manpower),
+                Performers(item.Performers.Select(person => (person.Employee, person.Window)), manpower),
                 item.Notes, Resources(
                     item.Tools.Select(resource => (resource.Tool.Name, resource.Usage, resource.Notes)),
                     item.Materials.Select(resource => (resource.Material.Name, resource.Usage, resource.Notes)),
                     item.GeneralSupports.Select(resource => (resource.GeneralSupport.Name, resource.Usage, resource.Notes))))).ToList();
 
     private static IReadOnlyList<WorkOrderPrintPerformerDto> Performers(
-        IEnumerable<(Guid StaffId, TimeWindow Window)> rows, IReadOnlyDictionary<Guid, string> manpower) =>
-        rows.OrderBy(item => item.Window.FromUtc).ThenBy(item => item.Window.ToUtc).ThenBy(item => item.StaffId)
-            .Select(item => new WorkOrderPrintPerformerDto(manpower.GetValueOrDefault(item.StaffId),
-                item.Window.ToUtc - item.Window.FromUtc)).ToList();
+        IEnumerable<(StaffMemberSnapshot Employee, TimeWindow Window)> rows, IReadOnlyDictionary<Guid, string> manpower) =>
+        rows.OrderBy(item => item.Window.FromUtc).ThenBy(item => item.Window.ToUtc).ThenBy(item => item.Employee.StaffMemberId)
+            .Select(item => new WorkOrderPrintPerformerDto(item.Employee.FullName,
+                manpower.GetValueOrDefault(item.Employee.StaffMemberId), item.Window.ToUtc - item.Window.FromUtc)).ToList();
 
     private static IReadOnlyList<WorkOrderPrintResourceDto> Resources(
         IEnumerable<(string Name, ResourceUsage Usage, string? Notes)> tools,

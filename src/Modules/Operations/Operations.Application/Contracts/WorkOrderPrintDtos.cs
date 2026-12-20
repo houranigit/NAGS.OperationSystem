@@ -37,7 +37,7 @@ public sealed record WorkOrderTaskDto(
     string TaskType, string? AtaChapterCode, string? AtaChapterTitle, TimeSpan? Duration,
     IReadOnlyList<WorkOrderPrintPerformerDto> PerformedBy, string? Remarks, IReadOnlyList<WorkOrderPrintResourceDto> Resources);
 
-public sealed record WorkOrderPrintPerformerDto(string? ManpowerTypeName, TimeSpan? Duration);
+public sealed record WorkOrderPrintPerformerDto(string EmployeeName, string? ManpowerTypeName, TimeSpan? Duration);
 
 public sealed record WorkOrderPrintResourceDto(
     string Type, string Name, decimal? Quantity, TimeSpan? Duration, string? Remarks);
