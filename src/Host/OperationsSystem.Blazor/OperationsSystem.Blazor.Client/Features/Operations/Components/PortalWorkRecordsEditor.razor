@@ -3,10 +3,9 @@
 <section class="portal-work-records @(Records.Count == 0 ? "portal-work-records--empty" : null)">
     <div class="portal-section-heading portal-form-heading">
         <h3>@(IsTask ? "Tasks" : "Services") <span class="portal-work-count">@Records.Count(row => !row.Deleted)</span></h3>
-        @if (CanAdd && !ReadOnly)
+        @if (!AddBelowRecords)
         {
-            <RadzenButton Icon="add" Text="@AddRecordLabel" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
-                          class="portal-work-add-shortcut" Disabled="@ServiceOptionsUnavailable" Click="@AddAsync" />
+            @AddRecordButton()
         }
     </div>
     @if (ShowScheduledServices)
@@ -203,6 +202,10 @@
             </article>
         }
     }
+    @if (AddBelowRecords)
+    {
+        @AddRecordButton()
+    }
 </section>
 
 @code {
@@ -219,6 +222,7 @@
     [Parameter] public EventCallback ScheduledServicesDismissed { get; set; }
     [Parameter] public bool IsTask { get; set; }
     [Parameter] public bool CanAdd { get; set; }
+    [Parameter] public bool AddBelowRecords { get; set; }
     [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public string IdPrefix { get; set; } = "portal";
     [Parameter] public bool CanDeleteRecords { get; set; } = true;
@@ -282,7 +286,13 @@
         return NotifyChangedAsync();
     }
 
-    private string AddRecordLabel => IsTask ? "Add task" : "Add service";
+    private RenderFragment AddRecordButton() => @<text>
+        @if (CanAdd && !ReadOnly)
+        {
+            <RadzenButton Icon="add" Text="@(IsTask ? "Add task" : "Add service")" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                          class="portal-work-add-shortcut" Disabled="@ServiceOptionsUnavailable" Click="@AddAsync" />
+        }
+    </text>;
 
     private Task SetTaskTypeAsync(PortalWorkDraft record, int taskType)
     {

@@ -149,7 +149,7 @@
                     </section>
                     break;
                 case 1:
-                    <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@services" Zone="@zone" Lookups="@lookups"
+                    <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@services" Zone="@zone" Lookups="@lookups" AddBelowRecords="true"
                                              AllowedServiceIds="@(AdministratorEntry ? null : flight.AllowedServiceIds)"
                                              PlannedServices="@flight.PlannedServices"
                                              MissingScheduledServices="@(scheduledServicesDismissed ? [] : missingScheduledServices)"
@@ -159,7 +159,7 @@
                                              Validation="@validation" ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
                     break;
                 case 2:
-                    <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@tasks" Zone="@zone" Lookups="@lookups" IsTask="true"
+                    <PortalWorkRecordsEditor FlightId="@flight.Id" Records="@tasks" Zone="@zone" Lookups="@lookups" IsTask="true" AddBelowRecords="true"
                                              ActualArrival="@ActualArrival" WorkBounds="@WorkEditBounds()"
                                              CanAdd="@(!NormalWorkReadOnly && (flight.CanAddTasks ?? flight.CanSaveTasks))" ReadOnly="@(NormalWorkReadOnly || saving)"
                                              Validation="@validation" ValidationAttempt="@validationFocusAttempt" Changed="@RefreshValidation" />
