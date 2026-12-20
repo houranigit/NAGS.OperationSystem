@@ -1,48 +1,27 @@
 .flight-number-fields {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--os-space-3);
-    container-type: inline-size;
-}
-
-.compact-label {
-    display: none;
+    grid-template-columns: minmax(3.5rem, 0.6fr) minmax(0, 1fr) minmax(5.75rem, 1fr);
+    gap: var(--os-space-2);
 }
 
 .flight-number-fields ::deep input {
+    padding-inline: var(--os-space-1);
+    text-align: center;
     text-transform: uppercase;
     font-variant-numeric: tabular-nums;
+}
+
+.flight-number-fields ::deep input::placeholder {
+    text-transform: none;
+    font-weight: 400;
 }
 
 .flight-number-fields ::deep input[aria-invalid="true"] {
     border-color: var(--os-color-danger);
 }
 
-@container (max-width: 35rem) {
-    .full-label {
-        display: none;
-    }
-
-    .compact-label {
-        display: inline;
-    }
-
-    .os-operation-label {
-        font-size: var(--os-text-xs);
-    }
-
-    .flight-number-fields ::deep input {
-        padding-inline: var(--os-space-1);
-        text-align: center;
-    }
-}
-
 @media (max-width: 700px) and (pointer: coarse),
        (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
-    .flight-number-fields {
-        gap: var(--os-space-2);
-    }
-
     .flight-number-fields ::deep input {
         min-height: 2.75rem;
         background-color: var(--os-color-border);

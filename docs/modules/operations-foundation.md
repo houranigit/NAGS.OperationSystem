@@ -283,6 +283,8 @@ Scheduled and Ad Hoc records use the same three fields in the portal, Android an
 - **Arrival Flight Number** requires 1–4 ASCII digits for flights. It is optional for non-flights.
 - **Departure Flight Number** is optional for all records and accepts 1–4 ASCII digits. Keep leading zeros in both numbers. Each number is entered separately without letters, spaces, slashes or a customer prefix.
 
+In the portal, **Flight number** groups Code, Arrival and Departure beside Customer. Typing or pasting a valid two-character code moves focus to Arrival. Four arrival digits move focus to Departure. Use Tab for shorter entries. Prefilling a customer code leaves focus unchanged.
+
 Planning requests containing the retired `flightNumber` field return HTTP 400 with `Operations.Flight.SplitNumbersRequired`. Write requests use `customerCode`, `arrivalFlightNumber` and `departureFlightNumber`. The read-only `flightNumber` label uses only these fields, for example `5Y 0012/34`, `5Y 0012` or `0012`. Missing parts leave no extra separator. Omit the fields on a planning-only edit to preserve the saved values. Set `flightNumbersChanged` when explicitly clearing all three fields on a non-flight.
 
 The database retains the old `operations.flights.FlightNumber` column solely for history. The migration adds nullable `CustomerCode` (varchar(4)), `ArrivalFlightNumber` and `DepartureFlightNumber` (both varchar(12)) without converting historical data. Existing records can receive unrelated edits while unnumbered. Older offline Ad Hoc drafts require manual correction before syncing.

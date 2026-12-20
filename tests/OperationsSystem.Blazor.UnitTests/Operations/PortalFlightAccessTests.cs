@@ -58,7 +58,11 @@ public sealed class PortalFlightAccessTests
         });
 
         var inputs = html.Split("<input").Skip(1).Select(part => part.Split('>')[0]).ToArray();
+        html.ShouldContain($"role=\"group\" aria-label=\"{UiStrings.OperationsDashboard.FlightNumber}\"");
         inputs.Length.ShouldBe(3);
+        inputs[0].ShouldContain($"aria-label=\"{UiStrings.Flights.CustomerCode}\"");
+        inputs[1].ShouldContain($"aria-label=\"{UiStrings.Flights.ArrivalFlightNumber}\"");
+        inputs[2].ShouldContain($"aria-label=\"{UiStrings.Flights.DepartureFlightNumber}\"");
         inputs[0].ShouldNotContain("aria-required");
         inputs[0].ShouldContain("maxlength=\"2\"");
         inputs[1].Contains("aria-required=\"true\"").ShouldBe(required);

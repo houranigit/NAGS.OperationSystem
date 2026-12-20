@@ -180,13 +180,15 @@
     </text>;
 
     private RenderFragment CustomerFlightNumberFields() => @<text>
-        <PortalOperationFormField Label="Customer" Required="true" Icon="business">
-            <RadzenDropDown @bind-Value="model.CustomerId" @bind-Value:after="OnCustomerChanged" Disabled="@(FlightId is not null)"
-                            Data="@customers" TextProperty="Name" ValueProperty="Id" AllowFiltering="true"
-                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control" Placeholder="Select customer" />
-        </PortalOperationFormField>
-        <FlightNumberFields Numbers="@model.Numbers" IsFlight="@model.IsFlight" Disabled="@ScheduleReadOnly"
-                            AllowUnnumberedEdit="@(original is { IsFlight: true, ArrivalFlightNumber: null })" />
+        <div class="opf-grid-2">
+            <PortalOperationFormField Label="Customer" Required="true" Icon="business">
+                <RadzenDropDown @bind-Value="model.CustomerId" @bind-Value:after="OnCustomerChanged" Disabled="@(FlightId is not null)"
+                                Data="@customers" TextProperty="Name" ValueProperty="Id" AllowFiltering="true"
+                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" class="opf-control" Placeholder="Select customer" />
+            </PortalOperationFormField>
+            <FlightNumberFields Numbers="@model.Numbers" IsFlight="@model.IsFlight" Disabled="@ScheduleReadOnly"
+                                AllowUnnumberedEdit="@(original is { IsFlight: true, ArrivalFlightNumber: null })" />
+        </div>
     </text>;
 
     private RenderFragment StationOperationFields() => @<text>
