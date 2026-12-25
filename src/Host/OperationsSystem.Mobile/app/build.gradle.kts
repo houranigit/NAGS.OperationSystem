@@ -39,7 +39,7 @@ fun Properties.nonBlankProperty(name: String): String? =
 fun buildConfigString(value: String): String =
     "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
-val defaultReleaseApiBaseUrl = "http://80.209.234.61:5211/"
+val defaultReleaseApiBaseUrl = "https://operation.nags-ksa.com/"
 
 fun releaseApiBaseUrlError(value: String): String? {
     val uri = try {
@@ -49,8 +49,8 @@ fun releaseApiBaseUrlError(value: String): String? {
     }
 
     val scheme = uri.scheme?.lowercase(Locale.ROOT)
-    if (scheme != "https" && value != defaultReleaseApiBaseUrl)
-        return "Release API URL must use HTTPS unless it is the existing server endpoint."
+    if (scheme != "https")
+        return "Release API URL must use HTTPS."
 
     val host = uri.host?.trim('[', ']')?.lowercase(Locale.ROOT)?.removeSuffix(".")
         ?: return "Release API URL must include a valid host."
@@ -131,8 +131,8 @@ android {
         applicationId = "com.nags.operations"
         minSdk = 26
         targetSdk = 37
-        versionCode = 28
-        versionName = "2.0.18"
+        versionCode = 29
+        versionName = "2.0.19"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }

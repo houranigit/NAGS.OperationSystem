@@ -460,6 +460,29 @@ class FlightServicesRepositoryTest {
         assertTrue(sent.isEmpty())
     }
 
+    @Test fun switchingAccountsProtectsQueuedWorkAndLocalOnlyDraftMediaAfterExpiry() = runBlocking {
+        val previousOwner = requireNotNull(sharedCatalogOwnerKey("https://operation.nags-ksa.com/", "account"))
+        owner.value = previousOwner
+        val file = FlightServiceAttachmentInput("77777777-7777-7777-7777-777777777777", 2, "file.pdf", "application/pdf",
+            content = Base64.getEncoder().encodeToString("%PDF-draft".toByteArray()))
+        repository().saveBatch(flight, emptyList(), FlightServiceFormDraft("""{"services":[{"id":"$record"}]}""",
+            listOf(FlightServiceFormDraftAttachment(record, file))))
+        owner.value = null
+        val draft = dao.drafts(previousOwner).single()
+        val emptyEditor = draft.copy(formJson = """{"stationTimeZoneId":"Asia/Riyadh","services":[],"tasks":[]}""",
+            attachmentFilesJson = "{}")
+        requireSafeAccountSwitch(emptySet(), listOf(emptyEditor))
+        assertThrows(IllegalStateException::class.java) { requireSafeAccountSwitch(setOf(flight.id), emptyList()) }
+        for (saved in listOf(draft, draft.copy(formJson = emptyEditor.formJson), draft.copy(attachmentFilesJson = "{}"),
+            emptyEditor.copy(formJson = """{"tasks":[{"id":"$record"}]}"""), emptyEditor.copy(formJson = "unreadable"))) {
+            val error = assertThrows(IllegalStateException::class.java) { requireSafeAccountSwitch(emptySet(), listOf(saved)) }
+            assertTrue(error.userMessage().contains("previous account"))
+        }
+        owner.value = previousOwner
+        assertEquals(draft, repository().formDraft(flight.id))
+        assertArrayEquals("%PDF-draft".toByteArray(), files.content.values.single())
+    }
+
     @Test fun attachmentsSurviveRestartAndAnInFlightEditRetainsBothDesiredAndAttemptBytes() = runBlocking {
         val a = "77777777-7777-7777-7777-777777777777"
         val b = "88888888-8888-8888-8888-888888888888"

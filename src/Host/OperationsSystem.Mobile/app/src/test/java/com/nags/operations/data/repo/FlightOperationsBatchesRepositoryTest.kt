@@ -18,6 +18,53 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlightOperationsBatchesRepositoryTest {
+    @Test fun productionHttpsUpgradeReplaysOnlyTheSameAccountsExactOfflineSaveAfterSessionExpiry() = runBlocking {
+        val f = Fixture()
+        val endpoint = "https://operation.nags-ksa.com/"
+        val previousOwner = "http://80.209.234.61:5211/|account"
+        f.owner.value = previousOwner
+        f.files["signature"] = f.png
+        f.files["service-file"] = "%PDF-service".toByteArray()
+        f.files["task-file"] = "%PDF-task".toByteArray()
+        val draft = FlightServiceFormDraftEntity(previousOwner, f.flightId, """{"tasks":[{"id":"draft"}]}""", "{}", f.time)
+        val before = f.repository()
+        before.save {
+            f.store.arrivals.put(f.arrival())
+            f.store.departures.put(f.departure("signature"))
+            f.store.services.put(f.service(files = mapOf(f.attachmentId to "service-file")))
+            f.store.tasks.put(f.task(files = mapOf(f.taskAttachmentId to "task-file")))
+            f.store.services.putDraft(draft)
+        }
+        f.online = true
+        f.sendFailure = ApiException(401, "Sign in again")
+        assertTrue(before.syncPending())
+        val original = f.sent.single()
+        val retained = f.store.snapshot()
+        assertNotNull(retained.batches.single().attemptInputJson)
+        assertEquals(Base64.getEncoder().encodeToString(f.png), original.second.departure?.signatureContent)
+        assertNotNull(original.second.serviceChanges.single().input?.attachments?.single()?.content)
+        assertNotNull(original.second.taskChanges.single().input?.attachments?.single()?.content)
+
+        f.sendFailure = null
+        for (other in listOf(null, sharedCatalogOwnerKey(endpoint, "other"),
+            sharedCatalogOwnerKey("https://operation.nags-ksa.com:5211/", "account"),
+            sharedCatalogOwnerKey("https://operation.nags-ksa.com/test/", "account"))) {
+            f.owner.value = other
+            assertFalse(f.repository().syncPending())
+            assertEquals(retained, f.store.snapshot())
+            assertEquals(listOf(original), f.sent)
+        }
+
+        f.owner.value = sharedCatalogOwnerKey(endpoint, "account")
+        assertEquals(previousOwner, f.owner.value)
+        assertEquals(setOf("signature", "service-file", "task-file"), f.files.keys)
+        assertFalse(f.repository().syncPending())
+        assertEquals(listOf(original, original), f.sent)
+        assertEquals(1, f.accepted.size)
+        assertTrue(f.store.batchRows.isEmpty())
+        assertEquals(listOf(draft), f.store.services.drafts(previousOwner))
+    }
+
     @Test fun emptyNonFlightWorkOrderSurvivesAnOfflineSave() = runBlocking {
         val f = Fixture()
         f.live = f.live.copy(isFlight = false, canSaveFlightResources = true)

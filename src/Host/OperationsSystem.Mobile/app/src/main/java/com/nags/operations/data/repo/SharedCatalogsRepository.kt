@@ -211,6 +211,11 @@ class SharedCatalogsRepository internal constructor(
     }
 }
 
-/** Copied account IDs across API environments must not share offline reference snapshots. */
-internal fun sharedCatalogOwnerKey(baseUrl: String, subject: String?): String? =
-    subject?.takeIf(String::isNotBlank)?.let { "${baseUrl.trim().trimEnd('/')}/|$it" }
+/** The production HTTPS cutover keeps the existing Room keys, private file paths and queued attempts. */
+internal fun sharedCatalogOwnerKey(baseUrl: String, subject: String?): String? {
+    if (subject.isNullOrBlank()) return null
+    val endpoint = baseUrl.trim().trimEnd('/') + "/"
+    // Storage identifier only. Keep every other API environment isolated, even for identical account IDs.
+    val scope = if (endpoint == "https://operation.nags-ksa.com/") "http://80.209.234.61:5211/" else endpoint
+    return "$scope|$subject"
+}

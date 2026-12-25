@@ -56,6 +56,7 @@ app.UseWebSockets();
 
 app.MapStaticAssets();
 app.MapApiProxy();
+app.MapMobileSyncHubProxy();
 app.MapNotificationsHubProxy();
 app.MapOperationsDashboardHubProxy();
 app.MapRazorComponents<App>()

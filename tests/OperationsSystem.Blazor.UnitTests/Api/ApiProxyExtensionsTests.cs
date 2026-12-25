@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -178,15 +179,57 @@ public sealed class ApiProxyExtensionsTests
     }
 
     [Theory]
-    [InlineData("v1/operations/flights/5cab7ecd-a547-47ea-9603-c603d1e5abe6/operations/batch", true)]
-    [InlineData("v1/operations/flights/5cab7ecd-a547-47ea-9603-c603d1e5abe6/operations/returns-to-ramp/556ddd96-a407-4bd0-bb4c-02ebe795e518", true)]
-    [InlineData("v1/operations/flights/5cab7ecd-a547-47ea-9603-c603d1e5abe6/operations/cancellation", false)]
-    [InlineData("v1/operations/flights/5cab7ecd-a547-47ea-9603-c603d1e5abe6/operations-batch", false)]
-    [InlineData("v1/operations/flights/invalid/operations/batch", false)]
-    [InlineData("v1/operations/flights/5cab7ecd-a547-47ea-9603-c603d1e5abe6/operations/returns-to-ramp/invalid", false)]
-    public void Portal_flight_upload_exemption_only_matches_batch_and_rtr_routes(string path, bool matches)
+    [InlineData("operations/batch", 157_286_400L)]
+    [InlineData("operations/returns-to-ramp/556ddd96-a407-4bd0-bb4c-02ebe795e518", 157_286_400L)]
+    [InlineData("operations-batch", 157_286_400L)]
+    [InlineData("returns-to-ramp/556ddd96-a407-4bd0-bb4c-02ebe795e518", 157_286_400L)]
+    [InlineData("services/556ddd96-a407-4bd0-bb4c-02ebe795e518", 39_146_840L)]
+    [InlineData("tasks/556ddd96-a407-4bd0-bb4c-02ebe795e518", 39_146_840L)]
+    [InlineData("operations/cancellation", null)]
+    [InlineData("operations/returns-to-ramp/invalid", null)]
+    [InlineData("returns-to-ramp/invalid", null)]
+    [InlineData("tasks/invalid", null)]
+    [InlineData("services/556ddd96-a407-4bd0-bb4c-02ebe795e518/other", null)]
+    public void Flight_upload_limits_match_the_mobile_and_portal_API_routes(string suffix, long? expected)
     {
-        ApiProxyExtensions.IsPortalFlightUploadPath(path).ShouldBe(matches);
+        ApiProxyExtensions.FlightUploadJsonLimit($"v1/operations/flights/{Guid.NewGuid()}/{suffix}").ShouldBe(expected);
+        ApiProxyExtensions.FlightUploadJsonLimit($"v1/operations/flights/invalid/{suffix}").ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("POST", "v1/identity/auth/mobile/login")]
+    [InlineData("PUT", "v1/operations/flights/5cab7ecd-a547-47ea-9603-c603d1e5abe6/operations-batch")]
+    public async Task Mobile_json_reaches_the_API_even_without_HTTP2_length_headers(string method, string path)
+    {
+        var context = PortalRequest(path);
+        context.Request.Method = method;
+        context.Request.Protocol = "HTTP/2";
+        context.Features.Set<IHttpRequestBodyDetectionFeature>(new BodyPresent());
+        context.Request.Body = new MemoryStream("{}"u8.ToArray());
+        context.Request.ContentType = "application/json";
+        if (method == HttpMethods.Put)
+        {
+            context.Request.Headers.Authorization = "Bearer sample";
+            context.Request.Headers.IfMatch = "\"version\"";
+        }
+
+        using var upstream = new Upstream(request =>
+        {
+            request.Method.Method.ShouldBe(method);
+            request.RequestUri!.AbsolutePath.ShouldBe($"/api/{path}");
+            request.Content!.Headers.ContentType!.MediaType.ShouldBe("application/json");
+            request.Headers.Authorization?.ToString().ShouldBe(context.Request.Headers.Authorization.ToString());
+            request.Headers.IfMatch.ToString().ShouldBe(context.Request.Headers.IfMatch.ToString());
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = request.Content };
+        });
+
+        await SendAsync(context, upstream);
+        Encoding.UTF8.GetString(((MemoryStream)context.Response.Body).ToArray()).ShouldBe("{}");
+    }
+
+    private sealed class BodyPresent : IHttpRequestBodyDetectionFeature
+    {
+        public bool CanHaveBody => true;
     }
 
     [Fact]

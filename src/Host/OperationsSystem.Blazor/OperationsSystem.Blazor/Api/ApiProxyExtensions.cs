@@ -36,6 +36,8 @@ internal static class ApiProxyHttpClient
 public static class ApiProxyExtensions
 {
     private const long FlightOperationsJsonLimit = 150L * 1024 * 1024;
+    // Match FlightServiceAttachmentPolicy for standalone mobile writes (base64 plus JSON envelope).
+    private const long FlightAttachmentJsonLimit = (25L * 1024 * 1024 + 2) / 3 * 4 + 4L * 1024 * 1024;
 
     private static readonly HashSet<string> HopByHopHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -84,6 +86,14 @@ public static class ApiProxyExtensions
         return endpoints;
     }
 
+    public static IEndpointRouteBuilder MapMobileSyncHubProxy(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapMethods("/hubs/mobile-sync/{**path}", ProxiedMethods, ProxyMobileSyncHubAsync)
+            .AllowAnonymous()
+            .DisableAntiforgery();
+        return endpoints;
+    }
+
     internal static async Task ProxyAsync(
         HttpContext context,
         IHttpClientFactory httpClientFactory,
@@ -91,9 +101,9 @@ public static class ApiProxyExtensions
         ILoggerFactory loggerFactory)
     {
         var path = context.Request.RouteValues["path"]?.ToString();
-        if (HttpMethods.IsPut(context.Request.Method) && IsPortalFlightUploadPath(path))
+        if (HttpMethods.IsPut(context.Request.Method) && FlightUploadJsonLimit(path) is { } limit)
         {
-            if (context.Request.ContentLength > FlightOperationsJsonLimit)
+            if (context.Request.ContentLength > limit)
             {
                 context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
                 return;
@@ -101,7 +111,7 @@ public static class ApiProxyExtensions
 
             var bodyLimit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
             if (bodyLimit is { IsReadOnly: false })
-                bodyLimit.MaxRequestBodySize = FlightOperationsJsonLimit;
+                bodyLimit.MaxRequestBodySize = limit;
         }
 
         var targetUri = BuildTargetUri(context, options.Value);
@@ -149,15 +159,19 @@ public static class ApiProxyExtensions
         _ => null
     };
 
-    internal static bool IsPortalFlightUploadPath(string? path)
+    internal static long? FlightUploadJsonLimit(string? path)
     {
         var segments = path?.TrimEnd('/').ToLowerInvariant().Split('/');
-        return segments switch
+        if (segments is not ["v1", "operations", "flights", var flightId, ..] || !Guid.TryParse(flightId, out _))
+            return null;
+
+        return segments[4..] switch
         {
-            ["v1", "operations", "flights", var flightId, "operations", "batch"] => Guid.TryParse(flightId, out _),
-            ["v1", "operations", "flights", var flightId, "operations", "returns-to-ramp", var occurrenceId] =>
-                Guid.TryParse(flightId, out _) && Guid.TryParse(occurrenceId, out _),
-            _ => false
+            ["operations", "batch"] or ["operations-batch"] => FlightOperationsJsonLimit,
+            ["operations", "returns-to-ramp", var occurrenceId] when Guid.TryParse(occurrenceId, out _) => FlightOperationsJsonLimit,
+            ["returns-to-ramp", var occurrenceId] when Guid.TryParse(occurrenceId, out _) => FlightOperationsJsonLimit,
+            ["services" or "tasks", var recordId] when Guid.TryParse(recordId, out _) => FlightAttachmentJsonLimit,
+            _ => null
         };
     }
 
@@ -177,6 +191,12 @@ public static class ApiProxyExtensions
         IHttpClientFactory httpClientFactory,
         IOptions<ApiProxyOptions> options) =>
         ProxyHubAsync(context, httpClientFactory, BuildHubTargetUri(context, options.Value, "operations-dashboard"));
+
+    private static Task ProxyMobileSyncHubAsync(
+        HttpContext context,
+        IHttpClientFactory httpClientFactory,
+        IOptions<ApiProxyOptions> options) =>
+        ProxyHubAsync(context, httpClientFactory, BuildHubTargetUri(context, options.Value, "mobile-sync"));
 
     private static async Task ProxyHubAsync(
         HttpContext context,
@@ -240,7 +260,9 @@ public static class ApiProxyExtensions
     {
         var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), targetUri);
 
-        if (context.Request.ContentLength > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
+        // HTTP/2 streams may carry a body without Content-Length or Transfer-Encoding.
+        if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody
+            ?? (context.Request.ContentLength > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding")))
             request.Content = new StreamContent(context.Request.Body);
 
         var connectionHeaders = GetConnectionHeaderNames(context.Request.Headers.Connection.ToArray());

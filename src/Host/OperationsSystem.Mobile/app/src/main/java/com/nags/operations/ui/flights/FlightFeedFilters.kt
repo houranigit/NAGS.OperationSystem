@@ -41,6 +41,7 @@ import com.nags.operations.data.FlightCategory
 import com.nags.operations.data.FlightListItem
 import com.nags.operations.data.api.HttpClientFactory
 import com.nags.operations.data.api.OperationTypeOption
+import com.nags.operations.data.repo.sharedCatalogOwnerKey
 import com.nags.operations.ui.components.flightStatusName
 import com.nags.operations.ui.components.flightStatusColors
 import kotlinx.coroutines.CancellationException
@@ -76,8 +77,8 @@ internal fun FlightListItem.matchesFeedQuery(query: String): Boolean {
 
 internal class FeedPreferences(context: Context, subject: String?, station: String?, feed: FlightFeed) {
     private val prefs = context.getSharedPreferences("flight-filters", Context.MODE_PRIVATE)
-    private val scope = if (station.isNullOrBlank() || subject.isNullOrBlank()) null
-        else "${HttpClientFactory.baseUrl}|$subject|$station"
+    private val scope = if (station.isNullOrBlank()) null
+        else sharedCatalogOwnerKey(HttpClientFactory.baseUrl, subject)?.let { "$it|$station" }
     private val prefix = "$scope|$feed|"
     val ready get() = scope != null
     val selections = List(if (feed == FlightFeed.Station) 5 else 1) { index ->

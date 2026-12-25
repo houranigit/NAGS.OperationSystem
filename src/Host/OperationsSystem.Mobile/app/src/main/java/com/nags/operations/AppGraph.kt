@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.nags.operations.data.repo.CustomerLogoStore
+import com.nags.operations.data.repo.requireSafeAccountSwitch
 import com.nags.operations.data.repo.sharedCatalogOwnerKey
 import java.io.File
 import java.io.ByteArrayOutputStream
@@ -512,8 +513,8 @@ class AppGraph private constructor(context: Context) {
             cachedFlight = flightsRepository::cachedFlight)
     }
 
-    private suspend fun pendingFlightOperationIds(): Set<String> {
-        val owner = flightCacheOwner() ?: return emptySet()
+    private suspend fun pendingFlightOperationIds(rememberedOwner: String? = null): Set<String> {
+        val owner = rememberedOwner ?: flightCacheOwner() ?: return emptySet()
         return (catalogDatabase.flightArrivalDao().rows(owner).map { it.flightId } + catalogDatabase.flightDepartureDao().rows(owner).map { it.flightId } +
             catalogDatabase.flightServiceDao().rows(owner).map { it.flightId } + catalogDatabase.flightTaskDao().rows(owner).map { it.flightId } +
             catalogDatabase.flightOperationsBatchDao().rows(owner).map { it.flightId } +
@@ -585,7 +586,7 @@ class AppGraph private constructor(context: Context) {
     val authRepository: AuthRepository = AuthRepository(
         api = authApi,
         tokenStore = tokenStore,
-        onAccountSwitch = { _, _ -> prepareForAccountSwitch() },
+        onAccountSwitch = { previousSubject, _ -> prepareForAccountSwitch(previousSubject) },
         onSessionPublished = { resumeSessionServices() },
     )
 
@@ -823,8 +824,11 @@ class AppGraph private constructor(context: Context) {
         systemNotificationManager.show(payload, activeSubject)
     }
 
-    private suspend fun prepareForAccountSwitch() = flightOperationsSyncMutex.withLock {
+    private suspend fun prepareForAccountSwitch(previousSubject: String) = flightOperationsSyncMutex.withLock {
         sessionTransitionMutex.withLock {
+            // An expired session has no active cache owner. Check the remembered account before any cleanup.
+            val owner = checkNotNull(sharedCatalogOwnerKey(HttpClientFactory.baseUrl, previousSubject))
+            requireSafeAccountSwitch(pendingFlightOperationIds(owner), catalogDatabase.flightServiceDao().drafts(owner))
             notificationNavigation.clearForSessionEnd()
             deactivateNotificationDisplay(tokenStore.getSessionSubject())
             pauseCatalogSync()

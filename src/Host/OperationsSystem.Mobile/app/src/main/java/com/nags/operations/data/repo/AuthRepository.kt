@@ -4,10 +4,27 @@ import com.nags.operations.data.MobileTokensResponse
 import com.nags.operations.data.AuthenticatedUser
 import com.nags.operations.data.TokenStore
 import com.nags.operations.data.api.AuthApi
+import com.nags.operations.data.db.entities.FlightServiceFormDraftEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonObject
+
+/** A different login would purge the previous account, including saved work that never reached the API. */
+internal fun requireSafeAccountSwitch(pendingFlightIds: Set<String>, drafts: List<FlightServiceFormDraftEntity>) {
+    check(pendingFlightIds.isEmpty() && drafts.all { draft ->
+        // An editor with no remaining rows still stores its station time zone. Preserve unfamiliar drafts.
+        runCatching {
+            Json.parseToJsonElement(draft.attachmentFilesJson).jsonObject.isEmpty() &&
+                Json.parseToJsonElement(draft.formJson).jsonObject.all { (key, value) ->
+                    key == "stationTimeZoneId" || (value is JsonArray && value.isEmpty())
+                }
+        }.getOrDefault(false)
+    }) { "This device has unsynced work or drafts. Sign in with the previous account to review and sync them first." }
+}
 
 /** Outcome of the first login step: signed in, or an MFA challenge to complete. */
 sealed interface LoginOutcome {
