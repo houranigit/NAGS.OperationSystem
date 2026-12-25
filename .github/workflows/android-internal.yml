@@ -2,6 +2,19 @@ name: Android internal testing
 
 on:
   workflow_call:
+    secrets:
+      ANDROID_GOOGLE_SERVICES_JSON_BASE64:
+        required: true
+      ANDROID_SIGNING_STORE_BASE64:
+        required: true
+      ANDROID_SIGNING_STORE_PASSWORD:
+        required: true
+      ANDROID_SIGNING_KEY_ALIAS:
+        required: true
+      ANDROID_SIGNING_KEY_PASSWORD:
+        required: true
+      ANDROID_ARTIFACT_PASSWORD:
+        required: true
   workflow_dispatch:
     inputs:
       submit:
@@ -15,6 +28,9 @@ permissions:
 jobs:
   version:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -43,9 +59,13 @@ jobs:
           gradle=src/Host/OperationsSystem.Mobile/app/build.gradle.kts
           previous=()
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+            # A failed push did not finish releasing its code. Retry it on the next green build.
+            baseline=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty')
+            baseline=${baseline:-$BEFORE}
+            [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
             gh api -H 'Accept: application/vnd.github.raw+json' \
-              "repos/$GITHUB_REPOSITORY/contents/$gradle?ref=$BEFORE" > "$RUNNER_TEMP/previous.gradle.kts"
+              "repos/$GITHUB_REPOSITORY/contents/$gradle?ref=$baseline" > "$RUNNER_TEMP/previous.gradle.kts"
             previous=("$RUNNER_TEMP/previous.gradle.kts")
           fi
           python3 scripts/deploy/android/version.py "$gradle" "${previous[@]}" >> "$GITHUB_OUTPUT"
@@ -81,6 +101,7 @@ jobs:
           OPERATIONS_ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
           OPERATIONS_ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
+          set -eo pipefail
           umask 077
           export OPERATIONS_ANDROID_SIGNING_STORE_FILE="$RUNNER_TEMP/upload.jks"
           trap 'rm -f "$OPERATIONS_ANDROID_SIGNING_STORE_FILE" app/google-services.json' EXIT

@@ -137,6 +137,14 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1273684766' && vars.ANDROID_INTERNAL_ENABLED == 'true'
     needs: [build-and-test, integration, vulnerability-audit]
     permissions:
+      actions: read
       contents: read
       id-token: write
     uses: ./.github/workflows/android-internal.yml
+    secrets:
+      ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+      ANDROID_SIGNING_STORE_BASE64: ${{ secrets.ANDROID_SIGNING_STORE_BASE64 }}
+      ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+      ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+      ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+      ANDROID_ARTIFACT_PASSWORD: ${{ secrets.ANDROID_ARTIFACT_PASSWORD }}

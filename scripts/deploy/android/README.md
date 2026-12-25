@@ -1,6 +1,6 @@
 # Google Play Internal Testing
 
-The [Android workflow](../../../.github/workflows/android-internal.yml) runs after successful CI on a push to `main` when the [app module](../../../src/Host/OperationsSystem.Mobile/app/build.gradle.kts) increases `versionCode`. Update `versionName` with it. The workflow tests the app and signs the bundle with the existing upload key. The separate publisher checks Google Play for used codes, checks the upload digest and commits only to `internal` for `com.nags.operations`. A repeated active code changes nothing.
+The [Android workflow](../../../.github/workflows/android-internal.yml) runs after tests on a push to `main` when the [app module](../../../src/Host/OperationsSystem.Mobile/app/build.gradle.kts) has a higher `versionCode` than the last successful `main` CI push. A failed release can therefore retry on the next push without a new code. With no successful run, the comparison uses the previous commit from the push event. Update `versionName` with the code. The workflow tests the app and signs the bundle with the existing upload key. The separate publisher checks Google Play for used codes, checks the upload digest and commits only to `internal` for `com.nags.operations`. A repeated active code changes nothing.
 
 ## Configure once
 
