@@ -376,7 +376,7 @@ public sealed class FlightServicePersistenceTests(FlightServicePersistenceTests.
             initialPerformers: [new(employee, firstShift)]).Value;
         var taskFirstId = task.Performers.Single().Id;
         await PreRtrMigrationSeed.InsertFlightOwnerAsync(db, flight, includesReturnToRampSequence: true);
-        await db.SaveChangesAsync();
+        await PreRtrMigrationSeed.SaveBeforeTlbAsync(db, flight);
         var version = flight.RowVersion.ToArray();
         db.ChangeTracker.Clear();
 

@@ -49,6 +49,12 @@ class ReleaseTests(unittest.TestCase):
         publish(BUNDLE, 28)
         self.assertEqual([c.args[0] for c in self.request.call_args_list], ["POST", "GET", "GET", "DELETE"])
 
+    def test_manual_check_discards_the_edit_even_for_an_unused_code(self):
+        publish(BUNDLE, 29, check_only=True)
+        self.assertEqual([c.args[:2] for c in self.request.call_args_list], [
+            ("POST", EDITS), ("GET", EDIT + "/tracks"), ("GET", EDIT + "/bundles"), ("DELETE", EDIT)
+        ])
+
     def test_never_replaces_a_draft(self):
         self.replies["GET", EDIT + "/tracks"]["tracks"][0]["releases"] = [{"status": "draft"}]
         with self.assertRaisesRegex(RuntimeError, "unfinished"):

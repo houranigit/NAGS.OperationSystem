@@ -73,7 +73,7 @@ public sealed class FlightUserActivityPersistenceTests(FlightUserActivityPersist
             VALUES ({Guid.NewGuid()}, {canceled.Id}, {true}, {cancelCreator}, {Now.AddHours(-2)}, {cancelEditor}, {Now.AddMinutes(-30)},
                     {Now}, N'Latest', {receiving.StaffMemberId}, {receiving.FullName}, {receiving.EmployeeId})
             """);
-        await db.SaveChangesAsync();
+        await PreRtrMigrationSeed.SaveBeforeTlbAsync(db, flight);
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE [operations].[flight_services] SET [EndedByUserId] = {closerWithoutRecordingTime} WHERE [Id] = {service.Id}");
         var version = flight.RowVersion.ToArray(); db.ChangeTracker.Clear();
 

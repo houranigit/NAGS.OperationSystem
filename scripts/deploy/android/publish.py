@@ -32,7 +32,7 @@ def request(method, path, data=None):
         connection.close()
 
 
-def publish(bundle, code):
+def publish(bundle, code, *, check_only=False):
     edit = request("POST", EDITS, {})["id"]
     path = EDITS + "/" + quote(edit, safe="")
     committed = False
@@ -49,6 +49,9 @@ def publish(bundle, code):
             for value in release.get("versionCodes", [])
         }
         known_codes = {int(item["versionCode"]) for item in request("GET", path + "/bundles").get("bundles", [])}
+        if check_only:
+            print("Play Internal Testing track and bundle list accessible. No upload or release requested.")
+            return
         if code in active_codes:
             print(f"Google Play already references versionCode {code}. No release changed.")
             return
@@ -80,4 +83,9 @@ def publish(bundle, code):
 
 
 if __name__ == "__main__":
-    publish(Path(sys.argv[1]).read_bytes(), int(sys.argv[2]))
+    if sys.argv[1:] == ["--check-only"]:
+        publish(None, None, check_only=True)
+    elif len(sys.argv) == 3:
+        publish(Path(sys.argv[1]).read_bytes(), int(sys.argv[2]))
+    else:
+        sys.exit("Expected --check-only or BUNDLE VERSION_CODE")

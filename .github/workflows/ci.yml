@@ -35,17 +35,41 @@ jobs:
             dotnet test "$project" --configuration Release --no-build
           done
 
-      - name: Integration tests (SQL Server Testcontainers)
-        run: |
-          for project in tests/*.IntegrationTests/*.csproj; do
-            dotnet test "$project" --configuration Release --no-build
-          done
-
       - name: Deployment checks without credentials
         run: |
           pwsh -NoProfile -NonInteractive -File scripts/deploy/iis/Install-Release.Tests.ps1
           pwsh -NoProfile -NonInteractive -File scripts/deploy/iis/Sync-Release.Tests.ps1
           python3 -m unittest discover -s scripts/deploy/android
+
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: Identity
+          - module: MasterData
+          # Run complementary filters on separate SQL Server runners.
+          - module: Operations
+            filter: FullyQualifiedName~EndpointTests
+          - module: Operations
+            filter: FullyQualifiedName!~EndpointTests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Integration tests (SQL Server Testcontainers)
+        env:
+          MODULE: ${{ matrix.module }}
+          FILTER: ${{ matrix.filter }}
+        run: |
+          args=()
+          if [[ -n "$FILTER" ]]; then args=(--filter "$FILTER"); fi
+          dotnet test "tests/$MODULE.IntegrationTests/$MODULE.IntegrationTests.csproj" --configuration Release "${args[@]}"
 
   vulnerability-audit:
     runs-on: ubuntu-24.04
@@ -78,7 +102,7 @@ jobs:
 
   package-iis:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1273684766'
-    needs: [build-and-test, vulnerability-audit]
+    needs: [build-and-test, integration, vulnerability-audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: iis-production
@@ -101,7 +125,7 @@ jobs:
 
   android-internal:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1273684766' && vars.ANDROID_INTERNAL_ENABLED == 'true'
-    needs: [build-and-test, vulnerability-audit]
+    needs: [build-and-test, integration, vulnerability-audit]
     permissions:
       contents: read
       id-token: write

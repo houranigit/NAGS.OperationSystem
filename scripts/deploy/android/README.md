@@ -24,6 +24,6 @@ The [Android workflow](../../../.github/workflows/android-internal.yml) runs aft
 
 ## First release and recovery
 
-For the version already on `main`, or to retry a failed upload, select **Actions → Android internal testing → Run workflow → main** after CI passes. This runs Android checks and attempts an actual internal submission. Check the Play Console track first if a prior commit timed out. Resolve unfinished drafts manually. If a code was uploaded outside a track, inspect it in Play Console before choosing a higher code.
+Select **Actions → Android internal testing → Run workflow → main** to test signing and Google Play access. The default manual run reads the track and bundle lists, then discards its temporary edit without uploading. To submit the current version or retry a failed upload after CI passes, tick **Submit this version to Internal Testing after checks**. Check the Play Console track first if a prior commit timed out. Resolve unfinished drafts manually. If a code was uploaded outside a track, inspect it in Play Console before choosing a higher code.
 
 Check the [mobile upgrade precautions](../../../src/Host/OperationsSystem.Mobile/README.md#updating-to-2019-with-offline-work) with a tester. Verify sign-in, offline work orders, attachments and the API before manually promoting the tested release to production in Play Console. Google review and publication timing still apply.

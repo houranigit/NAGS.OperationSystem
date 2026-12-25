@@ -33,8 +33,18 @@ internal static class PreRtrMigrationSeed
                     """);
                 MarkSubmissionUnchanged(db.Entry(cancellation), submitter.StaffMemberId);
             }
+        }
 
-            foreach (var service in flight.Services)
+        await SaveBeforeTlbAsync(db, flights);
+    }
+
+    // These historical schemas have no Tlb column. Insert the old work records first,
+    // then let EF persist their children and link them to newly inserted RTR occurrences.
+    internal static async Task SaveBeforeTlbAsync(OperationsDbContext db, params Flight[] flights)
+    {
+        foreach (var flight in flights)
+        {
+            foreach (var service in flight.ServiceRecords)
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO [operations].[flight_services]
@@ -46,9 +56,11 @@ internal static class PreRtrMigrationSeed
                         {service.UpdatedByUserId}, {service.UpdatedAtUtc})
                     """);
                 MarkOwnerAndReferencesUnchanged(db.Entry(service));
+                if (service.ReturnToRampId is not null)
+                    db.Entry(service).Property(item => item.ReturnToRampId).OriginalValue = null;
             }
 
-            foreach (var task in flight.Tasks)
+            foreach (var task in flight.TaskRecords)
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO [operations].[flight_tasks]
@@ -61,6 +73,8 @@ internal static class PreRtrMigrationSeed
                         {task.CreatedByUserId}, {task.CreatedAtUtc}, {task.UpdatedByUserId}, {task.UpdatedAtUtc})
                     """);
                 MarkOwnerAndReferencesUnchanged(db.Entry(task));
+                if (task.ReturnToRampId is not null)
+                    db.Entry(task).Property(item => item.ReturnToRampId).OriginalValue = null;
             }
         }
 

@@ -3,6 +3,11 @@ name: Android internal testing
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      submit:
+        description: Submit this version to Internal Testing after checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -138,8 +143,14 @@ jobs:
           access_token_lifetime: 600s
           create_credentials_file: false
           export_environment_variables: false
-      - name: Publish only to Internal Testing
+      - name: Verify Play access and submit only selected internal releases
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           CODE: ${{ needs.version.outputs.code }}
-        run: python3 scripts/deploy/android/publish.py "$RUNNER_TEMP/app.aab" "$CODE"
+          SUBMIT: ${{ github.event_name == 'push' || inputs.submit == true }}
+        run: |
+          if [[ "$SUBMIT" == true ]]; then
+            python3 scripts/deploy/android/publish.py "$RUNNER_TEMP/app.aab" "$CODE"
+          else
+            python3 scripts/deploy/android/publish.py --check-only
+          fi

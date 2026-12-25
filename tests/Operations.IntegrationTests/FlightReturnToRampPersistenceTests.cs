@@ -280,7 +280,7 @@ public sealed class FlightReturnToRampPersistenceTests(FlightReturnToRampPersist
         // The historical normal-departure schema has only key, MIME, and size. RTR already stores all five fields.
         foreach (var submission in flight.DepartureSubmissions)
             PreRtrMigrationSeed.MarkDepartureUnchanged(db, submission);
-        await db.SaveChangesAsync();
+        await PreRtrMigrationSeed.SaveBeforeTlbAsync(db, flight);
         foreach (var submission in flight.DepartureSubmissions)
             await PreRtrMigrationSeed.InsertDepartureAsync(db, submission);
         var version = flight.RowVersion.ToArray();
