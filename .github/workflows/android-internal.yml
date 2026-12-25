@@ -65,8 +65,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install matching Android SDK
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.1.0'
+      - name: Check the runner's Android SDK
+        run: |
+          test -r "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.1.0/aapt2"
       - name: Run Android tests
         working-directory: src/Host/OperationsSystem.Mobile
         run: bash gradlew --no-daemon :app:testDebugUnitTest
