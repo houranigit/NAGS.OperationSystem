@@ -32,6 +32,11 @@ mkdir -p "$(dirname "$output")"
 mkdir "$output"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+git diff --quiet "$commit" -- Directory.Build.props src/Host/OperationsSystem.Mobile/app/build.gradle.kts || {
+    echo 'Commit version changes before packaging the release.' >&2
+    exit 1
+}
+python3 -B scripts/deploy/release_versions.py report ${PREVIOUS_RELEASE_SHA:+"$PREVIOUS_RELEASE_SHA"} > "$scratch/versions.json"
 git archive "$commit" -- global.json Directory.Build.props Directory.Packages.props NuGet.Config \
     src/BuildingBlocks src/Modules src/Host/OperationsSystem.Api src/Host/OperationsSystem.Blazor \
     src/Host/OperationsSystem.Mobile/app/src/main/res/drawable-nodpi/nags_logo.png |
@@ -69,6 +74,7 @@ for path in root.rglob("*"):
                 ".pfx", ".pem", ".key", ".p12", ".jks", ".keystore", ".bak", ".sql", ".mdf", ".ldf"))):
         sys.exit("Server data, settings or a link was found in the published output.")
 (root / "release.json").write_text(json.dumps({
-    "commitSha": sys.argv[2], "migrationFingerprint": sys.argv[3]
+    "commitSha": sys.argv[2], "migrationFingerprint": sys.argv[3],
+    "versions": json.loads(Path("versions.json").read_text(encoding="utf-8"))
 }) + "\n", encoding="utf-8")
 PY

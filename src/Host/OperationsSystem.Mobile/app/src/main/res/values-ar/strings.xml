@@ -216,7 +216,7 @@
     <string name="sync_center_minutes_ago">منذ %1$d د</string>
     <string name="sync_center_hours_ago">منذ %1$d س</string>
     <string name="sync_center_days_ago">منذ %1$d يوم</string>
-    <string name="sync_center_version">الإصدار %1$s · البناء %2$d</string>
+    <string name="sync_center_version">الموبايل v%1$s · رمز Play %2$d</string>
     <plurals name="sync_center_rows_cached">
         <item quantity="zero">لا توجد صفوف محفوظة</item>
         <item quantity="one">صف واحد محفوظ</item>

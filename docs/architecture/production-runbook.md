@@ -205,6 +205,28 @@ Normal **Debug** and **Release** builds continue to work with the .NET CLI witho
 Visual Studio-only Docker SDK. The Docker configuration maps the C# projects to Debug;
 the current Dockerfile publishes the container applications in Release.
 
+## Component versions
+
+API, Portal and Mobile each have a `Major.Minor.Patch.Build` number. The first three fields follow [Semantic Versioning](https://semver.org/). The fourth is a project-specific build revision. A new release starts at build 1. The API product number is independent of the public `/api/v1` contract.
+
+| Change to one component | Command argument | Example starting from 2.0.19.1 |
+| --- | --- | --- |
+| Breaks compatibility with previous clients | `major` | 3.0.0.1 |
+| Adds a compatible feature | `minor` | 2.1.0.1 |
+| Fixes a defect compatibly | `patch` | 2.0.20.1 |
+| Repackages the same release | `build` | 2.0.19.2 |
+
+Before committing, run the [version tool](../../scripts/deploy/release_versions.py) once per changed component. Use the highest applicable change for each. For example, a portal-only fix uses the following commands.
+
+```sh
+python3 scripts/deploy/release_versions.py bump portal patch
+python3 scripts/deploy/release_versions.py report
+```
+
+Use `api`, `portal` or `mobile`. API and Portal read [Directory.Build.props](../../Directory.Build.props). Both Blazor projects share the portal version shown in the sidebar. The Android [app module](../../src/Host/OperationsSystem.Mobile/app/build.gradle.kts) owns its display version and [Play versionCode](https://developer.android.com/studio/publish/versioning). Only a mobile bump increments the Play code. A retry of the same build keeps the same numbers.
+
+The GitHub Actions summary compares the previous push with the new commit. It shows declared version changes and touched source directories separately. Shared code, configuration and release impact still need review. The IIS artifact includes these source versions in `release.json` alongside the exact commit. IIS still deploys the API and portal as a pair. Check the server and Play Console separately for actual rollout status.
+
 ## Automatic releases from main
 
 The [CI workflow](../../.github/workflows/ci.yml) runs .NET tests, deployment tests and the dependency audit on pushes and pull requests for `main` and `develop`. Only pushes to `main` in the original repository produce an IIS artifact. The [Android workflow](../../scripts/deploy/android/README.md) uses a separate testing account and an increased Android version code. Promote a tested bundle to production manually in Play Console.

@@ -241,7 +241,7 @@
     <string name="sync_center_minutes_ago">%1$d m ago</string>
     <string name="sync_center_hours_ago">%1$d h ago</string>
     <string name="sync_center_days_ago">%1$d d ago</string>
-    <string name="sync_center_version">Version %1$s · Build %2$d</string>
+    <string name="sync_center_version">Mobile v%1$s · Play code %2$d</string>
     <plurals name="sync_center_rows_cached">
         <item quantity="one">%d row cached</item>
         <item quantity="other">%d rows cached</item>

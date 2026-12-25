@@ -132,7 +132,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 29
-        versionName = "2.0.19"
+        versionName = "2.0.19.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }

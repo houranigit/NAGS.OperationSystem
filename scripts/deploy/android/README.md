@@ -24,6 +24,8 @@ The [Android workflow](../../../.github/workflows/android-internal.yml) runs aft
 
 ## First release and recovery
 
+Use the [component version command](../../../docs/architecture/production-runbook.md#component-versions) for mobile changes. It increments both the four-part display version and the separate Android `versionCode`. Promoting an existing tested bundle to production keeps both identifiers.
+
 Select **Actions → Android internal testing → Run workflow → main** to test signing and Google Play access. The default manual run reads the track and bundle lists, then discards its temporary edit without uploading. To submit the current version or retry a failed upload after CI passes, tick **Submit this version to Internal Testing after checks**. Check the Play Console track first if a prior commit timed out. Resolve unfinished drafts manually. If a code was uploaded outside a track, inspect it in Play Console before choosing a higher code.
 
 Check the [mobile upgrade precautions](../../../src/Host/OperationsSystem.Mobile/README.md#updating-to-2019-with-offline-work) with a tester. Verify sign-in, offline work orders, attachments and the API before manually promoting the tested release to production in Play Console. Google review and publication timing still apply.

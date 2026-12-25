@@ -40,6 +40,8 @@ jobs:
           pwsh -NoProfile -NonInteractive -File scripts/deploy/iis/Install-Release.Tests.ps1
           pwsh -NoProfile -NonInteractive -File scripts/deploy/iis/Sync-Release.Tests.ps1
           python3 -m unittest discover -s scripts/deploy/android
+          python3 -m unittest discover -s scripts/deploy -p 'test_release_versions.py'
+          GITHUB_STEP_SUMMARY='' python3 -B scripts/deploy/release_versions.py report
 
   integration:
     runs-on: ubuntu-24.04
@@ -52,9 +54,9 @@ jobs:
           - module: MasterData
           # Run complementary filters on separate SQL Server runners.
           - module: Operations
-            filter: FullyQualifiedName~EndpointTests
+            filter: FullyQualifiedName~FlightVisibilityScopeTests
           - module: Operations
-            filter: FullyQualifiedName!~EndpointTests
+            filter: FullyQualifiedName!~FlightVisibilityScopeTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,12 +111,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Publish API and portal without server settings
-        run: bash scripts/deploy/Build-WebRelease.sh "${{ runner.temp }}/iis"
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            git cat-file -e "$BEFORE^{commit}" || git fetch --no-tags --depth=1 origin "$BEFORE"
+            export PREVIOUS_RELEASE_SHA="$BEFORE"
+          fi
+          bash scripts/deploy/Build-WebRelease.sh "$RUNNER_TEMP/iis"
       - name: Stage the package for the Windows pull task
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
