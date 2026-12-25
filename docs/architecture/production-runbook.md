@@ -233,6 +233,16 @@ The [CI workflow](../../.github/workflows/ci.yml) runs .NET tests, deployment te
 
 Restrict the GitHub environments `iis-production` and `play-internal` to the branch `main` only. Anyone able to change code on that branch can affect live sites and signing. Protect branch writes, review workflow changes and limit repository administration. Treat the GitHub artifact as public. It must contain no server data or credentials. A green CI run confirms packaging, not deployment.
 
+### Local release copies on macOS
+
+Run `bash scripts/deploy/Install-MacRelease.sh` once from the primary checkout and again after reviewing changes to the packaging scripts. It installs a repository-local Git `reference-transaction` hook and private helper copies under `.git/nags-release`. It preserves unrelated hooks. The Mac needs Git with remote-tracking reflogs, Python 3.9+, GitHub Actions read access through Git's macOS Keychain login, JDK 17, Android SDK Build Tools 36.1.0, the Firebase client file and local Android release signing configuration.
+
+Push to `origin/main` from this checkout using Git. A committed `update by push` entry queues the exact commit. Fetches, commits without a push and pushes made elsewhere do not start packaging. The background worker checks CI every 90 seconds, verifies the IIS artifact against GitHub's digest and checks the commit and versions. It builds the signed APK and AAB from that commit locally, reusing verified output when the Android tree and Firebase client match. Only push reviewed Android build logic because it runs with local signing access.
+
+After CI succeeds, look in `releases/v<highest component version>/` for the three component ZIPs, combined ZIP, manifest, checksums and extracted files. Repeated versions get a short commit suffix. The worker preserves existing folders and never deploys to IIS or submits to Play. Keep these archives private and monitor free space.
+
+Check `.git/nags-release/release.log` for progress. An interrupted job resumes on the next local main push. To resume pending work or retry the latest locally pushed main after fixing a failure, run `/usr/bin/python3 -I -B .git/nags-release/mac_release.py retry` from the root. GitHub retains IIS artifacts for seven days. To stop future runs, move the installed NAGS hook out of `.git/hooks/`.
+
 ### Windows setup
 
 Use the reviewed [IIS scripts](../../scripts/deploy/iis) from the same commit in a private staging folder outside the sites. For a fresh installation, use 64-bit Windows PowerShell 5.1 as administrator on Windows Server 2025. Inspect both site names, pool isolation, loopback and HTTPS origins in `Register-Deployment.ps1`. Each site must run its DLL through dotnet. The existing IIS settings, root `appsettings*.json`, `App_Data`, `logs`, `uploads` and `.well-known` stay in place. All other files in the two site roots are replaceable. Keep other persistent storage and keys outside these roots.
