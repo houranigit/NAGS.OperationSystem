@@ -2,21 +2,24 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup .NET (from global.json)
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -26,24 +29,34 @@ jobs:
       - name: Build (warnings as errors)
         run: dotnet build OperationsSystem.slnx --configuration Release --no-restore
 
-      - name: Domain unit tests
+      - name: Unit tests
         run: |
-          dotnet test tests/Identity.Domain.UnitTests/Identity.Domain.UnitTests.csproj --configuration Release --no-build
-          dotnet test tests/MasterData.Domain.UnitTests/MasterData.Domain.UnitTests.csproj --configuration Release --no-build
+          for project in tests/*.UnitTests/*.csproj; do
+            dotnet test "$project" --configuration Release --no-build
+          done
 
       - name: Integration tests (SQL Server Testcontainers)
-        # The GitHub-hosted Ubuntu runner provides Docker, which Testcontainers uses to start SQL Server.
         run: |
-          dotnet test tests/Identity.IntegrationTests/Identity.IntegrationTests.csproj --configuration Release --no-build
-          dotnet test tests/MasterData.IntegrationTests/MasterData.IntegrationTests.csproj --configuration Release --no-build
+          for project in tests/*.IntegrationTests/*.csproj; do
+            dotnet test "$project" --configuration Release --no-build
+          done
+
+      - name: Deployment checks without credentials
+        run: |
+          pwsh -NoProfile -NonInteractive -File scripts/deploy/iis/Install-Release.Tests.ps1
+          pwsh -NoProfile -NonInteractive -File scripts/deploy/iis/Sync-Release.Tests.ps1
+          python3 -m unittest discover -s scripts/deploy/android
 
   vulnerability-audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup .NET (from global.json)
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -62,3 +75,34 @@ jobs:
             echo "::error::Vulnerable packages detected."
             exit 1
           fi
+
+  package-iis:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1273684766'
+    needs: [build-and-test, vulnerability-audit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: iis-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Publish API and portal without server settings
+        run: bash scripts/deploy/Build-WebRelease.sh "${{ runner.temp }}/iis"
+      - name: Stage the package for the Windows pull task
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iis-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/iis/
+          if-no-files-found: error
+          retention-days: 7
+
+  android-internal:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1273684766' && vars.ANDROID_INTERNAL_ENABLED == 'true'
+    needs: [build-and-test, vulnerability-audit]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/android-internal.yml

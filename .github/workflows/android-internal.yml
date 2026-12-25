@@ -1,0 +1,145 @@
+name: Android internal testing
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.check.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/deploy/android/
+            /src/Host/OperationsSystem.Mobile/app/build.gradle.kts
+      - name: Test the release rules without credentials
+        run: python3 -m unittest discover -s scripts/deploy/android
+      - name: Select new Android versions
+        id: check
+        env:
+          ENABLED: ${{ vars.ANDROID_INTERNAL_ENABLED }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$ENABLED" != true ]]; then
+            echo "::error::Configure play-internal and enable ANDROID_INTERNAL_ENABLED first."
+            exit 1
+          fi
+          gradle=src/Host/OperationsSystem.Mobile/app/build.gradle.kts
+          previous=()
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GITHUB_REPOSITORY/contents/$gradle?ref=$BEFORE" > "$RUNNER_TEMP/previous.gradle.kts"
+            previous=("$RUNNER_TEMP/previous.gradle.kts")
+          fi
+          python3 scripts/deploy/android/version.py "$gradle" "${previous[@]}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.code != ''
+    environment: play-internal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: src/Host/OperationsSystem.Mobile
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install matching Android SDK
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.1.0'
+      - name: Run Android tests
+        working-directory: src/Host/OperationsSystem.Mobile
+        run: bash gradlew --no-daemon :app:testDebugUnitTest
+      - name: Verify and sign the release
+        working-directory: src/Host/OperationsSystem.Mobile
+        env:
+          FIREBASE_CLIENT: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+          STORE: ${{ secrets.ANDROID_SIGNING_STORE_BASE64 }}
+          OPERATIONS_ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          OPERATIONS_ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          OPERATIONS_ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          umask 077
+          export OPERATIONS_ANDROID_SIGNING_STORE_FILE="$RUNNER_TEMP/upload.jks"
+          trap 'rm -f "$OPERATIONS_ANDROID_SIGNING_STORE_FILE" app/google-services.json' EXIT
+          printf '%s' "${FIREBASE_CLIENT:?Missing Firebase client configuration}" | base64 --decode > app/google-services.json
+          printf '%s' "${STORE:?Missing Android upload keystore}" | base64 --decode > "$OPERATIONS_ANDROID_SIGNING_STORE_FILE"
+          unset FIREBASE_CLIENT STORE
+          bash gradlew --no-daemon :app:lintVitalRelease :app:bundleRelease
+      - name: Encrypt the signed bundle for transfer between runners
+        working-directory: src/Host/OperationsSystem.Mobile
+        env:
+          PASSWORD: ${{ secrets.ANDROID_ARTIFACT_PASSWORD }}
+        run: |
+          umask 077
+          files=(app/build/outputs/bundle/release/*.aab)
+          [[ ${#files[@]} == 1 && -s "${files[0]}" ]]
+          printf '%s\n' "${PASSWORD:?Missing artifact password}" | gpg --batch --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$RUNNER_TEMP/android.aab.gpg" "${files[0]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-internal-${{ github.run_id }}
+          path: ${{ runner.temp }}/android.aab.gpg
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: play-internal
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: play-internal
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/deploy/android/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-internal-${{ github.run_id }}
+          path: ${{ runner.temp }}/handoff
+      - name: Decrypt this run's bundle
+        env:
+          PASSWORD: ${{ secrets.ANDROID_ARTIFACT_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s\n' "${PASSWORD:?Missing artifact password}" | gpg --batch --pinentry-mode loopback \
+            --passphrase-fd 0 --output "$RUNNER_TEMP/app.aab" --decrypt "$RUNNER_TEMP/handoff/android.aab.gpg"
+      - name: Authenticate with the Play testing account
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GOOGLE_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 600s
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Publish only to Internal Testing
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CODE: ${{ needs.version.outputs.code }}
+        run: python3 scripts/deploy/android/publish.py "$RUNNER_TEMP/app.aab" "$CODE"

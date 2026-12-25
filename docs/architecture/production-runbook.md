@@ -205,6 +205,29 @@ Normal **Debug** and **Release** builds continue to work with the .NET CLI witho
 Visual Studio-only Docker SDK. The Docker configuration maps the C# projects to Debug;
 the current Dockerfile publishes the container applications in Release.
 
+## Automatic releases from main
+
+The [CI workflow](../../.github/workflows/ci.yml) runs .NET tests, deployment tests and the dependency audit on pushes and pull requests for `main` and `develop`. Only pushes to `main` in the original repository produce an IIS artifact. The [Android workflow](../../scripts/deploy/android/README.md) uses a separate testing account and an increased Android version code. Promote a tested bundle to production manually in Play Console.
+
+Restrict the GitHub environments `iis-production` and `play-internal` to the branch `main` only. Anyone able to change code on that branch can affect live sites and signing. Protect branch writes, review workflow changes and limit repository administration. Treat the GitHub artifact as public. It must contain no server data or credentials. A green CI run confirms packaging, not deployment.
+
+### Windows setup
+
+Use the reviewed [IIS scripts](../../scripts/deploy/iis) from the same commit in a private staging folder outside the sites. For a fresh installation, use 64-bit Windows PowerShell 5.1 as administrator on Windows Server 2025. Inspect both site names, pool isolation, loopback and HTTPS origins in `Register-Deployment.ps1`. Each site must run its DLL through dotnet. The existing IIS settings, root `appsettings*.json`, `App_Data`, `logs`, `uploads` and `.well-known` stay in place. All other files in the two site roots are replaceable. Keep other persistent storage and keys outside these roots.
+
+1. Check the SQL schema against the approved release. From that commit, run `bash scripts/deploy/Build-WebRelease.sh --fingerprint` on the build machine. This identifies migration files and does not inspect SQL.
+2. Run `.\Register-Deployment.ps1 -MigrationFingerprint <approved fingerprint>` in the staging folder. It creates a private installation in `C:\ProgramData\NAGS-Deploy` and pins API startup migrations off. This may recycle the API.
+3. Run `& C:\ProgramData\NAGS-Deploy\Sync-Release.ps1 -SetReadToken`. Enter an expiring, fine-grained GitHub token for this repository with only Actions read and default Metadata access. The task uses machine DPAPI and restricted local permissions. Renew through the same prompt. Never supply a token in a command or Git.
+4. After main CI succeeds, run `& C:\ProgramData\NAGS-Deploy\Sync-Release.ps1 -CheckOnly`. This verifies the current package and running sites without replacing files. Confirm the first deployment commit, then run `.\Register-Deployment.ps1 -Enable` from staging. The first poll starts in a minute. The SYSTEM task then checks every three minutes using outbound HTTPS. It never runs install scripts from a downloaded package.
+
+### Operations and recovery
+
+The task accepts a successful push of the current main commit through the pinned workflow and repository IDs. It checks the ZIP length and digest from GitHub, commit, migration baseline and site configuration. A deployment briefly stops both pools. It moves binaries to a dated folder under `Backups`, copies the staged release and verifies readiness, portal startup and authenticated-route challenges including mobile sync. A failed switch attempts to restore both prior releases. This is a binary rollback only. Maintain separate database and file backups.
+
+Check `deployment.log`, `deployed.txt` and the task result on the host. Pause with `Disable-ScheduledTask -TaskName NAGS-AutoDeploy`. A failed or interrupted switch leaves `hold.txt` blocking the next switch. Inspect both live roots and pools, recover the corresponding pair from the dated backup if necessary and verify health before clearing the hold. Prefer a reviewed revert on main for a new release. Review backup retention and free space regularly. The task refuses to stage when less than 3 GiB is available.
+
+When migration files change, pause the task and review SQL and rollback compatibility under [Migrations](#migrations). Update only `MigrationFingerprint` in the protected `config.json` after applying and verifying approved changes. Run `-CheckOnly` before resuming with `Enable-ScheduledTask -TaskName NAGS-AutoDeploy`. Changes to host scripts, IIS settings or required configuration need a separate reviewed server update.
+
 ## IIS portal startup
 
 Copying a new release over an existing IIS folder does not remove files absent from the new
